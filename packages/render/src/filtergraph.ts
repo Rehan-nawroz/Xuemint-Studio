@@ -1,6 +1,7 @@
 import { isAbsolute, join } from 'node:path';
 import { MintditError, type Asset, type Clip, type Project } from '@mintdit/schema';
 import { captionsToAss } from './ass.js';
+import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 
 export type CompiledRender = {
@@ -14,7 +15,14 @@ export type CompiledRender = {
   fps: number;
 };
 
-export type CompileOptions = { projectDir: string };
+export type CompileOptions = {
+  projectDir: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  /* Integrated loudness target in LUFS; omitted keeps the mix as it was. */
+  loudness?: number;
+};
 
 /**
  * The only place a path becomes a filter argument: ffmpeg's filter parser treats `\` and `:`
@@ -61,8 +69,15 @@ export function atempoChain(speed: number): string {
  * `apad`/`atrim` after the audio mix because a lone audio clip would otherwise end the film.
  */
 export function compile(project: Project, opts: CompileOptions): CompiledRender {
-  const { duration } = filmLength(project);
-  const { width, height, fps } = project;
+  const fps = opts.fps ?? project.fps;
+  const { duration } = filmLength(project, fps);
+  const outWidth = opts.width ?? project.width;
+  const outHeight = opts.height ?? project.height;
+  /* A matching aspect draws natively at the preset size; anything else renders at project size
+     and takes one final scale/pad, so overlays keep their project geometry. */
+  const native = sameAspect(project.width, project.height, outWidth, outHeight);
+  const width = native ? outWidth : project.width;
+  const height = native ? outHeight : project.height;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
 
   const inputs: string[] = [
@@ -154,8 +169,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
   const assPath = join(opts.projectDir, '.mintdit', 'captions.ass');
-  if (hasCaptions) segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vout]`);
-  else segments.push(`${base}null[vout]`);
+  let video = base;
+  if (hasCaptions) {
+    segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vsub]`);
+    video = '[vsub]';
+  }
+  if (native) {
+    segments.push(`${video}null[vout]`);
+  } else {
+    segments.push(
+      `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
+    );
+  }
 
   audio.forEach((clip, index) => {
     const input = ensureInput(clip.assetId!);
@@ -180,15 +205,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     segments.push(`${labels}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
     segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
   }
+  const normalise = opts.loudness !== undefined && audio.length > 0;
+  if (normalise) segments.push(`[aout]loudnorm=I=${num(opts.loudness!)}:TP=-1.5:LRA=11[aloud]`);
 
+  const audioLabel = normalise ? '[aloud]' : '[aout]';
   return {
     inputs,
     filterComplex: segments.join(';'),
-    maps: audio.length > 0 ? ['-map', '[vout]', '-map', '[aout]'] : ['-map', '[vout]'],
+    maps: audio.length > 0 ? ['-map', '[vout]', '-map', audioLabel] : ['-map', '[vout]'],
     ass: hasCaptions ? captionsToAss(project, { width, height }) : null,
     duration,
-    width,
-    height,
+    width: outWidth,
+    height: outHeight,
     fps,
   };
 }
