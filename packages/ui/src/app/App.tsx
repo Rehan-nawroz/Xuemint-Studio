@@ -9,12 +9,10 @@ import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
-import { Inspector } from '../inspector/Inspector.js';
-import { CaptionsPanel } from '../captions/CaptionsPanel.js';
-import { HistoryPanel } from '../history/HistoryPanel.js';
+import { SidePanel } from './SidePanel.js';
+import { Settings } from '../pages/Settings.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
 import { SkipLink } from '../components/SkipLink.js';
-import { ExportPanel } from '../export/ExportPanel.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -25,8 +23,14 @@ export function App({ client }: { client?: StudioApi }) {
   const api = useMemo(() => client ?? new StudioClient(''), [client]);
   const route = useHashRoute();
   const content =
-    route.name === 'project' ? <Editor key={route.dir} dir={route.dir} client={api} /> : <Home client={api} />;
-  return <ErrorBoundary key={route.name === 'project' ? route.dir : 'home'}>{content}</ErrorBoundary>;
+    route.name === 'project' ? (
+      <Editor key={route.dir} dir={route.dir} client={api} />
+    ) : route.name === 'settings' ? (
+      <Settings client={api} />
+    ) : (
+      <Home client={api} />
+    );
+  return <ErrorBoundary key={route.name === 'project' ? route.dir : route.name}>{content}</ErrorBoundary>;
 }
 
 /** The shell's grid; each panel is a named placeholder until its own task replaces it. */
@@ -85,10 +89,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
               <Transport store={store} />
             </section>
             <aside className="panel" aria-label="Inspector and panels" data-testid="inspector-placeholder">
-              <Inspector store={store} />
-              <CaptionsPanel store={store} dir={dir} />
-              <HistoryPanel store={store} />
-              <ExportPanel store={store} dir={dir} />
+              <SidePanel store={store} dir={dir} />
             </aside>
           </main>
           <ConflictBanner store={store} />
