@@ -125,7 +125,7 @@ describe('the MCP surface', () => {
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
-    expect(destructive).toEqual(['clip_remove', 'project_replace', 'track_remove']);
+    expect(destructive).toEqual(['asset_remove', 'clip_remove', 'project_replace', 'track_remove']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === (tool.name === 'project_read'))).toBe(true);
   });
 
