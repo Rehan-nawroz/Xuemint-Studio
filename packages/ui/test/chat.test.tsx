@@ -3,6 +3,7 @@ import './setup.js';
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StudioError } from '../src/api/client.js';
 import { ChatPanel } from '../src/chat/ChatPanel.js';
 import type { ChatEvent, ChatTransport } from '../src/chat/transport.js';
 
@@ -55,6 +56,21 @@ describe('ChatPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /cancel/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /apply anyway/i })).toBeNull());
     expect(screen.getByLabelText(/message/i)).toBeDisabled();
+  });
+
+  it('keeps the Studio error code when the request itself fails', async () => {
+    const fake = fakeChat();
+    const transport: ChatTransport = {
+      ...fake.transport,
+      async start() {
+        throw new StudioError('PROVIDER_MISSING', 'No provider is configured.', 400);
+      },
+    };
+    render(<ChatPanel dir="trip" transport={transport} />);
+    await userEvent.setup().type(screen.getByLabelText(/message/i), 'hello{Enter}');
+    expect(await screen.findByText(/PROVIDER_MISSING/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/^PROVIDER_MISSING/);
+    expect(screen.getByText(/no provider is configured/i)).toBeInTheDocument();
   });
 
   it('shows an error code and retries only on demand', async () => {
