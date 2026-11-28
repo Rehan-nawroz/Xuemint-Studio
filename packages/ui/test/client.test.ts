@@ -51,6 +51,21 @@ describe('StudioClient', () => {
     await expect(failing.get('api/health')).rejects.toBeInstanceOf(StudioError);
   });
 
+  it('binds the default fetch to the global receiver', async () => {
+    const original = globalThis.fetch;
+    const receivers: unknown[] = [];
+    globalThis.fetch = function (this: unknown) {
+      receivers.push(this);
+      return Promise.resolve(jsonResponse(200, { ok: true }));
+    } as typeof fetch;
+    try {
+      await new StudioClient().get('api/health');
+      expect(receivers).toEqual([globalThis]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('closes the event source and forwards each event', () => {
     class FakeSource {
       static last: FakeSource | undefined;
