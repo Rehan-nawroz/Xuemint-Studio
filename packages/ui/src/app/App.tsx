@@ -9,6 +9,7 @@ import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
 import { Transport } from '../preview/Transport.js';
+import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
 
 export { parseHash } from './useHashRoute.js';
@@ -68,7 +69,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             </aside>
           </main>
           <section className="panel panel--timeline" data-testid="timeline-placeholder">
-            Timeline
+            <Timeline store={store} />
           </section>
         </>
       )}
