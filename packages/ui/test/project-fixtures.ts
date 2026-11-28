@@ -1,0 +1,75 @@
+import type { CaptionStyle, Clip, Project, Track } from '@mintdit/schema';
+
+export const DEFAULT_CAPTION: CaptionStyle = {
+  fontFamily: 'Arial',
+  fontSize: 48,
+  color: '#FFFFFF',
+  outlineColor: '#000000',
+  outlineWidth: 2,
+  shadow: 0,
+  position: 'bottom',
+  margin: 10,
+  box: false,
+  boxColor: '#000000',
+};
+
+export function makeClip(overrides: Partial<Clip> = {}): Clip {
+  return {
+    id: 'clp_a',
+    assetId: 'ast_v',
+    start: 0,
+    duration: 2,
+    in: 0,
+    speed: 1,
+    volume: 1,
+    text: null,
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+    opacity: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    ...overrides,
+  };
+}
+
+export function makeTrack(overrides: Partial<Track> = {}): Track {
+  return { id: 'trk_v', kind: 'video', clips: [makeClip()], name: '', locked: false, hidden: false, muted: false, caption: null, ...overrides };
+}
+
+export function makeProject(overrides: Partial<Project> = {}): Project {
+  return {
+    schemaVersion: 2,
+    id: 'prj_trip',
+    name: 'Trip',
+    width: 320,
+    height: 180,
+    fps: 30,
+    background: '#0F1F1B',
+    tracks: [makeTrack()],
+    assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true }],
+    revision: 3,
+    updatedAt: '2026-11-29T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export function projectWithCaption(options: { hidden?: boolean; text?: string; style?: Partial<CaptionStyle> } = {}): Project {
+  const captionTrack = makeTrack({
+    id: 'trk_cap',
+    kind: 'caption',
+    hidden: options.hidden ?? false,
+    caption: { ...DEFAULT_CAPTION, ...options.style },
+    clips: [
+      makeClip({
+        id: 'clp_c',
+        assetId: null,
+        start: 0,
+        duration: 1,
+        text: { value: options.text ?? 'Hello', align: 'center', fontSize: 48, color: '#FFFFFF' },
+      }),
+    ],
+  });
+  return makeProject({ tracks: [makeTrack(), captionTrack] });
+}
