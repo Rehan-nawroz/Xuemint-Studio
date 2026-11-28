@@ -1,4 +1,4 @@
-import { parseProject, type Clip, type Project } from '@mintdit/schema';
+import { CaptionStyleSchema, parseProject, type Clip, type Project } from '@mintdit/schema';
 import { describe, expect, it } from 'vitest';
 /* The package entry point, because importing it is what registers the operations. */
 import { applyBatch, mergeProjects } from '../src/index.js';
@@ -97,8 +97,30 @@ describe('mergeProjects', () => {
     expect(project.tracks[0]!.clips.map((clip) => clip.id)).toEqual(['clp_a']);
   });
 
+  it('merges placement and fades field by field', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), edited({ x: 0.25 }), edited({ fadeIn: 0.5 }));
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]!.clips[0]).toMatchObject({ x: 0.25, fadeIn: 0.5 });
+  });
+
+  it('merges track flags and a caption style when each side set a different one', () => {
+    const ours = makeDoc();
+    ours.tracks[0]!.hidden = true;
+    const theirs = makeDoc();
+    theirs.tracks[0]!.caption = CaptionStyleSchema.parse({ box: true, position: 'top' });
+    const { project, conflicts } = mergeProjects(makeDoc(), ours, theirs);
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]).toMatchObject({ hidden: true, caption: { box: true, position: 'top' } });
+  });
+
   it('appends a track the agent added after the ones the person has', () => {
-    const theirs = { ...makeDoc(), tracks: [...makeDoc().tracks, { id: 'trk_v2', kind: 'caption' as const, clips: [] }] };
+    const theirs = {
+      ...makeDoc(),
+      tracks: [
+        ...makeDoc().tracks,
+        { id: 'trk_v2', kind: 'caption' as const, clips: [], name: '', locked: false, hidden: false, muted: false, caption: null },
+      ],
+    };
     const { project, conflicts } = mergeProjects(makeDoc(), makeDoc(), theirs);
     expect(conflicts).toEqual([]);
     expect(project.tracks.map((track) => track.id)).toEqual(['trk_v1', 'trk_v2']);
