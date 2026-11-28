@@ -7,7 +7,7 @@ function editable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 }
 
-function clipFor(project: Project, selection: Selection | null, playhead: number): Clip | undefined {
+export function clipFor(project: Project, selection: Selection | null, playhead: number): Clip | undefined {
   const clips = project.tracks.flatMap((track) => track.clips);
   if (selection !== null) return clips.find((clip) => clip.id === selection.clipId);
   return clips.find((clip) => clip.start <= playhead && playhead < clip.start + clip.duration);
