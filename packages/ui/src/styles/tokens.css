@@ -123,3 +123,16 @@ body {
 
 .toast--error { border-left-color: var(--danger); }
 .toast__close { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; }
+/* The stage keeps the project's aspect while fitting the panel; layers use renderer geometry. */
+.stage { display: grid; place-items: center; min-height: 0; padding: 12px; }
+.stage__canvas { position: relative; overflow: hidden; width: 100%; max-height: 100%; border-radius: 10px; }
+.stage__layer { position: absolute; transform-origin: center; touch-action: none; user-select: none; }
+.stage__media { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.captions { position: absolute; inset: 0; pointer-events: none; }
+.captions__cue { position: absolute; inset: 0; display: flex; text-align: center; }
+.captions__text { line-height: 1.2; white-space: pre-wrap; }
+.transport { display: flex; align-items: center; gap: 10px; padding: 0 16px 14px; color: var(--muted); }
+.transport__play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-raised); color: var(--text); cursor: pointer; }
+.transport__play:disabled { opacity: 0.4; cursor: default; }
+.transport__time { font-variant-numeric: tabular-nums; font-size: 0.8rem; min-width: 48px; }
+.transport__scrub { flex: 1; accent-color: var(--accent); }
