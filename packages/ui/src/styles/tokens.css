@@ -1,6 +1,6 @@
 :root {
-  --accent: #d6336c;
-  --accent-soft: rgba(214, 51, 108, 0.16);
+  --accent: #b02a5c;
+  --accent-soft: rgba(176, 42, 92, 0.2);
   --background: #0f1f1b;
   --surface: #16241f;
   --surface-raised: #1c2d27;
@@ -232,3 +232,15 @@ body {
 .export__done { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .export__done code { overflow-wrap: anywhere; color: var(--text); }
 .export__error { color: var(--danger); }
+/* A visible focus ring for every control, not only text fields. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell main:focus { outline: none; }
+
+.skip-link { position: absolute; left: 12px; top: -40px; z-index: 20; padding: 6px 10px; border-radius: 0 0 6px 6px; background: var(--accent); color: var(--accent-text); font-size: 0.8rem; text-decoration: none; }
+.skip-link:focus { top: 0; }
+
+.clip__mark { margin-right: 4px; color: var(--accent); }
+.clip__lock { margin-left: 5px; font-size: 0.65rem; }
+.clip--locked { background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgb(255 255 255 / 0.06) 6px 9px); }
+
+.toast { display: flex; align-items: center; gap: 10px; }
