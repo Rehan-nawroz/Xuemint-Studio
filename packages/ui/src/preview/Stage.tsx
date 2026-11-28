@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useStore } from 'zustand';
+import type { StoreApi } from 'zustand';
+import type { EditorState } from '../store/editor.js';
+import { stageModel, type StageLayer } from './model.js';
+import { CaptionLayer } from './CaptionLayer.js';
+
+type Canvas = { width: number; height: number };
+type Drag = { layer: StageLayer; dx: number; dy: number };
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
+export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: string }) {
+  const project = useStore(store, (state) => state.project);
+  const playhead = useStore(store, (state) => state.playhead);
+  const playing = useStore(store, (state) => state.playing);
+  const apply = useStore(store, (state) => state.apply);
+  const select = useStore(store, (state) => state.select);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const videos = useRef(new Map<string, HTMLVideoElement>());
+
+  useEffect(() => {
+    if (box === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect !== undefined) setMeasured({ width: rect.width, height: rect.height });
+    });
+    observer.observe(box);
+    setMeasured({ width: box.clientWidth, height: box.clientHeight });
+    return () => observer.disconnect();
+  }, [box]);
+
+  const canvas: Canvas =
+    project === null
+      ? { width: 0, height: 0 }
+      : measured.width > 0 && measured.height > 0
+        ? measured
+        : { width: project.width, height: project.height };
+
+  useEffect(() => {
+    if (project === null) return;
+    const frame = stageModel(project, playhead, canvas);
+    for (const layer of frame.layers) {
+      const video = videos.current.get(layer.clipId);
+      if (video === undefined) continue;
+      const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === layer.clipId);
+      if (clip === undefined) continue;
+      const target = Math.max(0, playhead - clip.start + clip.in);
+      video.muted = !playing;
+      video.volume = layer.volume;
+      try {
+        if (!playing || Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
+        if (playing) void Promise.resolve(video.play()).catch(() => undefined);
+        else if (!video.paused) video.pause();
+      } catch {
+        // jsdom has no media pipeline; a missing play() is not a UI failure.
+      }
+    }
+  }, [canvas.height, canvas.width, playhead, playing, project]);
+
+  if (project === null) return null;
+  const model = stageModel(project, playhead, canvas);
+
+  function source(layer: StageLayer): string {
+    return dir === undefined ? layer.src : `api/projects/${encodeURIComponent(dir)}/media/${layer.assetId}`;
+  }
+
+  function down(event: PointerEvent<HTMLDivElement>, layer: StageLayer): void {
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const track = project!.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
+    if (track !== undefined) select(track.id, layer.clipId);
+    setDrag({ layer, dx: 0, dy: 0 });
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>): void {
+    setDrag((current) => {
+      if (current === null) return current;
+      const rect = event.currentTarget.getBoundingClientRect();
+      let dx = event.clientX - (rect.left + current.layer.left);
+      let dy = event.clientY - (rect.top + current.layer.top);
+      if (event.shiftKey) {
+        if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      return { ...current, dx, dy };
+    });
+  }
+
+  function up(event: PointerEvent<HTMLDivElement>): void {
+    if (drag === null) return;
+    const layer = drag.layer;
+    if (Math.abs(drag.dx) < 4 && Math.abs(drag.dy) < 4) {
+      setDrag(null);
+      return;
+    }
+    const spareX = canvas.width - layer.width;
+    const spareY = canvas.height - layer.height;
+    let x = spareX <= 0 ? 0.5 : clamp((layer.left + drag.dx) / spareX, 0, 1);
+    let y = spareY <= 0 ? 0.5 : clamp((layer.top + drag.dy) / spareY, 0, 1);
+    if (!event.altKey) {
+      if (Math.abs(x - 0.5) * canvas.width < 8) x = 0.5;
+      if (Math.abs(y - 0.5) * canvas.height < 8) y = 0.5;
+    }
+    setDrag(null);
+    void apply([{ op: 'clip.update', args: { clipId: layer.clipId, x, y } }]);
+  }
+
+  return (
+    <div className="stage">
+      <div
+        ref={setBox}
+        className="stage__canvas"
+        style={{ aspectRatio: `${project.width} / ${project.height}`, background: project.background }}
+      >
+        {model.layers.map((layer) => {
+          const offset = drag?.layer.clipId === layer.clipId ? drag : null;
+          const left = layer.left + (offset?.dx ?? 0);
+          const top = layer.top + (offset?.dy ?? 0);
+          return (
+            <div
+              key={layer.clipId}
+              className="stage__layer"
+              data-clip-id={layer.clipId}
+              style={{
+                left,
+                top,
+                width: layer.width,
+                height: layer.height,
+                opacity: layer.opacity,
+                transform: `rotate(${layer.rotation}deg)`,
+                cursor: 'grab',
+              }}
+              onPointerDown={(event) => down(event, layer)}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={() => setDrag(null)}
+            >
+              {layer.kind === 'video' ? (
+                <video
+                  data-testid="stage-video"
+                  ref={(element) => {
+                    if (element === null) videos.current.delete(layer.clipId);
+                    else videos.current.set(layer.clipId, element);
+                  }}
+                  src={source(layer)}
+                  preload="auto"
+                  playsInline
+                  muted
+                  draggable={false}
+                  className="stage__media"
+                />
+              ) : (
+                <img data-testid="stage-image" src={source(layer)} alt="" draggable={false} className="stage__media" />
+              )}
+            </div>
+          );
+        })}
+        <CaptionLayer cues={model.captions} project={project} width={canvas.width} height={canvas.height} />
+      </div>
+    </div>
+  );
+}
