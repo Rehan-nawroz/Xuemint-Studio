@@ -1,0 +1,21 @@
+export type ToolCall = { id: string; name: string; arguments: string };
+
+export type Message =
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string; toolCalls?: ToolCall[] }
+  | { role: 'tool'; toolCallId: string; name: string; content: string };
+
+/** A provider-neutral function schema; adapters translate it to their wire format. */
+export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
+
+export type ProviderEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'tool-call'; call: ToolCall }
+  | { type: 'usage'; inputTokens: number; outputTokens: number }
+  | { type: 'done'; reason: 'stop' | 'tool-calls' | 'length' };
+
+export interface ModelProvider {
+  readonly id: string;
+  complete(request: { messages: Message[]; tools: ToolSpec[]; signal?: AbortSignal }): AsyncIterable<ProviderEvent>;
+}
