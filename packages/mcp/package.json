@@ -1,0 +1,16 @@
+{
+  "name": "@mintdit/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "mintdit-mcp": "dist/stdio.js" },
+  "main": "./dist/server.js",
+  "scripts": { "build": "tsc -b" },
+  "dependencies": {
+    "@mintdit/core": "workspace:*",
+    "@mintdit/render": "workspace:*",
+    "@mintdit/schema": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "3.25.76"
+  }
+}
