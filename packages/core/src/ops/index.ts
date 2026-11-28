@@ -1,12 +1,16 @@
 /* Importing a module here is what registers its operations. */
+import './asset.js';
 import './clip-add.js';
 import './clip-edit.js';
+import './clip-update.js';
 import './clip-remove.js';
 import './project.js';
 import './track.js';
 
+export * from './asset.js';
 export * from './clip-add.js';
 export * from './clip-edit.js';
+export * from './clip-update.js';
 export * from './clip-remove.js';
 export * from './project.js';
 export * from './registry.js';
