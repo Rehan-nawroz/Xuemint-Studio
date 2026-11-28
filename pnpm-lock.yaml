@@ -89,9 +89,15 @@ importers:
 
   packages/studio:
     dependencies:
+      '@mintdit/agent':
+        specifier: workspace:*
+        version: link:../agent
       '@mintdit/core':
         specifier: workspace:*
         version: link:../core
+      '@mintdit/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@mintdit/render':
         specifier: workspace:*
         version: link:../render
