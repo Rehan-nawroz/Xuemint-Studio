@@ -138,6 +138,30 @@ export async function trackCommand(context: CommandContext): Promise<CommandResu
   return { project: result.project, note: `Removed track ${argument}.` };
 }
 
+export async function duplicateClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const clipId = parsed.positionals[1];
+  if (clipId === undefined) throw new UsageError('dup needs a clip id: dup <dir> <clipId>');
+  const args: Record<string, unknown> = { clipId };
+  if (value(parsed, 'at') !== undefined) args.start = number(parsed, 'at');
+  const result = await store.apply({ author, ops: [{ op: 'clip.duplicate', args }] });
+  return { project: result.project, note: `Duplicated ${clipId}.` };
+}
+
+export async function assetCommand(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const action = parsed.positionals[1];
+  const assetId = parsed.positionals[2];
+  if (action !== 'rm' || assetId === undefined) {
+    throw new UsageError('asset needs "rm <assetId>" after the project directory');
+  }
+  const result = await store.apply({
+    author,
+    ops: [{ op: 'asset.remove', args: { assetId, force: parsed.switches.has('force') } }],
+  });
+  return { project: result.project, note: `Removed asset ${assetId}.` };
+}
+
 export async function undoCommand(context: CommandContext): Promise<CommandResult> {
   const { store } = context;
   const before = store.read().revision;
