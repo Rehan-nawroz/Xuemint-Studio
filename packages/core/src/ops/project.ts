@@ -1,4 +1,5 @@
-import { MintditError, ProjectSchema, type Project } from '@mintdit/schema';
+import { MintditError, ProjectSchema, parseProject, type Project } from '@mintdit/schema';
+import { mergeProjects } from '../merge.js';
 import { z } from 'zod';
 import { defineOp } from './registry.js';
 
@@ -40,5 +41,38 @@ export const projectUpdate = defineOp<ProjectUpdateArgs>({
       });
     }
     return parsed.data;
+  },
+});
+
+export const projectReplaceArgs = z
+  .object({ project: z.unknown() })
+  .strict()
+  .refine((args) => args.project !== undefined, { message: 'project is required' });
+
+export type ProjectReplaceArgs = z.infer<typeof projectReplaceArgs>;
+
+/**
+ * The agent's whole-document write. It does not overwrite: it merges against the document the
+ * batch was built on, so work the person did in the meantime survives, and a field both sides
+ * changed keeps the person's value.
+ */
+export const projectReplace = defineOp<ProjectReplaceArgs>({
+  name: 'project.replace',
+  description:
+    'Replace the whole document by merging it against the revision the batch was built on; a field both sides changed keeps the current value.',
+  schema: projectReplaceArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args, ctx) {
+    if (!ctx.base) {
+      throw new MintditError(
+        'INVALID_ARGS',
+        'project.replace needs the document the batch was built on; send baseRevision so the merge has a base.',
+        { op: 'project.replace' },
+      );
+    }
+    const theirs = parseProject(args.project);
+    const merged = mergeProjects(ctx.base, project, theirs);
+    return { ...merged.project, revision: project.revision, updatedAt: project.updatedAt };
   },
 });
