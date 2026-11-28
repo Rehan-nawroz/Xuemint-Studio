@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import {
   MintditError,
@@ -10,6 +10,7 @@ import {
   type Project,
   type ProjectSummary,
 } from '@mintdit/schema';
+import { exportStill } from '@mintdit/render';
 import { z } from 'zod';
 
 /* The same background the store and the CLI give an empty film. */
@@ -23,6 +24,15 @@ const CREATE_BODY = z
     fps: z.number().finite().positive().max(240),
   })
   .strict();
+
+export async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function fileExists(path: string): Promise<boolean> {
   try {
@@ -167,4 +177,42 @@ export async function createProject(root: string, input: unknown): Promise<Proje
   });
   await writeFile(join(dirPath, 'project.json'), serializeProject(project), 'utf8');
   return summaryOf(project, dir, false);
+}
+
+export const COVER_WIDTH = 480;
+
+/** The poster is the frame at 1 s, or the middle of a film too short to reach it. */
+export async function coverFor(dirPath: string, project: Project): Promise<string> {
+  const total = durationOf(project);
+  if (total <= 0) {
+    throw new MintditError('COVER_UNAVAILABLE', 'This film has no picture to make a cover from yet.', { dir: dirPath });
+  }
+  const folder = join(dirPath, '.mintdit');
+  const target = join(folder, `cover-${project.revision}.jpg`);
+  if (await fileExists(target)) return target;
+
+  await exportStill(project, {
+    projectDir: dirPath,
+    at: total > 1 ? 1 : total / 2,
+    outPath: target,
+    width: COVER_WIDTH,
+  });
+
+  for (const name of await readdir(folder)) {
+    const path = join(folder, name);
+    if (path !== target && /^cover-.+\.jpg$/.test(name)) await rm(path, { force: true });
+  }
+  return target;
+}
+
+/** Delete keeps the film: the directory is renamed under the root's trash. */
+export async function moveToTrash(root: string, dirPath: string, dir: string): Promise<string> {
+  const trash = join(root, '.trash');
+  await mkdir(trash, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const base = `${slugify(dir)}-${stamp}`;
+  let target = join(trash, base);
+  for (let index = 2; await pathExists(target); index += 1) target = join(trash, `${base}-${index}`);
+  await rename(dirPath, target);
+  return target;
 }
