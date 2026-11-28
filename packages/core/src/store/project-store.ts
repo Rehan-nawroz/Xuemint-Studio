@@ -1,0 +1,318 @@
+import { appendFile, copyFile, mkdir, readFile } from 'node:fs/promises';
+import { basename, extname, join, resolve } from 'node:path';
+import {
+  MintditError,
+  SCHEMA_VERSION,
+  newId,
+  parseProject,
+  serializeProject,
+  type Asset,
+  type Project,
+} from '@mintdit/schema';
+import { applyBatch, type ApplyOutcome } from '../apply.js';
+import type { HistoryEntry } from '../history.js';
+import type { Author, OpInvocation } from '../ops/types.js';
+import { ioFailure, writeAtomic } from './files.js';
+import { acquireLock, assertLockHeld, releaseLock } from './lock.js';
+
+/** What a media prober reports; the store never runs ffprobe itself, so it stays pure I/O. */
+export type AssetProbe = {
+  kind: Asset['kind'];
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+};
+
+export type StoreOptions = { probe: (file: string) => Promise<AssetProbe> };
+
+export type StoreApplyRequest = { ops: OpInvocation[]; baseRevision?: number; author?: Author };
+
+const DEFAULT_AUTHOR: Author = { kind: 'user', name: 'user' };
+const UNDO_AUTHOR: Author = { kind: 'user', name: 'undo' };
+const REDO_AUTHOR: Author = { kind: 'user', name: 'redo' };
+const IMPORT_AUTHOR: Author = { kind: 'user', name: 'import' };
+
+/** A document and the sequence number of the write it was captured before. */
+type Snapshot = { project: Project; seq: number };
+
+function isHistoryMove(entry: HistoryEntry): boolean {
+  const first = entry.ops[0];
+  return first?.op === 'undo' || first?.op === 'redo';
+}
+
+async function loadOrCreate(root: string): Promise<Project> {
+  const path = join(root, 'project.json');
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw ioFailure('read', path, error);
+    const created: Project = {
+      schemaVersion: SCHEMA_VERSION,
+      id: newId('prj'),
+      name: basename(root),
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      background: '#0F1F1B',
+      tracks: [],
+      assets: [],
+      revision: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeAtomic(path, serializeProject(created));
+    return created;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new MintditError('INVALID_PROJECT', `${path} is not valid JSON: ${(error as Error).message}`, { path });
+  }
+  return parseProject(value);
+}
+
+async function loadHistory(root: string): Promise<HistoryEntry[]> {
+  const path = join(root, '.mintdit', 'history.jsonl');
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw ioFailure('read', path, error);
+  }
+  const entries: HistoryEntry[] = [];
+  text.split('\n').forEach((line, index) => {
+    if (line.trim() === '') return;
+    try {
+      entries.push(JSON.parse(line) as HistoryEntry);
+    } catch (error) {
+      throw new MintditError('IO_FAILED', `${path} line ${index + 1} is not valid JSON: ${(error as Error).message}`, {
+        path,
+        line: index + 1,
+      });
+    }
+  });
+  return entries;
+}
+
+/**
+ * The one way a project directory is read or written. The lock keeps other processes out, the
+ * queue keeps concurrent callers in one process from interleaving, and every write goes
+ * through `applyBatch` before it reaches the disk.
+ */
+export class ProjectStore {
+  private readonly undoStack: Snapshot[] = [];
+  private readonly redoStack: Snapshot[] = [];
+  private readonly entries: HistoryEntry[];
+  private closed = false;
+  private tail: Promise<unknown> = Promise.resolve();
+
+  private constructor(
+    readonly dir: string,
+    private readonly options: StoreOptions,
+    private doc: Project,
+    entries: HistoryEntry[],
+  ) {
+    this.entries = entries;
+  }
+
+  static async open(dir: string, options: StoreOptions): Promise<ProjectStore> {
+    const root = resolve(dir);
+    try {
+      await mkdir(join(root, 'assets'), { recursive: true });
+      await mkdir(join(root, '.mintdit'), { recursive: true });
+    } catch (error) {
+      throw ioFailure('create', root, error);
+    }
+    const lockPath = join(root, '.mintdit', 'lock');
+    await acquireLock(lockPath);
+    try {
+      const store = new ProjectStore(root, options, await loadOrCreate(root), await loadHistory(root));
+      store.seedUndo();
+      return store;
+    } catch (error) {
+      await releaseLock(lockPath);
+      throw error;
+    }
+  }
+
+  get projectPath(): string {
+    return join(this.dir, 'project.json');
+  }
+
+  get lockPath(): string {
+    return join(this.dir, '.mintdit', 'lock');
+  }
+
+  get historyPath(): string {
+    return join(this.dir, '.mintdit', 'history.jsonl');
+  }
+
+  /** The document as this store sees it; a copy, so a caller cannot edit the store's state. */
+  read(): Project {
+    return structuredClone(this.doc);
+  }
+
+  history(): HistoryEntry[] {
+    return structuredClone(this.entries);
+  }
+
+  async apply(request: StoreApplyRequest): Promise<ApplyOutcome> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const before = this.doc;
+      const outcome = applyBatch(before, {
+        ops: request.ops,
+        baseRevision: request.baseRevision,
+        base: before,
+        author: request.author ?? DEFAULT_AUTHOR,
+      });
+      this.redoStack.length = 0;
+      await this.commit(outcome.project, outcome.entry);
+      this.undoStack.push({ project: before, seq: outcome.entry.seq });
+      return outcome;
+    });
+  }
+
+  async undo(): Promise<ApplyOutcome> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const snapshot = this.undoStack.at(-1);
+      if (!snapshot) {
+        throw new MintditError('NOTHING_TO_UNDO', 'Nothing in this project can be undone.', { dir: this.dir });
+      }
+      const before = this.doc;
+      const at = new Date().toISOString();
+      const restored = this.stamp(snapshot.project, before.revision + 1, at);
+      const entry = this.movement('undo', UNDO_AUTHOR, before, restored, snapshot.seq);
+      await this.commit(restored, entry);
+      this.undoStack.pop();
+      this.redoStack.push({ project: before, seq: entry.seq });
+      return { project: restored, entry };
+    });
+  }
+
+  async redo(): Promise<ApplyOutcome> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const snapshot = this.redoStack.at(-1);
+      if (!snapshot) {
+        throw new MintditError('NOTHING_TO_REDO', 'Nothing in this project can be redone.', { dir: this.dir });
+      }
+      const before = this.doc;
+      const at = new Date().toISOString();
+      const restored = this.stamp(snapshot.project, before.revision + 1, at);
+      const entry = this.movement('redo', REDO_AUTHOR, before, restored, snapshot.seq);
+      await this.commit(restored, entry);
+      this.redoStack.pop();
+      this.undoStack.push({ project: before, seq: entry.seq });
+      return { project: restored, entry };
+    });
+  }
+
+  /** Copy the file in, probe it, and record it in the document as one more revision. */
+  async importAsset(file: string, author?: Author): Promise<Asset> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const probe = await this.options.probe(file);
+      const id = newId('ast');
+      const extension = extname(file).toLowerCase();
+      const relative = `assets/${id}${extension}`;
+      try {
+        await copyFile(file, join(this.dir, 'assets', `${id}${extension}`));
+      } catch (error) {
+        throw ioFailure('copy', file, error);
+      }
+      const asset: Asset = {
+        id,
+        kind: probe.kind,
+        path: relative,
+        duration: probe.duration,
+        width: probe.width,
+        height: probe.height,
+      };
+      const before = this.doc;
+      const at = new Date().toISOString();
+      const next: Project = { ...before, assets: [...before.assets, asset], revision: before.revision + 1, updatedAt: at };
+      const entry: HistoryEntry = {
+        seq: next.revision,
+        at,
+        author: author ?? IMPORT_AUTHOR,
+        revisionBefore: before.revision,
+        revisionAfter: next.revision,
+        ops: [{ op: 'asset.import', args: { assetId: id, path: relative } }],
+        before,
+      };
+      this.redoStack.length = 0;
+      await this.commit(next, entry);
+      this.undoStack.push({ project: before, seq: entry.seq });
+      return asset;
+    });
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await releaseLock(this.lockPath);
+  }
+
+  /* A fresh process can still undo the last change: the log carries the state it replaced. */
+  private seedUndo(): void {
+    const last = this.entries.at(-1);
+    if (last && !isHistoryMove(last)) this.undoStack.push({ project: last.before, seq: last.seq });
+  }
+
+  private stamp(content: Project, revision: number, at: string): Project {
+    return { ...structuredClone(content), revision, updatedAt: at };
+  }
+
+  private movement(
+    op: 'undo' | 'redo',
+    author: Author,
+    before: Project,
+    after: Project,
+    seq: number,
+  ): HistoryEntry {
+    return {
+      seq: after.revision,
+      at: after.updatedAt,
+      author,
+      revisionBefore: before.revision,
+      revisionAfter: after.revision,
+      ops: [{ op, args: { seq } }],
+      before,
+    };
+  }
+
+  private async commit(project: Project, entry: HistoryEntry): Promise<void> {
+    await writeAtomic(this.projectPath, serializeProject(project));
+    try {
+      await appendFile(this.historyPath, `${JSON.stringify(entry)}\n`, 'utf8');
+    } catch (error) {
+      throw ioFailure('append', this.historyPath, error);
+    }
+    this.doc = project;
+    this.entries.push(entry);
+  }
+
+  private assertOpen(): void {
+    if (this.closed) {
+      throw new MintditError('PROJECT_LOCKED', 'This project store is closed; open the project again.', { dir: this.dir });
+    }
+  }
+
+  /* Public calls queue up: the lock protects across processes, this protects inside one. */
+  private run<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.tail.then(task, task);
+    this.tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+}
