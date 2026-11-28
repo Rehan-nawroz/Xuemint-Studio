@@ -110,7 +110,7 @@ export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: stri
   }
 
   return (
-    <div className="stage">
+    <div className="stage" role="region" aria-label="Stage">
       <div
         ref={setBox}
         className="stage__canvas"
