@@ -1,0 +1,100 @@
+:root {
+  --accent: #d6336c;
+  --accent-soft: rgba(214, 51, 108, 0.16);
+  --background: #0f1f1b;
+  --surface: #16241f;
+  --surface-raised: #1c2d27;
+  --text: #f2f5f3;
+  --muted: #9db3ab;
+  --line: rgba(242, 245, 243, 0.1);
+  --danger: #ff6b6b;
+  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  --sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button--primary { background: var(--accent); border-color: var(--accent); }
+.button--danger { border-color: var(--danger); color: var(--danger); }
+
+.shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.45fr);
+  height: 100%;
+  gap: 8px;
+  padding: 8px;
+}
+
+.shell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+}
+
+.shell__title { font-size: 1rem; font-weight: 600; margin: 0; }
+.shell__actions { display: flex; gap: 8px; }
+.shell__error { padding: 2rem; color: var(--danger); }
+
+.shell__body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 280px;
+  gap: 8px;
+  min-height: 0;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--muted);
+  overflow: auto;
+}
+
+.panel--stage { display: grid; place-items: center; color: var(--text); }
+.panel--timeline { min-height: 120px; }
+
+.home { padding: 40px; }
+.home__title { font-size: 1.6rem; margin: 0 0 8px; }
+.home__empty { color: var(--muted); }
+
+.toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: 420px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  padding: 12px 14px;
+}
+
+.toast--error { border-left-color: var(--danger); }
+.toast__close { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; }
