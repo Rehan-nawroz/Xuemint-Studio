@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import './setup.js';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { JobEvent } from '@mintdit/schema';
+import { ExportPanel } from '../src/export/ExportPanel.js';
+import { createEditorStore } from '../src/store/editor.js';
+import type { StudioApi } from '../src/api/client.js';
+import { makeProject } from './project-fixtures.js';
+
+function fakeClient() {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  let listener: ((event: JobEvent) => void) | null = null;
+  const project = makeProject();
+  const client = {
+    get: async () => ({ project, history: [] }),
+    post: async (path: string, body?: unknown) => {
+      calls.push({ method: 'POST', path, body });
+      if (path.endsWith('/stills')) return { path: 'out/poster.png' };
+      return { jobId: 'job_1' };
+    },
+    del: async (path: string) => {
+      calls.push({ method: 'DELETE', path });
+    },
+    sse: (path: string, onEvent: (event: JobEvent) => void) => {
+      calls.push({ method: 'SSE', path });
+      listener = onEvent;
+      return () => { listener = null; };
+    },
+  } as unknown as StudioApi;
+  return {
+    client,
+    calls,
+    emit(type: JobEvent['type'], data: Record<string, unknown> = {}) {
+      if (listener === null) throw new Error('No stream is open.');
+      listener({ type, ...data } as JobEvent);
+    },
+  };
+}
+
+function renderExport() {
+  const fake = fakeClient();
+  const store = createEditorStore(fake.client);
+  store.setState({ status: 'ready', project: makeProject(), playhead: 1 });
+  render(<ExportPanel store={store} dir="trip" />);
+  return fake;
+}
+
+describe('ExportPanel', () => {
+  it('shows progress and the finished path', async () => {
+    const fake = renderExport();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: 'api/projects/trip/renders' });
+    fake.emit('progress', { frame: 30, outTime: 1 });
+    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
+    fake.emit('done', { path: 'out/film.mp4', frames: 60, duration: 2 });
+    expect(await screen.findByText(/out\/film\.mp4/)).toBeInTheDocument();
+  });
+
+  it('cancels the running job', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^render$/i }));
+    await user.click(screen.getByRole('button', { name: /cancel/i }));
+    expect(fake.calls.some((entry) => entry.method === 'DELETE' && entry.path === 'api/jobs/job_1')).toBe(true);
+  });
+
+  it('exports a poster at the playhead', async () => {
+    const fake = renderExport();
+    await userEvent.setup().click(screen.getByRole('button', { name: /poster/i }));
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: 'api/projects/trip/stills', body: { at: 1 } });
+    expect(await screen.findByText(/out\/poster\.png/)).toBeInTheDocument();
+  });
+});
