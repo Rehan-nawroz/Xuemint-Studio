@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { opNames } from '@mintdit/core';
+import { probeMedia } from '@mintdit/render';
 import { CLI_VERBS, run } from '../src/run.js';
 
 type Lines = { out: string[]; err: string[] };
@@ -113,6 +114,76 @@ describe('run', () => {
     expect((await statusJson()).project.clips).toBe(2);
     expect(await run(['undo', dir, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
     expect((await statusJson()).project.clips).toBe(1);
+  });
+
+  it('sets clip placement and track flags', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--x', '0.25', '--opacity', '0.5', '--json'], makeIo(lines))).toBe(0);
+    expect(JSON.parse(lines.out.at(-1)!).project.clips).toBe(1);
+    const placed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ id: string; clips: Array<{ x: number; opacity: number }> }> };
+    expect(placed.tracks[0]!.clips[0]).toMatchObject({ x: 0.25, opacity: 0.5 });
+
+    const trackId = placed.tracks[0]!.id;
+    expect(await run(['set', dir, 'track', trackId, '--name', 'Main', '--locked', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const locked = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ name: string; locked: boolean }> };
+    expect(locked.tracks[0]).toMatchObject({ name: 'Main', locked: true });
+  });
+
+  it('refuses an edit on a locked track with the operation code', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const trackId = (JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ id: string }> }).tracks[0]!.id;
+    expect(await run(['set', dir, 'track', trackId, '--locked'], makeIo({ out: [], err: [] }))).toBe(0);
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['mv', dir, '--clip', clipId, '--to', '1', '--json'], makeIo(lines))).toBe(1);
+    expect(JSON.parse(lines.out.at(-1)!)).toMatchObject({ ok: false, code: 'TRACK_LOCKED' });
+  });
+
+  it('duplicates a clip after itself', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(await run(['dup', dir, clipId, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await statusJson()).project.clips).toBe(2);
+  });
+
+  it('removes an asset only when forced or unused', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { assets: Array<{ id: string }> };
+    const assetId = document.assets[0]!.id;
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['asset', dir, 'rm', assetId, '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'ASSET_IN_USE' });
+    expect(await run(['asset', dir, 'rm', assetId, '--force', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await statusJson()).project.clips).toBe(0);
+  });
+
+  it('renders at a preset', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const out = join(root, 'vertical.mp4');
+    expect(await run(['render', dir, '-o', out, '--preset', 'vertical-1080', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const probe = await probeMedia(out);
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 1080, height: 1920 });
+  });
+
+  it('writes a still and subtitle sidecars', async () => {
+    await newProject();
+    expect(await run(['text', dir, '--text', 'Hi', '--at', '0', '--duration', '2'], makeIo({ out: [], err: [] }))).toBe(0);
+    const poster = join(root, 'poster.png');
+    expect(await run(['still', dir, '--at', '0.5', '-o', poster, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const probe = await probeMedia(poster);
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 320, height: 180 });
+
+    const srt = join(root, 'captions.srt');
+    expect(await run(['subs', dir, '-o', srt, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await readFile(srt, 'utf8')).toContain('00:00:00,000 --> 00:00:02,000');
+
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['subs', dir, '--format', 'vtt'], makeIo(lines))).toBe(0);
+    expect(lines.out.join('\n')).toContain('WEBVTT');
   });
 
   it('lists the operations', async () => {
