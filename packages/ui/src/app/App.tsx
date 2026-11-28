@@ -13,6 +13,7 @@ import { Inspector } from '../inspector/Inspector.js';
 import { CaptionsPanel } from '../captions/CaptionsPanel.js';
 import { HistoryPanel } from '../history/HistoryPanel.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
+import { ExportPanel } from '../export/ExportPanel.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -58,7 +59,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Button onClick={() => void store.getState().redo()} disabled={project === null}>
             Redo
           </Button>
-          <Button variant="primary" disabled title="Export arrives in a later task">
+          <Button
+            variant="primary"
+            disabled={project === null}
+            onClick={() => document.querySelector('.export')?.scrollIntoView({ block: 'nearest' })}
+          >
             Render
           </Button>
         </div>
@@ -81,6 +86,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
               <Inspector store={store} />
               <CaptionsPanel store={store} dir={dir} />
               <HistoryPanel store={store} />
+              <ExportPanel store={store} dir={dir} />
             </aside>
           </main>
           <ConflictBanner store={store} />
