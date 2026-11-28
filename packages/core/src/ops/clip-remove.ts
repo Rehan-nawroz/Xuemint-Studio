@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { findClip, withTrack } from './lookup.js';
+import { assertTrackEditable, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipRemoveArgs = z.object({ clipId: z.string().min(1) }).strict();
@@ -14,6 +14,7 @@ export const clipRemove = defineOp<ClipRemoveArgs>({
   destructive: true,
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.filter((other) => other.id !== clip.id),
