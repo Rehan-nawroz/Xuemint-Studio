@@ -1,0 +1,18 @@
+{
+  "name": "mintdit",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "build": "tsc -b",
+    "test": "vitest run",
+    "test:render": "vitest run -c vitest.render.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}
