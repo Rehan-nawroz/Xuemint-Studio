@@ -17,6 +17,31 @@ export function findClip(project: Project, clipId: string): ClipLocation {
   throw new MintditError('CLIP_NOT_FOUND', `No clip ${clipId} in this project.`, { clipId });
 }
 
+/** A locked track refuses every clip edit until it is unlocked through `track.update`. */
+export function assertTrackEditable(track: Track): void {
+  if (!track.locked) return;
+  throw new MintditError('TRACK_LOCKED', `Track ${track.id} is locked; unlock it before editing its clips.`, {
+    trackId: track.id,
+  });
+}
+
+/** Two fades that overlap would draw the same frame twice, so they must fit inside the clip. */
+export function assertFades(clip: Pick<Clip, 'id' | 'duration' | 'fadeIn' | 'fadeOut'>): void {
+  if (clip.fadeIn + clip.fadeOut <= clip.duration) return;
+  throw new MintditError(
+    'INVALID_ARGS',
+    `Clip ${clip.id} cannot fade ${clip.fadeIn}s in and ${clip.fadeOut}s out inside ${clip.duration}s; the fades overlap.`,
+    { clipId: clip.id, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, duration: clip.duration },
+  );
+}
+
+/** Fades shorten rather than fail when a trim or split makes the clip too short to hold them. */
+export function clampFades(clip: Clip, duration: number): Clip {
+  const fadeIn = Math.min(clip.fadeIn, duration);
+  const fadeOut = Math.min(clip.fadeOut, Math.max(duration - fadeIn, 0));
+  return { ...clip, duration, fadeIn, fadeOut };
+}
+
 export function findAsset(project: Project, assetId: string): Asset {
   const asset = project.assets.find((candidate) => candidate.id === assetId);
   if (!asset) throw new MintditError('ASSET_NOT_FOUND', `No asset ${assetId} in this project.`, { assetId });
