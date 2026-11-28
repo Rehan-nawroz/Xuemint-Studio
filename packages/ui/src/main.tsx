@@ -1,7 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.js';
+import { initTheme } from './app/theme.js';
 import './styles/tokens.css';
+import './styles/chrome.css';
+import './styles/editor.css';
+
+initTheme();
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html is missing its #root element.');
