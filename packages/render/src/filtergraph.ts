@@ -1,0 +1,142 @@
+import { isAbsolute, join } from 'node:path';
+import { MintditError, type Asset, type Clip, type Project } from '@mintdit/schema';
+import { captionsToAss } from './ass.js';
+import { filmLength } from './timeline-duration.js';
+
+export type CompiledRender = {
+  inputs: string[];
+  filterComplex: string;
+  maps: string[];
+  ass: string | null;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+};
+
+export type CompileOptions = { projectDir: string };
+
+/**
+ * The only place a path becomes a filter argument: ffmpeg's filter parser treats `\` and `:`
+ * as syntax, so a Windows path has to be written out again. Plain `-i` arguments never use it.
+ */
+export function ffPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/:/g, '\\:');
+}
+
+/* ffmpeg is happy with an integer where an integer will do, and the graph reads better for it. */
+function num(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
+}
+
+function onDisk(path: string): string {
+  return path.replace(/\\/g, '/');
+}
+
+/**
+ * Turn a project into the one ffmpeg invocation that renders it. Pure on purpose: no file is
+ * read and nothing is spawned, so the graph can be asserted in tests and shown to an agent.
+ *
+ * The shapes below were verified against real ffmpeg before they were written down:
+ * `color` first as the canvas, one `overlay` per visual clip windowed with `between`, and
+ * `apad`/`atrim` after the audio mix because a lone audio clip would otherwise end the film.
+ */
+export function compile(project: Project, opts: CompileOptions): CompiledRender {
+  const { duration } = filmLength(project);
+  const { width, height, fps } = project;
+  const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
+
+  const inputs: string[] = [
+    '-f',
+    'lavfi',
+    '-i',
+    `color=c=0x${project.background.slice(1)}:s=${width}x${height}:r=${num(fps)}:d=${num(duration)}`,
+  ];
+  const inputIndex = new Map<string, number>();
+  let nextInput = 1;
+
+  function ensureInput(assetId: string): number {
+    const known = inputIndex.get(assetId);
+    if (known !== undefined) return known;
+    const asset = assets.get(assetId);
+    if (!asset) {
+      throw new MintditError('ASSET_NOT_FOUND', `A clip points at asset ${assetId}, which this project does not have.`, {
+        assetId,
+      });
+    }
+    const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
+    inputIndex.set(assetId, nextInput);
+    nextInput += 1;
+    if (asset.kind === 'image') inputs.push('-loop', '1', '-i', path);
+    else inputs.push('-i', path);
+    return inputIndex.get(assetId)!;
+  }
+
+  const visual: Clip[] = [];
+  const audio: Clip[] = [];
+  let hasCaptions = false;
+  for (const track of project.tracks) {
+    for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
+      if (clip.text) hasCaptions = true;
+      else if (clip.assetId) {
+        const asset: Asset | undefined = assets.get(clip.assetId);
+        if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) audio.push(clip);
+        else visual.push(clip);
+      }
+    }
+  }
+
+  const segments: string[] = [];
+  let base = '[0:v]';
+  visual.forEach((clip, index) => {
+    const input = ensureInput(clip.assetId!);
+    const kind = assets.get(clip.assetId!)!.kind;
+    const chain = [
+      kind === 'image' ? 'format=rgba' : null,
+      `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
+      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      'setsar=1',
+      `trim=start=${num(clip.in)}:duration=${num(clip.duration)}`,
+      `setpts=PTS-STARTPTS+${num(clip.start)}/TB`,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(',');
+    segments.push(`[${input}:v]${chain}[ov${index}]`);
+    const end = Math.min(clip.start + clip.duration, duration);
+    segments.push(
+      `${base}[ov${index}]overlay=enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
+    );
+    base = `[b${index}]`;
+  });
+
+  /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
+  const assPath = join(opts.projectDir, '.mintdit', 'captions.ass');
+  if (hasCaptions) segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vout]`);
+  else segments.push(`${base}null[vout]`);
+
+  audio.forEach((clip, index) => {
+    const input = ensureInput(clip.assetId!);
+    const delay = Math.round(clip.start * 1000);
+    segments.push(
+      `[${input}:a]atrim=start=${num(clip.in)}:end=${num(clip.in + clip.duration)},asetpts=PTS-STARTPTS,volume=${num(clip.volume)},adelay=${delay}|${delay}[a${index}]`,
+    );
+  });
+  if (audio.length === 1) {
+    segments.push(`[a0]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
+  } else if (audio.length > 1) {
+    const labels = audio.map((_, index) => `[a${index}]`).join('');
+    segments.push(`${labels}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
+    segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
+  }
+
+  return {
+    inputs,
+    filterComplex: segments.join(';'),
+    maps: audio.length > 0 ? ['-map', '[vout]', '-map', '[aout]'] : ['-map', '[vout]'],
+    ass: hasCaptions ? captionsToAss(project, { width, height }) : null,
+    duration,
+    width,
+    height,
+    fps,
+  };
+}
