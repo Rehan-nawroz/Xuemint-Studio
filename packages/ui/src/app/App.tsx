@@ -10,6 +10,7 @@ import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
 import { Inspector } from '../inspector/Inspector.js';
+import { CaptionsPanel } from '../captions/CaptionsPanel.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -68,6 +69,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             </section>
             <aside className="panel" data-testid="inspector-placeholder">
               <Inspector store={store} />
+              <CaptionsPanel store={store} dir={dir} />
             </aside>
           </main>
           <section className="panel panel--timeline" data-testid="timeline-placeholder">
