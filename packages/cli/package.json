@@ -1,0 +1,14 @@
+{
+  "name": "@mintdit/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "mintdit": "dist/main.js" },
+  "main": "./dist/main.js",
+  "scripts": { "build": "tsc -b" },
+  "dependencies": {
+    "@mintdit/core": "workspace:*",
+    "@mintdit/render": "workspace:*",
+    "@mintdit/schema": "workspace:*"
+  }
+}
