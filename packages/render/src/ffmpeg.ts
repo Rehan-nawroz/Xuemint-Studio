@@ -10,6 +10,7 @@ export type MediaProbe = {
   duration: number | null;
   width: number | null;
   height: number | null;
+  hasAudio: boolean;
 };
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -94,5 +95,6 @@ export async function probeMedia(file: string, opts: { ffprobePath?: string } = 
     duration: kind === 'image' ? null : toSeconds(info.format?.duration ?? video?.duration),
     width: kind === 'audio' ? null : (video?.width ?? null),
     height: kind === 'audio' ? null : (video?.height ?? null),
+    hasAudio,
   };
 }
