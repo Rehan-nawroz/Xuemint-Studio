@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseProject, type Project } from '@mintdit/schema';
-import { probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
+import { captionedProject } from './fixtures.js';
+import { exportStill, probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
 
 function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buffer }> {
   return new Promise((resolve, reject) => {
@@ -207,6 +208,39 @@ describe('renderProject', () => {
   it('reports progress while it renders', () => {
     expect(progress.length).toBeGreaterThan(1);
     expect(progress.at(-1)!.outTime).toBeGreaterThan(3.5);
+  });
+
+  it('renders a sixteen-by-nine project at 1080p', async () => {
+    const result = await renderProject(redProject(), { projectDir: dir, outPath: join(dir, 'hd.mp4'), preset: '1080p' });
+    const probe = await probeMedia(result.outPath, { ffprobePath: paths.ffprobe });
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('pads a square project into 1080p', async () => {
+    const square = parseProject({ ...redProject({ duration: 0.5 }), id: 'prj_square1', width: 320, height: 320 });
+    const result = await renderProject(square, { projectDir: dir, outPath: join(dir, 'square.mp4'), preset: '1080p' });
+    const probe = await probeMedia(result.outPath, { ffprobePath: paths.ffprobe });
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('refuses a render that was already cancelled', async () => {
+    await expect(
+      renderProject(redProject(), { projectDir: dir, outPath: join(dir, 'cancelled.mp4'), signal: AbortSignal.abort() }),
+    ).rejects.toMatchObject({ code: 'RENDER_FAILED' });
+    expect(await fileExists(join(dir, 'cancelled.mp4'))).toBe(false);
+  });
+
+  it('writes a still at the playhead', async () => {
+    const still = await exportStill(captionedProject, { projectDir: dir, at: 1.2, outPath: join(dir, 'poster.png') });
+    expect(still.outPath).toBe(join(dir, 'poster.png'));
+    const probe = await probeMedia(still.outPath, { ffprobePath: paths.ffprobe });
+    expect(probe).toMatchObject({ kind: 'image', width: 320, height: 180 });
+  });
+
+  it('scales a still when a width is given', async () => {
+    const still = await exportStill(captionedProject, { projectDir: dir, at: 1.2, outPath: join(dir, 'small.png'), width: 160 });
+    const probe = await probeMedia(still.outPath, { ffprobePath: paths.ffprobe });
+    expect(probe).toMatchObject({ width: 160, height: 90 });
   });
 
   it('fades in from the first frame', async () => {
