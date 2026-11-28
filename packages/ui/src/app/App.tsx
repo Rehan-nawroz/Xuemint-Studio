@@ -11,6 +11,8 @@ import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
 import { Inspector } from '../inspector/Inspector.js';
 import { CaptionsPanel } from '../captions/CaptionsPanel.js';
+import { HistoryPanel } from '../history/HistoryPanel.js';
+import { ConflictBanner } from '../history/ConflictBanner.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -36,6 +38,14 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   useEffect(() => {
     void store.getState().load(dir);
   }, [store, dir]);
+
+  // Idle polling notices another author without pulling the document during playback.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) void store.getState().poll();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [store]);
 
   return (
     <div className="shell">
@@ -70,8 +80,10 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             <aside className="panel" data-testid="inspector-placeholder">
               <Inspector store={store} />
               <CaptionsPanel store={store} dir={dir} />
+              <HistoryPanel store={store} />
             </aside>
           </main>
+          <ConflictBanner store={store} />
           <section className="panel panel--timeline" data-testid="timeline-placeholder">
             <Timeline store={store} />
           </section>
