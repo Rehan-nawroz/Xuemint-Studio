@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +7,7 @@ import { ProjectStore } from '@mintdit/core';
 import { probeMedia } from '@mintdit/render';
 import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
-import { createProject, fileExists, listProjects, projectDirPath } from './routes/projects.js';
+import { coverFor, createProject, fileExists, listProjects, moveToTrash, projectDirPath } from './routes/projects.js';
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
@@ -104,6 +104,17 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     return opening;
   }
 
+  async function closeStore(dirPath: string): Promise<void> {
+    const pending = stores.get(dirPath);
+    if (pending === undefined) return;
+    stores.delete(dirPath);
+    try {
+      await (await pending).close();
+    } catch {
+      // A store that never opened holds no lock.
+    }
+  }
+
   const router = new Router();
   router.add('GET', '/api/health', async ({ res }) => {
     sendJson(res, 200, { ok: true, name: 'mintdit-studio', version: options.version });
@@ -125,6 +136,27 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('POST', '/api/projects/:dir/redo', async ({ res, params }) => {
     sendJson(res, 200, await redoOp(await openStore(params.dir!)));
+  });
+  router.add('GET', '/api/projects/:dir/cover', async ({ res, params }) => {
+    const dirPath = projectDirPath(root, params.dir!);
+    const file = await coverFor(dirPath, (await openStore(params.dir!)).read());
+    const data = await readFile(file);
+    res.writeHead(200, {
+      'content-type': 'image/jpeg',
+      'content-length': data.length,
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(data);
+  });
+  router.add('DELETE', '/api/projects/:dir', async ({ res, params }) => {
+    const dirPath = projectDirPath(root, params.dir!);
+    await openStore(params.dir!);
+    await closeStore(dirPath);
+    await moveToTrash(root, dirPath, params.dir!);
+    res.writeHead(204, { 'content-security-policy': CONTENT_SECURITY_POLICY, 'cache-control': 'no-store' });
+    res.end();
   });
   router.add('GET', '/api/projects/:dir/history', async ({ res, params, url }) => {
     const raw = Number(url.searchParams.get('limit') ?? '50');
