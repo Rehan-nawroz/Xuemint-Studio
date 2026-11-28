@@ -1,5 +1,7 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
@@ -9,6 +11,10 @@ import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
 import { coverFor, createProject, fileExists, listProjects, moveToTrash, projectDirPath } from './routes/projects.js';
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
+import { assetOf, receiveAsset } from './routes/assets.js';
+import { contentType, parseRange } from './media/serve.js';
+import { cachedWaveform } from './media/peaks.js';
+import { thumbnail } from './media/thumbs.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 
@@ -136,6 +142,60 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('POST', '/api/projects/:dir/redo', async ({ res, params }) => {
     sendJson(res, 200, await redoOp(await openStore(params.dir!)));
+  });
+  router.add('PUT', '/api/projects/:dir/assets', async ({ req, res, params, url }) => {
+    const store = await openStore(params.dir!);
+    const projectDir = projectDirPath(root, params.dir!);
+    const name = url.searchParams.get('name') ?? 'upload.bin';
+    sendJson(res, 201, { asset: await receiveAsset(store, projectDir, name, req) });
+  });
+  router.add('GET', '/api/projects/:dir/media/:assetId', async ({ req, res, params }) => {
+    const store = await openStore(params.dir!);
+    const asset = assetOf(store, params.assetId!);
+    const file = join(projectDirPath(root, params.dir!), asset.path);
+    const info = await stat(file);
+    const range = parseRange(info.size, req.headers.range);
+    res.writeHead(range === undefined ? 200 : 206, {
+      'content-type': contentType(asset.path),
+      'content-length': range === undefined ? info.size : range.end - range.start + 1,
+      ...(range === undefined ? {} : { 'content-range': `bytes ${range.start}-${range.end}/${info.size}` }),
+      'accept-ranges': 'bytes',
+      'cache-control': 'private, max-age=3600',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    await pipeline(createReadStream(file, range), res);
+  });
+  router.add('GET', '/api/projects/:dir/assets/:assetId/thumb', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    const asset = assetOf(store, params.assetId!);
+    if (asset.kind === 'audio') {
+      throw new MintditError('COVER_UNAVAILABLE', 'An audio file has no picture.', { assetId: asset.id });
+    }
+    const projectDir = projectDirPath(root, params.dir!);
+    const file = await thumbnail(join(projectDir, asset.path), join(projectDir, '.mintdit', `thumb-${asset.id}.jpg`));
+    const data = await readFile(file);
+    res.writeHead(200, {
+      'content-type': 'image/jpeg',
+      'content-length': data.length,
+      'cache-control': 'no-cache',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(data);
+  });
+  router.add('GET', '/api/projects/:dir/assets/:assetId/peaks', async ({ res, params, url }) => {
+    const store = await openStore(params.dir!);
+    const asset = assetOf(store, params.assetId!);
+    const raw = Number(url.searchParams.get('buckets') ?? '800');
+    const buckets = Number.isInteger(raw) && raw > 0 ? Math.min(raw, 4000) : 800;
+    const projectDir = projectDirPath(root, params.dir!);
+    const peaks = await cachedWaveform(
+      join(projectDir, asset.path),
+      join(projectDir, '.mintdit', `peaks-${asset.id}-${buckets}.json`),
+      buckets,
+    );
+    sendJson(res, 200, { peaks });
   });
   router.add('GET', '/api/projects/:dir/cover', async ({ res, params }) => {
     const dirPath = projectDirPath(root, params.dir!);
