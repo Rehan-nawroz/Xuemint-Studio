@@ -34,6 +34,25 @@ function onDisk(path: string): string {
 }
 
 /**
+ * ffmpeg's atempo only accepts 0.5–2 per filter, so anything outside that is a chain of factors
+ * that multiply back to the requested speed. Speed 1 needs no filter at all.
+ */
+export function atempoChain(speed: number): string {
+  const parts: string[] = [];
+  let remaining = speed;
+  while (remaining > 2) {
+    parts.push('atempo=2');
+    remaining /= 2;
+  }
+  while (remaining < 0.5) {
+    parts.push('atempo=0.5');
+    remaining /= 0.5;
+  }
+  if (Math.abs(remaining - 1) > 1e-9) parts.push(`atempo=${num(remaining)}`);
+  return parts.join(',');
+}
+
+/**
  * Turn a project into the one ffmpeg invocation that renders it. Pure on purpose: no file is
  * read and nothing is spawned, so the graph can be asserted in tests and shown to an agent.
  *
@@ -77,12 +96,19 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   let hasCaptions = false;
   for (const track of project.tracks) {
     for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
-      if (clip.text) hasCaptions = true;
-      else if (clip.assetId) {
-        const asset: Asset | undefined = assets.get(clip.assetId);
-        if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) audio.push(clip);
-        else visual.push(clip);
+      if (clip.text) {
+        hasCaptions = true;
+        continue;
       }
+      if (!clip.assetId) continue;
+      const asset: Asset | undefined = assets.get(clip.assetId);
+      if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
+        audio.push(clip);
+        continue;
+      }
+      visual.push(clip);
+      /* A video file can carry sound; the probe recorded whether it does, and the track can mute it. */
+      if (asset?.hasAudio === true && !track.muted && clip.volume > 0) audio.push(clip);
     }
   }
 
@@ -94,6 +120,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
     const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
     const radians = (clip.rotation * Math.PI) / 180;
+    const span = clip.duration * clip.speed;
     const chain = [
       'format=rgba',
       `scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`,
@@ -103,9 +130,15 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.rotation !== 0
         ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
         : null,
-      `trim=start=${num(clip.in)}:duration=${num(clip.duration)}`,
-      `setpts=PTS-STARTPTS+${num(clip.start)}/TB`,
+      `trim=start=${num(clip.in)}:duration=${num(span)}`,
+      clip.speed === 1
+        ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
+        : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
       clip.opacity !== 1 ? `colorchannelmixer=aa=${num(clip.opacity)}` : null,
+      clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
+      clip.fadeOut > 0
+        ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
+        : null,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
@@ -125,9 +158,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   audio.forEach((clip, index) => {
     const input = ensureInput(clip.assetId!);
     const delay = Math.round(clip.start * 1000);
-    segments.push(
-      `[${input}:a]atrim=start=${num(clip.in)}:end=${num(clip.in + clip.duration)},asetpts=PTS-STARTPTS,volume=${num(clip.volume)},adelay=${delay}|${delay}[a${index}]`,
-    );
+    const span = clip.duration * clip.speed;
+    const tempo = atempoChain(clip.speed);
+    const chain = [
+      `atrim=start=${num(clip.in)}:end=${num(clip.in + span)}`,
+      'asetpts=PTS-STARTPTS',
+      tempo === '' ? null : tempo,
+      `volume=${num(clip.volume)}`,
+      `adelay=${delay}|${delay}`,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(',');
+    segments.push(`[${input}:a]${chain}[a${index}]`);
   });
   if (audio.length === 1) {
     segments.push(`[a0]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
