@@ -24,6 +24,7 @@ export function describeError(error: unknown): string {
 export interface StudioApi {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
+  put<T>(path: string, body?: unknown): Promise<T>;
   del<T = void>(path: string): Promise<T>;
   sse(path: string, onEvent: (event: JobEvent) => void): () => void;
 }
@@ -52,6 +53,10 @@ export class StudioClient implements StudioApi {
 
   post<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>('POST', path, body);
+  }
+
+  put<T>(path: string, body?: unknown): Promise<T> {
+    return this.request<T>('PUT', path, body);
   }
 
   del<T = void>(path: string): Promise<T> {
