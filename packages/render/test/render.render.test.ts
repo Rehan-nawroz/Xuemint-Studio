@@ -24,8 +24,8 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-async function pixelAt(file: string, at: number): Promise<{ r: number; g: number; b: number }> {
-  const { stdout } = await run('ffmpeg', ['-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'crop=2:2:159:89,format=rgb24', '-f', 'rawvideo', 'pipe:1']);
+async function pixelAt(file: string, at: number, x = 159, y = 89): Promise<{ r: number; g: number; b: number }> {
+  const { stdout } = await run('ffmpeg', ['-ss', String(at), '-i', file, '-frames:v', '1', '-vf', `crop=2:2:${x}:${y},format=rgb24`, '-f', 'rawvideo', 'pipe:1']);
   expect(stdout.length).toBeGreaterThanOrEqual(12);
   const sum = [0, 0, 0];
   for (let pixel = 0; pixel < 4; pixel += 1) {
@@ -127,6 +127,28 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
+function redProject(overrides: Partial<Project['tracks'][number]['clips'][number]> = {}): Project {
+  return parseProject({
+    schemaVersion: 2,
+    id: 'prj_placed1',
+    name: 'Placed',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [{ id: 'ast_red', kind: 'video', path: 'assets/ast_red.mp4', duration: 2, width: 320, height: 180 }],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [{ id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2, ...overrides }],
+      },
+    ],
+  });
+}
+
 describe('renderProject', () => {
   it('renders a 4 s film at 40 frames', async () => {
     expect(rendered.duration).toBe(4);
@@ -155,6 +177,16 @@ describe('renderProject', () => {
   it('reports progress while it renders', () => {
     expect(progress.length).toBeGreaterThan(1);
     expect(progress.at(-1)!.outTime).toBeGreaterThan(3.5);
+  });
+
+  it('leaves the background visible where a rotated clip does not reach', async () => {
+    const result = await renderProject(redProject({ rotation: 45 }), { projectDir: dir, outPath: join(dir, 'rot.mp4') });
+    const corner = await pixelAt(result.outPath, 0.5, 1, 1);
+    expect(Math.abs(corner.r - 15)).toBeLessThan(25);
+    expect(Math.abs(corner.g - 31)).toBeLessThan(25);
+    expect(Math.abs(corner.b - 27)).toBeLessThan(25);
+    const centre = await pixelAt(result.outPath, 0.5);
+    expect(centre.r).toBeGreaterThan(200);
   });
 
   it('removes the caption document it wrote', async () => {
