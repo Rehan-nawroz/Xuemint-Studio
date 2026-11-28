@@ -1,0 +1,27 @@
+// @vitest-environment jsdom
+import './setup.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { THEME_KEY, setTheme } from '../src/app/theme.js';
+import { ThemeToggle } from '../src/components/ThemeToggle.js';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  setTheme('dark');
+  window.localStorage.clear();
+});
+
+describe('theme preference', () => {
+  it('switches between dark and light and remembers the choice', async () => {
+    const user = userEvent.setup();
+    render(<ThemeToggle />);
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await user.click(screen.getByRole('button', { name: /switch to light theme/i }));
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem(THEME_KEY)).toBe('light');
+    expect(screen.getByRole('button', { name: /switch to dark theme/i })).toBeInTheDocument();
+  });
+});
