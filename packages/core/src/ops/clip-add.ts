@@ -1,13 +1,6 @@
-import {
-  ClipSchema,
-  ClipTextSchema,
-  MintditError,
-  newId,
-  type ClipText,
-  type Project,
-  type Track,
-} from '@mintdit/schema';
+import { ClipSchema, ClipTextSchema, MintditError, newId, type ClipText, type Project } from '@mintdit/schema';
 import { z } from 'zod';
+import { assertClipFitsTrack, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
@@ -38,12 +31,6 @@ export const clipAddArgs = z
 
 export type ClipAddArgs = z.infer<typeof clipAddArgs>;
 
-function findTrack(project: Project, trackId: string): Track {
-  const track = project.tracks.find((candidate) => candidate.id === trackId);
-  if (!track) throw new MintditError('TRACK_NOT_FOUND', `No track ${trackId} in this project.`, { trackId });
-  return track;
-}
-
 function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
   const parsed = ClipTextSchema.safeParse(args);
   if (!parsed.success) {
@@ -52,20 +39,6 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
     });
   }
   return parsed.data;
-}
-
-/* Picture and sound do not mix on one track, so a video track takes video or images only. */
-function assertAssetFits(project: Project, track: Track, assetId: string): void {
-  const asset = project.assets.find((candidate) => candidate.id === assetId);
-  if (!asset) throw new MintditError('ASSET_NOT_FOUND', `No asset ${assetId} in this project.`, { assetId });
-  const wantsAudio = track.kind === 'audio';
-  if (wantsAudio !== (asset.kind === 'audio')) {
-    throw new MintditError(
-      'INVALID_ARGS',
-      `Asset ${asset.id} is ${asset.kind} and cannot go on ${track.kind} track ${track.id}.`,
-      { assetId: asset.id, trackId: track.id, assetKind: asset.kind, trackKind: track.kind },
-    );
-  }
 }
 
 export const clipAdd = defineOp<ClipAddArgs>({
@@ -81,15 +54,6 @@ export const clipAdd = defineOp<ClipAddArgs>({
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
     if (taken) throw new MintditError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
 
-    const text = args.text ? buildText(args.text) : null;
-    if (text && args.assetId) {
-      throw new MintditError('INVALID_ARGS', 'A text clip has no asset; pass text or assetId, not both.', { clipId: id });
-    }
-    if (text && track.kind === 'audio') {
-      throw new MintditError('INVALID_ARGS', `Text cannot go on audio track ${track.id}.`, { clipId: id, trackId: track.id });
-    }
-    if (args.assetId) assertAssetFits(project, track, args.assetId);
-
     const parsed = ClipSchema.safeParse({
       id,
       assetId: args.assetId ?? null,
@@ -98,13 +62,14 @@ export const clipAdd = defineOp<ClipAddArgs>({
       in: args.in ?? 0,
       speed: 1,
       volume: args.volume ?? 1,
-      text,
+      text: args.text ? buildText(args.text) : null,
     });
     if (!parsed.success) {
       throw new MintditError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
         issues: parsed.error.issues,
       });
     }
+    assertClipFitsTrack(project, track, parsed.data);
     assertNoOverlap(track, parsed.data);
 
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
