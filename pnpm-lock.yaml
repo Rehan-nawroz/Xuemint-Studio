@@ -69,6 +69,21 @@ importers:
         specifier: 3.25.76
         version: 3.25.76
 
+  packages/studio:
+    dependencies:
+      '@mintdit/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mintdit/render':
+        specifier: workspace:*
+        version: link:../render
+      '@mintdit/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':
