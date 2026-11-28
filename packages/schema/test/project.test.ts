@@ -16,17 +16,29 @@ const doc = {
 };
 
 it('rejects another schema version with UNSUPPORTED_SCHEMA', () => {
-  expect(() => parseProject({ ...doc, schemaVersion: 2 })).toThrowError(MintditError);
+  expect(() => parseProject({ ...doc, schemaVersion: 3 })).toThrowError(MintditError);
   try {
-    parseProject({ ...doc, schemaVersion: 2 });
+    parseProject({ ...doc, schemaVersion: 3 });
   } catch (error) {
     expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
   }
 });
 
-it('fills defaults for speed, volume and text', () => {
-  const clip = parseProject(doc).tracks[0]!.clips[0]!;
-  expect(clip).toMatchObject({ speed: 1, volume: 1, text: null });
+it('fills defaults for speed, volume, text, placement and fades', () => {
+  const project = parseProject(doc);
+  expect(project.tracks[0]!.clips[0]).toMatchObject({
+    speed: 1,
+    volume: 1,
+    text: null,
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+    opacity: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+  });
+  expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
 });
 
 it('round-trips through serialize and parse', () => {
@@ -35,7 +47,10 @@ it('round-trips through serialize and parse', () => {
 
 it('reports the film length as the furthest clip end', () => {
   const project = parseProject(doc);
-  project.tracks[0]!.clips.push({ id: 'clp_b', assetId: null, start: 5, duration: 1.5, in: 0, speed: 1, volume: 1, text: null });
+  project.tracks[0]!.clips.push({
+    id: 'clp_b', assetId: null, start: 5, duration: 1.5, in: 0, speed: 1, volume: 1, text: null,
+    x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fadeIn: 0, fadeOut: 0,
+  });
   expect(durationOf(project)).toBe(6.5);
 });
 
