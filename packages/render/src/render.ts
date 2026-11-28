@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { MintditError, type Project } from '@mintdit/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile, type CompiledRender } from './filtergraph.js';
+import { presetCanvas, type PresetName } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 
 export type RenderProgress = { frame: number; outTime: number };
@@ -12,8 +13,12 @@ export type RenderProgress = { frame: number; outTime: number };
 export type RenderOptions = {
   projectDir: string;
   outPath: string;
+  preset?: PresetName;
+  /* Integrated loudness target in LUFS. */
+  loudness?: number;
   ffmpegPath?: string;
   onProgress?: (progress: RenderProgress) => void;
+  signal?: AbortSignal;
 };
 
 export type RenderResult = { outPath: string; duration: number; frames: number };
@@ -25,7 +30,7 @@ function num(value: number): string {
 }
 
 function buildArgs(graph: CompiledRender, duration: number, outPath: string): string[] {
-  const hasAudio = graph.maps.includes('[aout]');
+  const hasAudio = graph.maps.includes('[aout]') || graph.maps.includes('[aloud]');
   return [
     '-hide_banner',
     '-loglevel',
@@ -56,7 +61,11 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string): st
   ];
 }
 
-type RunOptions = { onProgress?: (progress: RenderProgress) => void };
+type RunOptions = { onProgress?: (progress: RenderProgress) => void; signal?: AbortSignal };
+
+function cancelled(): MintditError {
+  return new MintditError('RENDER_FAILED', 'Render cancelled.', { cancelled: true });
+}
 
 /**
  * Spawn ffmpeg and stream its progress. Only the last 20 stderr lines are kept: they are what a
@@ -64,7 +73,15 @@ type RunOptions = { onProgress?: (progress: RenderProgress) => void };
  */
 function runFfmpeg(bin: string, args: string[], opts: RunOptions): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) {
+      reject(cancelled());
+      return;
+    }
     const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const onAbort = (): void => {
+      child.kill();
+    };
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
     const stderr: string[] = [];
     let progress = '';
     let stderrRest = '';
@@ -106,8 +123,10 @@ function runFfmpeg(bin: string, args: string[], opts: RunOptions): Promise<void>
     );
 
     child.on('close', (code) => {
+      opts.signal?.removeEventListener('abort', onAbort);
       remember(stderrRest);
-      if (code === 0) resolve();
+      if (opts.signal?.aborted) reject(cancelled());
+      else if (code === 0) resolve();
       else
         reject(
           new MintditError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, {
@@ -144,8 +163,14 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
  * goes to `<outPath>.part`, and the caption document is removed either way.
  */
 export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
+  if (opts.signal?.aborted) throw cancelled();
   const { duration, frames } = filmLength(project);
-  const graph = compile(project, { projectDir: opts.projectDir });
+  const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
+  const graph = compile(project, {
+    projectDir: opts.projectDir,
+    loudness: opts.loudness,
+    ...(size === null ? {} : { width: size.width, height: size.height }),
+  });
   await assertAssetsReadable(project, opts.projectDir);
 
   const captionsPath = join(opts.projectDir, '.mintdit', 'captions.ass');
@@ -159,7 +184,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   try {
     const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
     await mkdir(dirname(opts.outPath), { recursive: true });
-    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath), { onProgress: opts.onProgress });
+    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
