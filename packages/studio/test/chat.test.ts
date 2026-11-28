@@ -1,0 +1,145 @@
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseSse, type ModelProvider, type ProviderEvent } from '@mintdit/agent';
+import { boot, call, createProject, stop, type Boot } from './helpers.js';
+
+function callEvent(name: string, args: Record<string, unknown>, id = 'call_1'): ProviderEvent {
+  return { type: 'tool-call', call: { id, name, arguments: JSON.stringify(args) } };
+}
+
+function scripted(turns: ProviderEvent[][]): ModelProvider {
+  return {
+    id: 'fake',
+    async *complete() {
+      const next = turns.shift() ?? [{ type: 'text', delta: 'Nothing else.' }, { type: 'done', reason: 'stop' }];
+      yield* next;
+    },
+  };
+}
+
+function textTurn(text: string): ProviderEvent[] {
+  return [{ type: 'text', delta: text }, { type: 'done', reason: 'stop' }];
+}
+
+function toolTurn(...events: ProviderEvent[]): ProviderEvent[] {
+  return [...events, { type: 'done', reason: 'tool-calls' }];
+}
+
+async function collect(response: Response): Promise<any[]> {
+  const events: any[] = [];
+  for await (const event of parseSse(response.body as unknown as AsyncIterable<Uint8Array>)) events.push(JSON.parse(event.data));
+  return events;
+}
+
+async function post(target: Boot, path: string, body: unknown): Promise<Response> {
+  return fetch(`${target.studio.url}${path}`, {
+    method: 'POST',
+    headers: { cookie: target.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function deleteTurn(target: Boot, path: string): Promise<void> {
+  await fetch(`${target.studio.url}${path}`, {
+    method: 'DELETE',
+    headers: { cookie: target.cookie, 'x-mintdit-studio': '1' },
+  });
+}
+
+async function approval(target: Boot, path: string, id: string, approved: boolean): Promise<void> {
+  const response = await post(target, `${path}/approvals/${id}`, { approved });
+  expect(response.status).toBe(200);
+}
+
+let target: Boot;
+let film: string;
+let provider: ModelProvider;
+
+beforeEach(async () => {
+  provider = scripted([]);
+  film = '';
+  target = await boot({ providerFactory: async () => provider });
+  const created = await createProject(target);
+  film = join(target.root, created.body.project.dir);
+});
+
+afterEach(async () => {
+  await stop(target);
+});
+
+describe('chat over HTTP', () => {
+  it('streams a turn as server-sent events with tool results and text', async () => {
+    provider = scripted([
+      toolTurn(callEvent('project_read', { project: film })),
+      textTurn('The film has one clip.'),
+    ]);
+    const response = await post(target, 'api/projects/trip/chat', { message: 'read it' });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const events = await collect(response);
+    expect(events.map((event) => event.type)).toEqual(expect.arrayContaining(['tool', 'tool-result', 'text', 'done']));
+    expect(events.at(-1)!.type).toBe('done');
+    expect(events.find((event) => event.type === 'text').delta).toContain('one clip');
+  });
+
+  it('waits for an approval and applies nothing when refused', async () => {
+    const current = await call(target, 'GET', 'api/projects/trip');
+    provider = scripted([
+      toolTurn(
+        callEvent('project_apply', {
+          project: film,
+          ops: [{ op: 'project.replace', args: { project: current.body.project } }],
+        }),
+      ),
+    ]);
+    const response = await post(target, 'api/projects/trip/chat', { message: 'replace everything' });
+    const events: any[] = [];
+    for await (const event of parseSse(response.body as unknown as AsyncIterable<Uint8Array>)) {
+      const parsed = JSON.parse(event.data);
+      events.push(parsed);
+      if (parsed.type === 'approval') {
+        await approval(target, 'api/projects/trip/chat', parsed.id, false);
+      }
+      if (parsed.type === 'done') break;
+    }
+    expect(events.some((event) => event.type === 'approval')).toBe(true);
+    const read = await call(target, 'GET', 'api/projects/trip');
+    expect(read.body.project.revision).toBe(0);
+  });
+
+  it('cancels the turn and stops calling tools', async () => {
+    provider = {
+      id: 'slow',
+      async *complete() {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        yield { type: 'text', delta: 'late' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    const response = await post(target, 'api/projects/trip/chat', { message: 'go' });
+    await deleteTurn(target, 'api/projects/trip/chat');
+    const events = await collect(response);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'cancelled' });
+  });
+
+  it('rejects a second turn for the same project', async () => {
+    let release: (() => void) | undefined;
+    provider = {
+      id: 'waiting',
+      async *complete() {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        yield { type: 'text', delta: 'done' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    const first = await post(target, 'api/projects/trip/chat', { message: 'first' });
+    const second = await post(target, 'api/projects/trip/chat', { message: 'second' });
+    expect(second.status).toBe(409);
+    expect((await second.json()).error.code).toBe('TURN_IN_PROGRESS');
+    await deleteTurn(target, 'api/projects/trip/chat');
+    release?.();
+    await collect(first);
+  });
+});
