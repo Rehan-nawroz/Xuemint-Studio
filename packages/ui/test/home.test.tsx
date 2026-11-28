@@ -65,7 +65,7 @@ describe('project home', () => {
     const remove = vi.fn(async () => undefined);
     render(<Home client={fakeClient({ projects: [summary()], del: remove })} />);
     await screen.findByText('Trip');
-    await user.click(screen.getByRole('button', { name: /^delete$/i }));
+    await user.click(screen.getByRole('button', { name: /delete trip/i }));
     const dialog = screen.getByRole('dialog', { name: /delete project/i });
     await user.type(within(dialog).getByLabelText(/to confirm/i), 'Trip');
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
