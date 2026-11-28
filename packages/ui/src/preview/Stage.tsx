@@ -113,7 +113,7 @@ export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: stri
     <div className="stage" role="region" aria-label="Stage">
       <div
         ref={setBox}
-        className="stage__canvas"
+        className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
         style={{ aspectRatio: `${project.width} / ${project.height}`, background: project.background }}
       >
         {model.layers.map((layer) => {
