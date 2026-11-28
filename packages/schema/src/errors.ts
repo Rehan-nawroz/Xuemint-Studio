@@ -15,6 +15,8 @@ export type MintditErrorCode =
   | 'NOT_TEXT_CLIP'
   | 'TRACK_NOT_EMPTY'
   | 'PROJECT_LOCKED'
+  | 'NOTHING_TO_UNDO'
+  | 'NOTHING_TO_REDO'
   | 'ASSET_UNREADABLE'
   | 'FFMPEG_MISSING'
   | 'RENDER_FAILED'
