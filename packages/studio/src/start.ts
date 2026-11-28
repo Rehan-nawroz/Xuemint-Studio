@@ -16,6 +16,8 @@ import { contentType, parseRange } from './media/serve.js';
 import { cachedWaveform } from './media/peaks.js';
 import { thumbnail } from './media/thumbs.js';
 import { replaceCaptions } from './routes/subtitles.js';
+import { RenderQueue } from './jobs.js';
+import { addRender, addStill, sendJobEvents } from './routes/renders.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 
@@ -94,6 +96,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const requestedPort = options.port ?? DEFAULT_PORT;
   const host = options.host ?? '127.0.0.1';
   const stores = new Map<string, Promise<ProjectStore>>();
+  const renders = new RenderQueue();
   let port = requestedPort;
 
   async function openStore(dir: string): Promise<ProjectStore> {
@@ -225,6 +228,25 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     }
     sendJson(res, 200, await replaceCaptions(await openStore(params.dir!), input.text));
   });
+  router.add('POST', '/api/projects/:dir/renders', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    const jobId = addRender(renders, store, projectDirPath(root, params.dir!), params.dir!, await body());
+    sendJson(res, 202, { jobId });
+  });
+  router.add('GET', '/api/jobs/:jobId/events', async ({ req, res, params }) => {
+    sendJobEvents(renders, params.jobId!, req, res);
+  });
+  router.add('DELETE', '/api/jobs/:jobId', async ({ res, params }) => {
+    const job = renders.get(params.jobId!);
+    if (job === undefined) throw new MintditError('JOB_NOT_FOUND', 'No render has that id.', { jobId: params.jobId });
+    await renders.cancel(params.jobId!);
+    sendJson(res, 200, { ok: true });
+  });
+  router.add('POST', '/api/projects/:dir/stills', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    const path = await addStill(projectDirPath(root, params.dir!), store, await body());
+    sendJson(res, 201, { path });
+  });
   router.add('GET', '/api/projects/:dir/cover', async ({ res, params }) => {
     const dirPath = projectDirPath(root, params.dir!);
     const file = await coverFor(dirPath, (await openStore(params.dir!)).read());
@@ -323,6 +345,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     closing ??= (async () => {
+      renders.shutdown();
       server.closeAllConnections();
       await new Promise<void>((resolveClose) => {
         server.close(() => resolveClose());
