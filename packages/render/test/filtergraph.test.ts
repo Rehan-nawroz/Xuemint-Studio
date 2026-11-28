@@ -139,6 +139,13 @@ describe('compile', () => {
     expect(rotated(45)).toContain('c=none');
   });
 
+  it('normalises the final mix only when asked', () => {
+    expect(compile(twoAudioProject, { projectDir: 'C:/p' }).filterComplex).not.toContain('loudnorm');
+    const loud = compile(twoAudioProject, { projectDir: 'C:/p', loudness: -14 });
+    expect(loud.filterComplex).toContain('[aout]loudnorm=I=-14:TP=-1.5:LRA=11[aloud]');
+    expect(loud.maps).toEqual(['-map', '[vout]', '-map', '[aloud]']);
+  });
+
   it('never emits an audio map for a silent film', () => {
     expect(compile(twoClipProject, { projectDir: 'C:/p' }).maps).toEqual(['-map', '[vout]']);
   });
@@ -159,7 +166,8 @@ describe('compile', () => {
   it('turns captions into one ASS file and a subtitles filter', () => {
     const c = compile(captionedProject, { projectDir: 'C:/p' });
     expect(c.ass).toContain('Dialogue: 0,0:00:01.00,0:00:03.50,T0,,0,0,0,,Hello');
-    expect(c.filterComplex).toContain("subtitles='C\\:/p/.mintdit/captions.ass'[vout]");
+    expect(c.filterComplex).toContain("subtitles='C\\:/p/.mintdit/captions.ass'[vsub]");
+    expect(c.filterComplex).toContain('[vsub]null[vout]');
   });
 
   it('escapes a Windows project path for the subtitles filter', () => {
