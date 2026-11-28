@@ -1,6 +1,6 @@
 import type { HistorySummary, Project, ProjectPayload } from '@mintdit/schema';
 import { create, type StoreApi } from 'zustand';
-import { StudioError, type StudioApi } from '../api/client.js';
+import { StudioError, describeError, type StudioApi } from '../api/client.js';
 
 export type Op = { op: string; args: Record<string, unknown> };
 export type EditorNotice = { kind: 'info' | 'error'; message: string };
@@ -26,12 +26,6 @@ export type EditorState = {
   notify(kind: 'info' | 'error', message: string): void;
 };
 
-function describe(error: unknown): string {
-  if (error instanceof StudioError) return `${error.code}: ${error.message}`;
-  if (error instanceof Error) return error.message;
-  return 'The Studio failed for an unknown reason.';
-}
-
 /** The UI's only copy of the document; every change is a batch the server accepts or refuses. */
 export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
   const dir = { current: '' };
@@ -44,7 +38,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
         const payload = await client.post<ProjectPayload>(path(suffix), {});
         set({ project: payload.project, history: payload.history, status: 'ready', notice: null });
       } catch (error) {
-        set({ notice: { kind: 'error', message: describe(error) } });
+        set({ notice: { kind: 'error', message: describeError(error) } });
       }
     }
 
@@ -72,7 +66,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
             playing: false,
           });
         } catch (error) {
-          set({ status: 'error', notice: { kind: 'error', message: describe(error) } });
+          set({ status: 'error', notice: { kind: 'error', message: describeError(error) } });
         }
       },
 
@@ -99,7 +93,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
               kind: 'error',
               message: stale
                 ? 'The project changed since you loaded it; the latest revision is now shown.'
-                : describe(error),
+                : describeError(error),
             },
           });
           return false;
