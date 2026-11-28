@@ -15,7 +15,7 @@ export function AssetCard({
 }) {
   const name = asset.path.split('/').at(-1) ?? asset.id;
   return (
-    <article className="asset-card" aria-label={name}>
+    <article className="asset-card" data-testid="asset-card" aria-label={name}>
       {asset.kind === 'audio' ? (
         <div className="asset-card__icon" aria-hidden="true">♪</div>
       ) : (
@@ -31,7 +31,7 @@ export function AssetCard({
         <span className="asset-card__meta">{asset.kind}{asset.duration === null ? '' : ` · ${asset.duration.toFixed(1)}s`}</span>
       </div>
       <div className="asset-card__actions">
-        <button type="button" disabled={disabled} aria-label={`Add ${name}`} onClick={onAdd}>Add</button>
+        <button type="button" disabled={disabled} aria-label={`Add ${name} to timeline`} onClick={onAdd}>Add</button>
         <button type="button" disabled={disabled} aria-label={`Delete ${name}`} onClick={onRemove}>Delete</button>
       </div>
     </article>
