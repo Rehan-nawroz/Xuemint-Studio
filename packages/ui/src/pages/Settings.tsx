@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
+import { HelpDialog } from '../components/HelpDialog.js';
+import { Icon } from '../components/Icon.js';
+import { SkipLink } from '../components/SkipLink.js';
+import { StatusBar } from '../app/StatusBar.js';
+import { StudioMenu, type Menu } from '../app/StudioMenu.js';
+import { StudioTitleBar } from '../app/StudioTitleBar.js';
+import { useTheme } from '../app/theme.js';
 
 type ProviderView = {
   id: string;
@@ -28,6 +35,8 @@ export function Settings({ client }: { client: StudioApi }) {
   const [acp, setAcp] = useState<AcpAgent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
+  const { theme, setTheme } = useTheme();
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', hasSecret: false, apiKey: '' });
 
   useEffect(() => {
@@ -105,20 +114,55 @@ export function Settings({ client }: { client: StudioApi }) {
     }
   }
 
-  if (settings === null) return <main className="settings">{error === null ? <p>Loading settings…</p> : <p role="alert">{error}</p>}</main>;
+  const menus: Menu[] = [
+    {
+      id: 'file',
+      label: 'File',
+      items: [
+        { label: 'Project library', onSelect: () => { window.location.hash = '#/'; } },
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        { label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', onSelect: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+      ],
+    },
+    {
+      id: 'help',
+      label: 'Help',
+      items: [
+        { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
+        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+      ],
+    },
+  ];
 
   return (
-    <main className="settings">
-      <header className="settings__header">
-        <div>
-          <h1>Settings</h1>
-          <p>Connect a model and choose how much the agent may change without asking.</p>
-        </div>
-        <a href="#/">Back to projects</a>
-      </header>
-      {error === null ? null : <p className="settings__error" role="alert">{error}</p>}
-      {saved === null ? null : <p className="settings__saved">{saved}</p>}
+    <div className="studio">
+      <SkipLink target="main" label="Skip to settings" />
+      <StudioTitleBar context="Settings" meta="Studio preferences" settingsCurrent />
+      <StudioMenu menus={menus} />
+      <main className="settings" id="main" tabIndex={-1}>
+        <header className="settings__header">
+          <div>
+            <span className="settings__eyebrow"><Icon name="settings" size={12} /> Studio preferences</span>
+            <h1>Settings</h1>
+            <p>Choose providers, approval, and how the Studio looks.</p>
+          </div>
+          <a className="settings__back" href="#/"><Icon name="arrowLeft" size={13} /> Project library</a>
+        </header>
 
+        <AppearanceSection theme={theme} onTheme={setTheme} />
+
+        {error === null ? null : <p className="settings__error" role="alert">{error}</p>}
+        {saved === null ? null : <p className="settings__saved">{saved}</p>}
+
+        {settings === null ? (
+          <p className="settings__empty">Loading settings…</p>
+        ) : (
+          <>
       <section className="settings__section" aria-label="Providers">
         <h2>Providers</h2>
         {drafts.length === 0 ? <p>No provider is configured.</p> : null}
@@ -233,6 +277,45 @@ export function Settings({ client }: { client: StudioApi }) {
       <div className="settings__save">
         <Button variant="primary" onClick={() => void saveSettings()}>Save settings</Button>
       </div>
-    </main>
+          </>
+        )}
+      </main>
+      <StatusBar
+        left={<><span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Local settings</span><span>API keys stay on this machine</span></>}
+        right={<span>Mintdit Studio</span>}
+      />
+      {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
+    </div>
+  );
+}
+
+function AppearanceSection({
+  theme,
+  onTheme,
+}: {
+  theme: 'dark' | 'light';
+  onTheme: (theme: 'dark' | 'light') => void;
+}) {
+  return (
+    <section className="settings__section" aria-label="Appearance">
+      <div className="settings__section-head">
+        <div>
+          <h2>Appearance</h2>
+          <p>Use a light cutting room or a dim one. The choice follows you between visits.</p>
+        </div>
+      </div>
+      <div className="theme-choice" role="group" aria-label="Theme">
+        <button type="button" className="theme-choice__option" aria-pressed={theme === 'dark'} onClick={() => onTheme('dark')}>
+          <span className="theme-choice__swatch theme-choice__swatch--dark" aria-hidden="true" />
+          <span>Dark</span>
+          {theme === 'dark' ? <Icon name="check" size={13} /> : null}
+        </button>
+        <button type="button" className="theme-choice__option" aria-pressed={theme === 'light'} onClick={() => onTheme('light')}>
+          <span className="theme-choice__swatch theme-choice__swatch--light" aria-hidden="true" />
+          <span>Light</span>
+          {theme === 'light' ? <Icon name="check" size={13} /> : null}
+        </button>
+      </div>
+    </section>
   );
 }
