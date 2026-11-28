@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import type { ProjectSummary } from '@mintdit/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
-import { ProjectCard } from '../components/ProjectCard.js';
+import { HelpDialog } from '../components/HelpDialog.js';
+import { Icon } from '../components/Icon.js';
+import { ProjectRow } from '../components/ProjectRow.js';
+import { SkipLink } from '../components/SkipLink.js';
+import { StatusBar } from '../app/StatusBar.js';
+import { StudioMenu, type Menu } from '../app/StudioMenu.js';
+import { StudioTitleBar } from '../app/StudioTitleBar.js';
+import { useTheme } from '../app/theme.js';
 import { NewProjectDialog } from './NewProjectDialog.js';
 
 function openProject(dir: string): void {
@@ -14,6 +21,8 @@ export function Home({ client }: { client: StudioApi }) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null);
+  const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
+  const { theme, toggle } = useTheme();
 
   useEffect(() => {
     let live = true;
@@ -44,48 +53,152 @@ export function Home({ client }: { client: StudioApi }) {
     }
   }
 
+  const menus: Menu[] = [
+    {
+      id: 'file',
+      label: 'File',
+      items: [
+        { label: 'New project', onSelect: () => setCreating(true) },
+        { separator: true },
+        { label: 'Settings', onSelect: () => { window.location.hash = '#/settings'; } },
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        {
+          label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
+          onSelect: toggle,
+        },
+      ],
+    },
+    {
+      id: 'help',
+      label: 'Help',
+      items: [
+        { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
+        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+      ],
+    },
+  ];
+
+  const count = projects?.length ?? 0;
+
   return (
-    <main className="home">
-      <header className="home__header">
-        <div>
-          <h1 className="home__title">Projects</h1>
-          <p className="home__subtitle">Every film in this Studio.</p>
-        </div>
-        <div className="home__actions">
-          <a className="button" href="#/settings">Settings</a>
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            New project
-          </Button>
-        </div>
-      </header>
+    <div className="studio">
+      <SkipLink target="main" label="Skip to project library" />
+      <StudioTitleBar context="Project library" meta="Local studio" />
+      <StudioMenu menus={menus} />
+      <div className="toolbar" role="toolbar" aria-label="Project actions">
+        <button type="button" className="toolbar__button toolbar__button--primary" onClick={() => setCreating(true)}>
+          <Icon name="plus" />
+          New film
+        </button>
+        <a className="toolbar__button" href="#/settings">
+          <Icon name="settings" />
+          Settings
+        </a>
+        <span className="toolbar__spacer" />
+        <span className="toolbar__note">{count} {count === 1 ? 'film' : 'films'}</span>
+      </div>
 
-      {error !== null ? (
-        <p className="home__error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {projects === null ? (
-        <p className="home__empty">Loading projects…</p>
-      ) : projects.length === 0 ? (
-        <div className="home__empty">
-          <div className="home__mark" aria-hidden="true">
-            ◆
+      <main className="home" id="main" tabIndex={-1}>
+        <section className="start" aria-label="Start a film">
+          <div className="start__wordmark">
+            <img src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
+            <span>mintdit</span>
           </div>
-          <p>No films yet. Start one and give it a name.</p>
-        </div>
-      ) : (
-        <div className="home__grid">
-          {projects.map((project) => (
-            <ProjectCard
-              key={project.dir}
-              project={project}
-              onOpen={() => openProject(project.dir)}
-              onDelete={() => setPendingDelete(project)}
-            />
-          ))}
-        </div>
-      )}
+          <h1 className="start__headline">Your next cut starts here.</h1>
+          <p className="start__lede">
+            A quiet, local editing room for films, cuts and captions. Everything stays on this machine.
+          </p>
+          <div className="start__actions">
+            <button type="button" className="button button--primary button--block" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              New project
+            </button>
+            <a className="button button--block" href="#/settings">
+              <Icon name="settings" />
+              Providers and keys
+            </a>
+          </div>
+          <div className="start__links">
+            <button type="button" onClick={() => setHelp('shortcuts')}>
+              <Icon name="keyboard" />
+              Keyboard shortcuts
+            </button>
+            <button type="button" onClick={() => setHelp('about')}>
+              <Icon name="info" />
+              About this preview
+            </button>
+          </div>
+          <p className="start__note">Projects live in this Studio.<br />Revision-safe · saved locally.</p>
+        </section>
+
+        <section className="recent" aria-label="Recent films">
+          <header className="recent__head">
+            <div>
+              <h2>Recent films</h2>
+              <p>Pick up where you left off.</p>
+            </div>
+            <span className="recent__count">{count} {count === 1 ? 'project' : 'projects'}</span>
+          </header>
+
+          {error !== null ? <p className="home__error" role="alert">{error}</p> : null}
+
+          {projects === null ? (
+            <p className="panel-hint">Loading projects…</p>
+          ) : projects.length === 0 ? (
+            <div className="recent__empty">
+              <img src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+              <p>No films yet. Start one and give it a name.</p>
+              <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
+                Start your first film
+              </button>
+            </div>
+          ) : (
+            <div className="projects__wrap">
+              <table className="projects">
+                <caption className="sr-only">Recent films</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Duration</th>
+                    <th scope="col">Modified</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((project) => (
+                    <ProjectRow
+                      key={project.dir}
+                      project={project}
+                      onOpen={() => openProject(project.dir)}
+                      onDelete={() => setPendingDelete(project)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <p className="recent__note">
+            New here? Start a project, then add footage from the Media Pool. Nothing uploads to a cloud.
+          </p>
+        </section>
+      </main>
+
+      <StatusBar
+        left={
+          <>
+            <span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Studio ready</span>
+            <span>{count} {count === 1 ? 'film' : 'films'}</span>
+            <span>Local only</span>
+          </>
+        }
+        right={<span>Technical preview</span>}
+      />
 
       {creating ? (
         <NewProjectDialog
@@ -105,7 +218,9 @@ export function Home({ client }: { client: StudioApi }) {
           onConfirm={() => void remove(pendingDelete)}
         />
       ) : null}
-    </main>
+
+      {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
+    </div>
   );
 }
 
