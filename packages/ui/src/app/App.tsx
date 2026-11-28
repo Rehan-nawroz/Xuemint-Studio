@@ -13,6 +13,7 @@ import { Inspector } from '../inspector/Inspector.js';
 import { CaptionsPanel } from '../captions/CaptionsPanel.js';
 import { HistoryPanel } from '../history/HistoryPanel.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
+import { SkipLink } from '../components/SkipLink.js';
 import { ExportPanel } from '../export/ExportPanel.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
@@ -50,6 +51,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
 
   return (
     <div className="shell">
+      <SkipLink />
       <header className="shell__header">
         <h1 className="shell__title">{project?.name ?? (status === 'error' ? 'Project' : 'Loading…')}</h1>
         <div className="shell__actions">
@@ -74,15 +76,15 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         </div>
       ) : (
         <>
-          <main className="shell__body">
-            <aside className="panel" data-testid="media-placeholder">
+          <main className="shell__body" id="editor-main" tabIndex={-1}>
+            <aside className="panel" aria-label="Media" data-testid="media-placeholder">
               <MediaPool store={store} dir={dir} />
             </aside>
             <section className="panel panel--stage" data-testid="stage-placeholder">
               <Stage store={store} dir={dir} />
               <Transport store={store} />
             </section>
-            <aside className="panel" data-testid="inspector-placeholder">
+            <aside className="panel" aria-label="Inspector and panels" data-testid="inspector-placeholder">
               <Inspector store={store} />
               <CaptionsPanel store={store} dir={dir} />
               <HistoryPanel store={store} />
