@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
+import type { ModelProvider } from '@mintdit/agent';
 import { ProjectStore } from '@mintdit/core';
 import { probeMedia, subtitles } from '@mintdit/render';
 import { readJson, sendJson } from './body.js';
@@ -20,6 +21,9 @@ import { RenderQueue } from './jobs.js';
 import { addRender, addStill, sendJobEvents } from './routes/renders.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
+import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
+import { addChatRoutes } from './routes/chat.js';
+import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
 
 export type StartOptions = {
   root: string;
@@ -28,6 +32,8 @@ export type StartOptions = {
   token?: string;
   uiDir?: string;
   version: string;
+  /** Tests inject a scripted model; the Studio otherwise reads the configured provider. */
+  providerFactory?: ProviderFactory;
 };
 
 export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
@@ -38,6 +44,8 @@ const DEFAULT_PORT = 4321;
 function statusFor(code: MintditErrorCode): number {
   if (code === 'UNAUTHORIZED') return 401;
   if (code === 'FORBIDDEN_HOST') return 403;
+  if (code === 'PROVIDER_MISSING') return 400;
+  if (code === 'PROVIDER_ERROR') return 502;
   if (code === 'STALE_REVISION' || code === 'TURN_IN_PROGRESS' || code === 'PROJECT_LOCKED') return 409;
   if (code === 'NOTHING_TO_UNDO' || code === 'NOTHING_TO_REDO') return 409;
   if (code === 'OVERLAP' || code === 'TRACK_LOCKED' || code === 'TRACK_NOT_EMPTY' || code === 'ASSET_IN_USE') return 409;
@@ -124,6 +132,16 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       // A store that never opened holds no lock.
     }
   }
+
+  const settingsPath = join(root, '.mintdit', 'settings.json');
+  const secretsPath = join(root, '.mintdit', 'secrets.json');
+  const chat = new ChatService({
+    root,
+    settingsPath,
+    secretsPath,
+    openStore,
+    providerFactory: options.providerFactory ?? studioProviderFactory(root),
+  });
 
   const router = new Router();
   router.add('GET', '/api/health', async ({ res }) => {
@@ -274,6 +292,20 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     sendJson(res, 200, { history: historyOf(await openStore(params.dir!), limit) });
   });
 
+  addChatRoutes(router, chat);
+  router.add('GET', '/api/providers', async ({ res }) => {
+    await listProviders(root, res);
+  });
+  router.add('PUT', '/api/providers/:id', async ({ res, params, body }) => {
+    await putProvider(root, params.id!, await body(), res);
+  });
+  router.add('DELETE', '/api/providers/:id', async ({ res, params }) => {
+    await deleteProvider(root, params.id!, res);
+  });
+  router.add('PUT', '/api/settings', async ({ res, body }) => {
+    await putSettings(root, await body(), res);
+  });
+
   function assertMutation(req: IncomingMessage): void {
     if (req.headers['x-mintdit-studio'] !== '1') {
       throw new MintditError('FORBIDDEN_HOST', 'A Studio mutation must carry the X-Mintdit-Studio header.', { reason: 'header' });
@@ -345,6 +377,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     closing ??= (async () => {
+      chat.close();
       renders.shutdown();
       server.closeAllConnections();
       await new Promise<void>((resolveClose) => {
