@@ -56,7 +56,7 @@ export const trackAdd = defineOp<TrackAddArgs>({
         { requestedIndex: index, tracks: project.tracks.length },
       );
     }
-    const track: Track = { id, kind: args.kind, clips: [] };
+    const track: Track = { id, kind: args.kind, clips: [], name: '', locked: false, hidden: false, muted: false, caption: null };
     const tracks = [...project.tracks];
     tracks.splice(index, 0, track);
     return { ...project, tracks };
