@@ -1,0 +1,172 @@
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ProjectStore } from '@mintdit/core';
+import { opNames } from '@mintdit/core';
+import { renderProject } from '@mintdit/render';
+import { parseProject, serializeProject } from '@mintdit/schema';
+import { createServer, type ServerDeps } from '../src/server.js';
+import { toolName } from '../src/tools.js';
+
+const stubProbe = async () => ({ kind: 'video' as const, duration: 10, width: 320, height: 180 });
+
+type Harness = { client: Client; close(): Promise<void> };
+
+let root: string;
+let dir: string;
+let harness: Harness;
+
+const document = (revision = 0) =>
+  parseProject({
+    schemaVersion: 1,
+    id: 'prj_test',
+    name: 'Test film',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    tracks: [{ id: 'trk_v1', kind: 'video', clips: [] }],
+    assets: [{ id: 'ast_a', kind: 'video', path: 'assets/ast_a.mp4', duration: 10, width: 320, height: 180 }],
+    revision,
+    updatedAt: new Date(0).toISOString(),
+  });
+
+async function writeProject(path: string, project: ReturnType<typeof document>): Promise<void> {
+  await mkdir(join(path, 'assets'), { recursive: true });
+  await writeFile(join(path, 'assets', 'ast_a.mp4'), 'not real media');
+  await writeFile(join(path, 'project.json'), serializeProject(project));
+}
+
+function text(result: unknown): string {
+  const content = (result as { content?: Array<{ type: string; text?: string }> }).content ?? [];
+  return content.find((part) => part.type === 'text')?.text ?? '';
+}
+
+async function connect(deps: ServerDeps): Promise<Harness> {
+  const server = createServer(deps);
+  const client = new Client({ name: 'mintdit-test', version: '0.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  return {
+    client,
+    close: async () => {
+      await client.close();
+      await server.close();
+    },
+  };
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'mintdit mcp '));
+  dir = join(root, 'film');
+  await writeProject(dir, document());
+  harness = await connect({
+    storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+    render: renderProject,
+    version: '0.0.0',
+    author: { kind: 'agent', name: 'test' },
+  });
+});
+
+afterEach(async () => {
+  await harness.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('the MCP surface', () => {
+  it('maps an operation name to a tool name', () => {
+    expect(toolName('clip.setText')).toBe('clip_set_text');
+    expect(toolName('clip.split')).toBe('clip_split');
+  });
+
+  it('lists a tool per operation plus the three project tools', async () => {
+    const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
+    const expected = [...opNames().map(toolName), 'project_read', 'project_render', 'project_undo'];
+    expect(names.sort()).toEqual(expected.sort());
+  });
+
+  it('adds a clip through the operation layer and bumps the revision', async () => {
+    const response = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 },
+    });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { project: { tracks: Array<{ clips: unknown[] }> } } };
+    expect(body).toMatchObject({ ok: true, revision: 1 });
+    expect(body.data.project.tracks[0]!.clips).toHaveLength(1);
+  });
+
+  it('returns STALE_REVISION as a tool error with the current revision', async () => {
+    await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 },
+    });
+    const response = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, baseRevision: 0, trackId: 'trk_v1', start: 0, duration: 1 },
+    });
+    expect(response.isError).toBe(true);
+    const body = JSON.parse(text(response)) as { ok: boolean; code: string; details: { currentRevision: number } };
+    expect(body).toMatchObject({ ok: false, code: 'STALE_REVISION', details: { currentRevision: 1 } });
+  });
+
+  it('reads the document without changing it', async () => {
+    const response = await harness.client.callTool({ name: 'project_read', arguments: { project: dir } });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { project: { id: string } } };
+    expect(body).toMatchObject({ ok: true, revision: 0, data: { project: { id: 'prj_test' } } });
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools.find((tool) => tool.name === 'project_read')?.annotations).toMatchObject({ readOnlyHint: true });
+  });
+
+  it('marks only the deletions and the replacement as destructive', async () => {
+    const tools = (await harness.client.listTools()).tools;
+    const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
+    expect(destructive).toEqual(['clip_remove', 'project_replace', 'track_remove']);
+    expect(tools.every((tool) => tool.annotations?.readOnlyHint === (tool.name === 'project_read'))).toBe(true);
+  });
+
+  it('undoes the last change and then has nothing left to undo', async () => {
+    await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 },
+    });
+    const undone = await harness.client.callTool({ name: 'project_undo', arguments: { project: dir } });
+    expect(undone.isError).toBeFalsy();
+    const body = JSON.parse(text(undone)) as { ok: boolean; revision: number; data: { project: { tracks: Array<{ clips: unknown[] }> } } };
+    expect(body.data.project.tracks[0]!.clips).toHaveLength(0);
+    expect(body.revision).toBe(2);
+
+    const again = await harness.client.callTool({ name: 'project_undo', arguments: { project: dir } });
+    expect(again.isError).toBe(true);
+    expect(JSON.parse(text(again))).toMatchObject({ ok: false, code: 'NOTHING_TO_UNDO' });
+  });
+
+  it('renders the film to a file', async () => {
+    const captionDir = join(root, 'captions');
+    const captionProject = parseProject({
+      schemaVersion: 1,
+      id: 'prj_caption',
+      name: 'Caption film',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      tracks: [{ id: 'trk_c', kind: 'caption', clips: [{ id: 'clp_c', start: 0, duration: 1, text: { value: 'Hello', align: 'center', fontSize: 32, color: '#FFFFFF' } }] }],
+      assets: [],
+      revision: 0,
+      updatedAt: new Date(0).toISOString(),
+    });
+    await mkdir(captionDir, { recursive: true });
+    await writeFile(join(captionDir, 'project.json'), serializeProject(captionProject));
+
+    const response = await harness.client.callTool({ name: 'project_render', arguments: { project: captionDir } });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { out: string; frames: number; duration: number } };
+    expect(body).toMatchObject({ ok: true, revision: 0, data: { frames: 10 } });
+    expect((await stat(body.data.out)).size).toBeGreaterThan(0);
+  });
+});
