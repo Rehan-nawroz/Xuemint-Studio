@@ -1,0 +1,187 @@
+import { ClipTextSchema, MintditError, newId, type Clip, type ClipText } from '@mintdit/schema';
+import { z } from 'zod';
+import { assertClipFitsTrack, findClip, findTrack, withTrack } from './lookup.js';
+import { defineOp } from './registry.js';
+import { assertNoOverlap } from './track.js';
+
+const COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+function sorted(clips: Clip[]): Clip[] {
+  return [...clips].sort((a, b) => a.start - b.start);
+}
+
+export const clipMoveArgs = z
+  .object({
+    clipId: z.string().min(1),
+    start: z.number().finite().nonnegative(),
+    toTrackId: z.string().min(1).optional(),
+  })
+  .strict();
+
+export type ClipMoveArgs = z.infer<typeof clipMoveArgs>;
+
+/** Move keeps duration and source in point, so the picture does not jump. */
+export const clipMove = defineOp<ClipMoveArgs>({
+  name: 'clip.move',
+  description: 'Move a clip to a new start time, keeping its duration and its source in point.',
+  schema: clipMoveArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args) {
+    const { clip, track: source } = findClip(project, args.clipId);
+    const target = args.toTrackId ? findTrack(project, args.toTrackId) : source;
+    const moved: Clip = { ...clip, start: args.start };
+    assertClipFitsTrack(project, target, moved);
+    assertNoOverlap(target, moved);
+
+    if (target.id === source.id) {
+      const clips = sorted(source.clips.map((candidate) => (candidate.id === clip.id ? moved : candidate)));
+      return withTrack(project, target.id, (track) => ({ ...track, clips }));
+    }
+    return {
+      ...project,
+      tracks: project.tracks.map((track) =>
+        track.id === source.id
+          ? { ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) }
+          : track.id === target.id
+            ? { ...track, clips: sorted([...track.clips, moved]) }
+            : track,
+      ),
+    };
+  },
+});
+
+export const clipTrimArgs = z
+  .object({
+    clipId: z.string().min(1),
+    start: z.number().finite().nonnegative().optional(),
+    duration: z.number().finite().nonnegative().optional(),
+  })
+  .strict()
+  .refine((args) => args.start !== undefined || args.duration !== undefined, {
+    message: 'pass start, duration, or both',
+  });
+
+export type ClipTrimArgs = z.infer<typeof clipTrimArgs>;
+
+/**
+ * Trimming the head by delta moves `start` later and `in` deeper into the source by the same
+ * amount, which is what keeps picture and sound in sync. A negative delta extends the head,
+ * which only works while there is material left before `in`.
+ */
+export const clipTrim = defineOp<ClipTrimArgs>({
+  name: 'clip.trim',
+  description: 'Change where a clip starts on the timeline or how long it runs, keeping sound in sync.',
+  schema: clipTrimArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    const start = args.start ?? clip.start;
+    const head = (start - clip.start) * clip.speed;
+    const inPoint = clip.in + head;
+    const duration = args.duration ?? clip.duration - (start - clip.start);
+
+    if (duration <= 0) {
+      throw new MintditError('INVALID_DURATION', `Trim would leave clip ${clip.id} ${duration}s long; a clip must stay longer than 0 s.`, {
+        clipId: clip.id,
+        duration,
+      });
+    }
+    if (inPoint < 0) {
+      throw new MintditError('INVALID_DURATION', `Trim would start clip ${clip.id} ${Math.abs(inPoint)}s before its source begins; there is no material there.`, {
+        clipId: clip.id,
+        in: inPoint,
+      });
+    }
+
+    const trimmed: Clip = { ...clip, start, duration, in: inPoint };
+    assertNoOverlap(track, trimmed);
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: sorted(candidate.clips.map((other) => (other.id === clip.id ? trimmed : other))),
+    }));
+  },
+});
+
+export const clipSplitArgs = z.object({ clipId: z.string().min(1), at: z.number().finite() }).strict();
+
+export type ClipSplitArgs = z.infer<typeof clipSplitArgs>;
+
+/**
+ * Splitting cuts at a timeline time strictly inside the clip. Both halves stay inside the
+ * original slot, so they cannot overlap anything the clip did not already overlap.
+ */
+export const clipSplit = defineOp<ClipSplitArgs>({
+  name: 'clip.split',
+  description: 'Cut a clip in two at a timeline time strictly inside it.',
+  schema: clipSplitArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    const end = clip.start + clip.duration;
+    if (!(args.at > clip.start && args.at < end)) {
+      throw new MintditError('SPLIT_OUTSIDE_CLIP', `Split point ${args.at}s must sit strictly inside clip ${clip.id} [${clip.start}, ${end})s.`, {
+        clipId: clip.id,
+        at: args.at,
+        start: clip.start,
+        end,
+      });
+    }
+    const head = args.at - clip.start;
+    const first: Clip = { ...clip, duration: head };
+    const second: Clip = {
+      ...clip,
+      id: newId('clp'),
+      start: args.at,
+      in: clip.in + head * clip.speed,
+      duration: clip.duration - head,
+    };
+    const clips = sorted(track.clips.flatMap((candidate) => (candidate.id === clip.id ? [first, second] : [candidate])));
+    return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
+  },
+});
+
+export const clipSetTextArgs = z
+  .object({
+    clipId: z.string().min(1),
+    value: z.string(),
+    align: z.enum(['left', 'center', 'right']).optional(),
+    fontSize: z.number().finite().positive().max(400).optional(),
+    color: z.string().regex(COLOR).optional(),
+  })
+  .strict();
+
+export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
+
+export const clipSetText = defineOp<ClipSetTextArgs>({
+  name: 'clip.setText',
+  description: 'Rewrite the words of a text clip, and optionally its alignment, size or colour.',
+  schema: clipSetTextArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    if (!clip.text) {
+      throw new MintditError('NOT_TEXT_CLIP', `Clip ${clip.id} has no text block; only text clips can be edited.`, {
+        clipId: clip.id,
+      });
+    }
+    const merged: ClipText = { ...clip.text, value: args.value };
+    if (args.align !== undefined) merged.align = args.align;
+    if (args.fontSize !== undefined) merged.fontSize = args.fontSize;
+    if (args.color !== undefined) merged.color = args.color;
+    const parsed = ClipTextSchema.safeParse(merged);
+    if (!parsed.success) {
+      throw new MintditError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, text: parsed.data } : other)),
+    }));
+  },
+});
