@@ -1,9 +1,15 @@
-import type { Clip, ClipText, Project } from '@mintdit/schema';
+import { CaptionStyleSchema, type CaptionStyle, type Clip, type ClipText, type Project, type Track } from '@mintdit/schema';
 
 export type AssOptions = { width: number; height: number };
 
-/* ASS alignment: 1 is bottom left, 2 bottom centre, 3 bottom right. */
-const ALIGNMENT: Record<ClipText['align'], number> = { left: 1, center: 2, right: 3 };
+/* ASS alignment is a 3×3 grid numbered from the bottom left, so the row comes from the track's
+   vertical position and the column from the clip's align. */
+const ROW: Record<CaptionStyle['position'], number> = { bottom: 0, center: 1, top: 2 };
+const COLUMN: Record<ClipText['align'], number> = { left: 0, center: 1, right: 2 };
+
+function alignment(style: CaptionStyle, align: ClipText['align']): number {
+  return ROW[style.position] * 3 + COLUMN[align] + 1;
+}
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -34,20 +40,68 @@ export function escapeAssText(value: string): string {
   return value.replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/\r?\n/g, '\\N');
 }
 
-function captionClips(project: Project): Array<Clip & { text: ClipText }> {
-  return project.tracks
-    .flatMap((track) => track.clips)
-    .filter((clip): clip is Clip & { text: ClipText } => clip.text !== null)
-    .sort((a, b) => a.start - b.start);
+/** One `Style:` line; a box swaps the outline for a filled backing in the box colour. */
+export function styleLine(name: string, style: CaptionStyle): string {
+  const border = style.box ? 3 : 1;
+  const back = style.box ? style.boxColor : style.outlineColor;
+  return [
+    `Style: ${name}`,
+    style.fontFamily,
+    String(style.fontSize),
+    assColor(style.color),
+    assColor(style.color),
+    assColor(style.outlineColor),
+    assColor(back),
+    '0,0,0,0,100,100,0,0',
+    String(border),
+    String(style.outlineWidth),
+    String(style.shadow),
+    String(alignment(style, 'center')),
+    String(style.margin),
+    String(style.margin),
+    String(style.margin),
+    '1',
+  ].join(',');
+}
+
+type Cue = { clip: Clip & { text: ClipText }; track: Track; style: CaptionStyle; name: string };
+
+function cuesOf(project: Project): Cue[] {
+  const cues: Cue[] = [];
+  project.tracks.forEach((track, index) => {
+    if (track.hidden) return;
+    const style = track.caption ?? CaptionStyleSchema.parse({});
+    const name = `T${index}`;
+    for (const clip of track.clips) {
+      if (clip.text !== null) cues.push({ clip: clip as Clip & { text: ClipText }, track, style, name });
+    }
+  });
+  return cues.sort((a, b) => a.clip.start - b.clip.start);
+}
+
+/** A line overrides only the parts of its own track's style that it changed. */
+function dialogue(cue: Cue): string {
+  const { clip, style, name } = cue;
+  const text = clip.text;
+  const overrides: string[] = [];
+  const clipAlignment = alignment(style, text.align);
+  if (clipAlignment !== alignment(style, 'center')) overrides.push(`\\an${clipAlignment}`);
+  if (text.fontSize !== style.fontSize) overrides.push(`\\fs${text.fontSize}`);
+  if (text.color !== style.color) overrides.push(`\\c${assColor(text.color)}&`);
+  const body = escapeAssText(text.value);
+  const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
+  return `Dialogue: 0,${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
 }
 
 /**
- * One ASS document for the whole film. The first caption sets the default style; a line that
- * differs overrides only what it changed, so the common case stays readable.
+ * One ASS document for the whole film. Every track with captions gets a style named for its
+ * index, so two tracks can be styled (and positioned) independently.
  */
 export function captionsToAss(project: Project, opts: AssOptions): string {
-  const captions = captionClips(project);
-  const style: ClipText = captions[0]?.text ?? { value: '', align: 'center', fontSize: 48, color: '#FFFFFF' };
+  const cues = cuesOf(project);
+  const styles = new Map<string, { name: string; style: CaptionStyle }>();
+  for (const cue of cues) styles.set(cue.track.id, { name: cue.name, style: cue.style });
+
   const header = [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -58,22 +112,11 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Default,Arial,${style.fontSize},${assColor(style.color)},&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,${ALIGNMENT[style.align]},10,10,10,1`,
+    ...[...styles.values()].map((entry) => styleLine(entry.name, entry.style)),
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
 
-  const lines = captions.map((clip) => {
-    const text = clip.text;
-    const overrides: string[] = [];
-    if (text.align !== style.align) overrides.push(`\\an${ALIGNMENT[text.align]}`);
-    if (text.fontSize !== style.fontSize) overrides.push(`\\fs${text.fontSize}`);
-    if (text.color !== style.color) overrides.push(`\\c${assColor(text.color)}&`);
-    const body = escapeAssText(text.value);
-    const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
-    return `Dialogue: 0,${assTime(clip.start)},${assTime(clip.start + clip.duration)},Default,,0,0,0,,${marked}`;
-  });
-
-  return [...header, ...lines, ''].join('\n');
+  return [...header, ...cues.map(dialogue), ''].join('\n');
 }
