@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import './setup.js';
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Settings } from '../src/pages/Settings.js';
+import type { StudioApi } from '../src/api/client.js';
+
+function fakeClient() {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const client = {
+    async get() {
+      return {
+        providers: [{ id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-test', hasSecret: true }],
+        defaultProvider: 'openai',
+        approveDestructive: false,
+        acp: [],
+      };
+    },
+    async post() { return undefined; },
+    async put(path: string, body?: unknown) {
+      calls.push({ method: 'PUT', path, body });
+      return { ok: true };
+    },
+    async del() { return undefined; },
+    sse() { return () => {}; },
+  } as StudioApi;
+  return { client, calls };
+}
+
+describe('Settings', () => {
+  it('masks a saved key and only sends it when changed', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    const key = await screen.findByLabelText('API key');
+    expect(key.getAttribute('placeholder')).toMatch(/saved/i);
+    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    const first = fake.calls.find((entry) => entry.path === 'api/providers/openai');
+    expect(first?.body).not.toHaveProperty('apiKey');
+    await userEvent.setup().type(key, 'sk-new');
+    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    const saved = fake.calls.filter((entry) => entry.path === 'api/providers/openai').at(-1);
+    expect(saved?.body).toMatchObject({ apiKey: 'sk-new' });
+  });
+
+  it('saves the destructive switch and ACP agents', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    await userEvent.setup().click(await screen.findByLabelText(/approve destructive/i));
+    await userEvent.setup().click(screen.getByRole('button', { name: /add acp agent/i }));
+    await userEvent.setup().type(screen.getByLabelText(/agent name/i), 'Mira');
+    await userEvent.setup().click(screen.getByRole('button', { name: /save settings/i }));
+    const saved = fake.calls.find((entry) => entry.path === 'api/settings');
+    expect(saved?.body).toMatchObject({ approveDestructive: true, acp: [{ name: 'Mira', command: '', args: [] }] });
+  });
+});
