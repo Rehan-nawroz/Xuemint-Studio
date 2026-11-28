@@ -7,6 +7,8 @@ import { ErrorBoundary } from '../components/ErrorBoundary.js';
 import { Toast } from '../components/Toast.js';
 import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
+import { Stage } from '../preview/Stage.js';
+import { Transport } from '../preview/Transport.js';
 import { useHashRoute } from './useHashRoute.js';
 
 export { parseHash } from './useHashRoute.js';
@@ -58,7 +60,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
               Media pool
             </aside>
             <section className="panel panel--stage" data-testid="stage-placeholder">
-              Stage
+              <Stage store={store} dir={dir} />
+              <Transport store={store} />
             </section>
             <aside className="panel" data-testid="inspector-placeholder">
               Inspector, captions and history
