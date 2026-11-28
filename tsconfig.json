@@ -8,6 +8,7 @@
     { "path": "./packages/mcp" },
     { "path": "./packages/agent" },
     { "path": "./packages/studio" },
-    { "path": "./packages/ui" }
+    { "path": "./packages/ui" },
+    { "path": "./packages/desktop" }
   ]
 }
