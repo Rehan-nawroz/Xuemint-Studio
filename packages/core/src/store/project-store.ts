@@ -21,6 +21,7 @@ export type AssetProbe = {
   duration: number | null;
   width: number | null;
   height: number | null;
+  hasAudio: boolean;
 };
 
 export type StoreOptions = { probe: (file: string) => Promise<AssetProbe> };
@@ -235,6 +236,7 @@ export class ProjectStore {
         duration: probe.duration,
         width: probe.width,
         height: probe.height,
+        hasAudio: probe.hasAudio,
       };
       const before = this.doc;
       const at = new Date().toISOString();
