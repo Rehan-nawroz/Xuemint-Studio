@@ -189,3 +189,90 @@ it('composes a caption track, a text clip and a text edit in one batch', () => {
   const clip = out.project.tracks.find((t) => t.id === 'trk_c1')!.clips[0]!;
   expect(clip.text).toMatchObject({ value: 'مرحبا 100%', align: 'center', fontSize: 48, color: '#FFFFFF' });
 });
+it('updates placement and fades in one batch', () => {
+  const out = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', x: 0.25, scale: 0.5, fadeIn: 0.2 } }],
+  });
+  expect(out.project.tracks[0]!.clips[0]).toMatchObject({ x: 0.25, scale: 0.5, fadeIn: 0.2, opacity: 1 });
+});
+
+it('refuses fades that outlast the clip', () => {
+  expect(() =>
+    applyBatch(fixture(), { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', fadeIn: 3, fadeOut: 2 } }] }),
+  ).toThrowError(
+    expect.objectContaining({ code: 'INVALID_ARGS', details: expect.objectContaining({ fadeIn: 3, fadeOut: 2, duration: 4 }) }),
+  );
+});
+
+it('refuses an update with no fields', () => {
+  expect(() => applyBatch(fixture(), { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a' } }] })).toThrowError(
+    expect.objectContaining({ code: 'INVALID_ARGS' }),
+  );
+});
+
+it('clamps both fades when a trim shortens the clip', () => {
+  const long = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', fadeIn: 2, fadeOut: 2 } }],
+  }).project;
+  const short = applyBatch(long, { author: A, ops: [{ op: 'clip.trim', args: { clipId: 'clp_a', duration: 2 } }] }).project;
+  expect(short.tracks[0]!.clips[0]).toMatchObject({ duration: 2, fadeIn: 2, fadeOut: 0 });
+});
+
+it('clamps both fades when a split cuts through them', () => {
+  const long = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', fadeIn: 2, fadeOut: 2 } }],
+  }).project;
+  const split = applyBatch(long, { author: A, ops: [{ op: 'clip.split', args: { clipId: 'clp_a', at: 1 } }] }).project;
+  const [first, second] = split.tracks[0]!.clips;
+  expect(first).toMatchObject({ duration: 1, fadeIn: 1, fadeOut: 0 });
+  expect(second).toMatchObject({ duration: 3, fadeIn: 2, fadeOut: 1 });
+});
+
+it('duplicates a clip after itself under a new id', () => {
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'clip.duplicate', args: { clipId: 'clp_b' } }] });
+  const clips = out.project.tracks[0]!.clips;
+  expect(clips).toHaveLength(3);
+  expect(clips[2]!.id).not.toBe('clp_b');
+  expect(clips[2]).toMatchObject({ start: 8, duration: 4, assetId: 'ast_1', x: 0.5, opacity: 1 });
+});
+
+it('refuses a duplicate placed on top of another clip', () => {
+  expect(() =>
+    applyBatch(fixture(), { author: A, ops: [{ op: 'clip.duplicate', args: { clipId: 'clp_b', start: 2 } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'OVERLAP' }));
+});
+
+it('refuses every clip edit on a locked track', () => {
+  const locked = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'track.update', args: { trackId: 'trk_v1', locked: true } }],
+  }).project;
+  const edits: OpInvocation[] = [
+    { op: 'clip.add', args: { trackId: 'trk_v1', assetId: 'ast_1', start: 9, duration: 1 } },
+    { op: 'clip.move', args: { clipId: 'clp_a', start: 1 } },
+    { op: 'clip.trim', args: { clipId: 'clp_a', duration: 2 } },
+    { op: 'clip.split', args: { clipId: 'clp_a', at: 2 } },
+    { op: 'clip.setText', args: { clipId: 'clp_a', value: 'x' } },
+    { op: 'clip.update', args: { clipId: 'clp_a', opacity: 0.5 } },
+    { op: 'clip.remove', args: { clipId: 'clp_a' } },
+    { op: 'clip.duplicate', args: { clipId: 'clp_a' } },
+  ];
+  for (const op of edits) {
+    expect(() => applyBatch(locked, { author: A, ops: [op] })).toThrowError(
+      expect.objectContaining({ code: 'TRACK_LOCKED', details: expect.objectContaining({ trackId: 'trk_v1' }) }),
+    );
+  }
+});
+
+it('refuses moving a clip onto a locked track', () => {
+  const locked = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'track.update', args: { trackId: 'trk_v2', locked: true } }],
+  }).project;
+  expect(() =>
+    applyBatch(locked, { author: A, ops: [{ op: 'clip.move', args: { clipId: 'clp_a', toTrackId: 'trk_v2', start: 0 } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'TRACK_LOCKED', details: expect.objectContaining({ trackId: 'trk_v2' }) }));
+});
