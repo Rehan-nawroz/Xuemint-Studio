@@ -4,6 +4,7 @@ import type { StoreApi } from 'zustand';
 import { newId, type Asset } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
 import { AssetCard } from './AssetCard.js';
+import { Icon } from '../components/Icon.js';
 import { useUpload, type UploadFile } from './useUpload.js';
 
 type TrackKind = 'video' | 'audio';
@@ -46,9 +47,14 @@ export function MediaPool({
   return (
     <section className="media-pool" aria-label="Media pool">
       <header className="media-pool__header">
-        <h3>Media</h3>
+        <div className="media-pool__title">
+          <Icon name="film" size={14} />
+          <h3>Media pool</h3>
+          <span className="media-pool__count">{project.assets.length}</span>
+        </div>
         <label className="media-pool__upload">
-          Upload
+          <Icon name="import" size={13} />
+          Import
           <input
             ref={uploadRef}
             data-testid="media-input"
@@ -71,7 +77,7 @@ export function MediaPool({
       {uploading ? <progress max={100} value={progress} aria-label="Upload progress" /> : null}
       {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
       <div className="media-pool__assets">
-        {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Upload a video, image or audio file.</p> : null}
+        {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Import a video, image or audio file.</p> : null}
         {KINDS.map((kind) =>
           project.assets.filter((asset) => (kind === 'audio' ? asset.kind === 'audio' : asset.kind !== 'audio')).map((asset) => (
             <AssetCard
