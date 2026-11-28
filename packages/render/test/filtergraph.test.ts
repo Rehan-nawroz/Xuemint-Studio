@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { atempoChain, compile, filmLength } from '../src/index.js';
-import { captionedProject, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
+import { captionedProject, caption, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
 
 describe('compile', () => {
   it('puts the background first and one input per used asset', () => {
@@ -33,6 +33,36 @@ describe('compile', () => {
     expect(graph).toContain('overlay=x=main_w*0.25-overlay_w/2');
     expect(graph).toContain('y=main_h*0.25-overlay_h/2');
     expect(graph).toContain('colorchannelmixer=aa=0.5');
+  });
+
+  const flagged = (flags: { hidden?: boolean; muted?: boolean }) =>
+    makeProject({
+      assets: [{ ...videoAsset, hasAudio: true }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          ...flags,
+          clips: [{ id: 'clp_f', assetId: 'ast_a', start: 0, duration: 2 }],
+        },
+      ],
+    });
+
+  it('draws nothing from a hidden track', () => {
+    const graph = compile(flagged({ hidden: true }), { projectDir: 'C:/p' });
+    expect(graph.filterComplex).not.toContain('overlay=');
+    expect(graph.maps).toEqual(['-map', '[vout]']);
+  });
+
+  it('keeps a muted track silent but visible', () => {
+    const graph = compile(flagged({ muted: true }), { projectDir: 'C:/p' });
+    expect(graph.maps).toEqual(['-map', '[vout]']);
+    expect(graph.filterComplex).toContain('overlay=');
+  });
+
+  it('draws no subtitles for a hidden caption track', () => {
+    const hidden = makeProject({ tracks: [{ ...caption('Hidden'), hidden: true }] });
+    expect(compile(hidden, { projectDir: 'C:/p' }).filterComplex).not.toContain('subtitles=');
   });
 
   it('fades a clip over absolute timeline time', () => {
@@ -128,7 +158,7 @@ describe('compile', () => {
 
   it('turns captions into one ASS file and a subtitles filter', () => {
     const c = compile(captionedProject, { projectDir: 'C:/p' });
-    expect(c.ass).toContain('Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Hello');
+    expect(c.ass).toContain('Dialogue: 0,0:00:01.00,0:00:03.50,T0,,0,0,0,,Hello');
     expect(c.filterComplex).toContain("subtitles='C\\:/p/.mintdit/captions.ass'[vout]");
   });
 
