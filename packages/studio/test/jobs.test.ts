@@ -1,0 +1,169 @@
+import { execFile } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { parseProject, type JobEvent } from '@mintdit/schema';
+import { resolveFfmpeg } from '@mintdit/render';
+import { RenderQueue } from '../src/jobs.js';
+import { boot, call, createProject, stop, type Boot } from './helpers.js';
+import { makeClip } from './media-fixtures.js';
+
+const run = promisify(execFile);
+let studio: Boot;
+let root: string;
+let bin: string;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'mintdit jobs '));
+  bin = (await resolveFfmpeg()).ffprobe;
+});
+
+afterEach(async () => {
+  if (studio !== undefined) await stop(studio);
+});
+
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+function upload(target: Boot, path: string, file: string): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      `${target.studio.url}${path}`,
+      {
+        method: 'PUT',
+        headers: {
+          cookie: target.cookie,
+          'x-mintdit-studio': '1',
+          'content-type': 'application/octet-stream',
+          'transfer-encoding': 'chunked',
+        },
+      },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => { body += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: body === '' ? null : JSON.parse(body) }));
+      },
+    );
+    req.on('error', reject);
+    createReadStream(file).pipe(req);
+  });
+}
+
+async function projectWithClip(): Promise<string> {
+  studio = await boot();
+  await createProject(studio, 'Trip');
+  const file = join(root, `clip-${Date.now()}.mp4`);
+  await makeClip(file, 'video');
+  const uploaded = await upload(studio, 'api/projects/trip/assets?name=clip.mp4', file);
+  expect(uploaded.status).toBe(201);
+  const assetId = uploaded.body.asset.id as string;
+  const ops = await call(studio, 'POST', 'api/projects/trip/ops', {
+    ops: [
+      { op: 'track.add', args: { id: 'trk_v', kind: 'video' } },
+      { op: 'clip.add', args: { trackId: 'trk_v', assetId, start: 0, duration: 1 } },
+    ],
+  });
+  expect(ops.status).toBe(200);
+  return assetId;
+}
+
+async function collectEvents(url: string, cookie: string): Promise<JobEvent[]> {
+  const response = await fetch(url, { headers: { cookie } });
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  return text
+    .split('\n\n')
+    .map((block) => block.trim())
+    .filter((block) => block.startsWith('data: '))
+    .map((block) => JSON.parse(block.slice('data: '.length)) as JobEvent);
+}
+
+async function dimensions(file: string): Promise<{ width: number; height: number }> {
+  const { stdout } = await run(bin, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', file]);
+  const parsed = JSON.parse(stdout) as { streams: Array<{ width: number; height: number }> };
+  return { width: parsed.streams[0]!.width, height: parsed.streams[0]!.height };
+}
+
+describe('render jobs', () => {
+  it('renders to the chosen preset and reports frames', async () => {
+    await projectWithClip();
+    const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '720p' });
+    expect(created.status).toBe(202);
+    expect(created.body.jobId).toMatch(/^job_/);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${created.body.jobId}/events`, studio.cookie);
+    expect(events.some((event) => event.type === 'progress')).toBe(true);
+    const done = events.at(-1);
+    expect(done).toMatchObject({ type: 'done' });
+    if (done?.type !== 'done') throw new Error('no done event');
+    expect(done.frames).toBeGreaterThan(0);
+    expect(await dimensions(done.path)).toEqual({ width: 1280, height: 720 });
+    const replay = await collectEvents(`${studio.studio.url}api/jobs/${created.body.jobId}/events`, studio.cookie);
+    expect(replay).toContainEqual(done);
+  }, 120_000);
+
+  it('cancels a running render and keeps no partial file', async () => {
+    await projectWithClip();
+    const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '1080p' });
+    expect(created.status).toBe(202);
+    const cancelled = await call(studio, 'DELETE', `api/jobs/${created.body.jobId}`);
+    expect(cancelled.status).toBe(200);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${created.body.jobId}/events`, studio.cookie);
+    expect(events).toContainEqual({ type: 'cancelled' });
+    const out = join(studio.root, 'trip', 'out');
+    let files: string[] = [];
+    try {
+      files = await readdir(out);
+    } catch {
+      await mkdir(out, { recursive: true });
+    }
+    expect(files.filter((name) => name.endsWith('.mp4'))).toHaveLength(0);
+  }, 120_000);
+
+  it('exports a poster at a time', async () => {
+    await projectWithClip();
+    const poster = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5 });
+    expect(poster.status).toBe(201);
+    expect(poster.body.path).toMatch(/out[\\/]still-.*\.png$/);
+    expect((await stat(poster.body.path)).isFile()).toBe(true);
+  }, 120_000);
+
+  it('answers 404 for a job that was never queued', async () => {
+    studio = await boot();
+    const missing = await call(studio, 'GET', 'api/jobs/job_nope/events');
+    expect(missing.status).toBe(404);
+  });
+});
+
+describe('job retention', () => {
+  it('keeps a finished job only for the retention window', async () => {
+    const queue = new RenderQueue({
+      retentionMs: 10,
+      render: async (_project, options) => ({ outPath: options.outPath, duration: 0, frames: 0 }),
+    });
+    const project = parseProject({
+      schemaVersion: 2,
+      id: 'prj_retention',
+      name: 'Retention',
+      width: 320,
+      height: 180,
+      fps: 30,
+      background: '#000000',
+      revision: 1,
+      updatedAt: '2026-11-29T00:00:00.000Z',
+      assets: [],
+      tracks: [],
+    });
+    const job = queue.add({ project, projectDir: root, name: 'retention' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(queue.get(job.id)?.status).toBe('done');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(queue.get(job.id)).toBeUndefined();
+    queue.shutdown();
+  });
+});
