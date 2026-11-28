@@ -49,7 +49,7 @@ describe('App routes', () => {
 
   it('shows the project home at the root route', () => {
     render(<App client={client()} />);
-    expect(screen.getByRole('heading', { name: /projects/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /your next cut/i })).toBeInTheDocument();
   });
 
   it('opens the editor shell for a project route', async () => {
