@@ -8,7 +8,13 @@ import { ProjectStore, type AssetProbe } from '../src/index.js';
 const A = { kind: 'agent', name: 'claude' } as const;
 
 /* Real probing lives in the render package; the store only needs the shape. */
-const stubProbe = async (_file: string): Promise<AssetProbe> => ({ kind: 'video', duration: 4, width: 320, height: 180 });
+const stubProbe = async (_file: string): Promise<AssetProbe> => ({
+  kind: 'video',
+  duration: 4,
+  width: 320,
+  height: 180,
+  hasAudio: false,
+});
 
 let fixtures: string;
 let parents: string[] = [];
@@ -115,6 +121,7 @@ it('imports an asset under its id and keeps the extension', async () => {
   const asset = await store.importAsset(join(fixtures, 'my clip 1.mp4'));
   expect(asset.path).toMatch(/^assets\/ast_[0-9a-z]{8}\.mp4$/);
   expect(asset.kind).toBe('video');
+  expect(asset.hasAudio).toBe(false);
   expect(await readdir(join(tmp, 'assets'))).toEqual([basename(asset.path)]);
   const onDisk = await readDoc(tmp);
   expect(onDisk.assets).toEqual([asset]);
