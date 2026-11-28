@@ -1,6 +1,14 @@
-import { ClipTextSchema, MintditError, newId, type Clip, type ClipText } from '@mintdit/schema';
+import { ClipSchema, ClipTextSchema, MintditError, newId, type Clip, type ClipText } from '@mintdit/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, findClip, findTrack, withTrack } from './lookup.js';
+import {
+  assertClipFitsTrack,
+  assertFades,
+  assertTrackEditable,
+  clampFades,
+  findClip,
+  findTrack,
+  withTrack,
+} from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
@@ -29,7 +37,9 @@ export const clipMove = defineOp<ClipMoveArgs>({
   destructive: false,
   apply(project, args) {
     const { clip, track: source } = findClip(project, args.clipId);
+    assertTrackEditable(source);
     const target = args.toTrackId ? findTrack(project, args.toTrackId) : source;
+    if (target.id !== source.id) assertTrackEditable(target);
     const moved: Clip = { ...clip, start: args.start };
     assertClipFitsTrack(project, target, moved);
     assertNoOverlap(target, moved);
@@ -77,6 +87,7 @@ export const clipTrim = defineOp<ClipTrimArgs>({
   destructive: false,
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
     const start = args.start ?? clip.start;
     const head = (start - clip.start) * clip.speed;
     const inPoint = clip.in + head;
@@ -95,7 +106,7 @@ export const clipTrim = defineOp<ClipTrimArgs>({
       });
     }
 
-    const trimmed: Clip = { ...clip, start, duration, in: inPoint };
+    const trimmed = clampFades({ ...clip, start, duration, in: inPoint }, duration);
     assertNoOverlap(track, trimmed);
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
@@ -120,6 +131,7 @@ export const clipSplit = defineOp<ClipSplitArgs>({
   destructive: false,
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
     const end = clip.start + clip.duration;
     if (!(args.at > clip.start && args.at < end)) {
       throw new MintditError('SPLIT_OUTSIDE_CLIP', `Split point ${args.at}s must sit strictly inside clip ${clip.id} [${clip.start}, ${end})s.`, {
@@ -130,14 +142,12 @@ export const clipSplit = defineOp<ClipSplitArgs>({
       });
     }
     const head = args.at - clip.start;
-    const first: Clip = { ...clip, duration: head };
-    const second: Clip = {
-      ...clip,
-      id: newId('clp'),
-      start: args.at,
-      in: clip.in + head * clip.speed,
-      duration: clip.duration - head,
-    };
+    const tail = clip.duration - head;
+    const first = clampFades({ ...clip, duration: head }, head);
+    const second = clampFades(
+      { ...clip, id: newId('clp'), start: args.at, in: clip.in + head * clip.speed, duration: tail },
+      tail,
+    );
     const clips = sorted(track.clips.flatMap((candidate) => (candidate.id === clip.id ? [first, second] : [candidate])));
     return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
   },
@@ -163,6 +173,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
   destructive: false,
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
     if (!clip.text) {
       throw new MintditError('NOT_TEXT_CLIP', `Clip ${clip.id} has no text block; only text clips can be edited.`, {
         clipId: clip.id,
@@ -182,6 +193,40 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, text: parsed.data } : other)),
+    }));
+  },
+});
+
+export const clipDuplicateArgs = z
+  .object({ clipId: z.string().min(1), start: z.number().finite().nonnegative().optional() })
+  .strict();
+
+export type ClipDuplicateArgs = z.infer<typeof clipDuplicateArgs>;
+
+/** A copy keeps every field, including placement and fades, and lands after the clip by default. */
+export const clipDuplicate = defineOp<ClipDuplicateArgs>({
+  name: 'clip.duplicate',
+  description: 'Copy a clip with every one of its fields and place the copy after it, or at a start time you give.',
+  schema: clipDuplicateArgs,
+  readOnly: false,
+  destructive: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
+    const start = args.start ?? clip.start + clip.duration;
+    const parsed = ClipSchema.safeParse({ ...clip, id: newId('clp'), start });
+    if (!parsed.success) {
+      throw new MintditError('INVALID_ARGS', `Invalid clip copy: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    assertClipFitsTrack(project, track, parsed.data);
+    assertNoOverlap(track, parsed.data);
+    assertFades(parsed.data);
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: sorted([...candidate.clips, parsed.data]),
     }));
   },
 });
