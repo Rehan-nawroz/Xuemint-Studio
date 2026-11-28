@@ -2,12 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startStudio, type StudioHandle } from '../src/start.js';
+import { startStudio, type StudioHandle, type StartOptions } from '../src/start.js';
 
 export type Boot = { root: string; studio: StudioHandle; cookie: string };
 
+type BootOptions = Pick<StartOptions, 'uiDir' | 'providerFactory'>;
+
 /** Start one Studio on an ephemeral port and log in the way the launch URL does. */
-export async function boot(options: { uiDir?: string } = {}): Promise<Boot> {
+export async function boot(options: BootOptions = {}): Promise<Boot> {
   const root = await mkdtemp(join(tmpdir(), 'mintdit studio '));
   const studio = await startStudio({ root, port: 0, version: '0.0.0', ...options });
   const login = await fetch(`${studio.url}?token=${encodeURIComponent(studio.token)}`, { redirect: 'manual' });
