@@ -6,6 +6,8 @@ import { UsageError, parseArgv, type ParsedArgs } from './flags.js';
 import { createProject, status } from './commands/project.js';
 import {
   addAsset,
+  assetCommand,
+  duplicateClip,
   moveClip,
   removeClip,
   splitClip,
@@ -14,7 +16,9 @@ import {
   trimClip,
   undoCommand,
 } from './commands/edit.js';
+import { stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
+import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 
 export type CliIo = {
@@ -33,7 +37,8 @@ export type CommandContext = {
   author: Author;
 };
 
-export type CommandResult = { project: Project; note: string };
+/* `raw` is a command's whole output, printed instead of the usual envelope. */
+export type CommandResult = { project: Project; note: string; raw?: string };
 
 export type CliVerb = { summary: string; usage: string; ops: string[] };
 
@@ -60,8 +65,22 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'track <dir> add <video|audio|caption> | track <dir> rm <id> [--force]',
     ops: ['track.add', 'track.remove'],
   },
+  set: {
+    summary: 'Change placement, fades or track flags',
+    usage:
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+    ops: ['clip.update', 'track.update'],
+  },
+  dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
+  asset: { summary: 'Remove an asset', usage: 'asset <dir> rm <assetId> [--force]', ops: ['asset.remove'] },
+  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>]', ops: [] },
+  subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
-  render: { summary: 'Render the film', usage: 'render <dir> -o <out.mp4>', ops: [] },
+  render: {
+    summary: 'Render the film',
+    usage: 'render <dir> -o <out.mp4> [--preset 1080p|720p|vertical-1080|square-1080] [--loudness -14]',
+    ops: [],
+  },
   ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
 };
 
@@ -104,6 +123,10 @@ function emit(io: CliIo, json: boolean, result: CommandResult, dir: string): voi
   const summary = summarize(result.project, dir);
   if (json) {
     io.out(JSON.stringify({ ok: true, project: summary }));
+    return;
+  }
+  if (result.raw !== undefined) {
+    io.out(result.raw);
     return;
   }
   if (result.note !== '') io.out(result.note);
@@ -149,6 +172,16 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return removeClip(context);
     case 'track':
       return trackCommand(context);
+    case 'set':
+      return setCommand(context);
+    case 'dup':
+      return duplicateClip(context);
+    case 'asset':
+      return assetCommand(context);
+    case 'still':
+      return stillCommand(context);
+    case 'subs':
+      return subsCommand(context);
     case 'undo':
       return undoCommand(context);
     case 'render':
