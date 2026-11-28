@@ -35,6 +35,7 @@ test('imports, edits and renders a film', async ({ page }) => {
   await page.keyboard.press('Space');
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
 
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.locator('.export').getByRole('button', { name: /^render$/i }).click();
   await expect(page.locator('.export').getByText(/\.mp4/)).toBeVisible({ timeout: 60_000 });
 });
