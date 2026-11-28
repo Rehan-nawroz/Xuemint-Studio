@@ -136,3 +136,23 @@ body {
 .transport__play:disabled { opacity: 0.4; cursor: default; }
 .transport__time { font-variant-numeric: tabular-nums; font-size: 0.8rem; min-width: 48px; }
 .transport__scrub { flex: 1; accent-color: var(--accent); }
+/* The timeline is one horizontally scrolling surface; the header column stays put. */
+.timeline { position: relative; overflow: hidden; background: var(--surface); }
+.ruler { position: relative; height: 26px; margin-left: 120px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.ruler__tick { position: absolute; top: 0; height: 8px; border-left: 1px solid var(--line); color: var(--muted); font-size: 0.65rem; padding-left: 3px; }
+.ruler__tick--major { height: 13px; border-color: var(--muted); }
+.timeline__body { position: relative; overflow: hidden; }
+.timeline__row { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
+.track-header { position: absolute; left: 0; top: 0; width: 120px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px; background: var(--surface-raised); border-right: 1px solid var(--line); height: 56px; }
+.track-header__name { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-header__buttons { display: flex; gap: 2px; }
+.track-header__button { background: none; border: 0; cursor: pointer; font-size: 0.75rem; opacity: 0.6; padding: 2px; }
+.track-header__button[aria-pressed='true'] { opacity: 1; background: var(--accent-soft); border-radius: 4px; }
+.clip { position: absolute; top: 6px; height: 44px; border-radius: 7px; background: var(--accent-soft); border: 1px solid var(--accent); color: var(--text); display: flex; align-items: center; overflow: hidden; cursor: grab; font-size: 0.72rem; user-select: none; }
+.clip--selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+.clip--locked { opacity: 0.45; cursor: not-allowed; }
+.clip__label { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; pointer-events: none; }
+.clip__handle { width: 8px; align-self: stretch; background: transparent; border: 0; cursor: ew-resize; padding: 0; }
+.clip__handle--left { order: -1; }
+.clip__handle:disabled { cursor: not-allowed; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
