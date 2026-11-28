@@ -1,0 +1,225 @@
+import { mkdir } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join, resolve } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { MintditError, type MintditErrorCode } from '@mintdit/schema';
+import { ProjectStore } from '@mintdit/core';
+import { probeMedia } from '@mintdit/render';
+import { readJson, sendJson } from './body.js';
+import { Router } from './router.js';
+import { createProject, fileExists, listProjects, projectDirPath } from './routes/projects.js';
+import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
+import { serveUi } from './routes/static.js';
+import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
+
+export type StartOptions = {
+  root: string;
+  port?: number;
+  host?: string;
+  token?: string;
+  uiDir?: string;
+  version: string;
+};
+
+export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
+
+const COOKIE = 'mintdit_studio';
+const DEFAULT_PORT = 4321;
+
+function statusFor(code: MintditErrorCode): number {
+  if (code === 'UNAUTHORIZED') return 401;
+  if (code === 'FORBIDDEN_HOST') return 403;
+  if (code === 'STALE_REVISION' || code === 'TURN_IN_PROGRESS' || code === 'PROJECT_LOCKED') return 409;
+  if (code === 'NOTHING_TO_UNDO' || code === 'NOTHING_TO_REDO') return 409;
+  if (code === 'OVERLAP' || code === 'TRACK_LOCKED' || code === 'TRACK_NOT_EMPTY' || code === 'ASSET_IN_USE') return 409;
+  if (code === 'RANGE_NOT_SATISFIABLE') return 416;
+  if (code === 'COVER_UNAVAILABLE' || code.endsWith('_NOT_FOUND') || code === 'APPROVAL_NOT_FOUND') return 404;
+  if (
+    code === 'INVALID_ARGS' ||
+    code === 'INVALID_PROJECT' ||
+    code === 'UNKNOWN_OP' ||
+    code === 'EMPTY_BATCH' ||
+    code === 'UNSUPPORTED_SCHEMA' ||
+    code === 'ASSET_UNREADABLE' ||
+    code === 'INVALID_DURATION' ||
+    code === 'SPLIT_OUTSIDE_CLIP' ||
+    code === 'NOT_TEXT_CLIP'
+  ) {
+    return 400;
+  }
+  return 500;
+}
+
+function failure(res: ServerResponse, error: unknown): void {
+  if (error instanceof MintditError) {
+    sendJson(res, statusFor(error.code), {
+      error: { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) },
+    });
+    return;
+  }
+  const message = error instanceof Error ? error.message : 'The Studio failed for an unknown reason.';
+  sendJson(res, 500, { error: { code: 'IO_FAILED', message } });
+}
+
+function cookies(header: string | undefined): Record<string, string> {
+  const jar: Record<string, string> = {};
+  for (const part of (header ?? '').split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    jar[part.slice(0, separator).trim()] = part.slice(separator + 1).trim();
+  }
+  return jar;
+}
+
+/* A bearer token serves scripts and tests; the browser uses the cookie from the launch URL. */
+function presentedToken(req: IncomingMessage): string | undefined {
+  const authorization = req.headers.authorization;
+  if (authorization?.startsWith('Bearer ')) return authorization.slice('Bearer '.length).trim();
+  return cookies(req.headers.cookie)[COOKIE];
+}
+
+export async function startStudio(options: StartOptions): Promise<StudioHandle> {
+  const root = resolve(options.root);
+  await mkdir(root, { recursive: true });
+  await mkdir(join(root, '.trash'), { recursive: true });
+  const token = options.token ?? newToken();
+  const uiDir = options.uiDir === undefined ? undefined : resolve(options.uiDir);
+  const requestedPort = options.port ?? DEFAULT_PORT;
+  const host = options.host ?? '127.0.0.1';
+  const stores = new Map<string, Promise<ProjectStore>>();
+  let port = requestedPort;
+
+  async function openStore(dir: string): Promise<ProjectStore> {
+    const dirPath = projectDirPath(root, dir);
+    if (!(await fileExists(join(dirPath, 'project.json')))) {
+      throw new MintditError('PROJECT_NOT_FOUND', `There is no project named \"${dir}\".`, { dir });
+    }
+    const existing = stores.get(dirPath);
+    if (existing) return existing;
+    const opening = ProjectStore.open(dirPath, { probe: probeMedia });
+    stores.set(dirPath, opening);
+    opening.catch(() => {
+      stores.delete(dirPath);
+    });
+    return opening;
+  }
+
+  const router = new Router();
+  router.add('GET', '/api/health', async ({ res }) => {
+    sendJson(res, 200, { ok: true, name: 'mintdit-studio', version: options.version });
+  });
+  router.add('GET', '/api/projects', async ({ res }) => {
+    sendJson(res, 200, { projects: await listProjects(root) });
+  });
+  router.add('POST', '/api/projects', async ({ res, body }) => {
+    sendJson(res, 201, { project: await createProject(root, await body()) });
+  });
+  router.add('GET', '/api/projects/:dir', async ({ res, params }) => {
+    sendJson(res, 200, payloadOf(await openStore(params.dir!)));
+  });
+  router.add('POST', '/api/projects/:dir/ops', async ({ res, params, body }) => {
+    sendJson(res, 200, await applyOps(await openStore(params.dir!), await body()));
+  });
+  router.add('POST', '/api/projects/:dir/undo', async ({ res, params }) => {
+    sendJson(res, 200, await undoOp(await openStore(params.dir!)));
+  });
+  router.add('POST', '/api/projects/:dir/redo', async ({ res, params }) => {
+    sendJson(res, 200, await redoOp(await openStore(params.dir!)));
+  });
+  router.add('GET', '/api/projects/:dir/history', async ({ res, params, url }) => {
+    const raw = Number(url.searchParams.get('limit') ?? '50');
+    const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, 500) : 50;
+    sendJson(res, 200, { history: historyOf(await openStore(params.dir!), limit) });
+  });
+
+  function assertMutation(req: IncomingMessage): void {
+    if (req.headers['x-mintdit-studio'] !== '1') {
+      throw new MintditError('FORBIDDEN_HOST', 'A Studio mutation must carry the X-Mintdit-Studio header.', { reason: 'header' });
+    }
+    const origin = req.headers.origin;
+    if (origin !== undefined && !isLoopbackOrigin(origin)) {
+      throw new MintditError('FORBIDDEN_HOST', `Origin ${origin} is not loopback.`, { reason: 'origin' });
+    }
+  }
+
+  function exchange(req: IncomingMessage, res: ServerResponse, url: URL): void {
+    if (!tokenEquals(url.searchParams.get('token') ?? undefined, token)) {
+      throw new MintditError('UNAUTHORIZED', 'The Studio token is wrong or missing. Open the URL the Studio printed.', {});
+    }
+    res.writeHead(302, {
+      'set-cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`,
+      location: '/',
+      'cache-control': 'no-store',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+    });
+    res.end();
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      if (!isLoopbackHost(req.headers.host, port)) {
+        throw new MintditError('FORBIDDEN_HOST', `The Studio only answers on its loopback address, not \"${req.headers.host ?? ''}\".`, {});
+      }
+      if (url.pathname === '/' && url.searchParams.has('token')) {
+        exchange(req, res, url);
+        return;
+      }
+      if (url.pathname.startsWith('/api/')) {
+        if (!tokenEquals(presentedToken(req), token)) {
+          throw new MintditError('UNAUTHORIZED', 'The Studio API needs its token cookie or a bearer token.', {});
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') assertMutation(req);
+      }
+      if (await router.handle(req, res, url, () => readJson(req))) return;
+      if (await serveUi(req, res, url, uiDir)) return;
+      sendJson(res, 404, { error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${url.pathname}.` } });
+    } catch (error) {
+      failure(res, error);
+    }
+  }
+
+  const server = createServer((req, res) => {
+    void handle(req, res);
+  });
+  await new Promise<void>((resolveListen, rejectListen) => {
+    const onError = (error: Error): void => {
+      server.off('listening', onListening);
+      rejectListen(error);
+    };
+    const onListening = (): void => {
+      server.off('error', onError);
+      resolveListen();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(requestedPort, host);
+  });
+  const address = server.address() as AddressInfo | null;
+  port = address?.port ?? requestedPort;
+  const displayHost = host.includes(':') ? `[${host}]` : host;
+  const url = `http://${displayHost}:${port}/`;
+
+  let closing: Promise<void> | undefined;
+  function close(): Promise<void> {
+    closing ??= (async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolveClose) => {
+        server.close(() => resolveClose());
+      });
+      await Promise.all(
+        [...stores.values()].map(async (pending) => {
+          try {
+            await (await pending).close();
+          } catch {
+            // A store that never opened holds no lock.
+          }
+        }),
+      );
+      stores.clear();
+    })();
+    return closing;
+  }
+
+  return { url, port, token, close };
+}
