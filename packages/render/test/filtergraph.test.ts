@@ -11,8 +11,47 @@ describe('compile', () => {
 
   it('gives every visual clip an overlay window of its own length', () => {
     expect(compile(twoClipProject, { projectDir: 'C:/p' }).filterComplex).toContain(
-      "overlay=enable='between(t,0,2)':eof_action=pass",
+      "overlay=x=main_w*0.5-overlay_w/2:y=main_h*0.5-overlay_h/2:enable='between(t,0,2)':eof_action=pass",
     );
+  });
+
+  it('scales the picture into its box and positions it by its centre', () => {
+    const placed = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_p', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, x: 0.25, y: 0.25, scale: 0.5, opacity: 0.5 },
+          ],
+        },
+      ],
+    });
+    const graph = compile(placed, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('pad=160:90:');
+    expect(graph).toContain('overlay=x=main_w*0.25-overlay_w/2');
+    expect(graph).toContain('y=main_h*0.25-overlay_h/2');
+    expect(graph).toContain('colorchannelmixer=aa=0.5');
+  });
+
+  it('rotates a clip and leaves what the rotation uncovers transparent', () => {
+    const rotated = (rotation: number): string => {
+      const project = makeProject({
+        assets: [videoAsset],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            clips: [{ id: 'clp_r', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, rotation }],
+          },
+        ],
+      });
+      return compile(project, { projectDir: 'C:/p' }).filterComplex;
+    };
+    expect(rotated(0)).not.toContain('rotate=');
+    expect(rotated(45)).toContain('rotate=0.785398');
+    expect(rotated(45)).toContain('c=none');
   });
 
   it('never emits an audio map for a silent film', () => {
