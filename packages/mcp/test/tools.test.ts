@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ProjectStore } from '@mintdit/core';
 import { opNames } from '@mintdit/core';
-import { renderProject } from '@mintdit/render';
+import { probeMedia, renderProject } from '@mintdit/render';
 import { parseProject, serializeProject } from '@mintdit/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { toolName } from '../src/tools.js';
@@ -143,6 +143,64 @@ describe('the MCP surface', () => {
     const again = await harness.client.callTool({ name: 'project_undo', arguments: { project: dir } });
     expect(again.isError).toBe(true);
     expect(JSON.parse(text(again))).toMatchObject({ ok: false, code: 'NOTHING_TO_UNDO' });
+  });
+
+  it('renders at a preset', async () => {
+    const presetDir = join(root, 'preset');
+    const presetProject = parseProject({
+      schemaVersion: 1,
+      id: 'prj_preset',
+      name: 'Preset film',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [{ id: 'clp_c', start: 0, duration: 1, text: { value: 'Hi', align: 'center', fontSize: 32, color: '#FFFFFF' } }],
+        },
+      ],
+      assets: [],
+      revision: 0,
+      updatedAt: new Date(0).toISOString(),
+    });
+    await mkdir(presetDir, { recursive: true });
+    await writeFile(join(presetDir, 'project.json'), serializeProject(presetProject));
+
+    const response = await harness.client.callTool({ name: 'project_render', arguments: { project: presetDir, preset: '720p' } });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as { ok: boolean; data: { out: string; frames: number } };
+    expect(body.data.frames).toBeGreaterThan(0);
+    const probe = await probeMedia(body.data.out);
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('passes a preset and a loudness target to the renderer', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
+      calls.push(options);
+      return { outPath: join(root, 'stub.mp4'), duration: 0, frames: 0 };
+    };
+    const stub = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: stubRender as unknown as typeof renderProject,
+      version: '0.0.0',
+      author: { kind: 'agent', name: 'test' },
+    });
+    try {
+      const response = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, preset: 'vertical-1080', loudness: -14 } });
+      expect(response.isError).toBeFalsy();
+    } finally {
+      await stub.close();
+    }
+    expect(calls.at(-1)).toMatchObject({ preset: 'vertical-1080', loudness: -14 });
+  });
+
+  it('lists the new editing operations', async () => {
+    const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['clip_update', 'track_update', 'clip_duplicate', 'asset_remove']));
   });
 
   it('renders the film to a file', async () => {
