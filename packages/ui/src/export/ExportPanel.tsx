@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
+import { Button } from '../components/Button.js';
 
 declare global {
   interface Window {
@@ -52,7 +53,10 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
 
   return (
     <section className="export" aria-label="Export">
-      <h3>Export</h3>
+      <header className="export__head">
+        <h3>Render film</h3>
+        <span>MP4 · H.264</span>
+      </header>
       <div className="field-row">
         <label className="field">
           <span className="field__label">Preset</span>
@@ -86,9 +90,9 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
         />
       </label>
       <div className="export__actions">
-        <button type="button" onClick={render} disabled={running}>Render</button>
-        {running ? <button type="button" onClick={() => void cancel()}>Cancel</button> : null}
-        <button type="button" onClick={() => void makePoster()}>Poster</button>
+        <Button variant="primary" onClick={render} disabled={running}>Render</Button>
+        {running ? <Button onClick={() => void cancel()}>Cancel</Button> : null}
+        <Button onClick={() => void makePoster()}>Poster</Button>
       </div>
       {progress === null ? null : (
         <div className="export__progress">
@@ -111,7 +115,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
         <div className="export__done">
           <code>{done.path}</code>
           {window.mintdit === undefined ? null : (
-            <button type="button" onClick={() => window.mintdit?.reveal(done.path)}>Reveal</button>
+            <Button onClick={() => window.mintdit?.reveal(done.path)}>Reveal</Button>
           )}
         </div>
       )}
