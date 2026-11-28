@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import { ProjectStore } from '@mintdit/core';
-import { probeMedia } from '@mintdit/render';
+import { probeMedia, subtitles } from '@mintdit/render';
 import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
 import { coverFor, createProject, fileExists, listProjects, moveToTrash, projectDirPath } from './routes/projects.js';
@@ -15,6 +15,7 @@ import { assetOf, receiveAsset } from './routes/assets.js';
 import { contentType, parseRange } from './media/serve.js';
 import { cachedWaveform } from './media/peaks.js';
 import { thumbnail } from './media/thumbs.js';
+import { replaceCaptions } from './routes/subtitles.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 
@@ -196,6 +197,33 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       buckets,
     );
     sendJson(res, 200, { peaks });
+  });
+  router.add('GET', '/api/projects/:dir/subtitles', async ({ res, params, url }) => {
+    const format = url.searchParams.get('format') === 'vtt' ? 'vtt' : 'srt';
+    const text = subtitles((await openStore(params.dir!)).read(), { format });
+    res.writeHead(200, {
+      'content-type': format === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8',
+      'content-length': Buffer.byteLength(text),
+      'content-disposition': `attachment; filename="captions.${format}"`,
+      'cache-control': 'no-store',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(text);
+  });
+  router.add('POST', '/api/projects/:dir/subtitles', async ({ res, params, body }) => {
+    const input = (await body()) as { format?: string; text?: string } | undefined;
+    if (typeof input?.text !== 'string') {
+      throw new MintditError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
+    }
+    sendJson(res, 200, await replaceCaptions(await openStore(params.dir!), input.text));
+  });
+  router.add('POST', '/api/projects/:dir/subtitles/import', async ({ res, params, body }) => {
+    const input = (await body()) as { format?: string; text?: string } | undefined;
+    if (typeof input?.text !== 'string') {
+      throw new MintditError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
+    }
+    sendJson(res, 200, await replaceCaptions(await openStore(params.dir!), input.text));
   });
   router.add('GET', '/api/projects/:dir/cover', async ({ res, params }) => {
     const dirPath = projectDirPath(root, params.dir!);
