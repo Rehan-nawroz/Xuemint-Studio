@@ -112,8 +112,10 @@ describe('static files', () => {
   it('serves the built UI with the policy header', async () => {
     const uiDir = await mkdtemp(join(tmpdir(), 'mintdit ui '));
     await mkdir(join(uiDir, 'assets'), { recursive: true });
+    await mkdir(join(uiDir, 'brand', 'identity'), { recursive: true });
     await writeFile(join(uiDir, 'index.html'), '<!doctype html><title>Mintdit</title>');
     await writeFile(join(uiDir, 'assets', 'app.js'), 'console.log(1);');
+    await writeFile(join(uiDir, 'brand', 'identity', 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     const built = await boot({ uiDir });
     try {
       const page = await call(built, 'GET', '');
@@ -124,6 +126,9 @@ describe('static files', () => {
       const asset = await call(built, 'GET', 'assets/app.js');
       expect(asset.status).toBe(200);
       expect(asset.headers.get('content-type')).toContain('javascript');
+      const brand = await call(built, 'GET', 'brand/identity/mark.svg');
+      expect(brand.status).toBe(200);
+      expect(brand.headers.get('content-type')).toContain('image/svg+xml');
     } finally {
       await stop(built);
       await rm(uiDir, { recursive: true, force: true });
