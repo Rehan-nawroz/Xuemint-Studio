@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
@@ -8,6 +8,7 @@ export function CaptionsPanel({ store, dir }: { store: StoreApi<EditorState>; di
   const project = useStore(store, (state) => state.project);
   const playhead = useStore(store, (state) => state.playhead);
   const [message, setMessage] = useState<string | null>(null);
+  const addCueRef = useRef<HTMLButtonElement | null>(null);
   if (project === null) return null;
   const track = project.tracks.find((candidate) => candidate.kind === 'caption');
   const clips = track === undefined ? [] : [...track.clips].sort((a, b) => a.start - b.start);
@@ -51,7 +52,7 @@ export function CaptionsPanel({ store, dir }: { store: StoreApi<EditorState>; di
       <header className="captions__header">
         <h3>Captions</h3>
         <div className="captions__actions">
-          <button type="button" disabled={track === undefined} onClick={addCue}>Add cue</button>
+          <button ref={addCueRef} type="button" disabled={track === undefined} onClick={addCue}>Add cue</button>
           <button type="button" disabled={track === undefined} onClick={splitAtPlayhead}>Split cue</button>
           <label className="captions__import">
             Import
@@ -83,7 +84,9 @@ export function CaptionsPanel({ store, dir }: { store: StoreApi<EditorState>; di
               clip={clip}
               index={index}
               store={store}
-              onDelete={() => void store.getState().apply([{ op: 'clip.remove', args: { clipId: clip.id } }])}
+              onDelete={() => {
+                void store.getState().apply([{ op: 'clip.remove', args: { clipId: clip.id } }]).then(() => addCueRef.current?.focus());
+              }}
             />
           ))}
         </div>
