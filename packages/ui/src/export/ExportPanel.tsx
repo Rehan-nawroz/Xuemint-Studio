@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import { useStore } from 'zustand';
+import type { StoreApi } from 'zustand';
+import type { EditorState } from '../store/editor.js';
+import { useJob } from './useJob.js';
+
+declare global {
+  interface Window {
+    mintdit?: { reveal(path: string): void };
+  }
+}
+
+export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
+  const project = useStore(store, (state) => state.project);
+  const playhead = useStore(store, (state) => state.playhead);
+  const [preset, setPreset] = useState('720p');
+  const [loudness, setLoudness] = useState('');
+  const [filename, setFilename] = useState('');
+  const [poster, setPoster] = useState<string | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const { jobId, event, error, start, cancel } = useJob(store, dir);
+  if (project === null) return null;
+
+  const duration = Math.max(0, ...project.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.duration)));
+  const totalFrames = Math.max(1, Math.round(duration * project.fps));
+  const progress = event?.type === 'progress' ? event : null;
+  const done = event?.type === 'done' ? event : null;
+  const running = jobId !== null && event?.type !== 'done' && event?.type !== 'error' && event?.type !== 'cancelled';
+  const eta = progress === null ? null : Math.max(0, Math.round((totalFrames - progress.frame) / project.fps));
+
+  function render(): void {
+    const lufs = loudness.trim() === '' ? undefined : Number(loudness);
+    void start({
+      preset,
+      ...(lufs === undefined || !Number.isFinite(lufs) ? {} : { loudness: lufs }),
+      ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
+    });
+  }
+
+  async function makePoster(): Promise<void> {
+    setPosterError(null);
+    try {
+      const created = await store.getState().client.post<{ path: string }>(
+        `api/projects/${encodeURIComponent(dir)}/stills`,
+        { at: playhead },
+      );
+      setPoster(created.path);
+    } catch (failure) {
+      setPosterError(failure instanceof Error ? failure.message : 'The poster failed.');
+    }
+  }
+
+  return (
+    <section className="export" aria-label="Export">
+      <h3>Export</h3>
+      <div className="field-row">
+        <label className="field">
+          <span className="field__label">Preset</span>
+          <select className="field__input" value={preset} onChange={(changed) => setPreset(changed.target.value)}>
+            <option value="1080p">1080p</option>
+            <option value="720p">720p</option>
+            <option value="vertical-1080">Vertical 1080</option>
+            <option value="square-1080">Square 1080</option>
+          </select>
+        </label>
+        <label className="field">
+          <span className="field__label">Loudness</span>
+          <input
+            className="field__input"
+            type="number"
+            aria-label="Loudness"
+            placeholder="-14"
+            value={loudness}
+            onChange={(changed) => setLoudness(changed.target.value)}
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span className="field__label">Filename</span>
+        <input
+          className="field__input"
+          aria-label="Filename"
+          placeholder={`${project.name.toLowerCase()}-${preset}`}
+          value={filename}
+          onChange={(changed) => setFilename(changed.target.value)}
+        />
+      </label>
+      <div className="export__actions">
+        <button type="button" onClick={render} disabled={running}>Render</button>
+        {running ? <button type="button" onClick={() => void cancel()}>Cancel</button> : null}
+        <button type="button" onClick={() => void makePoster()}>Poster</button>
+      </div>
+      {progress === null ? null : (
+        <div className="export__progress">
+          <div
+            role="progressbar"
+            aria-label="Render progress"
+            aria-valuemin={0}
+            aria-valuemax={totalFrames}
+            aria-valuenow={progress.frame}
+          >
+            <span style={{ width: `${Math.min(100, Math.round((progress.frame / totalFrames) * 100))}%` }} />
+          </div>
+          <p>
+            {Math.min(100, Math.round((progress.frame / totalFrames) * 100))}%
+            {eta === null ? '' : ` · about ${eta}s left`}
+          </p>
+        </div>
+      )}
+      {done === null ? null : (
+        <div className="export__done">
+          <code>{done.path}</code>
+          {window.mintdit === undefined ? null : (
+            <button type="button" onClick={() => window.mintdit?.reveal(done.path)}>Reveal</button>
+          )}
+        </div>
+      )}
+      {event?.type === 'cancelled' ? <p className="export__note">Render cancelled.</p> : null}
+      {event?.type === 'error' ? <p className="export__error">{event.message}</p> : null}
+      {error === null ? null : <p className="export__error">{error}</p>}
+      {poster === null ? null : <p className="export__done">Poster <code>{poster}</code></p>}
+      {posterError === null ? null : <p className="export__error">{posterError}</p>}
+    </section>
+  );
+}
