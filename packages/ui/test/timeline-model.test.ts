@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { snap, timelineLayout } from '../src/timeline/model.js';
+import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
+
+const view = { pixelsPerSecond: 100, scrollLeft: 0, width: 800, headerWidth: 120, rowHeight: 56 };
+
+describe('timelineLayout', () => {
+  it('lays clips out from their start and duration', () => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1, duration: 2 })] })] });
+    const layout = timelineLayout(project, view);
+    expect(layout.rows[0]!.clips[0]).toMatchObject({ left: 120 + 100, width: 200 });
+    expect(layout.playheadX).toBe(120);
+  });
+
+  it('marks every fifth tick as major', () => {
+    const layout = timelineLayout(makeProject(), view);
+    expect(layout.ticks[0]).toMatchObject({ at: 0, x: 120, major: true });
+    expect(layout.ticks[1]).toMatchObject({ at: 1, x: 220, major: false });
+    expect(layout.ticks[5]).toMatchObject({ at: 5, x: 620, major: true });
+  });
+
+  it('moves clips under the scroll offset', () => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1, duration: 2 })] })] });
+    expect(timelineLayout(project, { ...view, scrollLeft: 150 }).rows[0]!.clips[0]!.left).toBe(70);
+  });
+});
+
+describe('snap', () => {
+  it('snaps to the nearest edge inside the threshold', () => {
+    expect(snap(2.03, [2, 5], 8, 100)).toBe(2);
+    expect(snap(2.2, [2, 5], 8, 100)).toBe(2.2);
+  });
+});
