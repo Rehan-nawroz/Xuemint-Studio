@@ -1,0 +1,208 @@
+import { mkdir } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
+import { opNames, registry, type Author, type ProjectStore } from '@mintdit/core';
+import { MintditError } from '@mintdit/schema';
+import type { renderProject } from '@mintdit/render';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+
+/** `clip.setText` becomes `clip_set_text`: the tool list stays lower_snake_case. */
+export function toolName(op: string): string {
+  return op
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/\./g, '_')
+    .toLowerCase();
+}
+
+export type ToolDeps = {
+  storeFor(dir: string): Promise<ProjectStore>;
+  render: typeof renderProject;
+  /** Relative project paths are resolved against this; the stdio entry leaves it at process.cwd(). */
+  cwd?: string;
+  author?: Author;
+};
+
+export type ToolResult =
+  | { ok: true; revision: number; data: unknown }
+  | { ok: false; code: string; message: string; details?: Record<string, unknown> };
+
+export type ToolDefinition = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodTypeAny;
+  annotations: ToolAnnotations;
+  run(args: Record<string, unknown>): Promise<ToolResult>;
+};
+
+const DEFAULT_AUTHOR: Author = { kind: 'agent', name: 'mcp' };
+
+const PROJECT = z
+  .string()
+  .min(1)
+  .describe('Project directory: absolute, or relative to the server working directory.');
+
+const BASE_REVISION = z
+  .number()
+  .int()
+  .nonnegative()
+  .optional()
+  .describe('The revision the caller read. A write built on an older revision is refused, not merged.');
+
+/** A model-facing failure keeps the code and details the operation layer produced. */
+function failure(error: unknown): ToolResult {
+  if (error instanceof MintditError) {
+    return { ok: false, code: error.code, message: error.message, details: error.details };
+  }
+  return { ok: false, code: 'IO_FAILED', message: error instanceof Error ? error.message : String(error) };
+}
+
+/**
+ * One project at a time: the directory comes in with the call, the store is opened for that call
+ * and closed again, so the session holds no state and two calls cannot share a stale document.
+ */
+async function withStore<T extends ToolResult>(
+  deps: ToolDeps,
+  given: string,
+  work: (store: ProjectStore) => Promise<T>,
+): Promise<ToolResult> {
+  let store: ProjectStore | undefined;
+  try {
+    store = await deps.storeFor(resolve(deps.cwd ?? process.cwd(), given));
+    return await work(store);
+  } catch (error) {
+    return failure(error);
+  } finally {
+    await store?.close();
+  }
+}
+
+const PROJECT_ONLY = z.object({ project: PROJECT }).strict();
+
+/** An operation schema is a strict object, sometimes wrapped in a refinement; the shape survives either way. */
+function objectShape(schema: z.ZodTypeAny): z.ZodRawShape {
+  let current: z.ZodTypeAny = schema;
+  while (current instanceof z.ZodEffects) current = current.innerType();
+  if (!(current instanceof z.ZodObject)) {
+    throw new MintditError('UNKNOWN_OP', 'An operation must describe its arguments as an object.', {});
+  }
+  return current.shape;
+}
+
+function opTool(definition: ReturnType<typeof getDefinition>, deps: ToolDeps): ToolDefinition {
+  const fields = objectShape(definition.schema);
+  /* `project.replace` already names its document argument `project`; the directory takes that name. */
+  const { project: document, ...rest } = fields;
+  const shape: z.ZodRawShape = { ...rest, project: PROJECT, baseRevision: BASE_REVISION };
+  if (document) shape.document = document.describe('The complete project document that replaces the current one.');
+  const schema = z.object(shape).strict();
+  const note = document ? ' The document goes in `document`, so `project` stays the directory.' : '';
+
+  return {
+    name: toolName(definition.name),
+    title: definition.name,
+    description: `${definition.description}${note}`,
+    inputSchema: schema,
+    annotations: {
+      title: definition.name,
+      readOnlyHint: false,
+      /* `project.replace` merges, but it can still delete a track or a clip, so the model is warned. */
+      destructiveHint: definition.destructive || definition.name === 'project.replace',
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    async run(args) {
+      const parsed = schema.parse(args);
+      const { project: given, baseRevision, document: replacement, ...operationArgs } = parsed;
+      const opArgs = replacement === undefined ? operationArgs : { ...operationArgs, project: replacement };
+      return withStore(deps, given as string, async (store) => {
+        const outcome = await store.apply({
+          ops: [{ op: definition.name, args: opArgs }],
+          baseRevision: baseRevision as number | undefined,
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+      });
+    },
+  };
+}
+
+function readTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_read',
+    title: 'project.read',
+    description: 'Read the whole project document. The only tool that cannot change anything.',
+    inputSchema: PROJECT_ONLY,
+    annotations: { title: 'project.read', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const { project: given } = PROJECT_ONLY.parse(args);
+      return withStore(deps, given, async (store) => {
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { project } };
+      });
+    },
+  };
+}
+
+function undoTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_undo',
+    title: 'project.undo',
+    description: 'Undo the most recent change. The content comes back and the revision still moves forward.',
+    inputSchema: PROJECT_ONLY,
+    annotations: { title: 'project.undo', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const { project: given } = PROJECT_ONLY.parse(args);
+      return withStore(deps, given, async (store) => {
+        const outcome = await store.undo();
+        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+      });
+    },
+  };
+}
+
+const RENDER = z
+  .object({
+    project: PROJECT,
+    out: z.string().min(1).optional().describe('Where to write the mp4. Defaults to out/film.mp4 inside the project.'),
+  })
+  .strict();
+
+function renderTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_render',
+    title: 'project.render',
+    description: 'Render the film to mp4 and report the output path, frame count and duration.',
+    inputSchema: RENDER,
+    annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = RENDER.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const outPath =
+          parsed.out === undefined ? join(store.dir, 'out', 'film.mp4') : resolve(deps.cwd ?? process.cwd(), parsed.out);
+        await mkdir(dirname(outPath), { recursive: true });
+        const project = store.read();
+        const rendered = await deps.render(project, { projectDir: store.dir, outPath });
+        return {
+          ok: true,
+          revision: project.revision,
+          data: { out: rendered.outPath, duration: rendered.duration, frames: rendered.frames },
+        };
+      });
+    },
+  };
+}
+
+function getDefinition(name: string) {
+  const definition = registry.get(name);
+  if (definition === undefined) {
+    throw new MintditError('UNKNOWN_OP', `No operation is registered as ${name}.`, { op: name });
+  }
+  return definition;
+}
+
+/** One editing tool per registered operation, then the three project tools. */
+export function buildTools(deps: ToolDeps): ToolDefinition[] {
+  const editing = opNames().map((name) => opTool(getDefinition(name), deps));
+  return [...editing, readTool(deps), undoTool(deps), renderTool(deps)];
+}
