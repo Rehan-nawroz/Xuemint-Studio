@@ -5,3 +5,8 @@ dist-types/
 .DS_Store
 /docs
 /public/brand/identity
+
+# Playwright
+packages/ui/test-results/
+packages/ui/playwright-report/
+packages/ui/e2e/fixtures/
