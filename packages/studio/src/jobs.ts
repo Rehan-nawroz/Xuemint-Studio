@@ -1,0 +1,173 @@
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { JobEvent, Project } from '@mintdit/schema';
+import { MintditError } from '@mintdit/schema';
+import { renderProject, type PresetName, type RenderResult } from '@mintdit/render';
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled';
+
+export type RenderRequest = {
+  project: Project;
+  projectDir: string;
+  name: string;
+  preset?: PresetName;
+  loudness?: number;
+};
+
+export type Job = {
+  id: string;
+  status: JobStatus;
+  events: JobEvent[];
+  outPath: string;
+  result: RenderResult | null;
+};
+
+type Listener = (event: JobEvent) => void;
+
+type InternalJob = Job & {
+  request: RenderRequest;
+  controller: AbortController;
+  listeners: Set<Listener>;
+  timer: NodeJS.Timeout | null;
+};
+
+export type RenderQueueOptions = {
+  retentionMs?: number;
+  render?: typeof renderProject;
+};
+
+/** At most one render runs; the rest wait in order, and finished jobs linger for ten minutes. */
+export class RenderQueue {
+  private readonly jobs = new Map<string, InternalJob>();
+  private readonly waiting: InternalJob[] = [];
+  private readonly retentionMs: number;
+  private readonly render: typeof renderProject;
+  private running: InternalJob | null = null;
+
+  constructor(options: RenderQueueOptions = {}) {
+    this.retentionMs = options.retentionMs ?? 10 * 60 * 1000;
+    this.render = options.render ?? renderProject;
+  }
+
+  add(request: RenderRequest): Job {
+    const id = `job_${randomUUID()}`;
+    const outPath = join(request.projectDir, 'out', `${request.name}-${request.preset ?? 'native'}-${Date.now()}.mp4`);
+    const job: InternalJob = {
+      id,
+      status: 'queued',
+      events: [],
+      outPath,
+      result: null,
+      request,
+      controller: new AbortController(),
+      listeners: new Set(),
+      timer: null,
+    };
+    this.jobs.set(id, job);
+    this.waiting.push(job);
+    this.emit(job, { type: 'queued', jobId: id });
+    this.pump();
+    return job;
+  }
+
+  get(id: string): Job | undefined {
+    return this.jobs.get(id);
+  }
+
+  /** Replay the retained events and keep listening until the caller unsubscribes. */
+  subscribe(id: string, listener: Listener): (() => void) | undefined {
+    const job = this.jobs.get(id);
+    if (job === undefined) return undefined;
+    job.listeners.add(listener);
+    return () => job.listeners.delete(listener);
+  }
+
+  /** Stop every queued or running job; the Studio is closing. */
+  shutdown(): void {
+    this.waiting.length = 0;
+    for (const job of this.jobs.values()) {
+      if (job.status === 'running' || job.status === 'queued') job.controller.abort();
+      if (job.timer !== null) clearTimeout(job.timer);
+    }
+    this.jobs.clear();
+  }
+
+  async cancel(id: string): Promise<boolean> {
+    const job = this.jobs.get(id);
+    if (job === undefined) return false;
+    if (job.status === 'queued') {
+      job.status = 'cancelled';
+      const index = this.waiting.indexOf(job);
+      if (index >= 0) this.waiting.splice(index, 1);
+      this.emit(job, { type: 'cancelled' });
+      this.finish(job);
+      return true;
+    }
+    if (job.status === 'running') {
+      job.controller.abort();
+      return true;
+    }
+    return false;
+  }
+
+  private pump(): void {
+    if (this.running !== null) return;
+    const next = this.waiting.shift();
+    if (next === undefined) return;
+    if (next.status !== 'queued') {
+      this.pump();
+      return;
+    }
+    this.running = next;
+    next.status = 'running';
+    void this.run(next);
+  }
+
+  private async run(job: InternalJob): Promise<void> {
+    const { request } = job;
+    try {
+      const result = await this.render(request.project, {
+        projectDir: request.projectDir,
+        outPath: job.outPath,
+        ...(request.preset === undefined ? {} : { preset: request.preset }),
+        ...(request.loudness === undefined ? {} : { loudness: request.loudness }),
+        signal: job.controller.signal,
+        onProgress: (progress) => this.emit(job, { type: 'progress', ...progress }),
+      });
+      job.result = result;
+      job.status = 'done';
+      this.emit(job, { type: 'done', path: result.outPath, duration: result.duration, frames: result.frames });
+    } catch (error) {
+      await Promise.all([rm(job.outPath, { force: true }), rm(`${job.outPath}.part`, { force: true })]);
+      if (job.controller.signal.aborted) {
+        job.status = 'cancelled';
+        this.emit(job, { type: 'cancelled' });
+      } else {
+        job.status = 'error';
+        const code = error instanceof MintditError ? error.code : 'RENDER_FAILED';
+        const message = error instanceof Error ? error.message : 'The render failed.';
+        this.emit(job, { type: 'error', code, message });
+      }
+    } finally {
+      this.running = null;
+      this.finish(job);
+      this.pump();
+    }
+  }
+
+  private finish(job: InternalJob): void {
+    if (job.timer !== null) return;
+    job.timer = setTimeout(() => {
+      this.jobs.delete(job.id);
+      job.listeners.clear();
+    }, this.retentionMs);
+    job.timer.unref?.();
+  }
+
+  private emit(job: InternalJob, event: JobEvent): void {
+    job.events.push(event);
+    if (job.events.length > 200) job.events.shift();
+    for (const listener of job.listeners) listener(event);
+  }
+}
