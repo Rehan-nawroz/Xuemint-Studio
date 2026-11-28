@@ -1,6 +1,7 @@
 import type { Track } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
+import { Icon, type IconName } from '../components/Icon.js';
 
 export function TrackHeader({
   track,
@@ -15,13 +16,14 @@ export function TrackHeader({
   const update = (field: 'locked' | 'hidden' | 'muted'): void => {
     void store.getState().apply([{ op: 'track.update', args: { trackId: track.id, [field]: !track[field] } }]);
   };
-  const buttons = [
-    { field: 'locked' as const, text: track.locked ? '🔒' : '🔓', name: `Lock ${label}` },
-    { field: 'hidden' as const, text: track.hidden ? '🙈' : '👁', name: `Hide ${label}` },
-    { field: 'muted' as const, text: track.muted ? '🔇' : '🔊', name: `Mute ${label}` },
+  const buttons: Array<{ field: 'locked' | 'hidden' | 'muted'; icon: IconName; name: string }> = [
+    { field: 'locked', icon: track.locked ? 'lock' : 'unlock', name: `Lock ${label}` },
+    { field: 'hidden', icon: track.hidden ? 'eyeOff' : 'eye', name: `Hide ${label}` },
+    { field: 'muted', icon: track.muted ? 'volumeOff' : 'volume', name: `Mute ${label}` },
   ];
   return (
     <div className="track-header" style={{ height: 56 }}>
+      <span className="track-header__kind" aria-hidden="true">{track.kind.slice(0, 1).toUpperCase()}</span>
       <span className="track-header__name" title={label}>
         {label}
       </span>
@@ -32,10 +34,11 @@ export function TrackHeader({
             type="button"
             className="track-header__button"
             aria-label={button.name}
+            title={button.name}
             aria-pressed={track[button.field]}
             onClick={() => update(button.field)}
           >
-            {button.text}
+            <Icon name={button.icon} size={12} />
           </button>
         ))}
       </div>
