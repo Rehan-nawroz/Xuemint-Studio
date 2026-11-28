@@ -2,13 +2,13 @@ import { parseProject, type Asset, type Project, type Track } from '@mintdit/sch
 
 export const videoAsset: Asset = { id: 'ast_a', kind: 'video', path: 'assets/ast_a.mp4', duration: 4, width: 320, height: 180 };
 
-export function makeProject(options: { tracks: Track[]; assets?: Asset[]; fps?: number }): Project {
+export function makeProject(options: { tracks: Track[]; assets?: Asset[]; fps?: number; width?: number; height?: number }): Project {
   return parseProject({
     schemaVersion: 1,
     id: 'prj_abc12345',
     name: 'Demo',
-    width: 320,
-    height: 180,
+    width: options.width ?? 320,
+    height: options.height ?? 180,
     fps: options.fps ?? 10,
     background: '#0F1F1B',
     revision: 0,
