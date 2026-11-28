@@ -12,6 +12,12 @@
       "path": "../schema"
     },
     {
+      "path": "../agent"
+    },
+    {
+      "path": "../mcp"
+    },
+    {
       "path": "../core"
     },
     {
