@@ -6,7 +6,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "typecheck": "tsc -b",
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm --filter @mintdit/ui build",
+    "dev:ui": "pnpm --filter @mintdit/ui dev",
     "test": "vitest run",
     "test:render": "vitest run -c vitest.render.config.ts"
   },
