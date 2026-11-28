@@ -18,6 +18,18 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@26.6.11)
 
+  packages/cli:
+    dependencies:
+      '@mintdit/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mintdit/render':
+        specifier: workspace:*
+        version: link:../render
+      '@mintdit/schema':
+        specifier: workspace:*
+        version: link:../schema
+
   packages/core:
     dependencies:
       '@mintdit/schema':
