@@ -156,3 +156,20 @@ body {
 .clip__handle--left { order: -1; }
 .clip__handle:disabled { cursor: not-allowed; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
+/* Media cards stay compact so the pool can sit beside the stage. */
+.media-pool { padding: 12px; overflow: auto; height: 100%; }
+.media-pool__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.media-pool__header h3 { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.media-pool__upload { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 0.75rem; cursor: pointer; }
+.media-pool__upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.media-pool__assets { display: grid; gap: 8px; }
+.media-pool__empty { color: var(--muted); font-size: 0.8rem; }
+.media-pool__error { color: var(--danger); font-size: 0.75rem; }
+.asset-card { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); }
+.asset-card__thumb, .asset-card__icon { width: 48px; height: 36px; border-radius: 4px; object-fit: cover; background: var(--surface); flex: none; }
+.asset-card__icon { display: grid; place-items: center; color: var(--accent); }
+.asset-card__body { display: grid; min-width: 0; flex: 1; }
+.asset-card__name { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-card__meta { font-size: 0.68rem; color: var(--muted); }
+.asset-card__actions { display: flex; gap: 4px; }
+.asset-card__actions button { font-size: 0.68rem; padding: 3px 5px; border-radius: 4px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
