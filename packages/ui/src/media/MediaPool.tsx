@@ -1,0 +1,85 @@
+import { useStore } from 'zustand';
+import type { StoreApi } from 'zustand';
+import { newId, type Asset } from '@mintdit/schema';
+import type { EditorState } from '../store/editor.js';
+import { AssetCard } from './AssetCard.js';
+import { useUpload, type UploadFile } from './useUpload.js';
+
+type TrackKind = 'video' | 'audio';
+const KINDS: TrackKind[] = ['video', 'audio'];
+
+export function MediaPool({
+  store,
+  dir,
+  upload,
+}: {
+  store: StoreApi<EditorState>;
+  dir: string;
+  upload?: UploadFile;
+}) {
+  const project = useStore(store, (state) => state.project);
+  const { uploading, progress, error, start } = useUpload(dir, upload);
+  if (project === null) return null;
+
+  function add(asset: Asset): void {
+    const current = store.getState().project;
+    if (current === null) return;
+    const kind: TrackKind = asset.kind === 'audio' ? 'audio' : 'video';
+    const track = current.tracks.find((candidate) => candidate.kind === kind);
+    const trackId = track?.id ?? newId('trk');
+    const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
+    if (track === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind } });
+    const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
+    ops.push({ op: 'clip.add', args: { trackId, assetId: asset.id, start: store.getState().playhead, duration } });
+    void store.getState().apply(ops);
+  }
+
+  function remove(asset: Asset): void {
+    const name = asset.path.split('/').at(-1) ?? asset.id;
+    if (!window.confirm(`Delete ${name}? Clips that use it will be removed too.`)) return;
+    void store.getState().apply([{ op: 'asset.remove', args: { assetId: asset.id, force: true } }]);
+  }
+
+  return (
+    <section className="media-pool" aria-label="Media pool">
+      <header className="media-pool__header">
+        <h3>Media</h3>
+        <label className="media-pool__upload">
+          Upload
+          <input
+            type="file"
+            accept="video/*,audio/*,image/*"
+            aria-label="Upload media"
+            disabled={uploading}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file === undefined) return;
+              void (async () => {
+                const asset = await start(file);
+                if (asset !== null) await store.getState().load(dir);
+              })();
+            }}
+          />
+        </label>
+      </header>
+      {uploading ? <progress max={100} value={progress} aria-label="Upload progress" /> : null}
+      {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
+      <div className="media-pool__assets">
+        {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Upload a video, image or audio file.</p> : null}
+        {KINDS.map((kind) =>
+          project.assets.filter((asset) => (kind === 'audio' ? asset.kind === 'audio' : asset.kind !== 'audio')).map((asset) => (
+            <AssetCard
+              key={asset.id}
+              asset={asset}
+              dir={dir}
+              disabled={uploading}
+              onAdd={() => add(asset)}
+              onRemove={() => remove(asset)}
+            />
+          )),
+        )}
+      </div>
+    </section>
+  );
+}
