@@ -24,6 +24,12 @@ export type MintditErrorCode =
   | 'RENDER_FAILED'
   | 'FORBIDDEN_HOST'
   | 'UNAUTHORIZED'
+  | 'PROJECT_NOT_FOUND'
+  | 'COVER_UNAVAILABLE'
+  | 'RANGE_NOT_SATISFIABLE'
+  | 'TURN_IN_PROGRESS'
+  | 'APPROVAL_NOT_FOUND'
+  | 'PROVIDER_MISSING'
   | 'IO_FAILED';
 
 /** The one error type the core throws; `details` carries what a caller needs to react. */
