@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseSse, type ModelProvider, type ProviderEvent } from '@mintdit/agent';
+import { parseSse, type Message, type ModelProvider, type ProviderEvent } from '@mintdit/agent';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
 
 function callEvent(name: string, args: Record<string, unknown>, id = 'call_1'): ProviderEvent {
@@ -120,6 +121,39 @@ describe('chat over HTTP', () => {
     await deleteTurn(target, 'api/projects/trip/chat');
     const events = await collect(response);
     expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'cancelled' });
+  });
+
+  it('remembers the conversation and tool calls across turns', async () => {
+    provider = scripted([
+      toolTurn(callEvent('project_read', { project: film })),
+      textTurn('The film has one clip.'),
+    ]);
+    await collect(await post(target, 'api/projects/trip/chat', { message: 'what is in it?' }));
+    const raw = await readFile(join(film, '.mintdit', 'chat.jsonl'), 'utf8');
+    expect(raw).toContain('what is in it?');
+    expect(raw).toContain('The film has one clip.');
+    expect(raw).toContain('project_read');
+    expect(raw).toContain('"role":"tool"');
+
+    const seen: Message[][] = [];
+    provider = {
+      id: 'history',
+      async *complete(request) {
+        seen.push([...request.messages]);
+        yield { type: 'text', delta: 'Still one clip.' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    await collect(await post(target, 'api/projects/trip/chat', { message: 'and now?' }));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toEqual(
+      expect.arrayContaining([
+        { role: 'user', content: 'what is in it?' },
+        expect.objectContaining({ role: 'assistant', content: 'The film has one clip.' }),
+        { role: 'user', content: 'and now?' },
+      ]),
+    );
+    expect(seen[0]!.at(-1)).toEqual({ role: 'user', content: 'and now?' });
   });
 
   it('rejects a second turn for the same project', async () => {
