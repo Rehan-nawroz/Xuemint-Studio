@@ -31,16 +31,21 @@ export function ClipView({
     <div
       className={`clip${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}`}
       data-testid={`clip-${box.clipId}`}
-      role="button"
+      role="group"
       tabIndex={0}
-      aria-label={box.label}
-      aria-pressed={box.selected}
+      aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}`}
       style={{ left, width }}
       onPointerDown={(event) => down(event, clip, track)}
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={() => up()}
       onClick={() => store.getState().select(track.id, clip.id)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        store.getState().select(track.id, clip.id);
+      }}
     >
       <button
         type="button"
@@ -49,7 +54,9 @@ export function ClipView({
         disabled={track.locked}
         onPointerDown={(event) => down(event, clip, track, 'start')}
       />
+      {box.selected ? <span className="clip__mark" aria-hidden="true">◆</span> : null}
       <span className="clip__label">{box.label}</span>
+      {track.locked ? <span className="clip__lock" aria-hidden="true">🔒</span> : null}
       <button
         type="button"
         className="clip__handle clip__handle--right"
