@@ -1,11 +1,14 @@
 import { join, resolve, sep } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import {
+  chatLog,
   createProvider,
   fileSecrets,
   loadSettings,
   runTurn,
   systemPrompt,
+  trimMessages,
+  type ChatRecord,
   type Message,
   type ModelProvider,
   type TurnOptions,
@@ -46,6 +49,30 @@ function sendEvent(res: ServerResponse, event: unknown): void {
   res.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 
+const HISTORY_RECORDS = 200;
+const MAX_CONTEXT_CHARS = 24_000;
+const MAX_TOOL_CHARS = 2_000;
+const at = (): string => new Date().toISOString();
+
+/** Rebuild provider-valid turns; a persisted call keeps its assistant and tool pair. */
+function historyOf(records: ChatRecord[]): Message[] {
+  const messages: Message[] = [];
+  records.forEach((record, index) => {
+    if (record.role !== 'tool') {
+      messages.push({ role: record.role, content: record.content });
+      return;
+    }
+    const id = `log_${index}_${record.callId}`;
+    messages.push({
+      role: 'assistant',
+      content: '',
+      toolCalls: [{ id, name: record.name, arguments: record.arguments }],
+    });
+    messages.push({ role: 'tool', toolCallId: id, name: record.name, content: record.content });
+  });
+  return messages;
+}
+
 function successRevision(content: string): number | undefined {
   try {
     const value: unknown = JSON.parse(content);
@@ -81,10 +108,17 @@ export class ChatService {
       throw error;
     }
     const project = store.read();
-    const messages: Message[] = [
-      { role: 'system', content: systemPrompt({ project, dir, revision: project.revision }) },
-      { role: 'user', content: message },
-    ];
+    const log = chatLog(join(store.dir, '.mintdit', 'chat.jsonl'));
+    const records = await log.load(HISTORY_RECORDS);
+    const messages = trimMessages(
+      [
+        { role: 'system', content: systemPrompt({ project, dir, revision: project.revision }) },
+        ...historyOf(records),
+        { role: 'user', content: message },
+      ],
+      { maxChars: MAX_CONTEXT_CHARS },
+    ).messages;
+    await log.append({ at: at(), role: 'user', content: message });
     const controller = new AbortController();
     const active: Active = { controller, messages, revision: project.revision };
     this.active.set(dir, active);
@@ -137,16 +171,35 @@ export class ChatService {
       ...(settings === undefined ? {} : { approveDestructive: settings.approveDestructive }),
     };
 
+    const historyStart = messages.length;
+    const record = async (entry: ChatRecord): Promise<void> => {
+      await log.append(entry).catch(() => undefined);
+    };
     try {
       for await (const event of runTurn(options)) {
         if (event.type === 'approval') active.pending = { id: event.id, call: event.call, summary: event.summary };
         if (event.type === 'tool-result') {
           const revision = successRevision(event.content);
           if (revision !== undefined) active.revision = revision;
+          await record({
+            at: at(),
+            role: 'tool',
+            callId: event.call.id,
+            name: event.call.name,
+            arguments: event.call.arguments.slice(0, MAX_TOOL_CHARS),
+            content: event.content.slice(0, MAX_TOOL_CHARS),
+          });
         }
         if (event.type === 'done') {
           active.messages = event.messages;
           active.revision = event.revision;
+          for (const final of event.messages.slice(historyStart)) {
+            if (final.role === 'assistant' && final.content.trim() !== '') {
+              await record({ at: at(), role: 'assistant', content: final.content });
+            } else if (final.role === 'user' && final.content !== message) {
+              await record({ at: at(), role: 'user', content: final.content });
+            }
+          }
         }
         sendEvent(res, event);
       }
