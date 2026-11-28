@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { durationOf } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
+import { Icon } from '../components/Icon.js';
 import { createClock } from './clock.js';
 
 function timecode(seconds: number): string {
@@ -29,19 +30,35 @@ export function Transport({ store }: { store: StoreApi<EditorState> }) {
 
   return (
     <div className="transport">
-      <button
-        type="button"
-        className="transport__play"
-        aria-label={playing ? 'Pause' : 'Play'}
-        disabled={duration <= 0}
-        onClick={() => {
-          if (!playing && playhead >= duration) seek(0);
-          toggle();
-        }}
-      >
-        {playing ? '❚❚' : '▶'}
-      </button>
-      <span className="transport__time">{timecode(playhead)}</span>
+      <div className="transport__row">
+        <div className="transport__controls">
+          <button type="button" className="transport__button" aria-label="Go to start" title="Go to start" onClick={() => seek(0)}>
+            <Icon name="skipBack" size={14} />
+          </button>
+          <button
+            type="button"
+            className="transport__play"
+            aria-label={playing ? 'Pause' : 'Play'}
+            title={playing ? 'Pause (Space)' : 'Play (Space)'}
+            disabled={duration <= 0}
+            onClick={() => {
+              if (!playing && playhead >= duration) seek(0);
+              toggle();
+            }}
+          >
+            <Icon name={playing ? 'pause' : 'play'} size={15} />
+          </button>
+          <button type="button" className="transport__button" aria-label="Go to end" title="Go to end" onClick={() => seek(duration)}>
+            <Icon name="skipForward" size={14} />
+          </button>
+        </div>
+        <div className="transport__readout">
+          <span className="transport__time transport__time--current">{timecode(playhead)}</span>
+          <span className="transport__of">/</span>
+          <span className="transport__time">{timecode(duration)}</span>
+          <span className="transport__fps">{fps} fps</span>
+        </div>
+      </div>
       <input
         className="transport__scrub"
         type="range"
@@ -50,9 +67,9 @@ export function Transport({ store }: { store: StoreApi<EditorState> }) {
         max={duration}
         step={1 / fps}
         value={Math.min(playhead, duration)}
+        disabled={duration <= 0}
         onChange={(event) => seek(Number(event.target.value))}
       />
-      <span className="transport__time">{timecode(duration)}</span>
     </div>
   );
 }
