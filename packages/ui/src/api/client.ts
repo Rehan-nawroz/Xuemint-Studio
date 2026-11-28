@@ -15,6 +15,12 @@ export class StudioError extends Error {
   }
 }
 
+export function describeError(error: unknown): string {
+  if (error instanceof StudioError) return `${error.code}: ${error.message}`;
+  if (error instanceof Error) return error.message;
+  return 'The Studio failed for an unknown reason.';
+}
+
 export interface StudioApi {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
