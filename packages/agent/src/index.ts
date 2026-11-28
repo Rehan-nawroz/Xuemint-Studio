@@ -5,3 +5,6 @@ export * from './anthropic.js';
 export * from './tools.js';
 export * from './prompt.js';
 export * from './turn.js';
+export * from './secrets.js';
+export * from './settings.js';
+export * from './registry.js';
