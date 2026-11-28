@@ -38,7 +38,7 @@ export class StudioClient implements StudioApi {
 
   constructor(
     base = '',
-    fetcher: typeof fetch = fetch,
+    fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
     Source: typeof EventSource | undefined = (globalThis as { EventSource?: typeof EventSource }).EventSource,
   ) {
     this.base = base;
