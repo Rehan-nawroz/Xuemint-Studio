@@ -17,6 +17,8 @@ export type EditorState = {
   notice: EditorNotice | null;
   load(dir: string): Promise<void>;
   apply(ops: Op[], options?: { quiet?: boolean }): Promise<boolean>;
+  reload(): Promise<void>;
+  poll(): Promise<void>;
   undo(): Promise<void>;
   redo(): Promise<void>;
   select(trackId: string, clipId: string): void;
@@ -40,6 +42,23 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       } catch (error) {
         set({ notice: { kind: 'error', message: describeError(error) } });
       }
+    }
+
+    /** Refresh the document but keep a selection whose clip still exists. */
+    async function refresh(): Promise<void> {
+      const selection = get().selection;
+      const payload = await client.get<ProjectPayload>(path());
+      const exists =
+        selection !== null &&
+        payload.project.tracks.some(
+          (track) => track.id === selection.trackId && track.clips.some((clip) => clip.id === selection.clipId),
+        );
+      set({
+        project: payload.project,
+        history: payload.history,
+        status: 'ready',
+        selection: exists ? selection : null,
+      });
     }
 
     return {
@@ -82,8 +101,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
           const stale = error instanceof StudioError && error.code === 'STALE_REVISION';
           if (stale) {
             try {
-              const payload = await client.get<ProjectPayload>(path());
-              set({ project: payload.project, history: payload.history, status: 'ready' });
+              await refresh();
             } catch {
               // Keep the old copy; the notice still explains what happened.
             }
@@ -92,11 +110,32 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
             notice: {
               kind: 'error',
               message: stale
-                ? 'The project changed since you loaded it; the latest revision is now shown.'
+                ? 'The project changed on disk; the latest revision is shown. Reload to start from it.'
                 : describeError(error),
             },
           });
           return false;
+        }
+      },
+
+      async reload() {
+        try {
+          await refresh();
+          set({ notice: null });
+        } catch (error) {
+          set({ notice: { kind: 'error', message: describeError(error) } });
+        }
+      },
+
+      async poll() {
+        const project = get().project;
+        if (project === null || get().playing) return;
+        try {
+          const payload = await client.get<ProjectPayload>(path());
+          if (payload.project.revision === project.revision) return;
+          set({ project: payload.project, history: payload.history });
+        } catch {
+          // A poll is best-effort; the next one tries again.
         }
       },
 
