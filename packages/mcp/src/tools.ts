@@ -20,6 +20,8 @@ export type ToolDeps = {
   /** Relative project paths are resolved against this; the stdio entry leaves it at process.cwd(). */
   cwd?: string;
   author?: Author;
+  /** A long-lived host already holds the store open; the tool must not close it after each call. */
+  keepOpen?: boolean;
 };
 
 export type ToolResult =
@@ -73,7 +75,7 @@ async function withStore<T extends ToolResult>(
   } catch (error) {
     return failure(error);
   } finally {
-    await store?.close();
+    if (deps.keepOpen !== true) await store?.close();
   }
 }
 
@@ -161,6 +163,33 @@ function undoTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const APPLY = z
+  .object({
+    project: PROJECT,
+    baseRevision: BASE_REVISION,
+    ops: z
+      .array(z.object({ op: z.string().min(1), args: z.record(z.unknown()).default({}) }))
+      .describe('The operations to apply as one revision-checked batch.'),
+  })
+  .strict();
+
+function applyTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_apply',
+    title: 'project.apply',
+    description: 'Apply several editing operations as one revision-checked batch and return the new project.',
+    inputSchema: APPLY,
+    annotations: { title: 'project.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = APPLY.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const outcome = await store.apply({ ops: parsed.ops, baseRevision: parsed.baseRevision, author: deps.author ?? DEFAULT_AUTHOR });
+        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+      });
+    },
+  };
+}
+
 /* The preset list lives in the renderer, so the tool surface cannot drift from it. */
 const PRESET_NAMES = Object.keys(PRESETS) as [PresetName, ...PresetName[]];
 
@@ -220,8 +249,8 @@ function getDefinition(name: string) {
   return definition;
 }
 
-/** One editing tool per registered operation, then the three project tools. */
+/** One editing tool per registered operation, then the batch and project tools. */
 export function buildTools(deps: ToolDeps): ToolDefinition[] {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
-  return [...editing, readTool(deps), undoTool(deps), renderTool(deps)];
+  return [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps)];
 }
