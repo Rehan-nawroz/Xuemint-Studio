@@ -1,4 +1,5 @@
 import type { Asset } from '@mintdit/schema';
+import { Icon } from '../components/Icon.js';
 
 export function AssetCard({
   asset,
@@ -17,7 +18,7 @@ export function AssetCard({
   return (
     <article className="asset-card" data-testid="asset-card" aria-label={name}>
       {asset.kind === 'audio' ? (
-        <div className="asset-card__icon" aria-hidden="true">♪</div>
+        <div className="asset-card__icon" aria-hidden="true"><Icon name="volume" size={18} /></div>
       ) : (
         <img
           className="asset-card__thumb"
@@ -31,8 +32,13 @@ export function AssetCard({
         <span className="asset-card__meta">{asset.kind}{asset.duration === null ? '' : ` · ${asset.duration.toFixed(1)}s`}</span>
       </div>
       <div className="asset-card__actions">
-        <button type="button" disabled={disabled} aria-label={`Add ${name} to timeline`} onClick={onAdd}>Add</button>
-        <button type="button" disabled={disabled} aria-label={`Delete ${name}`} onClick={onRemove}>Delete</button>
+        <button type="button" className="asset-card__add" disabled={disabled} aria-label={`Add ${name} to timeline`} title={`Add ${name} to timeline`} onClick={onAdd}>
+          <Icon name="plus" size={12} />
+          Add
+        </button>
+        <button type="button" className="icon-button icon-button--danger" disabled={disabled} aria-label={`Delete ${name}`} title={`Delete ${name}`} onClick={onRemove}>
+          <Icon name="trash" size={12} />
+        </button>
       </div>
     </article>
   );
