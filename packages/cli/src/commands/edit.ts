@@ -1,0 +1,146 @@
+import { basename, resolve } from 'node:path';
+import { MintditError, newId, type Project } from '@mintdit/schema';
+import type { OpInvocation } from '@mintdit/core';
+import { UsageError, number, required, value } from '../flags.js';
+import type { CommandContext, CommandResult } from '../run.js';
+
+const TRACK_KINDS = new Set(['video', 'audio', 'caption']);
+
+function findClipStart(project: Project, clipId: string): number {
+  for (const track of project.tracks) {
+    const clip = track.clips.find((candidate) => candidate.id === clipId);
+    if (clip) return clip.start;
+  }
+  throw new MintditError('CLIP_NOT_FOUND', `Clip ${clipId} is not in this project.`, { clipId });
+}
+
+/**
+ * `add` is three writes that belong together: the file is copied in and probed, a track of the
+ * asset's kind is made when none exists, and the clip is placed. Each stays in the history.
+ */
+export async function addAsset(context: CommandContext): Promise<CommandResult> {
+  const { store, io, author, parsed } = context;
+  const file = resolve(io.cwd, required(parsed, 'asset'));
+  const asset = await store.importAsset(file, author);
+  const length = value(parsed, 'duration') === undefined ? asset.duration : number(parsed, 'duration');
+  if (length === null || length === undefined) {
+    throw new MintditError('INVALID_ARGS', `${basename(file)} has no length of its own; pass --duration for a still image.`, {
+      assetId: asset.id,
+    });
+  }
+
+  const ops: OpInvocation[] = [];
+  const kind = asset.kind === 'audio' ? 'audio' : 'video';
+  const project = store.read();
+  const requested = value(parsed, 'track');
+  const trackId = requested ?? project.tracks.find((track) => track.kind === kind)?.id ?? newId('trk');
+  if (!requested && !project.tracks.some((track) => track.id === trackId)) {
+    ops.push({ op: 'track.add', args: { id: trackId, kind } });
+  }
+  ops.push({
+    op: 'clip.add',
+    args: { trackId, assetId: asset.id, start: number(parsed, 'at', 0), duration: length, in: 0 },
+  });
+
+  const result = await store.apply({ author, ops });
+  return { project: result.project, note: `Imported ${basename(file)} as ${asset.id} and placed it on ${trackId}.` };
+}
+
+/**
+ * `text` either changes an existing caption or places a new one. A new caption needs a caption
+ * track, and both operations go in one batch so the history gains one entry, not two.
+ */
+export async function textClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const text = required(parsed, 'text');
+  const existing = value(parsed, 'clip');
+
+  if (existing !== undefined) {
+    const result = await store.apply({ author, ops: [{ op: 'clip.setText', args: { clipId: existing, text: { value: text } } }] });
+    return { project: result.project, note: `Set the caption on ${existing}.` };
+  }
+
+  const project = store.read();
+  const ops: OpInvocation[] = [];
+  let trackId = value(parsed, 'track');
+  if (trackId === undefined) {
+    const captionTrack = project.tracks.find((track) => track.kind === 'caption');
+    trackId = captionTrack?.id ?? newId('trk');
+    if (!captionTrack) ops.push({ op: 'track.add', args: { id: trackId, kind: 'caption' } });
+  }
+  ops.push({
+    op: 'clip.add',
+    args: { trackId, start: number(parsed, 'at', 0), duration: number(parsed, 'duration', 2), text: { value: text } },
+  });
+
+  const result = await store.apply({ author, ops });
+  return { project: result.project, note: `Caption on ${trackId}.` };
+}
+
+export async function moveClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const clipId = required(parsed, 'clip');
+  const start = number(parsed, 'to', findClipStart(store.read(), clipId));
+  const toTrackId = value(parsed, 'track');
+  const args: Record<string, unknown> = { clipId, start };
+  if (toTrackId !== undefined) args.toTrackId = toTrackId;
+  const result = await store.apply({ author, ops: [{ op: 'clip.move', args }] });
+  return { project: result.project, note: `Moved ${clipId} to ${start}s.` };
+}
+
+export async function trimClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const clipId = required(parsed, 'clip');
+  const args: Record<string, unknown> = { clipId };
+  if (value(parsed, 'start') !== undefined) args.start = number(parsed, 'start');
+  if (value(parsed, 'duration') !== undefined) args.duration = number(parsed, 'duration');
+  if (args.start === undefined && args.duration === undefined) {
+    throw new UsageError('trim needs --start, --duration, or both');
+  }
+  const result = await store.apply({ author, ops: [{ op: 'clip.trim', args }] });
+  return { project: result.project, note: `Trimmed ${clipId}.` };
+}
+
+export async function splitClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const clipId = required(parsed, 'clip');
+  const at = number(parsed, 'at');
+  const result = await store.apply({ author, ops: [{ op: 'clip.split', args: { clipId, at } }] });
+  return { project: result.project, note: `Split ${clipId} at ${at}s.` };
+}
+
+export async function removeClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const clipId = required(parsed, 'clip');
+  const result = await store.apply({ author, ops: [{ op: 'clip.remove', args: { clipId } }] });
+  return { project: result.project, note: `Removed ${clipId}.` };
+}
+
+export async function trackCommand(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const action = parsed.positionals[1];
+  const argument = parsed.positionals[2];
+  if (action !== 'add' && action !== 'rm') throw new UsageError('track needs "add <kind>" or "rm <id>"');
+  if (argument === undefined) {
+    throw new UsageError(`track ${action} needs ${action === 'add' ? 'a kind: video, audio or caption' : 'a track id'}`);
+  }
+
+  if (action === 'add') {
+    if (!TRACK_KINDS.has(argument)) throw new UsageError(`unknown track kind "${argument}"; use video, audio or caption`);
+    const result = await store.apply({ author, ops: [{ op: 'track.add', args: { kind: argument } }] });
+    return { project: result.project, note: `Added a ${argument} track.` };
+  }
+
+  const result = await store.apply({
+    author,
+    ops: [{ op: 'track.remove', args: { trackId: argument, force: parsed.switches.has('force') } }],
+  });
+  return { project: result.project, note: `Removed track ${argument}.` };
+}
+
+export async function undoCommand(context: CommandContext): Promise<CommandResult> {
+  const { store } = context;
+  const before = store.read().revision;
+  const result = await store.undo();
+  return { project: result.project, note: `Undid revision ${before}; the content is back, at revision ${result.project.revision}.` };
+}
