@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { compile, filmLength } from '../src/index.js';
+import { captionedProject, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
+
+describe('compile', () => {
+  it('puts the background first and one input per used asset', () => {
+    const c = compile(twoClipProject, { projectDir: 'C:/p' });
+    expect(c.inputs[3]).toBe('color=c=0x0F1F1B:s=320x180:r=10:d=4');
+    expect(c.inputs.filter((x) => x.endsWith('.mp4'))).toEqual(['C:/p/assets/ast_a.mp4']);
+  });
+
+  it('gives every visual clip an overlay window of its own length', () => {
+    expect(compile(twoClipProject, { projectDir: 'C:/p' }).filterComplex).toContain(
+      "overlay=enable='between(t,0,2)':eof_action=pass",
+    );
+  });
+
+  it('never emits an audio map for a silent film', () => {
+    expect(compile(twoClipProject, { projectDir: 'C:/p' }).maps).toEqual(['-map', '[vout]']);
+  });
+
+  it('pads mixed audio to the film length', () => {
+    const c = compile(twoAudioProject, { projectDir: 'C:/p' });
+    expect(c.filterComplex).toContain('apad=whole_dur=8,atrim=end=8[aout]');
+    expect(c.maps).toEqual(['-map', '[vout]', '-map', '[aout]']);
+  });
+
+  it('delays each audio clip to its place on the timeline', () => {
+    const c = compile(twoAudioProject, { projectDir: 'C:/p' });
+    expect(c.filterComplex).toContain('volume=0.8,adelay=0|0[a0]');
+    expect(c.filterComplex).toContain('adelay=4000|4000[a1]');
+    expect(c.filterComplex).toContain('amix=inputs=2:normalize=0:duration=longest[amix]');
+  });
+
+  it('turns captions into one ASS file and a subtitles filter', () => {
+    const c = compile(captionedProject, { projectDir: 'C:/p' });
+    expect(c.ass).toContain('Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Hello');
+    expect(c.filterComplex).toContain("subtitles='C\\:/p/.mintdit/captions.ass'[vout]");
+  });
+
+  it('escapes a Windows project path for the subtitles filter', () => {
+    expect(compile(captionedProject, { projectDir: 'C:\\Users\\Rana\\مشروعي' }).filterComplex).toContain(
+      "subtitles='C\\:/Users/Rana/مشروعي/.mintdit/captions.ass'",
+    );
+  });
+
+  it('gives a still image its own loop flag and an rgba chain', () => {
+    const still = makeProject({
+      assets: [{ id: 'ast_i', kind: 'image', path: 'assets/ast_i.png', duration: null, width: 320, height: 180 }],
+      tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_i', assetId: 'ast_i', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null }] }],
+    });
+    const c = compile(still, { projectDir: 'C:/p' });
+    expect(c.inputs).toContain('-loop');
+    expect(c.filterComplex).toContain('[1:v]format=rgba,scale=320:180');
+  });
+
+  it('stacks tracks so a higher one draws over a lower one', () => {
+    const stacked = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        { id: 'trk_bottom', kind: 'video', clips: [{ id: 'clp_b', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null }] },
+        { id: 'trk_top', kind: 'video', clips: [{ id: 'clp_t', assetId: 'ast_a', start: 0, duration: 2, in: 2, speed: 1, volume: 1, text: null }] },
+      ],
+    });
+    const graph = compile(stacked, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph.indexOf('[ov0]')).toBeLessThan(graph.indexOf('[ov1]'));
+    expect(graph).toContain('[b0][ov1]overlay=');
+  });
+
+  it('closes the video chain even when the film has no clips', () => {
+    const empty = makeProject({ tracks: [] });
+    const c = compile(empty, { projectDir: 'C:/p' });
+    expect(c.filterComplex).toBe('[0:v]null[vout]');
+    expect(c.duration).toBe(0);
+  });
+});
+
+describe('filmLength', () => {
+  it('aligns the film length up to whole frames', () => {
+    expect(filmLength({ ...twoClipProject, fps: 30 }).duration).toBe(4);
+    expect(filmLength(fourAndAHalfSeconds, 30).frames).toBe(135);
+    expect(filmLength(fourAndAHalfSeconds, 30).duration).toBe(4.5);
+  });
+
+  it('counts a part-used frame as a frame', () => {
+    const partial = makeProject({ fps: 3, tracks: [{ id: 'trk_c1', kind: 'caption', clips: [{ id: 'clp_x', assetId: null, start: 0, duration: 1.1, in: 0, speed: 1, volume: 1, text: { value: 'x', align: 'center', fontSize: 48, color: '#FFFFFF' } }] }] });
+    expect(filmLength(partial).frames).toBe(4);
+    expect(filmLength(partial).duration).toBeCloseTo(1.333333, 5);
+  });
+});
