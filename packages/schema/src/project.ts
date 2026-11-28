@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { MintditError } from './errors.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
+
+/* The one version this build still reads; the zod defaults below are the whole migration. */
+const PREVIOUS_VERSION = 1;
 
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 
@@ -16,9 +19,32 @@ export const ClipTextSchema = z
   })
   .strict();
 
+/** How a caption track draws its clips; a clip's own `text` block overrides it field by field. */
+export const CaptionStyleSchema = z
+  .object({
+    fontFamily: z
+      .string()
+      .min(1)
+      .max(100)
+      .regex(/^[^,]+$/, 'a font family cannot contain a comma')
+      .default('Arial'),
+    fontSize: z.number().finite().positive().max(400).default(48),
+    color: z.string().regex(COLOR).default('#FFFFFF'),
+    outlineColor: z.string().regex(COLOR).default('#000000'),
+    outlineWidth: z.number().finite().min(0).max(20).default(2),
+    shadow: z.number().finite().min(0).max(20).default(0),
+    position: z.enum(['bottom', 'center', 'top']).default('bottom'),
+    margin: z.number().finite().min(0).max(500).default(10),
+    box: z.boolean().default(false),
+    boxColor: z.string().regex(COLOR).default('#000000'),
+  })
+  .strict();
+
 /**
  * One clip on a track. `start`/`duration` are timeline seconds; `in` is the offset into the
- * source asset, so trimming the head keeps picture and sound in sync.
+ * source asset, so trimming the head keeps picture and sound in sync. `x`/`y` place the clip
+ * centre as a fraction of the canvas and `scale` multiplies the fitted picture, so a project
+ * resize needs no per-clip arithmetic.
  */
 export const ClipSchema = z
   .object({
@@ -30,15 +56,27 @@ export const ClipSchema = z
     speed: z.number().finite().positive().default(1),
     volume: z.number().finite().min(0).max(1).default(1),
     text: ClipTextSchema.nullable().default(null),
+    x: z.number().finite().min(0).max(1).default(0.5),
+    y: z.number().finite().min(0).max(1).default(0.5),
+    scale: z.number().finite().min(0.05).max(10).default(1),
+    rotation: z.number().finite().min(-360).max(360).default(0),
+    opacity: z.number().finite().min(0).max(1).default(1),
+    fadeIn: z.number().finite().min(0).max(600).default(0),
+    fadeOut: z.number().finite().min(0).max(600).default(0),
   })
   .strict();
 
-/** A track holds clips of one kind; layering follows track order. */
+/** A track holds clips of one kind; layering follows track order, later tracks on top. */
 export const TrackSchema = z
   .object({
     id: z.string().min(1),
     kind: z.enum(['video', 'audio', 'caption']),
     clips: z.array(ClipSchema).default([]),
+    name: z.string().max(100).default(''),
+    locked: z.boolean().default(false),
+    hidden: z.boolean().default(false),
+    muted: z.boolean().default(false),
+    caption: CaptionStyleSchema.nullable().default(null),
   })
   .strict();
 
@@ -51,6 +89,7 @@ export const AssetSchema = z
     duration: z.number().finite().nonnegative().nullable(),
     width: z.number().int().positive().nullable(),
     height: z.number().int().positive().nullable(),
+    hasAudio: z.boolean().default(false),
   })
   .strict();
 
@@ -71,6 +110,7 @@ export const ProjectSchema = z
   })
   .strict();
 
+export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
 export type ClipText = z.infer<typeof ClipTextSchema>;
 export type Clip = z.infer<typeof ClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
@@ -82,18 +122,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Read a project document from anything. A version this build does not know is its own
- * error, because the fix is a newer app, not a corrected file.
+ * Bring an older document forward. Only the version stamp changes: the schema's defaults fill
+ * every new field, so no per-field migration code can drift from the schema.
+ */
+export function migrateProject(value: unknown): unknown {
+  if (!isRecord(value) || value.schemaVersion !== PREVIOUS_VERSION) return value;
+  return { ...value, schemaVersion: SCHEMA_VERSION };
+}
+
+/**
+ * Read a project document from anything. A known older version is migrated first; a version
+ * this build does not know is its own error, because the fix is a newer app, not a corrected
+ * file.
  */
 export function parseProject(value: unknown): Project {
-  if (isRecord(value) && 'schemaVersion' in value && value.schemaVersion !== SCHEMA_VERSION) {
+  const candidate = isRecord(value) && value.schemaVersion === PREVIOUS_VERSION ? migrateProject(value) : value;
+  if (isRecord(candidate) && 'schemaVersion' in candidate && candidate.schemaVersion !== SCHEMA_VERSION) {
     throw new MintditError(
       'UNSUPPORTED_SCHEMA',
-      `Unsupported project schema version ${JSON.stringify(value.schemaVersion)}; this build reads version ${SCHEMA_VERSION}.`,
-      { schemaVersion: value.schemaVersion },
+      `Unsupported project schema version ${JSON.stringify(candidate.schemaVersion)}; this build reads version ${SCHEMA_VERSION}.`,
+      { schemaVersion: candidate.schemaVersion },
     );
   }
-  const parsed = ProjectSchema.safeParse(value);
+  const parsed = ProjectSchema.safeParse(candidate);
   if (!parsed.success) {
     const summary = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`)
