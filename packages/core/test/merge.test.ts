@@ -1,0 +1,153 @@
+import { parseProject, type Clip, type Project } from '@mintdit/schema';
+import { describe, expect, it } from 'vitest';
+/* The package entry point, because importing it is what registers the operations. */
+import { applyBatch, mergeProjects } from '../src/index.js';
+
+const A = { kind: 'agent', name: 'claude' } as const;
+
+function makeDoc(): Project {
+  return parseProject({
+    schemaVersion: 1,
+    id: 'prj_abc12345',
+    name: 'Demo',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [
+          { id: 'clp_a', assetId: 'ast_1', start: 0, duration: 2, in: 0 },
+          { id: 'clp_b', assetId: 'ast_2', start: 4, duration: 2, in: 0 },
+        ],
+      },
+    ],
+  });
+}
+
+function edited(changes: Partial<Clip>, clipId = 'clp_a'): Project {
+  const doc = makeDoc();
+  doc.tracks[0]!.clips = doc.tracks[0]!.clips.map((clip) => (clip.id === clipId ? { ...clip, ...changes } : clip));
+  return doc;
+}
+
+function dropped(clipId = 'clp_a'): Project {
+  const doc = makeDoc();
+  doc.tracks[0]!.clips = doc.tracks[0]!.clips.filter((clip) => clip.id !== clipId);
+  return doc;
+}
+
+describe('mergeProjects', () => {
+  it('keeps changes from both sides when they touch different clips', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), edited({ start: 8 }, 'clp_b'), edited({ start: 2 }));
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]!.clips.map((clip) => clip.start)).toEqual([2, 8]);
+  });
+
+  it('reports a clip both sides moved and keeps ours', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), edited({ start: 2 }), edited({ start: 3 }));
+    expect(conflicts).toEqual([{ path: 'tracks/trk_v1/clips/clp_a/start', kind: 'both-modified', winner: 'ours' }]);
+    expect(project.tracks[0]!.clips[0]!.start).toBe(2);
+  });
+
+  it('merges two fields of one clip when each side touched a different one', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), edited({ start: 2 }), edited({ volume: 0.3 }));
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]!.clips[0]).toMatchObject({ start: 2, volume: 0.3 });
+  });
+
+  it('reports a scalar both sides changed and keeps ours', () => {
+    const ours = { ...makeDoc(), fps: 12 };
+    const theirs = { ...makeDoc(), fps: 15 };
+    const { project, conflicts } = mergeProjects(makeDoc(), ours, theirs);
+    expect(conflicts).toEqual([{ path: 'fps', kind: 'both-modified', winner: 'ours' }]);
+    expect(project.fps).toBe(12);
+  });
+
+  it('takes a field only one side changed without a conflict', () => {
+    const theirs = { ...makeDoc(), name: 'Renamed' };
+    const { project, conflicts } = mergeProjects(makeDoc(), makeDoc(), theirs);
+    expect(conflicts).toEqual([]);
+    expect(project.name).toBe('Renamed');
+  });
+
+  it('keeps a clip the agent deleted while the person edited it, and says so', () => {
+    const base = parseProject({ ...makeDoc(), tracks: [{ id: 'trk_v1', kind: 'video', clips: [makeDoc().tracks[0]!.clips[0]!] }] });
+    const ours = { ...base, tracks: [{ ...base.tracks[0]!, clips: [{ ...base.tracks[0]!.clips[0]!, volume: 0.5 }] }] };
+    const theirs = { ...base, tracks: [{ ...base.tracks[0]!, clips: [] }] };
+    const { project, conflicts } = mergeProjects(base, ours, theirs);
+    expect(conflicts).toEqual([{ path: 'tracks/trk_v1/clips/clp_a', kind: 'modified-deleted', winner: 'ours' }]);
+    expect(project.tracks[0]!.clips).toHaveLength(1);
+  });
+
+  it('drops a clip the agent deleted when the person left it alone', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), makeDoc(), dropped('clp_b'));
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]!.clips.map((clip) => clip.id)).toEqual(['clp_a']);
+  });
+
+  it('keeps a deletion the person made even if the agent edited the clip', () => {
+    const { project, conflicts } = mergeProjects(makeDoc(), dropped('clp_b'), edited({ start: 9 }, 'clp_b'));
+    expect(conflicts).toEqual([{ path: 'tracks/trk_v1/clips/clp_b', kind: 'modified-deleted', winner: 'ours' }]);
+    expect(project.tracks[0]!.clips.map((clip) => clip.id)).toEqual(['clp_a']);
+  });
+
+  it('appends a track the agent added after the ones the person has', () => {
+    const theirs = { ...makeDoc(), tracks: [...makeDoc().tracks, { id: 'trk_v2', kind: 'caption' as const, clips: [] }] };
+    const { project, conflicts } = mergeProjects(makeDoc(), makeDoc(), theirs);
+    expect(conflicts).toEqual([]);
+    expect(project.tracks.map((track) => track.id)).toEqual(['trk_v1', 'trk_v2']);
+  });
+
+  it('keeps ours order when both sides moved clips around', () => {
+    const ours = makeDoc();
+    ours.tracks[0]!.clips.reverse();
+    const { project } = mergeProjects(makeDoc(), ours, edited({ start: 9 }, 'clp_b'));
+    expect(project.tracks[0]!.clips.map((clip) => clip.id)).toEqual(['clp_b', 'clp_a']);
+  });
+});
+
+describe('project.replace', () => {
+  it('refuses to replace with no base document to merge against', () => {
+    expect(() =>
+      applyBatch({ ...makeDoc(), revision: 9 }, { author: A, ops: [{ op: 'project.replace', args: { project: makeDoc() } }] }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+  });
+
+  it('applies project.replace through applyBatch as one revision', () => {
+    const nextDoc = { ...makeDoc(), name: 'Renamed' };
+    const out = applyBatch(makeDoc(), { baseRevision: 0, author: A, ops: [{ op: 'project.replace', args: { project: nextDoc } }] });
+    expect(out.project.revision).toBe(1);
+    expect(out.project.updatedAt).not.toBe(nextDoc.updatedAt);
+    expect(out.project.name).toBe('Renamed');
+  });
+
+  it('merges an explicitly supplied base instead of overwriting the person work', () => {
+    const base = makeDoc();
+    const ours = edited({ start: 2 });
+    const theirs = edited({ start: 3 });
+    const out = applyBatch(ours, { base, author: A, ops: [{ op: 'project.replace', args: { project: theirs } }] });
+    expect(out.project.tracks[0]!.clips[0]!.start).toBe(2);
+  });
+
+  it('takes the payload when the batch was built on the current document', () => {
+    /* Through the store the base is the document it read, so nothing counts as changed behind it. */
+    const out = applyBatch(makeDoc(), {
+      baseRevision: 0,
+      author: A,
+      ops: [{ op: 'project.replace', args: { project: edited({ start: 3 }) } }],
+    });
+    expect(out.project.tracks[0]!.clips[0]!.start).toBe(3);
+  });
+
+  it('rejects a payload that is not a project', () => {
+    expect(() =>
+      applyBatch(makeDoc(), { baseRevision: 0, author: A, ops: [{ op: 'project.replace', args: { project: { hello: 1 } } }] }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_PROJECT' }));
+  });
+});
