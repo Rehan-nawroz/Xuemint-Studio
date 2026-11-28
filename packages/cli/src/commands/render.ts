@@ -1,13 +1,29 @@
 import { resolve } from 'node:path';
-import { renderProject } from '@mintdit/render';
-import { required } from '../flags.js';
+import { PRESETS, renderProject, type PresetName } from '@mintdit/render';
+import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 export async function renderCommand(context: CommandContext): Promise<CommandResult> {
-  const outPath = resolve(context.io.cwd, required(context.parsed, 'out'));
-  const rendered = await renderProject(context.project, { projectDir: context.store.dir, outPath });
+  const { store, project, parsed, io } = context;
+  const outPath = resolve(io.cwd, required(parsed, 'out'));
+  const raw = value(parsed, 'preset');
+  let preset: PresetName | undefined;
+  if (raw !== undefined) {
+    if (!Object.prototype.hasOwnProperty.call(PRESETS, raw)) {
+      throw new UsageError(`unknown preset "${raw}"; use ${Object.keys(PRESETS).join(', ')}`);
+    }
+    preset = raw as PresetName;
+  }
+  const loudness = value(parsed, 'loudness') === undefined ? undefined : number(parsed, 'loudness');
+  const rendered = await renderProject(project, {
+    projectDir: store.dir,
+    outPath,
+    ...(preset === undefined ? {} : { preset }),
+    ...(loudness === undefined ? {} : { loudness }),
+  });
+  const target = preset === undefined ? '' : ` at ${preset}`;
   return {
-    project: context.project,
-    note: `Rendered ${rendered.frames} frames (${rendered.duration}s) to ${rendered.outPath}.`,
+    project,
+    note: `Rendered ${rendered.frames} frames (${rendered.duration}s)${target} to ${rendered.outPath}.`,
   };
 }
