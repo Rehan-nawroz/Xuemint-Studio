@@ -8,3 +8,4 @@ export * from './turn.js';
 export * from './secrets.js';
 export * from './settings.js';
 export * from './registry.js';
+export * from './chat-log.js';
