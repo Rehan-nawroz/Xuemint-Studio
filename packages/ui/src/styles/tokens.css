@@ -244,3 +244,69 @@ body {
 .clip--locked { background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgb(255 255 255 / 0.06) 6px 9px); }
 
 .toast { display: flex; align-items: center; gap: 10px; }
+
+/* The right rail is tabbed so chat, inspector and history share one column. */
+.side-panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.side-panel__tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.side-panel__tab { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.8rem; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.side-panel__tab:hover { background: var(--surface-raised); color: var(--text); }
+.side-panel__tab--active { background: var(--accent-soft); color: var(--text); }
+.side-panel__content { display: flex; flex-direction: column; min-height: 0; }
+.side-panel__content > .export { margin-top: 12px; }
+.home__actions { display: flex; align-items: center; gap: 8px; }
+a.button { text-decoration: none; display: inline-flex; align-items: center; }
+
+.chat { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
+.chat__header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.chat__header h3 { margin: 0; color: var(--text); font-size: 0.95rem; }
+.chat__revision { color: var(--muted); font-family: var(--mono); font-size: 0.72rem; }
+.chat__items { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 120px; max-height: 44vh; padding-right: 2px; }
+.chat__empty { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin: 0; }
+.chat__message { margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 0.84rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat__message--user { background: var(--accent-soft); color: var(--text); align-self: flex-end; max-width: 92%; }
+.chat__message--assistant { background: var(--surface-raised); color: var(--text); align-self: flex-start; max-width: 96%; }
+.chat__error { display: grid; gap: 4px; border-left: 3px solid var(--danger); padding: 7px 10px; color: var(--danger); font-size: 0.8rem; }
+.chat__error button { justify-self: start; margin-top: 3px; background: none; border: 1px solid var(--danger); color: var(--danger); border-radius: 6px; padding: 3px 8px; cursor: pointer; font: inherit; }
+.tool-card { display: grid; gap: 7px; background: var(--surface-raised); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; padding: 8px 10px; }
+.tool-card--destructive { border-left-color: var(--danger); }
+.tool-card--write { border-left-color: var(--accent); }
+.tool-card__header { display: flex; flex-direction: column; gap: 2px; color: var(--text); font-size: 0.8rem; }
+.tool-card__header code { color: var(--muted); font-family: var(--mono); font-size: 0.68rem; }
+.tool-card__footer { color: var(--muted); font-size: 0.7rem; }
+.tool-card__running { display: inline-flex; align-items: center; gap: 6px; }
+.tool-card__spinner { width: 8px; height: 8px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.approval { display: grid; gap: 7px; border: 1px solid var(--danger); border-radius: 10px; padding: 10px; background: color-mix(in srgb, var(--danger) 8%, var(--surface-raised)); }
+.approval h3 { margin: 0; color: var(--danger); font-size: 0.85rem; }
+.approval p { margin: 0; color: var(--text); font-size: 0.8rem; }
+.approval code { color: var(--muted); font-family: var(--mono); font-size: 0.7rem; overflow-wrap: anywhere; }
+.approval__ids { margin: 0; padding-left: 18px; color: var(--muted); font-family: var(--mono); font-size: 0.7rem; }
+.approval__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.approval__actions .button { padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+
+.composer { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.composer__field { display: grid; gap: 4px; color: var(--muted); font-size: 0.72rem; }
+.composer textarea { width: 100%; resize: vertical; min-height: 62px; background: var(--background); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font: inherit; font-size: 0.82rem; }
+.composer textarea:disabled { opacity: 0.6; }
+.composer__actions { display: flex; justify-content: flex-end; }
+
+.settings { max-width: 860px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 48px) 64px; display: grid; gap: 20px; }
+.settings__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.settings__header h1 { margin: 0 0 4px; font-size: 1.5rem; }
+.settings__header p { margin: 0; color: var(--muted); }
+.settings__header a { color: var(--muted); }
+.settings__section { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.settings__section h2 { margin: 0; font-size: 1rem; }
+.settings__provider { display: grid; gap: 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.settings__provider header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.settings__provider h3 { margin: 0; font-size: 0.92rem; }
+.settings__provider code { color: var(--muted); font-family: var(--mono); font-size: 0.7rem; }
+.settings__actions { display: flex; justify-content: flex-end; }
+.settings__hint { margin: 0; color: var(--muted); font-size: 0.78rem; }
+.settings__save { display: flex; justify-content: flex-end; }
+.settings__error { color: var(--danger); border-left: 3px solid var(--danger); padding: 8px 10px; margin: 0; }
+.settings__saved { color: var(--muted); margin: 0; }
+.check { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 0.86rem; }
+.field { display: grid; gap: 4px; color: var(--muted); font-size: 0.74rem; }
+.field input, .field select { background: var(--background); border: 1px solid var(--line); border-radius: 7px; color: var(--text); padding: 6px 8px; font: inherit; font-size: 0.84rem; width: 100%; }
