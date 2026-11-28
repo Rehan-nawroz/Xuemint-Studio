@@ -1,0 +1,98 @@
+import { spawn } from 'node:child_process';
+import { extname } from 'node:path';
+import { MintditError } from '@mintdit/schema';
+
+export type FfmpegPaths = { ffmpeg: string; ffprobe: string };
+
+/** What a probe reports about one file; the store's `AssetProbe` has the same shape. */
+export type MediaProbe = {
+  kind: 'video' | 'audio' | 'image';
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+};
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
+
+/**
+ * A binary that answers `-version` is usable; anything else is reported by name before a render
+ * starts, which is far easier to act on than a spawn error halfway through.
+ */
+async function verify(bin: string, label: 'ffmpeg' | 'ffprobe'): Promise<void> {
+  const ok = await new Promise<boolean>((resolve) => {
+    const child = spawn(bin, ['-version'], { stdio: ['ignore', 'ignore', 'ignore'] });
+    child.on('error', () => resolve(false));
+    child.on('close', (code) => resolve(code === 0));
+  });
+  if (ok) return;
+  throw new MintditError('FFMPEG_MISSING', `${label} was not found at "${bin}". Set MINTDIT_FFMPEG and MINTDIT_FFPROBE, or install ffmpeg.`, {
+    bin,
+    label,
+  });
+}
+
+/** Honour the two environment overrides, then fall back to the names on PATH. */
+export async function resolveFfmpeg(env: Record<string, string | undefined> = process.env): Promise<FfmpegPaths> {
+  const ffmpeg = env.MINTDIT_FFMPEG ?? 'ffmpeg';
+  const ffprobe = env.MINTDIT_FFPROBE ?? 'ffprobe';
+  await verify(ffmpeg, 'ffmpeg');
+  await verify(ffprobe, 'ffprobe');
+  return { ffmpeg, ffprobe };
+}
+
+type ProbeJson = {
+  format?: { duration?: string };
+  streams?: Array<{
+    codec_type?: string;
+    width?: number;
+    height?: number;
+    duration?: string;
+    disposition?: { attached_pic?: number };
+  }>;
+};
+
+function toSeconds(value: string | undefined): number | null {
+  if (value === undefined) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Read one media file with ffprobe. The extension decides a still image, because ffprobe reports
+ * a png as a one-frame video stream, and everything else falls out of the streams themselves.
+ */
+export async function probeMedia(file: string, opts: { ffprobePath?: string } = {}): Promise<MediaProbe> {
+  const ffprobe = opts.ffprobePath ?? (await resolveFfmpeg()).ffprobe;
+  const args = ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file];
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = spawn(ffprobe, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      err += chunk.toString('utf8');
+    });
+    child.on('error', (error) =>
+      reject(new MintditError('FFMPEG_MISSING', `Could not start ffprobe at "${ffprobe}".`, { bin: ffprobe, cause: String(error) })),
+    );
+    child.on('close', (code) => {
+      if (code === 0) resolve(out);
+      else reject(new MintditError('ASSET_UNREADABLE', `ffprobe could not read ${file}.`, { file, stderr: err.trim() }));
+    });
+  });
+
+  const info = JSON.parse(stdout) as ProbeJson;
+  const video = info.streams?.find((stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1);
+  const hasAudio = info.streams?.some((stream) => stream.codec_type === 'audio') ?? false;
+  const isImage = IMAGE_EXTENSIONS.has(extname(file).toLowerCase());
+  const kind: MediaProbe['kind'] = isImage ? 'image' : video ? 'video' : hasAudio ? 'audio' : 'video';
+
+  return {
+    kind,
+    duration: kind === 'image' ? null : toSeconds(info.format?.duration ?? video?.duration),
+    width: kind === 'audio' ? null : (video?.width ?? null),
+    height: kind === 'audio' ? null : (video?.height ?? null),
+  };
+}
