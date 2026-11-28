@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import type { ClipBox } from './model.js';
 import type { DragState, useClipDrag } from './useClipDrag.js';
+import { Icon } from '../components/Icon.js';
 
 export function ClipView({
   box,
@@ -24,12 +25,13 @@ export function ClipView({
   up: ReturnType<typeof useClipDrag>['up'];
 }) {
   const own = drag?.clipId === box.clipId ? drag : null;
+  const flavor = track.kind === 'audio' ? 'audio' : track.kind === 'caption' ? 'caption' : 'video';
   const deltaPx = own?.mode === 'move' ? own.dx : 0;
   const width = own?.mode === 'end' ? Math.max(2, box.width + own.dx) : own?.mode === 'start' ? Math.max(2, box.width - own.dx) : box.width;
   const left = box.left + (own?.mode === 'start' ? own.dx : deltaPx);
   return (
     <div
-      className={`clip${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}`}
+      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}`}
       data-testid={`clip-${box.clipId}`}
       role="group"
       tabIndex={0}
@@ -54,9 +56,9 @@ export function ClipView({
         disabled={track.locked}
         onPointerDown={(event) => down(event, clip, track, 'start')}
       />
-      {box.selected ? <span className="clip__mark" aria-hidden="true">◆</span> : null}
+      {box.selected ? <span className="clip__mark" aria-hidden="true"><Icon name="check" size={9} /></span> : null}
       <span className="clip__label">{box.label}</span>
-      {track.locked ? <span className="clip__lock" aria-hidden="true">🔒</span> : null}
+      {track.locked ? <span className="clip__lock" aria-hidden="true"><Icon name="lock" size={9} /></span> : null}
       <button
         type="button"
         className="clip__handle clip__handle--right"
