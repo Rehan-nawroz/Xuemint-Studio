@@ -1,0 +1,171 @@
+import { spawn } from 'node:child_process';
+import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+import { MintditError, type Project } from '@mintdit/schema';
+import { resolveFfmpeg } from './ffmpeg.js';
+import { compile, type CompiledRender } from './filtergraph.js';
+import { filmLength } from './timeline-duration.js';
+
+export type RenderProgress = { frame: number; outTime: number };
+
+export type RenderOptions = {
+  projectDir: string;
+  outPath: string;
+  ffmpegPath?: string;
+  onProgress?: (progress: RenderProgress) => void;
+};
+
+export type RenderResult = { outPath: string; duration: number; frames: number };
+
+const STDERR_LINES = 20;
+
+function num(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
+}
+
+function buildArgs(graph: CompiledRender, duration: number, outPath: string): string[] {
+  const hasAudio = graph.maps.includes('[aout]');
+  return [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-nostats',
+    '-progress',
+    'pipe:1',
+    '-y',
+    ...graph.inputs,
+    '-filter_complex',
+    graph.filterComplex,
+    ...graph.maps,
+    '-t',
+    num(duration),
+    '-r',
+    num(graph.fps),
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    ...(hasAudio ? ['-c:a', 'aac'] : []),
+    '-movflags',
+    '+faststart',
+    /* The work file ends in `.part`, so the muxer has to be named. */
+    '-f',
+    'mp4',
+    outPath,
+  ];
+}
+
+type RunOptions = { onProgress?: (progress: RenderProgress) => void };
+
+/**
+ * Spawn ffmpeg and stream its progress. Only the last 20 stderr lines are kept: they are what a
+ * person needs to see, and the first hundred are noise.
+ */
+function runFfmpeg(bin: string, args: string[], opts: RunOptions): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const stderr: string[] = [];
+    let progress = '';
+    let stderrRest = '';
+    let frame = 0;
+    let outTime = 0;
+
+    const remember = (line: string): void => {
+      if (line.trim() === '') return;
+      stderr.push(line);
+      if (stderr.length > STDERR_LINES) stderr.shift();
+    };
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      progress += chunk.toString('utf8');
+      const lines = progress.split(/\r?\n/);
+      progress = lines.pop() ?? '';
+      for (const line of lines) {
+        const separator = line.indexOf('=');
+        if (separator < 0) continue;
+        const key = line.slice(0, separator);
+        const value = line.slice(separator + 1);
+        if (key === 'frame') frame = Number(value) || frame;
+        /* ffmpeg writes microseconds into both of these. */
+        else if (key === 'out_time_us' || key === 'out_time_ms') outTime = (Number(value) || 0) / 1_000_000;
+        else continue;
+        opts.onProgress?.({ frame, outTime });
+      }
+    });
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      const text = stderrRest + chunk.toString('utf8');
+      const lines = text.split(/\r?\n/);
+      stderrRest = lines.pop() ?? '';
+      lines.forEach(remember);
+    });
+
+    child.on('error', (error) =>
+      reject(new MintditError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) })),
+    );
+
+    child.on('close', (code) => {
+      remember(stderrRest);
+      if (code === 0) resolve();
+      else
+        reject(
+          new MintditError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, {
+            exitCode: code,
+            stderr: stderr.join('\n'),
+          }),
+        );
+    });
+  });
+}
+
+/** Every asset a clip points at has to be readable before ffmpeg is given the graph. */
+async function assertAssetsReadable(project: Project, projectDir: string): Promise<void> {
+  const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
+  const used = new Set(
+    project.tracks.flatMap((track) => track.clips.map((clip) => clip.assetId)).filter((id): id is string => id !== null),
+  );
+  for (const assetId of used) {
+    const asset = assets.get(assetId);
+    if (!asset) {
+      throw new MintditError('ASSET_UNREADABLE', `A clip points at asset ${assetId}, which this project does not have.`, { assetId });
+    }
+    const path = isAbsolute(asset.path) ? asset.path : join(projectDir, asset.path);
+    try {
+      await access(path, constants.R_OK);
+    } catch {
+      throw new MintditError('ASSET_UNREADABLE', `Asset ${assetId} is missing or unreadable at ${path}.`, { assetId, path });
+    }
+  }
+}
+
+/**
+ * Render the project to one mp4. The file appears only when the whole render succeeded: work
+ * goes to `<outPath>.part`, and the caption document is removed either way.
+ */
+export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
+  const { duration, frames } = filmLength(project);
+  const graph = compile(project, { projectDir: opts.projectDir });
+  await assertAssetsReadable(project, opts.projectDir);
+
+  const captionsPath = join(opts.projectDir, '.mintdit', 'captions.ass');
+  const captions = graph.ass;
+  if (captions !== null) {
+    await mkdir(dirname(captionsPath), { recursive: true });
+    await writeFile(captionsPath, captions, 'utf8');
+  }
+
+  const partPath = `${opts.outPath}.part`;
+  try {
+    const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+    await mkdir(dirname(opts.outPath), { recursive: true });
+    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath), { onProgress: opts.onProgress });
+    await rename(partPath, opts.outPath);
+    return { outPath: opts.outPath, duration, frames };
+  } catch (error) {
+    await rm(partPath, { force: true });
+    throw error;
+  } finally {
+    if (captions !== null) await rm(captionsPath, { force: true });
+  }
+}
