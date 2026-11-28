@@ -90,21 +90,29 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   let base = '[0:v]';
   visual.forEach((clip, index) => {
     const input = ensureInput(clip.assetId!);
-    const kind = assets.get(clip.assetId!)!.kind;
+    /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
+    const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
+    const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
+    const radians = (clip.rotation * Math.PI) / 180;
     const chain = [
-      kind === 'image' ? 'format=rgba' : null,
-      `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
-      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      'format=rgba',
+      `scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`,
+      `pad=${boxW}:${boxH}:(ow-iw)/2:(oh-ih)/2`,
       'setsar=1',
+      /* `c=none` keeps the corners a rotation uncovers transparent instead of black. */
+      clip.rotation !== 0
+        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
+        : null,
       `trim=start=${num(clip.in)}:duration=${num(clip.duration)}`,
       `setpts=PTS-STARTPTS+${num(clip.start)}/TB`,
+      clip.opacity !== 1 ? `colorchannelmixer=aa=${num(clip.opacity)}` : null,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
     segments.push(`[${input}:v]${chain}[ov${index}]`);
     const end = Math.min(clip.start + clip.duration, duration);
     segments.push(
-      `${base}[ov${index}]overlay=enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
+      `${base}[ov${index}]overlay=x=main_w*${num(clip.x)}-overlay_w/2:y=main_h*${num(clip.y)}-overlay_h/2:enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
     );
     base = `[b${index}]`;
   });
