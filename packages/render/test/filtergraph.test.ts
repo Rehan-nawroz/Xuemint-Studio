@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, filmLength } from '../src/index.js';
+import { atempoChain, compile, filmLength } from '../src/index.js';
 import { captionedProject, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
 
 describe('compile', () => {
@@ -33,6 +33,61 @@ describe('compile', () => {
     expect(graph).toContain('overlay=x=main_w*0.25-overlay_w/2');
     expect(graph).toContain('y=main_h*0.25-overlay_h/2');
     expect(graph).toContain('colorchannelmixer=aa=0.5');
+  });
+
+  it('fades a clip over absolute timeline time', () => {
+    const faded = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_f', assetId: 'ast_a', start: 3, duration: 2, in: 0, fadeIn: 0.5, fadeOut: 0.5 }],
+        },
+      ],
+    });
+    const graph = compile(faded, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('fade=t=in:st=3:d=0.5:alpha=1');
+    expect(graph).toContain('fade=t=out:st=4.5:d=0.5:alpha=1');
+  });
+
+  it('plays a clip faster by trimming more source into a shorter timeline span', () => {
+    const fast = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_s', assetId: 'ast_a', start: 1, duration: 2, in: 0, speed: 2 }] },
+      ],
+    });
+    const graph = compile(fast, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('trim=start=0:duration=4');
+    expect(graph).toContain('setpts=(PTS-STARTPTS)/2+1/TB');
+  });
+
+  it('chains atempo without leaving the supported range', () => {
+    expect(atempoChain(4)).toBe('atempo=2,atempo=2');
+    expect(atempoChain(0.25)).toBe('atempo=0.5,atempo=0.5');
+    expect(atempoChain(1)).toBe('');
+    expect(atempoChain(1.5)).toBe('atempo=1.5');
+  });
+
+  it('takes sound from a video clip whose asset has audio', () => {
+    const talking = makeProject({
+      assets: [{ ...videoAsset, hasAudio: true }],
+      tracks: [
+        { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_t', assetId: 'ast_a', start: 0, duration: 2, in: 1, speed: 2, volume: 0.5 }] },
+      ],
+    });
+    const c = compile(talking, { projectDir: 'C:/p' });
+    expect(c.maps).toEqual(['-map', '[vout]', '-map', '[aout]']);
+    expect(c.filterComplex).toContain('[1:a]atrim=start=1:end=5,asetpts=PTS-STARTPTS,atempo=2,volume=0.5,adelay=0|0[a0]');
+  });
+
+  it('adds no audio label for a video the probe found silent', () => {
+    const silent = makeProject({
+      assets: [videoAsset],
+      tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_q', assetId: 'ast_a', start: 0, duration: 2 }] }],
+    });
+    expect(compile(silent, { projectDir: 'C:/p' }).filterComplex).not.toContain(':a]');
   });
 
   it('rotates a clip and leaves what the rotation uncovers transparent', () => {
