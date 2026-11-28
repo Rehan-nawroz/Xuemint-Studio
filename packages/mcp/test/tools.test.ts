@@ -82,9 +82,9 @@ describe('the MCP surface', () => {
     expect(toolName('clip.split')).toBe('clip_split');
   });
 
-  it('lists a tool per operation plus the three project tools', async () => {
+  it('lists a tool per operation plus the batch and project tools', async () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
-    const expected = [...opNames().map(toolName), 'project_read', 'project_render', 'project_undo'];
+    const expected = [...opNames().map(toolName), 'project_apply', 'project_read', 'project_render', 'project_undo'];
     expect(names.sort()).toEqual(expected.sort());
   });
 
