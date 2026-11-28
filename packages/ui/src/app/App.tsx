@@ -8,6 +8,7 @@ import { Toast } from '../components/Toast.js';
 import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
+import { MediaPool } from '../media/MediaPool.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -58,7 +59,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <>
           <main className="shell__body">
             <aside className="panel" data-testid="media-placeholder">
-              Media pool
+              <MediaPool store={store} dir={dir} />
             </aside>
             <section className="panel panel--stage" data-testid="stage-placeholder">
               <Stage store={store} dir={dir} />
