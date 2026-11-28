@@ -1,0 +1,153 @@
+import type { Asset, Clip, ClipText, Project, Track } from '@mintdit/schema';
+
+export type ConflictKind = 'both-modified' | 'modified-deleted';
+
+/** A field both sides changed. The merge keeps ours and says which field it was. */
+export type Conflict = { path: string; kind: ConflictKind; winner: 'ours' | 'theirs' };
+
+export type MergeResult = { project: Project; conflicts: Conflict[] };
+
+type Keyed = { id: string };
+
+/* Documents are JSON, so deep equality is a walk over the same shapes. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => same(item, b[i]));
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) if (!same(left[key], right[key])) return false;
+  return true;
+}
+
+/* A field only theirs touched takes their value; both touching it keeps ours and says so. */
+function mergeScalar<T>(base: T, ours: T, theirs: T, path: string, conflicts: Conflict[]): T {
+  if (same(ours, theirs) || same(theirs, base)) return ours;
+  if (same(ours, base)) return theirs;
+  conflicts.push({ path, kind: 'both-modified', winner: 'ours' });
+  return ours;
+}
+
+/**
+ * Keyed by `id`: items follow ours' order, theirs' additions come last, and a deletion is a
+ * change like any other, so deleting something the other side edited is a conflict ours wins.
+ */
+function mergeKeyed<T extends Keyed>(
+  base: T[],
+  ours: T[],
+  theirs: T[],
+  path: string,
+  mergeItem: (baseItem: T, oursItem: T, theirsItem: T, path: string, conflicts: Conflict[]) => T,
+  conflicts: Conflict[],
+): T[] {
+  const before = new Map(base.map((item) => [item.id, item]));
+  const other = new Map(theirs.map((item) => [item.id, item]));
+  const oursIds = new Set(ours.map((item) => item.id));
+  const merged: T[] = [];
+
+  for (const item of ours) {
+    const was = before.get(item.id);
+    const their = other.get(item.id);
+    const itemPath = `${path}/${item.id}`;
+    if (was && their) {
+      merged.push(mergeItem(was, item, their, itemPath, conflicts));
+    } else if (was && !their) {
+      /* A deletion on their side wins unless we changed the item, in which case ours stays. */
+      if (!same(item, was)) {
+        conflicts.push({ path: itemPath, kind: 'modified-deleted', winner: 'ours' });
+        merged.push(item);
+      }
+    } else if (!was && their) {
+      if (!same(item, their)) conflicts.push({ path: itemPath, kind: 'both-modified', winner: 'ours' });
+      merged.push(item);
+    } else {
+      merged.push(item);
+    }
+  }
+
+  for (const item of theirs) {
+    if (oursIds.has(item.id)) continue;
+    const was = before.get(item.id);
+    if (!was) {
+      merged.push(item);
+    } else if (!same(item, was)) {
+      conflicts.push({ path: `${path}/${item.id}`, kind: 'modified-deleted', winner: 'ours' });
+    }
+  }
+  return merged;
+}
+
+function mergeText(
+  base: ClipText | null,
+  ours: ClipText | null,
+  theirs: ClipText | null,
+  path: string,
+  conflicts: Conflict[],
+): ClipText | null {
+  /* Adding or removing the whole block is one change; only a block on both sides is merged field by field. */
+  if (!base || !ours || !theirs) return mergeScalar(base, ours, theirs, path, conflicts);
+  return {
+    value: mergeScalar(base.value, ours.value, theirs.value, `${path}/value`, conflicts),
+    align: mergeScalar(base.align, ours.align, theirs.align, `${path}/align`, conflicts),
+    fontSize: mergeScalar(base.fontSize, ours.fontSize, theirs.fontSize, `${path}/fontSize`, conflicts),
+    color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
+  };
+}
+
+function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts: Conflict[]): Clip {
+  return {
+    id: ours.id,
+    assetId: mergeScalar(base.assetId, ours.assetId, theirs.assetId, `${path}/assetId`, conflicts),
+    start: mergeScalar(base.start, ours.start, theirs.start, `${path}/start`, conflicts),
+    duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
+    in: mergeScalar(base.in, ours.in, theirs.in, `${path}/in`, conflicts),
+    speed: mergeScalar(base.speed, ours.speed, theirs.speed, `${path}/speed`, conflicts),
+    volume: mergeScalar(base.volume, ours.volume, theirs.volume, `${path}/volume`, conflicts),
+    text: mergeText(base.text, ours.text, theirs.text, `${path}/text`, conflicts),
+  };
+}
+
+function mergeTrack(base: Track, ours: Track, theirs: Track, path: string, conflicts: Conflict[]): Track {
+  return {
+    id: ours.id,
+    kind: mergeScalar(base.kind, ours.kind, theirs.kind, `${path}/kind`, conflicts),
+    clips: mergeKeyed(base.clips, ours.clips, theirs.clips, `${path}/clips`, mergeClip, conflicts),
+  };
+}
+
+function mergeAsset(base: Asset, ours: Asset, theirs: Asset, path: string, conflicts: Conflict[]): Asset {
+  return {
+    id: ours.id,
+    kind: mergeScalar(base.kind, ours.kind, theirs.kind, `${path}/kind`, conflicts),
+    path: mergeScalar(base.path, ours.path, theirs.path, `${path}/path`, conflicts),
+    duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
+    width: mergeScalar(base.width, ours.width, theirs.width, `${path}/width`, conflicts),
+    height: mergeScalar(base.height, ours.height, theirs.height, `${path}/height`, conflicts),
+  };
+}
+
+/**
+ * Three-way merge of whole documents: `base` is what the incoming write was built on, `ours` is
+ * the project as it stands, `theirs` is the incoming document. Nobody loses silently: every
+ * field both sides changed is reported, and ours stays.
+ */
+export function mergeProjects(base: Project, ours: Project, theirs: Project): MergeResult {
+  const conflicts: Conflict[] = [];
+  const project: Project = {
+    schemaVersion: ours.schemaVersion,
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, 'name', conflicts),
+    width: mergeScalar(base.width, ours.width, theirs.width, 'width', conflicts),
+    height: mergeScalar(base.height, ours.height, theirs.height, 'height', conflicts),
+    fps: mergeScalar(base.fps, ours.fps, theirs.fps, 'fps', conflicts),
+    background: mergeScalar(base.background, ours.background, theirs.background, 'background', conflicts),
+    tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, 'tracks', mergeTrack, conflicts),
+    assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
+    revision: ours.revision,
+    updatedAt: ours.updatedAt,
+  };
+  return { project, conflicts };
+}
