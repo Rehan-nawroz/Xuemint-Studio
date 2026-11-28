@@ -1,0 +1,46 @@
+import { UsageError, number, value } from '../flags.js';
+import type { CommandContext, CommandResult } from '../run.js';
+
+/* Every placement field takes a number; the names differ only in their dash. */
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume'] as const;
+const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
+
+function field(name: string): string {
+  return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, and booleans for the track itself. */
+export async function setCommand(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const target = parsed.positionals[1];
+  const id = parsed.positionals[2];
+  if (id === undefined || (target !== 'clip' && target !== 'track')) {
+    throw new UsageError('set needs "clip <id>" or "track <id>" after the project directory');
+  }
+
+  if (target === 'clip') {
+    const args: Record<string, unknown> = { clipId: id };
+    for (const name of CLIP_FLAGS) {
+      if (value(parsed, name) !== undefined) args[field(name)] = number(parsed, name);
+    }
+    if (Object.keys(args).length === 1) {
+      throw new UsageError(`set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}`);
+    }
+    const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
+    return { project: result.project, note: `Updated ${id}.` };
+  }
+
+  const args: Record<string, unknown> = { trackId: id };
+  const name = value(parsed, 'name');
+  if (name !== undefined) args.name = name;
+  if (value(parsed, 'index') !== undefined) args.index = number(parsed, 'index');
+  for (const flag of TRACK_SWITCHES) {
+    if (parsed.switches.has(flag)) args[flag] = true;
+    else if (parsed.switches.has(`no-${flag}`)) args[flag] = false;
+  }
+  if (Object.keys(args).length === 1) {
+    throw new UsageError('set track needs --name, --index, --locked, --hidden or --muted');
+  }
+  const result = await store.apply({ author, ops: [{ op: 'track.update', args }] });
+  return { project: result.project, note: `Updated track ${id}.` };
+}
