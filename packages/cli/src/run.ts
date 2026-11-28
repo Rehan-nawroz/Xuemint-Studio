@@ -1,0 +1,221 @@
+import { resolve } from 'node:path';
+import { MintditError, durationOf, type Project } from '@mintdit/schema';
+import { ProjectStore, type Author } from '@mintdit/core';
+import { probeMedia } from '@mintdit/render';
+import { UsageError, parseArgv, type ParsedArgs } from './flags.js';
+import { createProject, status } from './commands/project.js';
+import {
+  addAsset,
+  moveClip,
+  removeClip,
+  splitClip,
+  textClip,
+  trackCommand,
+  trimClip,
+  undoCommand,
+} from './commands/edit.js';
+import { renderCommand } from './commands/render.js';
+import { listOperations } from './commands/ops.js';
+
+export type CliIo = {
+  out(line: string): void;
+  err(line: string): void;
+  cwd: string;
+  env: Record<string, string | undefined>;
+};
+
+/** Everything a command may use; `run` opens the store and closes it after the command. */
+export type CommandContext = {
+  store: ProjectStore;
+  project: Project;
+  parsed: ParsedArgs;
+  io: CliIo;
+  author: Author;
+};
+
+export type CommandResult = { project: Project; note: string };
+
+export type CliVerb = { summary: string; usage: string; ops: string[] };
+
+/** The verb table is the CLI's whole surface, and every name here is a registry operation. */
+export const CLI_VERBS: Record<string, CliVerb> = {
+  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30]', ops: [] },
+  status: { summary: 'Show a project', usage: 'status <dir> [--json]', ops: [] },
+  add: {
+    summary: 'Import an asset and place it',
+    usage: 'add <dir> --asset <file> [--track <id>] [--at 0] [--duration <s>]',
+    ops: ['clip.add', 'track.add'],
+  },
+  text: {
+    summary: 'Add a caption, or change one with --clip',
+    usage: 'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>]',
+    ops: ['clip.add', 'clip.setText', 'track.add'],
+  },
+  mv: { summary: 'Move a clip', usage: 'mv <dir> --clip <id> [--to <s>] [--track <id>]', ops: ['clip.move'] },
+  trim: { summary: 'Trim a clip', usage: 'trim <dir> --clip <id> [--start <s>] [--duration <s>]', ops: ['clip.trim'] },
+  split: { summary: 'Split a clip in two', usage: 'split <dir> --clip <id> --at <s>', ops: ['clip.split'] },
+  rm: { summary: 'Remove a clip', usage: 'rm <dir> --clip <id>', ops: ['clip.remove'] },
+  track: {
+    summary: 'Add or remove a track',
+    usage: 'track <dir> add <video|audio|caption> | track <dir> rm <id> [--force]',
+    ops: ['track.add', 'track.remove'],
+  },
+  undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
+  render: { summary: 'Render the film', usage: 'render <dir> -o <out.mp4>', ops: [] },
+  ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
+};
+
+function projectDir(parsed: ParsedArgs, io: CliIo): string {
+  const given = parsed.positionals[0];
+  if (given === undefined) {
+    throw new UsageError('a project directory is required, for example: mintdit status ./film');
+  }
+  return resolve(io.cwd, given);
+}
+
+function resolveAuthor(env: Record<string, string | undefined>): Author {
+  const raw = env.MINTDIT_AUTHOR?.trim();
+  if (raw === undefined || raw === '') return { kind: 'user', name: 'cli' };
+  const separator = raw.indexOf(':');
+  const kind = separator > 0 ? raw.slice(0, separator) : '';
+  const name = separator > 0 ? raw.slice(separator + 1).trim() : '';
+  if ((kind !== 'user' && kind !== 'agent' && kind !== 'chat') || name === '') {
+    throw new UsageError(`MINTDIT_AUTHOR must look like user:ana or agent:claude, not "${raw}"`);
+  }
+  return { kind, name };
+}
+
+type ProjectEnvelope = { dir: string; id: string; revision: number; duration: number; tracks: number; clips: number };
+
+function summarize(project: Project, dir: string): ProjectEnvelope {
+  const clips = project.tracks.reduce((total, track) => total + track.clips.length, 0);
+  return {
+    dir,
+    id: project.id,
+    revision: project.revision,
+    duration: Number(durationOf(project).toFixed(3)),
+    tracks: project.tracks.length,
+    clips,
+  };
+}
+
+/* Every command answers with the same envelope, so a later UI can reuse the output verbatim. */
+function emit(io: CliIo, json: boolean, result: CommandResult, dir: string): void {
+  const summary = summarize(result.project, dir);
+  if (json) {
+    io.out(JSON.stringify({ ok: true, project: summary }));
+    return;
+  }
+  if (result.note !== '') io.out(result.note);
+  io.out(`${result.project.name} (${result.project.id}) revision ${result.project.revision}`);
+  io.out(
+    `${result.project.width}x${result.project.height} @ ${result.project.fps} fps, ${summary.duration}s — ${summary.tracks} track(s), ${summary.clips} clip(s)`,
+  );
+}
+
+function report(error: unknown, io: CliIo, json: boolean): number {
+  if (error instanceof UsageError) {
+    io.err(`mintdit: ${error.message}`);
+    if (json) io.out(JSON.stringify({ ok: false, code: 'USAGE', message: error.message }));
+    return 2;
+  }
+  const failure =
+    error instanceof MintditError
+      ? error
+      : new MintditError('IO_FAILED', error instanceof Error ? error.message : String(error));
+  if (json) {
+    io.out(JSON.stringify({ ok: false, code: failure.code, message: failure.message, details: failure.details ?? {} }));
+  } else {
+    io.err(`ERROR ${failure.code}: ${failure.message}`);
+  }
+  return 1;
+}
+
+function dispatch(verb: string, context: CommandContext): Promise<CommandResult> {
+  switch (verb) {
+    case 'status':
+      return status(context);
+    case 'add':
+      return addAsset(context);
+    case 'text':
+      return textClip(context);
+    case 'mv':
+      return moveClip(context);
+    case 'trim':
+      return trimClip(context);
+    case 'split':
+      return splitClip(context);
+    case 'rm':
+      return removeClip(context);
+    case 'track':
+      return trackCommand(context);
+    case 'undo':
+      return undoCommand(context);
+    case 'render':
+      return renderCommand(context);
+    default:
+      throw new UsageError(`unknown command "${verb}"`);
+  }
+}
+
+function printHelp(io: CliIo): void {
+  io.out('mintdit — edit a film from the terminal');
+  io.out('');
+  io.out('usage: mintdit <command> [options]');
+  io.out('');
+  io.out('commands:');
+  for (const verb of Object.values(CLI_VERBS)) io.out(`  ${verb.usage}`);
+  io.out('');
+  io.out('Every change goes into the project history, so undo always has somewhere to go.');
+}
+
+/**
+ * The whole CLI in one function: parse, open one store, run one command, close the store. A
+ * `MintditError` exits 1 with `ERROR <CODE>: <message>`; a usage mistake exits 2.
+ */
+export async function run(argv: string[], io: CliIo): Promise<number> {
+  let parsed: ParsedArgs;
+  try {
+    parsed = parseArgv(argv);
+  } catch (error) {
+    return report(error, io, false);
+  }
+
+  const verb = parsed.verb;
+  if (verb === undefined || verb === 'help' || parsed.switches.has('help')) {
+    printHelp(io);
+    return 0;
+  }
+  if (CLI_VERBS[verb] === undefined) {
+    printHelp(io);
+    io.err(`mintdit: unknown command "${verb}"`);
+    return 2;
+  }
+
+  const json = parsed.switches.has('json');
+  try {
+    if (verb === 'ops') {
+      listOperations(io, json);
+      return 0;
+    }
+    if (verb === 'new') {
+      const dir = projectDir(parsed, io);
+      const project = await createProject(dir, parsed);
+      emit(io, json, { project, note: `Created ${project.name} in ${dir}.` }, dir);
+      return 0;
+    }
+
+    const dir = projectDir(parsed, io);
+    const author = resolveAuthor(io.env);
+    const store = await ProjectStore.open(dir, { probe: probeMedia });
+    try {
+      const result = await dispatch(verb, { store, project: store.read(), parsed, io, author });
+      emit(io, json, result, store.dir);
+      return 0;
+    } finally {
+      await store.close();
+    }
+  } catch (error) {
+    return report(error, io, json);
+  }
+}
