@@ -70,6 +70,13 @@ beforeAll(async () => {
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(assets, 'ast_red.mp4')]);
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=green:s=320x180', '-frames:v', '1', join(assets, 'ast_green.png')]);
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'aac', join(assets, 'ast_tone.m4a')]);
+  await run(paths.ffmpeg, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=2',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest',
+    join(assets, 'ast_talking.mp4'),
+  ]);
 
   project = parseProject({
     schemaVersion: 1,
@@ -127,6 +134,29 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
+async function meanVolume(file: string): Promise<number> {
+  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'volumedetect', '-f', 'null', '-']);
+  const match = /mean_volume:\s*(-?[\d.]+)/.exec(stderr.toString('utf8'));
+  expect(match).not.toBeNull();
+  return Number(match![1]);
+}
+
+function talkingProject(): Project {
+  return parseProject({
+    schemaVersion: 2,
+    id: 'prj_talking',
+    name: 'Talking',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [{ id: 'ast_talking', kind: 'video', path: 'assets/ast_talking.mp4', duration: 2, width: 320, height: 180, hasAudio: true }],
+    tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_talk', assetId: 'ast_talking', start: 0, duration: 2 }] }],
+  });
+}
+
 function redProject(overrides: Partial<Project['tracks'][number]['clips'][number]> = {}): Project {
   return parseProject({
     schemaVersion: 2,
@@ -179,6 +209,25 @@ describe('renderProject', () => {
     expect(progress.at(-1)!.outTime).toBeGreaterThan(3.5);
   });
 
+  it('fades in from the first frame', async () => {
+    const result = await renderProject(redProject({ fadeIn: 0.5 }), { projectDir: dir, outPath: join(dir, 'fade.mp4') });
+    const first = await pixelAt(result.outPath, 0.05);
+    expect(first.r).toBeLessThan(80);
+    const half = await pixelAt(result.outPath, 0.5);
+    expect(half.r).toBeGreaterThan(200);
+  });
+
+  it('plays two seconds of source in a one-second clip at double speed', async () => {
+    const result = await renderProject(redProject({ duration: 1, speed: 2 }), { projectDir: dir, outPath: join(dir, 'fast.mp4') });
+    expect(result.duration).toBe(1);
+    expect(await streamDuration(result.outPath, 'video')).toBeCloseTo(1, 0);
+  });
+
+  it('mixes the sound inside a video clip', async () => {
+    const result = await renderProject(talkingProject(), { projectDir: dir, outPath: join(dir, 'tone.mp4') });
+    expect(await meanVolume(result.outPath)).toBeGreaterThan(-40);
+  });
+
   it('leaves the background visible where a rotated clip does not reach', async () => {
     const result = await renderProject(redProject({ rotation: 45 }), { projectDir: dir, outPath: join(dir, 'rot.mp4') });
     const corner = await pixelAt(result.outPath, 0.5, 1, 1);
@@ -205,6 +254,8 @@ describe('renderProject', () => {
     expect(image).toMatchObject({ kind: 'image', duration: null, width: 320, height: 180 });
     const tone = await probeMedia(join(dir, 'assets', 'ast_tone.m4a'), { ffprobePath: paths.ffprobe });
     expect(tone).toMatchObject({ kind: 'audio', width: null, height: null });
+    const talking = await probeMedia(join(dir, 'assets', 'ast_talking.mp4'), { ffprobePath: paths.ffprobe });
+    expect(talking).toMatchObject({ kind: 'video', hasAudio: true });
     expect(tone.duration!).toBeCloseTo(1, 1);
   });
 
