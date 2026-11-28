@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { newId, type Asset } from '@mintdit/schema';
@@ -18,6 +19,7 @@ export function MediaPool({
   upload?: UploadFile;
 }) {
   const project = useStore(store, (state) => state.project);
+  const uploadRef = useRef<HTMLInputElement | null>(null);
   const { uploading, progress, error, start } = useUpload(dir, upload);
   if (project === null) return null;
 
@@ -34,10 +36,11 @@ export function MediaPool({
     void store.getState().apply(ops);
   }
 
-  function remove(asset: Asset): void {
+  async function remove(asset: Asset): Promise<void> {
     const name = asset.path.split('/').at(-1) ?? asset.id;
     if (!window.confirm(`Delete ${name}? Clips that use it will be removed too.`)) return;
-    void store.getState().apply([{ op: 'asset.remove', args: { assetId: asset.id, force: true } }]);
+    await store.getState().apply([{ op: 'asset.remove', args: { assetId: asset.id, force: true } }]);
+    uploadRef.current?.focus();
   }
 
   return (
@@ -47,6 +50,8 @@ export function MediaPool({
         <label className="media-pool__upload">
           Upload
           <input
+            ref={uploadRef}
+            data-testid="media-input"
             type="file"
             accept="video/*,audio/*,image/*"
             aria-label="Upload media"
@@ -75,7 +80,7 @@ export function MediaPool({
               dir={dir}
               disabled={uploading}
               onAdd={() => add(asset)}
-              onRemove={() => remove(asset)}
+              onRemove={() => void remove(asset)}
             />
           )),
         )}
