@@ -18,6 +18,15 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@26.6.11)
 
+  packages/core:
+    dependencies:
+      '@mintdit/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+
   packages/schema:
     dependencies:
       zod:

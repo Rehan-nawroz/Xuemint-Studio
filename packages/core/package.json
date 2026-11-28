@@ -1,0 +1,19 @@
+{
+  "name": "@mintdit/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "dependencies": {
+    "@mintdit/schema": "workspace:*",
+    "zod": "3.25.76"
+  }
+}

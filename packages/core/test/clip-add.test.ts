@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest';
+import { parseProject, type Project } from '@mintdit/schema';
+import { applyBatch, type Author } from '../src/index.js';
+
+const A: Author = { kind: 'agent', name: 'test' };
+
+function fixture(): Project {
+  return parseProject({
+    schemaVersion: 1,
+    id: 'prj_abc12345',
+    name: 'Demo',
+    width: 320,
+    height: 180,
+    fps: 30,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_1', kind: 'video', path: 'assets/ast_1.mp4', duration: 10, width: 320, height: 180 },
+      { id: 'ast_a', kind: 'audio', path: 'assets/ast_a.m4a', duration: 10, width: null, height: null },
+    ],
+    tracks: [{ id: 'trk_v1', kind: 'video', clips: [] }],
+  });
+}
+
+function captionFixture(): Project {
+  const project = fixture();
+  return { ...project, tracks: [{ id: 'trk_c1', kind: 'caption', clips: [] }] };
+}
+
+it('adds a text clip with a 3 s default and no asset', () => {
+  const out = applyBatch(captionFixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { trackId: 'trk_c1', start: 1, duration: 3, text: { value: 'Hello' } } }],
+  });
+  const clip = out.project.tracks.find((t) => t.id === 'trk_c1')!.clips[0]!;
+  expect(clip).toMatchObject({
+    assetId: null,
+    start: 1,
+    duration: 3,
+    text: { value: 'Hello', align: 'center', fontSize: 48, color: '#FFFFFF' },
+  });
+  expect(clip.id).toMatch(/^clp_/);
+});
+
+it('refuses a clip on an unknown track', () => {
+  expect(() =>
+    applyBatch(fixture(), { author: A, ops: [{ op: 'clip.add', args: { trackId: 'trk_x', start: 0, duration: 1 } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'TRACK_NOT_FOUND', details: expect.objectContaining({ op: 'clip.add' }) }));
+});
+
+it('refuses a clip that overlaps an existing one', () => {
+  const once = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 1, duration: 2 } }],
+  });
+  expect(() =>
+    applyBatch(once.project, {
+      author: A,
+      ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', start: 2, duration: 2 } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'OVERLAP', details: expect.objectContaining({ conflictId: 'clp_a' }) }));
+});
+
+it('allows a clip that starts exactly where the previous one ends', () => {
+  const once = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 0, duration: 2 } }],
+  });
+  const twice = applyBatch(once.project, {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 2, duration: 2 } }],
+  });
+  expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
+});
+
+it('refuses a clip id that is already in the project', () => {
+  const once = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 0, duration: 1 } }],
+  });
+  expect(() =>
+    applyBatch(once.project, {
+      author: A,
+      ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 5, duration: 1 } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS', details: expect.objectContaining({ clipId: 'clp_a' }) }));
+});
+
+it('refuses an audio asset on a video track', () => {
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 1 } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS', details: expect.objectContaining({ assetId: 'ast_a' }) }));
+});
