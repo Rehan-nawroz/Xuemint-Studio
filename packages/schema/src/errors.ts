@@ -1,0 +1,36 @@
+/** Every failure in Mintdit carries one of these, so adapters switch on a stable code. */
+export type MintditErrorCode =
+  | 'UNSUPPORTED_SCHEMA'
+  | 'INVALID_PROJECT'
+  | 'UNKNOWN_OP'
+  | 'INVALID_ARGS'
+  | 'STALE_REVISION'
+  | 'EMPTY_BATCH'
+  | 'TRACK_NOT_FOUND'
+  | 'CLIP_NOT_FOUND'
+  | 'ASSET_NOT_FOUND'
+  | 'INVALID_DURATION'
+  | 'OVERLAP'
+  | 'SPLIT_OUTSIDE_CLIP'
+  | 'NOT_TEXT_CLIP'
+  | 'TRACK_NOT_EMPTY'
+  | 'PROJECT_LOCKED'
+  | 'ASSET_UNREADABLE'
+  | 'FFMPEG_MISSING'
+  | 'RENDER_FAILED'
+  | 'FORBIDDEN_HOST'
+  | 'UNAUTHORIZED'
+  | 'IO_FAILED';
+
+/** The one error type the core throws; `details` carries what a caller needs to react. */
+export class MintditError extends Error {
+  readonly code: MintditErrorCode;
+  readonly details?: Record<string, unknown>;
+
+  constructor(code: MintditErrorCode, message: string, details?: Record<string, unknown>) {
+    super(message);
+    this.name = 'MintditError';
+    this.code = code;
+    this.details = details;
+  }
+}
