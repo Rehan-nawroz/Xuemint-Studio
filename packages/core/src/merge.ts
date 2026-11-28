@@ -1,4 +1,4 @@
-import type { Asset, Clip, ClipText, Project, Track } from '@mintdit/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Project, Track } from '@mintdit/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -97,6 +97,29 @@ function mergeText(
   };
 }
 
+function mergeCaption(
+  base: CaptionStyle | null,
+  ours: CaptionStyle | null,
+  theirs: CaptionStyle | null,
+  path: string,
+  conflicts: Conflict[],
+): CaptionStyle | null {
+  /* Adding or removing the whole block is one change; only a block on both sides is merged field by field. */
+  if (!base || !ours || !theirs) return mergeScalar(base, ours, theirs, path, conflicts);
+  return {
+    fontFamily: mergeScalar(base.fontFamily, ours.fontFamily, theirs.fontFamily, `${path}/fontFamily`, conflicts),
+    fontSize: mergeScalar(base.fontSize, ours.fontSize, theirs.fontSize, `${path}/fontSize`, conflicts),
+    color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
+    outlineColor: mergeScalar(base.outlineColor, ours.outlineColor, theirs.outlineColor, `${path}/outlineColor`, conflicts),
+    outlineWidth: mergeScalar(base.outlineWidth, ours.outlineWidth, theirs.outlineWidth, `${path}/outlineWidth`, conflicts),
+    shadow: mergeScalar(base.shadow, ours.shadow, theirs.shadow, `${path}/shadow`, conflicts),
+    position: mergeScalar(base.position, ours.position, theirs.position, `${path}/position`, conflicts),
+    margin: mergeScalar(base.margin, ours.margin, theirs.margin, `${path}/margin`, conflicts),
+    box: mergeScalar(base.box, ours.box, theirs.box, `${path}/box`, conflicts),
+    boxColor: mergeScalar(base.boxColor, ours.boxColor, theirs.boxColor, `${path}/boxColor`, conflicts),
+  };
+}
+
 function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts: Conflict[]): Clip {
   return {
     id: ours.id,
@@ -107,6 +130,13 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     speed: mergeScalar(base.speed, ours.speed, theirs.speed, `${path}/speed`, conflicts),
     volume: mergeScalar(base.volume, ours.volume, theirs.volume, `${path}/volume`, conflicts),
     text: mergeText(base.text, ours.text, theirs.text, `${path}/text`, conflicts),
+    x: mergeScalar(base.x, ours.x, theirs.x, `${path}/x`, conflicts),
+    y: mergeScalar(base.y, ours.y, theirs.y, `${path}/y`, conflicts),
+    scale: mergeScalar(base.scale, ours.scale, theirs.scale, `${path}/scale`, conflicts),
+    rotation: mergeScalar(base.rotation, ours.rotation, theirs.rotation, `${path}/rotation`, conflicts),
+    opacity: mergeScalar(base.opacity, ours.opacity, theirs.opacity, `${path}/opacity`, conflicts),
+    fadeIn: mergeScalar(base.fadeIn, ours.fadeIn, theirs.fadeIn, `${path}/fadeIn`, conflicts),
+    fadeOut: mergeScalar(base.fadeOut, ours.fadeOut, theirs.fadeOut, `${path}/fadeOut`, conflicts),
   };
 }
 
@@ -115,6 +145,11 @@ function mergeTrack(base: Track, ours: Track, theirs: Track, path: string, confl
     id: ours.id,
     kind: mergeScalar(base.kind, ours.kind, theirs.kind, `${path}/kind`, conflicts),
     clips: mergeKeyed(base.clips, ours.clips, theirs.clips, `${path}/clips`, mergeClip, conflicts),
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    locked: mergeScalar(base.locked, ours.locked, theirs.locked, `${path}/locked`, conflicts),
+    hidden: mergeScalar(base.hidden, ours.hidden, theirs.hidden, `${path}/hidden`, conflicts),
+    muted: mergeScalar(base.muted, ours.muted, theirs.muted, `${path}/muted`, conflicts),
+    caption: mergeCaption(base.caption, ours.caption, theirs.caption, `${path}/caption`, conflicts),
   };
 }
 
@@ -126,6 +161,7 @@ function mergeAsset(base: Asset, ours: Asset, theirs: Asset, path: string, confl
     duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
     width: mergeScalar(base.width, ours.width, theirs.width, `${path}/width`, conflicts),
     height: mergeScalar(base.height, ours.height, theirs.height, `${path}/height`, conflicts),
+    hasAudio: mergeScalar(base.hasAudio, ours.hasAudio, theirs.hasAudio, `${path}/hasAudio`, conflicts),
   };
 }
 
