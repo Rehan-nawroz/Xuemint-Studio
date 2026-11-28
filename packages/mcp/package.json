@@ -4,7 +4,14 @@
   "private": true,
   "type": "module",
   "bin": { "mintdit-mcp": "dist/stdio.js", "mintdit-mcp-http": "dist/http.js" },
-  "main": "./dist/server.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "scripts": { "build": "tsc -b" },
   "dependencies": {
     "@mintdit/core": "workspace:*",
