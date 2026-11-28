@@ -190,3 +190,16 @@ body {
 .presets { display: grid; gap: 5px; }
 .presets__buttons { display: flex; gap: 4px; flex-wrap: wrap; }
 .presets__buttons button { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 0.7rem; padding: 4px 7px; cursor: pointer; }
+/* Captions live below the inspector and scroll with it. */
+.captions { padding: 0 12px 16px; display: grid; gap: 10px; align-content: start; }
+.captions__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.captions__header h3 { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.captions__actions { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.captions__actions button, .captions__actions a, .captions__import { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 0.68rem; padding: 4px 6px; cursor: pointer; text-decoration: none; }
+.captions__import { position: relative; overflow: hidden; }
+.captions__import input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.captions__cues { display: grid; gap: 8px; }
+.cue { display: grid; gap: 5px; padding: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.cue__text { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--text); font: inherit; font-size: 0.76rem; padding: 5px 6px; }
+.cue__delete { justify-self: end; border: 0; background: none; color: var(--muted); font-size: 0.68rem; cursor: pointer; }
+.captions__empty, .captions__message { margin: 0; color: var(--muted); font-size: 0.72rem; }
