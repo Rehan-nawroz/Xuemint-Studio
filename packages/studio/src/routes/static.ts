@@ -34,7 +34,7 @@ export async function serveUi(
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'HEAD') return false;
   const wantsPage = url.pathname === '/';
-  const wantsAsset = url.pathname.startsWith('/assets/');
+  const wantsAsset = url.pathname.startsWith('/assets/') || url.pathname.startsWith('/brand/');
   if (!wantsPage && !wantsAsset) return false;
   if (uiDir === undefined) {
     sendText(res, 503, HINT);
