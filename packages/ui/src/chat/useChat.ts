@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { describeError } from '../api/client.js';
+import { describeError, StudioError } from '../api/client.js';
 import type { ChatCall, ChatEvent, ChatRisk, ChatTransport } from './transport.js';
 
 export type ChatItem =
@@ -10,6 +10,11 @@ export type PendingApproval = { id: string; call: ChatCall; summary: string };
 
 let sequence = 0;
 const nextId = (prefix: string): string => `${prefix}_${++sequence}`;
+
+function failureOf(error: unknown): { code: string; message: string } {
+  if (error instanceof StudioError) return { code: error.code, message: error.message };
+  return { code: 'TRANSPORT_ERROR', message: describeError(error) };
+}
 
 export type ChatState = {
   items: ChatItem[];
@@ -85,7 +90,7 @@ export function useChat(dir: string, transport: ChatTransport): ChatState {
       try {
         await transport.start(dir, text, onEvent);
       } catch (failure) {
-        setError({ code: 'TRANSPORT_ERROR', message: describeError(failure) });
+        setError(failureOf(failure));
         setRunning(false);
       }
     },
@@ -100,7 +105,7 @@ export function useChat(dir: string, transport: ChatTransport): ChatState {
       try {
         await transport.decide(dir, id, approved);
       } catch (failure) {
-        setError({ code: 'APPROVAL_FAILED', message: describeError(failure) });
+        setError(failureOf(failure));
         setRunning(false);
       }
     },
@@ -111,7 +116,7 @@ export function useChat(dir: string, transport: ChatTransport): ChatState {
     try {
       await transport.cancel(dir);
     } catch (failure) {
-      setError({ code: 'CANCEL_FAILED', message: describeError(failure) });
+      setError(failureOf(failure));
       setRunning(false);
     }
   }, [dir, transport]);
