@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "bin": { "mintdit-mcp": "dist/stdio.js" },
+  "bin": { "mintdit-mcp": "dist/stdio.js", "mintdit-mcp-http": "dist/http.js" },
   "main": "./dist/server.js",
   "scripts": { "build": "tsc -b" },
   "dependencies": {
