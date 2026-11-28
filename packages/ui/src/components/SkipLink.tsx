@@ -1,4 +1,4 @@
-export function SkipLink({ target = 'editor-main' }: { target?: string }) {
+export function SkipLink({ target = 'editor-main', label = 'Skip to editor' }: { target?: string; label?: string }) {
   return (
     <a
       className="skip-link"
@@ -11,7 +11,7 @@ export function SkipLink({ target = 'editor-main' }: { target?: string }) {
         element.scrollIntoView({ block: 'start' });
       }}
     >
-      Skip to editor
+      {label}
     </a>
   );
 }
