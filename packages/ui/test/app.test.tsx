@@ -2,6 +2,7 @@
 import './setup.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SCHEMA_VERSION, parseProject } from '@mintdit/schema';
 import { App, parseHash } from '../src/app/App.js';
 import type { StudioApi } from '../src/api/client.js';
@@ -42,6 +43,7 @@ describe('App routes', () => {
   it('parses the hash route', () => {
     expect(parseHash('#/')).toEqual({ name: 'home' });
     expect(parseHash('#/p/trip%202')).toEqual({ name: 'project', dir: 'trip 2' });
+    expect(parseHash('#/settings')).toEqual({ name: 'settings' });
     expect(parseHash('#/elsewhere')).toEqual({ name: 'home' });
   });
 
@@ -57,5 +59,16 @@ describe('App routes', () => {
     expect(screen.getByTestId('media-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('stage-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-placeholder')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
+  });
+
+  it('shows provider settings at the settings route', async () => {
+    window.location.hash = '#/settings';
+    const api = client();
+    api.get = async () => ({ providers: [], defaultProvider: undefined, approveDestructive: false, acp: [] }) as never;
+    render(<App client={api} />);
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByText(/no provider is configured/i)).toBeInTheDocument();
   });
 });
