@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { opNames, registry, type Author, type ProjectStore } from '@mintdit/core';
 import { MintditError } from '@mintdit/schema';
-import type { renderProject } from '@mintdit/render';
+import { PRESETS, type PresetName, type renderProject } from '@mintdit/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 
 /** `clip.setText` becomes `clip_set_text`: the tool list stays lower_snake_case. */
@@ -161,10 +161,24 @@ function undoTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+/* The preset list lives in the renderer, so the tool surface cannot drift from it. */
+const PRESET_NAMES = Object.keys(PRESETS) as [PresetName, ...PresetName[]];
+
 const RENDER = z
   .object({
     project: PROJECT,
     out: z.string().min(1).optional().describe('Where to write the mp4. Defaults to out/film.mp4 inside the project.'),
+    preset: z
+      .enum(PRESET_NAMES)
+      .optional()
+      .describe('Target canvas. A project whose aspect differs is padded into the preset, never stretched.'),
+    loudness: z
+      .number()
+      .finite()
+      .min(-40)
+      .max(0)
+      .optional()
+      .describe('Integrated loudness target in LUFS, for example -14 for a streaming master.'),
   })
   .strict();
 
@@ -182,7 +196,12 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           parsed.out === undefined ? join(store.dir, 'out', 'film.mp4') : resolve(deps.cwd ?? process.cwd(), parsed.out);
         await mkdir(dirname(outPath), { recursive: true });
         const project = store.read();
-        const rendered = await deps.render(project, { projectDir: store.dir, outPath });
+        const rendered = await deps.render(project, {
+          projectDir: store.dir,
+          outPath,
+          ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
+          ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
+        });
         return {
           ok: true,
           revision: project.revision,
