@@ -7,6 +7,7 @@ export type EditorNotice = { kind: 'info' | 'error'; message: string };
 export type Selection = { trackId: string; clipId: string };
 
 export type EditorState = {
+  client: StudioApi;
   status: 'idle' | 'loading' | 'ready' | 'error';
   project: Project | null;
   history: HistorySummary[];
@@ -62,6 +63,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
     }
 
     return {
+      client,
       status: 'idle',
       project: null,
       history: [],
