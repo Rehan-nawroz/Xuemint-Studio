@@ -14,6 +14,8 @@ export type MintditErrorCode =
   | 'SPLIT_OUTSIDE_CLIP'
   | 'NOT_TEXT_CLIP'
   | 'TRACK_NOT_EMPTY'
+  | 'TRACK_LOCKED'
+  | 'ASSET_IN_USE'
   | 'PROJECT_LOCKED'
   | 'NOTHING_TO_UNDO'
   | 'NOTHING_TO_REDO'
