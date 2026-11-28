@@ -14,7 +14,9 @@
   },
   "scripts": { "build": "tsc -b", "start": "node dist/main.js" },
   "dependencies": {
+    "@mintdit/agent": "workspace:*",
     "@mintdit/core": "workspace:*",
+    "@mintdit/mcp": "workspace:*",
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*",
     "zod": "3.25.76"
