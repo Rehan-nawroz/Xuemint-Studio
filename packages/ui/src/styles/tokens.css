@@ -219,3 +219,16 @@ body {
 .conflict { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning); font-size: 0.74rem; }
 .conflict span { flex: 1; }
 .conflict button { border: 1px solid currentColor; border-radius: 5px; background: transparent; color: inherit; font-size: 0.7rem; padding: 3px 7px; cursor: pointer; }
+/* Export sits at the bottom of the right column. */
+.export { padding: 0 12px 18px; display: grid; gap: 8px; }
+.export h3 { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.export__actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.export__actions button { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 0.7rem; padding: 4px 8px; cursor: pointer; }
+.export__actions button:disabled { opacity: 0.45; cursor: default; }
+.export__progress { display: grid; gap: 3px; }
+.export__progress div[role='progressbar'] { height: 6px; border-radius: 3px; background: var(--surface-raised); overflow: hidden; }
+.export__progress div[role='progressbar'] span { display: block; height: 100%; background: var(--accent); transition: width 120ms linear; }
+.export__progress p, .export__note, .export__error, .export__done { margin: 0; color: var(--muted); font-size: 0.7rem; }
+.export__done { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.export__done code { overflow-wrap: anywhere; color: var(--text); }
+.export__error { color: var(--danger); }
