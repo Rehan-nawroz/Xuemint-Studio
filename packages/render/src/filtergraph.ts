@@ -95,6 +95,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const audio: Clip[] = [];
   let hasCaptions = false;
   for (const track of project.tracks) {
+    /* A hidden track draws nothing and makes no sound; its clips never reach the graph. */
+    if (track.hidden) continue;
     for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
       if (clip.text) {
         hasCaptions = true;
@@ -103,7 +105,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (!clip.assetId) continue;
       const asset: Asset | undefined = assets.get(clip.assetId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
-        audio.push(clip);
+        if (!track.muted) audio.push(clip);
         continue;
       }
       visual.push(clip);
