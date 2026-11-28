@@ -51,9 +51,12 @@ export function Home({ client }: { client: StudioApi }) {
           <h1 className="home__title">Projects</h1>
           <p className="home__subtitle">Every film in this Studio.</p>
         </div>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          New project
-        </Button>
+        <div className="home__actions">
+          <a className="button" href="#/settings">Settings</a>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            New project
+          </Button>
+        </div>
       </header>
 
       {error !== null ? (
