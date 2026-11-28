@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from 'zustand';
+import type { StudioApi } from '../api/client.js';
+import { StudioClient } from '../api/client.js';
+import { Button } from '../components/Button.js';
+import { ErrorBoundary } from '../components/ErrorBoundary.js';
+import { Toast } from '../components/Toast.js';
+import { Home } from '../pages/Home.js';
+import { createEditorStore } from '../store/editor.js';
+import { useHashRoute } from './useHashRoute.js';
+
+export { parseHash } from './useHashRoute.js';
+
+export function App({ client }: { client?: StudioApi }) {
+  const api = useMemo(() => client ?? new StudioClient(''), [client]);
+  const route = useHashRoute();
+  const content =
+    route.name === 'project' ? <Editor key={route.dir} dir={route.dir} client={api} /> : <Home client={api} />;
+  return <ErrorBoundary key={route.name === 'project' ? route.dir : 'home'}>{content}</ErrorBoundary>;
+}
+
+/** The shell's grid; each panel is a named placeholder until its own task replaces it. */
+function Editor({ dir, client }: { dir: string; client: StudioApi }) {
+  const [store] = useState(() => createEditorStore(client));
+  const status = useStore(store, (state) => state.status);
+  const project = useStore(store, (state) => state.project);
+  const notice = useStore(store, (state) => state.notice);
+  const dismiss = useStore(store, (state) => state.notify);
+
+  useEffect(() => {
+    void store.getState().load(dir);
+  }, [store, dir]);
+
+  return (
+    <div className="shell">
+      <header className="shell__header">
+        <h1 className="shell__title">{project?.name ?? (status === 'error' ? 'Project' : 'Loading…')}</h1>
+        <div className="shell__actions">
+          <Button onClick={() => void store.getState().undo()} disabled={project === null}>
+            Undo
+          </Button>
+          <Button onClick={() => void store.getState().redo()} disabled={project === null}>
+            Redo
+          </Button>
+          <Button variant="primary" disabled title="Export arrives in a later task">
+            Render
+          </Button>
+        </div>
+      </header>
+      {status === 'error' ? (
+        <div className="shell__error" role="alert">
+          {notice?.message ?? `Could not open ${dir}.`}
+        </div>
+      ) : (
+        <>
+          <main className="shell__body">
+            <aside className="panel" data-testid="media-placeholder">
+              Media pool
+            </aside>
+            <section className="panel panel--stage" data-testid="stage-placeholder">
+              Stage
+            </section>
+            <aside className="panel" data-testid="inspector-placeholder">
+              Inspector, captions and history
+            </aside>
+          </main>
+          <section className="panel panel--timeline" data-testid="timeline-placeholder">
+            Timeline
+          </section>
+        </>
+      )}
+      {notice !== null ? (
+        <Toast
+          notice={notice}
+          onDismiss={() => {
+            dismiss('info', '');
+            store.setState({ notice: null });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
