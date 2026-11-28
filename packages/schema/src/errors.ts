@@ -31,6 +31,7 @@ export type MintditErrorCode =
   | 'TURN_IN_PROGRESS'
   | 'APPROVAL_NOT_FOUND'
   | 'PROVIDER_MISSING'
+  | 'PROVIDER_ERROR'
   | 'IO_FAILED';
 
 /** The one error type the core throws; `details` carries what a caller needs to react. */
