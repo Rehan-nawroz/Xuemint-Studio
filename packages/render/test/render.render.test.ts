@@ -1,0 +1,188 @@
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parseProject, type Project } from '@mintdit/schema';
+import { probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
+
+function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buffer }> {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { encoding: 'buffer', maxBuffer: 32 << 20 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${bin} ${args.join(' ')} failed: ${stderr.toString('utf8')}`));
+      else resolve({ stdout, stderr });
+    });
+  });
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function pixelAt(file: string, at: number): Promise<{ r: number; g: number; b: number }> {
+  const { stdout } = await run('ffmpeg', ['-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'crop=2:2:159:89,format=rgb24', '-f', 'rawvideo', 'pipe:1']);
+  expect(stdout.length).toBeGreaterThanOrEqual(12);
+  const sum = [0, 0, 0];
+  for (let pixel = 0; pixel < 4; pixel += 1) {
+    for (let channel = 0; channel < 3; channel += 1) sum[channel]! += stdout[pixel * 3 + channel]!;
+  }
+  return { r: sum[0]! / 4, g: sum[1]! / 4, b: sum[2]! / 4 };
+}
+
+async function brightPixelsIn(file: string, at: number, box: { x: number; y: number; w: number; h: number }): Promise<number> {
+  const { stdout } = await run('ffmpeg', [
+    '-ss', String(at), '-i', file, '-frames:v', '1',
+    '-vf', `crop=${box.w}:${box.h}:${box.x}:${box.y},format=rgb24`, '-f', 'rawvideo', 'pipe:1',
+  ]);
+  let bright = 0;
+  for (let i = 0; i + 2 < stdout.length; i += 3) {
+    if (stdout[i]! > 200 && stdout[i + 1]! > 200 && stdout[i + 2]! > 200) bright += 1;
+  }
+  return bright;
+}
+
+async function streamDuration(file: string, kind: 'video' | 'audio'): Promise<number> {
+  const { stdout } = await run('ffprobe', [
+    '-v', 'error', '-select_streams', kind === 'audio' ? 'a:0' : 'v:0',
+    '-show_entries', 'stream=codec_type,duration', '-of', 'json', file,
+  ]);
+  const parsed = JSON.parse(stdout.toString('utf8')) as { streams?: Array<{ duration?: string }> };
+  return Number(parsed.streams?.[0]?.duration);
+}
+
+let paths: FfmpegPaths;
+let dir: string;
+let project: Project;
+let out: string;
+let rendered: { outPath: string; duration: number; frames: number };
+const progress: RenderProgress[] = [];
+
+beforeAll(async () => {
+  paths = await resolveFfmpeg();
+  dir = await mkdtemp(join(tmpdir(), 'mintdit render مشروعي '));
+  const assets = join(dir, 'assets');
+  await mkdir(assets, { recursive: true });
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(assets, 'ast_red.mp4')]);
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=green:s=320x180', '-frames:v', '1', join(assets, 'ast_green.png')]);
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'aac', join(assets, 'ast_tone.m4a')]);
+
+  project = parseProject({
+    schemaVersion: 1,
+    id: 'prj_render01',
+    name: 'Render',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 3,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_red', kind: 'video', path: 'assets/ast_red.mp4', duration: 2, width: 320, height: 180 },
+      { id: 'ast_green', kind: 'image', path: 'assets/ast_green.png', duration: null, width: 320, height: 180 },
+      { id: 'ast_tone', kind: 'audio', path: 'assets/ast_tone.m4a', duration: 1, width: null, height: null },
+    ],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [
+          { id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null },
+          { id: 'clp_green', assetId: 'ast_green', start: 2, duration: 2, in: 0, speed: 1, volume: 1, text: null },
+        ],
+      },
+      {
+        id: 'trk_a1',
+        kind: 'audio',
+        clips: [{ id: 'clp_tone', assetId: 'ast_tone', start: 0, duration: 1, in: 0, speed: 1, volume: 1, text: null }],
+      },
+      {
+        id: 'trk_c1',
+        kind: 'caption',
+        clips: [
+          {
+            id: 'clp_cap',
+            assetId: null,
+            start: 1,
+            duration: 1,
+            in: 0,
+            speed: 1,
+            volume: 1,
+            text: { value: 'مرحبا بالعالم', align: 'center', fontSize: 72, color: '#FFFFFF' },
+          },
+        ],
+      },
+    ],
+  });
+
+  out = join(dir, 'out.mp4');
+  rendered = await renderProject(project, { projectDir: dir, outPath: out, onProgress: (step) => progress.push(step) });
+}, 120_000);
+
+afterAll(async () => {
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+describe('renderProject', () => {
+  it('renders a 4 s film at 40 frames', async () => {
+    expect(rendered.duration).toBe(4);
+    expect(rendered.frames).toBe(40);
+    expect(await fileExists(join(dir, 'out.mp4.part'))).toBe(false);
+    expect(await fileExists(out)).toBe(true);
+  });
+
+  it('draws each clip where the timeline puts it', async () => {
+    const red = await pixelAt(out, 0.5);
+    expect(red.r).toBeGreaterThan(200);
+    expect(red.g).toBeLessThan(60);
+    const green = await pixelAt(out, 2.5);
+    expect(green.g).toBeGreaterThan(90);
+    expect(green.r).toBeLessThan(60);
+  });
+
+  it('draws an Arabic caption', async () => {
+    expect(await brightPixelsIn(out, 1.0, { x: 0, y: 60, w: 320, h: 120 })).toBeGreaterThan(50);
+  });
+
+  it('keeps audio as long as the film', async () => {
+    expect(await streamDuration(out, 'audio')).toBeCloseTo(4, 1);
+  });
+
+  it('reports progress while it renders', () => {
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress.at(-1)!.outTime).toBeGreaterThan(3.5);
+  });
+
+  it('removes the caption document it wrote', async () => {
+    expect(await fileExists(join(dir, '.mintdit', 'captions.ass'))).toBe(false);
+  });
+
+  it('names the missing ffmpeg instead of spawning it', async () => {
+    await expect(resolveFfmpeg({ MINTDIT_FFMPEG: 'C:/nope/ffmpeg.exe' })).rejects.toMatchObject({ code: 'FFMPEG_MISSING' });
+  });
+
+  it('probes a video, an image and a tone', async () => {
+    const video = await probeMedia(join(dir, 'assets', 'ast_red.mp4'), { ffprobePath: paths.ffprobe });
+    expect(video).toMatchObject({ kind: 'video', width: 320, height: 180 });
+    expect(video.duration!).toBeCloseTo(2, 1);
+    const image = await probeMedia(join(dir, 'assets', 'ast_green.png'), { ffprobePath: paths.ffprobe });
+    expect(image).toMatchObject({ kind: 'image', duration: null, width: 320, height: 180 });
+    const tone = await probeMedia(join(dir, 'assets', 'ast_tone.m4a'), { ffprobePath: paths.ffprobe });
+    expect(tone).toMatchObject({ kind: 'audio', width: null, height: null });
+    expect(tone.duration!).toBeCloseTo(1, 1);
+  });
+
+  it('leaves nothing behind when an asset is missing', async () => {
+    await rm(join(dir, 'assets', 'ast_green.png'));
+    await expect(renderProject(project, { projectDir: dir, outPath: join(dir, 'bad.mp4') })).rejects.toMatchObject({
+      code: 'ASSET_UNREADABLE',
+    });
+    expect(await fileExists(join(dir, 'bad.mp4'))).toBe(false);
+    expect(await fileExists(join(dir, '.mintdit', 'captions.ass'))).toBe(false);
+  });
+
+});
