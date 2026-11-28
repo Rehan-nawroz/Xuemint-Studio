@@ -4,4 +4,5 @@ import { fileURLToPath } from 'node:url';
 export const alias: Record<string, string> = {
   '@mintdit/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
   '@mintdit/schema': fileURLToPath(new URL('./packages/schema/src/index.ts', import.meta.url)),
+  '@mintdit/render': fileURLToPath(new URL('./packages/render/src/index.ts', import.meta.url)),
 };
