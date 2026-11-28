@@ -1,6 +1,6 @@
 import { ClipSchema, ClipTextSchema, MintditError, newId, type ClipText, type Project } from '@mintdit/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, findTrack } from './lookup.js';
+import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
@@ -26,6 +26,13 @@ export const clipAddArgs = z
     in: z.number().finite().nonnegative().optional(),
     volume: z.number().finite().min(0).max(1).optional(),
     text: TextBlockArgs.optional(),
+    x: z.number().finite().min(0).max(1).optional(),
+    y: z.number().finite().min(0).max(1).optional(),
+    scale: z.number().finite().min(0.05).max(10).optional(),
+    rotation: z.number().finite().min(-360).max(360).optional(),
+    opacity: z.number().finite().min(0).max(1).optional(),
+    fadeIn: z.number().finite().min(0).max(600).optional(),
+    fadeOut: z.number().finite().min(0).max(600).optional(),
   })
   .strict();
 
@@ -49,6 +56,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
   destructive: false,
   apply(project, args) {
     const track = findTrack(project, args.trackId);
+    assertTrackEditable(track);
     const id = args.id ?? newId('clp');
 
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
@@ -63,6 +71,13 @@ export const clipAdd = defineOp<ClipAddArgs>({
       speed: 1,
       volume: args.volume ?? 1,
       text: args.text ? buildText(args.text) : null,
+      x: args.x,
+      y: args.y,
+      scale: args.scale,
+      rotation: args.rotation,
+      opacity: args.opacity,
+      fadeIn: args.fadeIn,
+      fadeOut: args.fadeOut,
     });
     if (!parsed.success) {
       throw new MintditError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
@@ -71,6 +86,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
     }
     assertClipFitsTrack(project, track, parsed.data);
     assertNoOverlap(track, parsed.data);
+    assertFades(parsed.data);
 
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
     return {
