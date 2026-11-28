@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Inspector } from '../inspector/Inspector.js';
@@ -6,18 +5,30 @@ import { CaptionsPanel } from '../captions/CaptionsPanel.js';
 import { HistoryPanel } from '../history/HistoryPanel.js';
 import { ChatPanel } from '../chat/ChatPanel.js';
 import { ExportPanel } from '../export/ExportPanel.js';
+import { Icon, type IconName } from '../components/Icon.js';
 
-type Tab = 'inspector' | 'captions' | 'history' | 'chat';
+export type SideTab = 'inspector' | 'captions' | 'history' | 'chat' | 'export';
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: 'inspector', label: 'Inspector' },
-  { id: 'captions', label: 'Captions' },
-  { id: 'history', label: 'History' },
-  { id: 'chat', label: 'Chat' },
+const TABS: Array<{ id: SideTab; label: string; icon: IconName }> = [
+  { id: 'inspector', label: 'Inspector', icon: 'settings' },
+  { id: 'captions', label: 'Captions', icon: 'captions' },
+  { id: 'history', label: 'History', icon: 'history' },
+  { id: 'chat', label: 'Chat', icon: 'chat' },
+  { id: 'export', label: 'Export', icon: 'export' },
 ];
 
-export function SidePanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
-  const [tab, setTab] = useState<Tab>('inspector');
+export function SidePanel({
+  store,
+  dir,
+  tab,
+  onTabChange,
+}: {
+  store: StoreApi<EditorState>;
+  dir: string;
+  tab: SideTab;
+  onTabChange: (tab: SideTab) => void;
+}) {
+  const active = TABS.find((entry) => entry.id === tab) ?? TABS[0]!;
   return (
     <div className="side-panel">
       <div className="side-panel__tabs" role="tablist" aria-label="Editor panels">
@@ -27,22 +38,31 @@ export function SidePanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
             type="button"
             role="tab"
             aria-selected={tab === entry.id}
+            aria-controls={`panel-${entry.id}`}
             className={`side-panel__tab${tab === entry.id ? ' side-panel__tab--active' : ''}`}
-            onClick={() => setTab(entry.id)}
+            onClick={() => onTabChange(entry.id)}
           >
-            {entry.label}
+            <Icon name={entry.icon} size={13} />
+            <span>{entry.label}</span>
           </button>
         ))}
       </div>
-      <div className="side-panel__content" role="tabpanel" aria-label={TABS.find((entry) => entry.id === tab)?.label}>
+      <div
+        className="side-panel__content"
+        role="tabpanel"
+        id={`panel-${active.id}`}
+        aria-label={active.label}
+      >
         {tab === 'inspector' ? <Inspector store={store} /> : null}
         {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
         {tab === 'history' ? <HistoryPanel store={store} /> : null}
         <div className="side-panel__pane" hidden={tab !== 'chat'}>
           <ChatPanel dir={dir} />
         </div>
+        <div className="side-panel__pane" hidden={tab !== 'export'}>
+          <ExportPanel store={store} dir={dir} />
+        </div>
       </div>
-      <ExportPanel store={store} dir={dir} />
     </div>
   );
 }
