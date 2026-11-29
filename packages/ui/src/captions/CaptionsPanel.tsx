@@ -74,7 +74,10 @@ export function CaptionsPanel({ store, dir }: { store: StoreApi<EditorState>; di
       </header>
       {message === null ? null : <p className="captions__message">{message}</p>}
       {track === undefined ? (
-        <button type="button" onClick={addTrack}>Add caption track</button>
+        <>
+          <p className="captions__empty">Captions live on their own track. Add one, then place cues at the playhead.</p>
+          <button type="button" onClick={addTrack}>Add caption track</button>
+        </>
       ) : (
         <div className="captions__cues">
           {clips.length === 0 ? <p className="captions__empty">No cues yet.</p> : null}

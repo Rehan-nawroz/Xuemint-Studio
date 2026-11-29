@@ -159,29 +159,29 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       <div className="toolbar" role="toolbar" aria-label="Editor tools">
         <a className="toolbar__button" href="#/" title="Project library">
           <Icon name="library" />
-          Library
+          <span className="toolbar__label">Library</span>
         </a>
         <span className="toolbar__divider" aria-hidden="true" />
         <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().undo()} title="Undo (Ctrl Z)">
           <Icon name="undo" />
-          Undo
+          <span className="toolbar__label">Undo</span>
         </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().redo()} title="Redo (Ctrl Shift Z)">
           <Icon name="redo" />
-          Redo
+          <span className="toolbar__label">Redo</span>
         </button>
         <span className="toolbar__divider" aria-hidden="true" />
         <button type="button" className="toolbar__button" disabled={!canSplit} onClick={split} title="Split at playhead (S)">
           <Icon name="split" />
-          Split
+          <span className="toolbar__label">Split</span>
         </button>
         <button type="button" className="toolbar__button" disabled={!canDelete} onClick={remove} title="Delete selected clip">
           <Icon name="trash" />
-          Delete
+          <span className="toolbar__label">Delete</span>
         </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title="Import media">
           <Icon name="import" />
-          Import
+          <span className="toolbar__label">Import</span>
         </button>
         <span className="toolbar__spacer" />
         <button type="button" className="toolbar__button toolbar__button--primary" disabled={project === null} onClick={() => setSideTab('export')}>

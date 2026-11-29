@@ -58,7 +58,7 @@ export function Home({ client }: { client: StudioApi }) {
       id: 'file',
       label: 'File',
       items: [
-        { label: 'New project', onSelect: () => setCreating(true) },
+        { label: 'New film', onSelect: () => setCreating(true) },
         { separator: true },
         { label: 'Settings', onSelect: () => { window.location.hash = '#/settings'; } },
       ],
@@ -86,7 +86,7 @@ export function Home({ client }: { client: StudioApi }) {
   const count = projects?.length ?? 0;
 
   return (
-    <div className="studio">
+    <div className="studio studio--home">
       <SkipLink target="main" label="Skip to project library" />
       <StudioTitleBar context="Project library" meta="Local studio" />
       <StudioMenu menus={menus} />
@@ -99,8 +99,6 @@ export function Home({ client }: { client: StudioApi }) {
           <Icon name="settings" />
           Settings
         </a>
-        <span className="toolbar__spacer" />
-        <span className="toolbar__note">{count} {count === 1 ? 'film' : 'films'}</span>
       </div>
 
       <main className="home" id="main" tabIndex={-1}>
@@ -116,7 +114,7 @@ export function Home({ client }: { client: StudioApi }) {
           <div className="start__actions">
             <button type="button" className="button button--primary button--block" onClick={() => setCreating(true)}>
               <Icon name="plus" />
-              New project
+              New film
             </button>
             <a className="button button--block" href="#/settings">
               <Icon name="settings" />
@@ -142,7 +140,7 @@ export function Home({ client }: { client: StudioApi }) {
               <h2>Recent films</h2>
               <p>Pick up where you left off.</p>
             </div>
-            <span className="recent__count">{count} {count === 1 ? 'project' : 'projects'}</span>
+            <span className="recent__count">{count} {count === 1 ? 'film' : 'films'}</span>
           </header>
 
           {error !== null ? <p className="home__error" role="alert">{error}</p> : null}
@@ -184,7 +182,7 @@ export function Home({ client }: { client: StudioApi }) {
           )}
 
           <p className="recent__note">
-            New here? Start a project, then add footage from the Media Pool. Nothing uploads to a cloud.
+            New here? Start a film, then add footage from the Media Pool. Nothing uploads to a cloud.
           </p>
         </section>
       </main>

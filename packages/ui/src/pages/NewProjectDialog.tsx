@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary } from '@mintdit/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
@@ -18,6 +18,14 @@ export function NewProjectDialog({
   const [fps, setFps] = useState(30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    function escape(event: KeyboardEvent): void {
+      if (event.key === 'Escape' && !busy) onClose();
+    }
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [busy, onClose]);
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -42,8 +50,8 @@ export function NewProjectDialog({
 
   return (
     <div className="scrim">
-      <form className="dialog" role="dialog" aria-modal="true" aria-label="New project" onSubmit={(event) => void submit(event)}>
-        <h2 className="dialog__title">New project</h2>
+      <form className="dialog" role="dialog" aria-modal="true" aria-label="New film" onSubmit={(event) => void submit(event)}>
+        <h2 className="dialog__title">New film</h2>
         <label className="field" htmlFor="project-name">
           <span>Name</span>
           <input id="project-name" value={name} onChange={(event) => setName(event.target.value)} autoFocus />

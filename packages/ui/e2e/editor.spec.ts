@@ -15,7 +15,7 @@ test('imports, edits and renders a film', async ({ page }) => {
   await page.goto(baseUrlWithToken);
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
 
-  await page.getByRole('button', { name: /new project/i }).click();
+  await page.locator('.start').getByRole('button', { name: 'New film' }).click();
   await page.getByLabel('Name').fill('E2E');
   await page.getByRole('button', { name: /^create$/i }).click();
 

@@ -44,7 +44,7 @@ describe('project home', () => {
   it('creates a project and opens it', async () => {
     const user = userEvent.setup();
     render(<Home client={fakeClient({ created: summary('trip') })} />);
-    await user.click(screen.getByRole('button', { name: /new project/i }));
+    await user.click(screen.getAllByRole('button', { name: /new film/i })[0]!);
     await user.type(screen.getByLabelText(/name/i), 'Trip');
     await user.click(screen.getByRole('button', { name: /^create$/i }));
     expect(window.location.hash).toBe('#/p/trip');

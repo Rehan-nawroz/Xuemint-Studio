@@ -147,7 +147,6 @@ export function Settings({ client }: { client: StudioApi }) {
       <main className="settings" id="main" tabIndex={-1}>
         <header className="settings__header">
           <div>
-            <span className="settings__eyebrow"><Icon name="settings" size={12} /> Studio preferences</span>
             <h1>Settings</h1>
             <p>Choose providers, approval, and how the Studio looks.</p>
           </div>
@@ -175,7 +174,7 @@ export function Settings({ client }: { client: StudioApi }) {
           </label>
         )}
         {drafts.map((draft) => (
-          <article className="settings__provider" key={draft.id}>
+          <article className="settings__provider settings__provider--form" key={draft.id}>
             <header>
               <h3>{draft.label}</h3>
               <code>{draft.id}</code>
@@ -192,14 +191,14 @@ export function Settings({ client }: { client: StudioApi }) {
               </select>
             </label>
             <label className="field">
-              <span>Base URL</span>
-              <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
-            </label>
-            <label className="field">
               <span>Model</span>
               <input value={draft.model} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, model: event.target.value } : entry))} />
             </label>
             <label className="field">
+              <span>Base URL</span>
+              <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
+            </label>
+            <label className="field field--wide">
               <span>API key</span>
               <input
                 type="password"
@@ -218,7 +217,7 @@ export function Settings({ client }: { client: StudioApi }) {
 
       <section className="settings__section" aria-label="Add provider">
         <h2>Add provider</h2>
-        <div className="settings__provider">
+        <div className="settings__provider settings__provider--form">
           <label className="field"><span>New provider id</span><input value={fresh.id} onChange={(event) => setFresh({ ...fresh, id: event.target.value })} /></label>
           <label className="field"><span>New provider label</span><input value={fresh.label} onChange={(event) => setFresh({ ...fresh, label: event.target.value })} /></label>
           <label className="field">
@@ -228,8 +227,8 @@ export function Settings({ client }: { client: StudioApi }) {
               <option value="anthropic">Anthropic</option>
             </select>
           </label>
-          <label className="field"><span>New provider base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
           <label className="field"><span>New provider model</span><input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} /></label>
+          <label className="field"><span>New provider base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
           <label className="field"><span>New provider API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
           <div className="settings__actions"><Button onClick={() => void addProvider()}>Add provider</Button></div>
         </div>
