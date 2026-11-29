@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { durationOf, type Clip, type Project } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState, Selection } from '../store/editor.js';
@@ -7,47 +7,152 @@ function editable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 }
 
+export type EditorShortcutCommands = {
+  newProject(): void;
+  openProject(): void;
+  importMedia(): void;
+  exportProject(): void;
+  saveProject(): void;
+  projectSettings(): void;
+  preferences(): void;
+  keyboardShortcuts(): void;
+  copy(): void;
+  cut(): void;
+  paste(): void;
+  duplicate(): void;
+  rippleDelete(): void;
+  closeGap(): void;
+  toggleFullscreen(): void;
+  stop(): void;
+};
+
 export function clipFor(project: Project, selection: Selection | null, playhead: number): Clip | undefined {
   const clips = project.tracks.flatMap((track) => track.clips);
   if (selection !== null) return clips.find((clip) => clip.id === selection.clipId);
   return clips.find((clip) => clip.start <= playhead && playhead < clip.start + clip.duration);
 }
 
-/** The editor's single key map: transport, edit, history and zoom. */
-export function useShortcuts(store: StoreApi<EditorState>): void {
+/** The editor's single key map: transport, edit, history, files and zoom. */
+export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShortcutCommands): void {
+  const latest = useRef(commands);
+  latest.current = commands;
+
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
-      if (editable(event.target) || event.altKey) return;
+      if (editable(event.target)) return;
       const state = store.getState();
-      const project = state.project;
-      if (project === null) return;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
+      const run = latest.current;
 
+      if (mod && event.altKey && key === 'k') {
+        event.preventDefault();
+        run?.keyboardShortcuts();
+        return;
+      }
+      if (mod && key === 'n') {
+        event.preventDefault();
+        run?.newProject();
+        return;
+      }
+      if (mod && key === 'o') {
+        event.preventDefault();
+        run?.openProject();
+        return;
+      }
+      if (mod && key === 'i') {
+        event.preventDefault();
+        run?.importMedia();
+        return;
+      }
+      if (mod && key === 'e') {
+        event.preventDefault();
+        run?.exportProject();
+        return;
+      }
+      if (mod && key === 's') {
+        event.preventDefault();
+        run?.saveProject();
+        return;
+      }
+      if (mod && event.shiftKey && key === ',') {
+        event.preventDefault();
+        run?.preferences();
+        return;
+      }
+      if (mod && key === '/') {
+        event.preventDefault();
+        run?.stop();
+        return;
+      }
       if (mod && key === 'z') {
         event.preventDefault();
         void (event.shiftKey ? state.redo() : state.undo());
         return;
       }
+      if (mod && key === 'y') {
+        event.preventDefault();
+        void state.redo();
+        return;
+      }
+      if (mod && key === 'c') {
+        event.preventDefault();
+        run?.copy();
+        return;
+      }
+      if (mod && key === 'x') {
+        event.preventDefault();
+        run?.cut();
+        return;
+      }
+      if (mod && key === 'v') {
+        event.preventDefault();
+        run?.paste();
+        return;
+      }
+      if (mod && key === 'd') {
+        event.preventDefault();
+        run?.duplicate();
+        return;
+      }
       if (mod) return;
 
+      if (event.altKey && event.key === 'Enter') {
+        event.preventDefault();
+        run?.toggleFullscreen();
+        return;
+      }
+      if (event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
+        event.preventDefault();
+        run?.closeGap();
+        return;
+      }
+      if (event.altKey) return;
+
+      const project = state.project;
+      if (project === null) return;
       const clip = clipFor(project, state.selection, state.playhead);
+      const clipTrack = clip === undefined ? undefined : project.tracks.find((track) => track.clips.some((item) => item.id === clip.id));
+      const locked = clipTrack?.locked === true;
       if (event.key === ' ') {
         event.preventDefault();
         if (!state.playing && state.playhead >= durationOf(project)) state.seek(0);
         state.toggle();
+      } else if (event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace')) {
+        event.preventDefault();
+        run?.rippleDelete();
       } else if (key === 's') {
-        if (clip === undefined || state.playhead <= clip.start || state.playhead >= clip.start + clip.duration) return;
+        if (locked || clip === undefined || state.playhead <= clip.start || state.playhead >= clip.start + clip.duration) return;
         event.preventDefault();
         void state.apply([{ op: 'clip.split', args: { clipId: clip.id, at: state.playhead } }]);
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (clip === undefined) return;
+        if (locked || clip === undefined) return;
         event.preventDefault();
         void state.apply([{ op: 'clip.remove', args: { clipId: clip.id } }]);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         const step = (event.key === 'ArrowRight' ? 1 : -1) / project.fps;
-        state.seek(Math.max(0, state.playhead + step));
+        state.seek(Math.min(durationOf(project), Math.max(0, state.playhead + step)));
       } else if (event.key === '+' || event.key === '=') {
         state.setZoom(state.zoom * 1.25);
       } else if (event.key === '-' || event.key === '_') {

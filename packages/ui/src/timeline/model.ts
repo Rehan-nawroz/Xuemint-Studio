@@ -1,5 +1,8 @@
 import { durationOf, type Project } from '@mintdit/schema';
 
+export const TIMELINE_HEADER_WIDTH = 120;
+export const TIMELINE_BASE_PPS = 100;
+
 export type TimelineView = {
   pixelsPerSecond: number;
   scrollLeft: number;
@@ -66,6 +69,14 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
     playheadX: view.headerWidth + (view.playhead ?? 0) * view.pixelsPerSecond - view.scrollLeft,
     contentWidth: Math.max(view.width, view.headerWidth + duration * view.pixelsPerSecond + 80),
   };
+}
+
+/** The zoom that fits the whole project inside the visible timeline body. */
+export function fitTimelineZoom(duration: number, viewportWidth: number): number {
+  if (duration <= 0 || viewportWidth <= 0) return 1;
+  const usable = viewportWidth - TIMELINE_HEADER_WIDTH - 24;
+  const zoom = usable / (duration * TIMELINE_BASE_PPS);
+  return Math.min(8, Math.max(0.1, Number(zoom.toFixed(4))));
 }
 
 /** A start time snaps when the nearest edge is within the pointer's threshold. */

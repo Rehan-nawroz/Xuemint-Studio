@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snap, timelineLayout } from '../src/timeline/model.js';
+import { fitTimelineZoom, snap, timelineLayout } from '../src/timeline/model.js';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
 const view = { pixelsPerSecond: 100, scrollLeft: 0, width: 800, headerWidth: 120, rowHeight: 56 };
@@ -22,6 +22,17 @@ describe('timelineLayout', () => {
   it('moves clips under the scroll offset', () => {
     const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1, duration: 2 })] })] });
     expect(timelineLayout(project, { ...view, scrollLeft: 150 }).rows[0]!.clips[0]!.left).toBe(70);
+  });
+});
+
+describe('fitTimelineZoom', () => {
+  it('fits the whole film in the viewport with a small margin', () => {
+    expect(fitTimelineZoom(10, 920)).toBeCloseTo(0.776);
+  });
+
+  it('keeps a tiny film readable and clamps the result', () => {
+    expect(fitTimelineZoom(0.1, 920)).toBe(8);
+    expect(fitTimelineZoom(0, 920)).toBe(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
-import { durationOf } from '@mintdit/schema';
+import { durationOf, newId, type Clip, type Project, type ProjectSummary } from '@mintdit/schema';
 import type { StudioApi } from '../api/client.js';
 import { StudioClient } from '../api/client.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
@@ -17,14 +17,37 @@ import { ConflictBanner } from '../history/ConflictBanner.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { Transport } from '../preview/Transport.js';
 import { Timeline } from '../timeline/Timeline.js';
+import { fitTimelineZoom } from '../timeline/model.js';
 import { useHashRoute } from './useHashRoute.js';
 import { StatusBar } from './StatusBar.js';
-import { StudioMenu, type Menu } from './StudioMenu.js';
+import { StudioMenu } from './StudioMenu.js';
+import type { Menu } from './menu.js';
 import { StudioTitleBar } from './StudioTitleBar.js';
 import { useTheme } from './theme.js';
-import { clipFor } from './useShortcuts.js';
+import { clipFor, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
+import { closeGapOps, pasteClipArgs, rippleDeleteOps } from './edit-actions.js';
+import { readRecentProjects, rememberRecentProject, type RecentProject } from './recent.js';
+import { stepEdit, stepFrame, stepSecond } from './navigation.js';
+import { NewProjectDialog } from '../pages/NewProjectDialog.js';
+import { OpenProjectDialog } from '../pages/OpenProjectDialog.js';
+import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
 
 export { parseHash } from './useHashRoute.js';
+
+const ZOOM_PRESETS = [10, 25, 50, 75, 100, 200, 400, 800];
+
+function trackOf(project: Project, clipId: string) {
+  return project.tracks.find((track) => track.clips.some((clip) => clip.id === clipId));
+}
+
+/** Paste keeps the source track when it is free, otherwise it takes the first unlocked track of the right kind. */
+function pasteTrackFor(project: Project, sourceTrackId: string, clip: Clip) {
+  const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+  const wanted = clip.text !== null ? 'caption' : asset?.kind === 'audio' ? 'audio' : 'video';
+  const source = project.tracks.find((track) => track.id === sourceTrackId);
+  if (source !== undefined && !source.locked && source.kind === wanted) return source;
+  return project.tracks.find((track) => !track.locked && track.kind === wanted);
+}
 
 export function App({ client }: { client?: StudioApi }) {
   const api = useMemo(() => client ?? new StudioClient(''), [client]);
@@ -46,10 +69,17 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
+  const playing = useStore(store, (state) => state.playing);
   const zoom = useStore(store, (state) => state.zoom);
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
+  const [dialog, setDialog] = useState<'new' | 'open' | 'settings' | null>(null);
+  const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
+  const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
+  const [safeZones, setSafeZones] = useState(true);
+  const [grid, setGrid] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
   const { theme, toggle } = useTheme();
 
   useEffect(() => {
@@ -64,11 +94,37 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     return () => clearInterval(timer);
   }, [store]);
 
+  const projectName = project?.name;
+  useEffect(() => {
+    if (projectName === undefined) return;
+    setRecent(rememberRecentProject({ dir, name: projectName }));
+  }, [dir, projectName]);
+
+  useEffect(() => {
+    const change = (): void => setFullscreen(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', change);
+    change();
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+
   const clip = project === null ? undefined : clipFor(project, selection, playhead);
-  const canSplit = clip !== undefined && playhead > clip.start && playhead < clip.start + clip.duration;
-  const canDelete = clip !== undefined;
+  const clipTrack = project !== null && clip !== undefined ? trackOf(project, clip.id) : undefined;
+  const locked = clipTrack?.locked === true;
+  const canSplit = clip !== undefined && !locked && playhead > clip.start && playhead < clip.start + clip.duration;
+  const canDelete = clip !== undefined && !locked;
+  const canPaste = project !== null && clipboard !== null && pasteTrackFor(project, clipboard.trackId, clipboard.clip) !== undefined;
+  const canCloseGap = project !== null && clip !== undefined && !locked && closeGapOps(project, clip.id).length > 0;
   const duration = project === null ? 0 : durationOf(project);
   const clips = project?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
+
+  function currentSelection(): { clip: Clip; trackId: string } | null {
+    const state = store.getState();
+    if (state.project === null) return null;
+    const found = clipFor(state.project, state.selection, state.playhead);
+    if (found === undefined) return null;
+    const track = trackOf(state.project, found.id);
+    return track === undefined ? null : { clip: found, trackId: track.id };
+  }
 
   function split(): void {
     if (clip === undefined || !canSplit) return;
@@ -76,8 +132,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   }
 
   function remove(): void {
-    if (clip === undefined) return;
-    void store.getState().apply([{ op: 'clip.remove', args: { clipId: clip.id } }]);
+    const found = currentSelection();
+    if (found === null) return;
+    const track = trackOf(store.getState().project!, found.clip.id);
+    if (track?.locked === true) return;
+    void store.getState().apply([{ op: 'clip.remove', args: { clipId: found.clip.id } }]);
   }
 
   function play(): void {
@@ -86,17 +145,253 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     current.toggle();
   }
 
+  function stop(): void {
+    store.getState().stop();
+  }
+
   function importMedia(): void {
     document.querySelector<HTMLInputElement>('[data-testid="media-input"]')?.click();
   }
+
+  function copy(): boolean {
+    const found = currentSelection();
+    if (found === null) return false;
+    setClipboard(found);
+    return true;
+  }
+
+  function cut(): void {
+    const found = currentSelection();
+    if (found === null) return;
+    const track = trackOf(store.getState().project!, found.clip.id);
+    if (track?.locked === true) {
+      store.getState().notify('error', 'Unlock the track before cutting its clips.');
+      return;
+    }
+    setClipboard(found);
+    void store.getState().apply([{ op: 'clip.remove', args: { clipId: found.clip.id } }]);
+  }
+
+  function paste(): void {
+    const state = store.getState();
+    const document = state.project;
+    if (clipboard === null || document === null) return;
+    const target = pasteTrackFor(document, clipboard.trackId, clipboard.clip);
+    if (target === undefined) {
+      state.notify('error', 'No unlocked track of the right kind is available for this paste.');
+      return;
+    }
+    const id = newId('clp');
+    const args = pasteClipArgs(clipboard.clip, target.id, state.playhead, id);
+    void state.apply([{ op: 'clip.add', args }]).then((saved) => {
+      if (!saved) return;
+      state.select(target.id, id);
+    });
+  }
+
+  function duplicate(): void {
+    const found = currentSelection();
+    if (found === null) return;
+    const track = trackOf(store.getState().project!, found.clip.id);
+    if (track?.locked === true) {
+      store.getState().notify('error', 'Unlock the track before duplicating its clips.');
+      return;
+    }
+    void store.getState().apply([{ op: 'clip.duplicate', args: { clipId: found.clip.id } }]);
+  }
+
+  function rippleDelete(): void {
+    const state = store.getState();
+    const found = currentSelection();
+    if (state.project === null || found === null) return;
+    const track = trackOf(state.project, found.clip.id);
+    if (track?.locked === true) {
+      state.notify('error', 'Unlock the track before ripple deleting its clips.');
+      return;
+    }
+    const ops = rippleDeleteOps(state.project, found.clip.id);
+    if (ops.length > 0) void state.apply(ops);
+  }
+
+  function closeGap(): void {
+    const state = store.getState();
+    const found = currentSelection();
+    if (state.project === null || found === null) return;
+    const track = trackOf(state.project, found.clip.id);
+    if (track?.locked === true) {
+      state.notify('error', 'Unlock the track before closing its gaps.');
+      return;
+    }
+    const ops = closeGapOps(state.project, found.clip.id);
+    if (ops.length === 0) {
+      state.notify('info', 'There is no gap before the selected clip.');
+      return;
+    }
+    void state.apply(ops);
+  }
+
+  function saveProject(): void {
+    if (store.getState().project === null) return;
+    store.getState().notify('info', 'All changes are saved locally.');
+  }
+
+  function goToFrame(direction: -1 | 1): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    state.seek(stepFrame(state.playhead, direction, state.project.fps, durationOf(state.project)));
+  }
+
+  function goToSecond(direction: -1 | 1): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    state.seek(stepSecond(state.playhead, direction, durationOf(state.project)));
+  }
+
+  function goToEdit(direction: -1 | 1): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    state.seek(stepEdit(state.project, state.playhead, direction));
+  }
+
+  function goToClip(edge: 'start' | 'end'): void {
+    const found = currentSelection();
+    if (found === null) return;
+    store.getState().seek(edge === 'start' ? found.clip.start : found.clip.start + found.clip.duration);
+  }
+
+  function goToProject(edge: 'start' | 'end'): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    state.seek(edge === 'start' ? 0 : durationOf(state.project));
+  }
+
+  function fitTimeline(): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    const width = document.querySelector<HTMLElement>('#timeline')?.clientWidth ?? window.innerWidth;
+    state.setZoom(fitTimelineZoom(durationOf(state.project), width));
+  }
+
+  function zoomTo(value: number): void {
+    store.getState().setZoom(value);
+  }
+
+  async function toggleFullscreen(): Promise<void> {
+    const dock = document.querySelector<HTMLElement>('.dock--stage');
+    if (dock === null) return;
+    if (document.fullscreenElement !== null) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        store.getState().notify('error', 'Could not leave full screen.');
+      }
+      return;
+    }
+    if (typeof dock.requestFullscreen !== 'function') {
+      store.getState().notify('error', 'Full screen is unavailable in this window.');
+      return;
+    }
+    try {
+      await dock.requestFullscreen();
+    } catch {
+      store.getState().notify('error', 'Full screen is unavailable in this window.');
+    }
+  }
+
+  function newProject(): void {
+    setDialog('new');
+  }
+
+  function openProject(): void {
+    setDialog('open');
+  }
+
+  function projectSettings(): void {
+    if (store.getState().project !== null) setDialog('settings');
+  }
+
+  function preferences(): void {
+    window.location.hash = '#/settings';
+  }
+
+  function returnToLibrary(): void {
+    window.location.hash = '#/';
+  }
+
+  function created(summary: ProjectSummary): void {
+    setDialog(null);
+    rememberRecentProject({ dir: summary.dir, name: summary.name });
+    window.location.hash = `#/p/${encodeURIComponent(summary.dir)}`;
+  }
+
+  const commands: EditorShortcutCommands = {
+    newProject,
+    openProject,
+    importMedia,
+    exportProject: () => setSideTab('export'),
+    saveProject,
+    projectSettings,
+    preferences,
+    keyboardShortcuts: () => setHelp('shortcuts'),
+    copy,
+    cut,
+    paste,
+    duplicate,
+    rippleDelete,
+    closeGap,
+    toggleFullscreen: () => void toggleFullscreen(),
+    stop,
+  };
+  useShortcuts(store, commands);
+
+  const goToItems = [
+    { label: 'Previous frame', disabled: project === null, onSelect: () => goToFrame(-1) },
+    { label: 'Next frame', disabled: project === null, onSelect: () => goToFrame(1) },
+    { separator: true as const },
+    { label: 'Previous edit', disabled: project === null, onSelect: () => goToEdit(-1) },
+    { label: 'Next edit', disabled: project === null, onSelect: () => goToEdit(1) },
+    { label: 'Previous second', disabled: project === null, onSelect: () => goToSecond(-1) },
+    { label: 'Next second', disabled: project === null, onSelect: () => goToSecond(1) },
+    { separator: true as const },
+    { label: 'Selected clip start', disabled: clip === undefined, onSelect: () => goToClip('start') },
+    { label: 'Selected clip end', disabled: clip === undefined, onSelect: () => goToClip('end') },
+    { separator: true as const },
+    { label: 'Project beginning', disabled: project === null, onSelect: () => goToProject('start') },
+    { label: 'Project end', disabled: project === null, onSelect: () => goToProject('end') },
+  ];
+
+  const recentItems =
+    recent.length === 0
+      ? [{ label: 'No recent films yet', disabled: true }]
+      : recent.map((entry) => ({
+          label: entry.name,
+          radio: true,
+          checked: entry.dir === dir,
+          onSelect: () => {
+            window.location.hash = `#/p/${encodeURIComponent(entry.dir)}`;
+          },
+        }));
 
   const menus: Menu[] = [
     {
       id: 'file',
       label: 'File',
       items: [
-        { label: 'Project library', onSelect: () => { window.location.hash = '#/'; } },
-        { label: 'Settings', onSelect: () => { window.location.hash = '#/settings'; } },
+        { label: 'New film…', shortcut: 'Ctrl N', onSelect: newProject },
+        { separator: true },
+        { label: 'Open film…', shortcut: 'Ctrl O', onSelect: openProject },
+        { label: 'Open recent', submenu: recentItems },
+        { separator: true },
+        { label: 'Import media…', shortcut: 'Ctrl I', disabled: project === null, onSelect: importMedia },
+        { label: 'Export…', shortcut: 'Ctrl E', disabled: project === null, onSelect: () => setSideTab('export') },
+        { separator: true },
+        { label: 'Save project', shortcut: 'Ctrl S', disabled: project === null, onSelect: saveProject },
+        { label: 'Project settings…', disabled: project === null, onSelect: projectSettings },
+        { separator: true },
+        { label: 'Preferences…', shortcut: 'Ctrl ⇧ ,', onSelect: preferences },
+        { label: 'Keyboard shortcuts', shortcut: 'Ctrl Alt K', onSelect: () => setHelp('shortcuts') },
+        { separator: true },
+        { label: 'Return to project library', onSelect: returnToLibrary },
       ],
     },
     {
@@ -104,37 +399,52 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       label: 'Edit',
       items: [
         { label: 'Undo', shortcut: 'Ctrl Z', disabled: project === null, onSelect: () => void store.getState().undo() },
-        { label: 'Redo', shortcut: 'Ctrl ⇧ Z', disabled: project === null, onSelect: () => void store.getState().redo() },
+        {
+          label: 'Redo',
+          shortcut: 'Ctrl Y',
+          disabled: project === null,
+          onSelect: () => void store.getState().redo(),
+        },
         { separator: true },
-        { label: 'Split at playhead', shortcut: 'S', disabled: !canSplit, onSelect: split },
-        { label: 'Delete selected clip', shortcut: 'Del', disabled: !canDelete, onSelect: remove },
+        { label: 'Cut', shortcut: 'Ctrl X', disabled: clip === undefined || locked, onSelect: cut },
+        { label: 'Copy', shortcut: 'Ctrl C', disabled: clip === undefined, onSelect: copy },
+        { label: 'Paste', shortcut: 'Ctrl V', disabled: !canPaste, onSelect: paste },
+        { label: 'Duplicate', shortcut: 'Ctrl D', disabled: clip === undefined || locked, onSelect: duplicate },
+        { separator: true },
+        { label: 'Delete', shortcut: 'Del', disabled: !canDelete, onSelect: remove },
+        { label: 'Ripple delete', shortcut: '⇧ Del', disabled: !canDelete, onSelect: rippleDelete },
+        { label: 'Close gap', shortcut: 'Alt Del', disabled: !canCloseGap, onSelect: closeGap },
       ],
     },
     {
       id: 'view',
       label: 'View',
       items: [
-        { label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', onSelect: toggle },
-      ],
-    },
-    {
-      id: 'playback',
-      label: 'Playback',
-      items: [
-        { label: 'Play / pause', shortcut: 'Space', disabled: project === null, onSelect: play },
-        { label: 'Go to start', onSelect: () => store.getState().seek(0) },
-        { label: 'Go to end', onSelect: () => store.getState().seek(duration) },
-      ],
-    },
-    {
-      id: 'timeline',
-      label: 'Timeline',
-      items: [
-        { label: 'Split at playhead', disabled: !canSplit, onSelect: split },
-        { label: 'Delete selected clip', disabled: !canDelete, onSelect: remove },
+        { label: playing ? 'Pause' : 'Play', shortcut: 'Space', disabled: project === null, onSelect: play },
+        { label: 'Stop', shortcut: 'Ctrl /', disabled: project === null, onSelect: stop },
         { separator: true },
-        { label: 'Zoom in', shortcut: '+', onSelect: () => store.getState().setZoom(store.getState().zoom * 1.25) },
-        { label: 'Zoom out', shortcut: '−', onSelect: () => store.getState().setZoom(store.getState().zoom / 1.25) },
+        { label: 'Go to', submenu: goToItems },
+        { separator: true },
+        { label: fullscreen ? 'Restore' : 'Full screen', shortcut: 'Alt Enter', disabled: project === null, onSelect: () => void toggleFullscreen() },
+        { separator: true },
+        { label: 'Safe zones', checked: safeZones, onSelect: () => setSafeZones((value) => !value) },
+        { label: 'Transparency grid', checked: grid, onSelect: () => setGrid((value) => !value) },
+        { separator: true },
+        {
+          label: 'Timeline zoom',
+          submenu: [
+            { label: 'Fit', onSelect: fitTimeline },
+            { separator: true },
+            ...ZOOM_PRESETS.map((percent) => ({
+              label: `${percent}%`,
+              radio: true,
+              checked: Math.abs(zoom - percent / 100) < 0.005,
+              onSelect: () => zoomTo(percent / 100),
+            })),
+          ],
+        },
+        { separator: true },
+        { label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', onSelect: toggle },
       ],
     },
     {
@@ -166,7 +476,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Icon name="undo" />
           <span className="toolbar__label">Undo</span>
         </button>
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().redo()} title="Redo (Ctrl Shift Z)">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().redo()} title="Redo (Ctrl Y)">
           <Icon name="redo" />
           <span className="toolbar__label">Redo</span>
         </button>
@@ -220,7 +530,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   <span className="dock__title">Player</span>
                   <span className="dock__meta">{project.width} × {project.height} · {project.fps} fps</span>
                 </header>
-                <Stage store={store} dir={dir} />
+                <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
                 <Transport store={store} />
               </section>
               <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
@@ -272,6 +582,21 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <Toast notice={notice} onDismiss={() => store.setState({ notice: null })} />
       ) : null}
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
+      {dialog === 'new' ? <NewProjectDialog client={client} onCreated={created} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'open' ? (
+        <OpenProjectDialog
+          client={client}
+          currentDir={dir}
+          onOpen={(next) => {
+            setDialog(null);
+            window.location.hash = `#/p/${encodeURIComponent(next)}`;
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === 'settings' && project !== null ? (
+        <ProjectSettingsDialog project={project} store={store} onClose={() => setDialog(null)} />
+      ) : null}
     </div>
   );
 }

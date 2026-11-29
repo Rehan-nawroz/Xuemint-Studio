@@ -3,12 +3,23 @@ import { Icon } from './Icon.js';
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Space', 'Play or pause'],
+  ['Ctrl /', 'Stop playback'],
   ['S', 'Split the clip at the playhead'],
   ['Delete', 'Remove the selected clip'],
+  ['Shift Delete', 'Ripple delete and close the space'],
+  ['Alt Delete', 'Close the gap before the selected clip'],
+  ['Ctrl X / C / V', 'Cut, copy or paste a clip'],
+  ['Ctrl D', 'Duplicate the selected clip'],
   ['Ctrl Z', 'Undo'],
-  ['Ctrl Shift Z', 'Redo'],
-  ['+ / −', 'Zoom the timeline'],
+  ['Ctrl Y', 'Redo'],
   ['← →', 'Step one frame'],
+  ['+ / −', 'Zoom the timeline'],
+  ['Alt Enter', 'Full screen or restore'],
+  ['Ctrl N / O', 'New or open a film'],
+  ['Ctrl I / E', 'Import media or open export'],
+  ['Ctrl S', 'Confirm the film is saved'],
+  ['Ctrl Shift ,', 'Open preferences'],
+  ['Ctrl Alt K', 'Show this shortcut list'],
 ];
 
 export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onClose: () => void }) {

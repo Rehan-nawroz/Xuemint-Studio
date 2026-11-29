@@ -58,14 +58,6 @@ describe('Timeline', () => {
     expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 2 } }]);
   });
 
-  it('splits at the playhead with the keyboard', async () => {
-    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 0, duration: 4 })] })] });
-    const { client } = renderTimeline(project, { playhead: 2 });
-    await userEvent.setup().keyboard('s');
-    expect(client.ops[0]!.op).toBe('clip.split');
-    expect(client.ops[0]!.args).toEqual({ clipId: 'clp_a', at: 2 });
-  });
-
   it('locks and hides a track from its header', async () => {
     const user = userEvent.setup();
     const { client } = renderTimeline();

@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto';
-
 /** The four kinds of id a project document holds. */
 export type IdPrefix = 'prj' | 'trk' | 'clp' | 'ast';
 
@@ -9,9 +7,10 @@ const ALPHABET = '0123456789abcdefghijklmnopqrstuv';
 /**
  * A random id: `<prefix>_` and eight base-32 characters (40 bits), e.g. `clp_3f9a0k2m`.
  * Ids are never derived from array positions, so a clip keeps its identity when it moves.
+ * Web Crypto is available in Node and in the browser, so the same generator serves both.
  */
 export function newId(prefix: IdPrefix): string {
-  const bytes = randomBytes(5);
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(5));
   let bits = 0;
   let buffer = 0;
   let out = '';

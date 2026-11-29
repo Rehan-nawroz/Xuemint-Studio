@@ -3,16 +3,15 @@ import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { Clip, Track } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
-import { timelineLayout } from './model.js';
+import { TIMELINE_BASE_PPS, TIMELINE_HEADER_WIDTH, timelineLayout } from './model.js';
 import { useClipDrag } from './useClipDrag.js';
 import { ClipView } from './ClipView.js';
 import { TrackHeader } from './TrackHeader.js';
 import { Ruler } from './Ruler.js';
-import { useShortcuts } from '../app/useShortcuts.js';
 
-const HEADER_WIDTH = 120;
+const HEADER_WIDTH = TIMELINE_HEADER_WIDTH;
 const ROW_HEIGHT = 56;
-const BASE_PPS = 100;
+const BASE_PPS = TIMELINE_BASE_PPS;
 
 export function Timeline({ store }: { store: StoreApi<EditorState> }) {
   const project = useStore(store, (state) => state.project);
@@ -58,8 +57,6 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
     return project.tracks[index];
   };
   const drag = useClipDrag(project ?? ({ tracks: [], assets: [] } as never), view, store, trackAt);
-
-  useShortcuts(store);
 
   if (project === null) return null;
   const layout = timelineLayout(project, view);

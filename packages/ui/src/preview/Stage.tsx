@@ -12,7 +12,17 @@ function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
-export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: string }) {
+export function Stage({
+  store,
+  dir,
+  safeZones = false,
+  grid = false,
+}: {
+  store: StoreApi<EditorState>;
+  dir?: string;
+  safeZones?: boolean;
+  grid?: boolean;
+}) {
   const project = useStore(store, (state) => state.project);
   const playhead = useStore(store, (state) => state.playhead);
   const playing = useStore(store, (state) => state.playing);
@@ -116,6 +126,7 @@ export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: stri
         className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
         style={{ aspectRatio: `${project.width} / ${project.height}`, background: project.background }}
       >
+        {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
         {model.layers.map((layer) => {
           const offset = drag?.layer.clipId === layer.clipId ? drag : null;
           const left = layer.left + (offset?.dx ?? 0);
@@ -160,6 +171,12 @@ export function Stage({ store, dir }: { store: StoreApi<EditorState>; dir?: stri
           );
         })}
         <CaptionLayer cues={model.captions} project={project} width={canvas.width} height={canvas.height} />
+        {safeZones ? (
+          <div className="stage__safe" aria-hidden="true">
+            <span className="stage__safe--action" />
+            <span className="stage__safe--title" />
+          </div>
+        ) : null}
       </div>
     </div>
   );

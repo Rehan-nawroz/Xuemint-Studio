@@ -5,7 +5,8 @@ import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { StatusBar } from '../app/StatusBar.js';
-import { StudioMenu, type Menu } from '../app/StudioMenu.js';
+import { StudioMenu } from '../app/StudioMenu.js';
+import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
 

@@ -3,14 +3,14 @@ import './setup.js';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { createEditorStore } from '../src/store/editor.js';
-import { useShortcuts } from '../src/app/useShortcuts.js';
+import { useShortcuts, type EditorShortcutCommands } from '../src/app/useShortcuts.js';
 import type { StudioApi } from '../src/api/client.js';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
-function setup(playhead = 2) {
+function setup(playhead = 2, locked = false) {
   const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
   const paths: string[] = [];
-  const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 0, duration: 4 })] })] });
+  const project = makeProject({ tracks: [makeTrack({ locked, clips: [makeClip({ start: 0, duration: 4 })] })] });
   const client = {
     get: async () => ({ project, history: [] }),
     post: async (path: string, body?: unknown) => {
@@ -24,8 +24,28 @@ function setup(playhead = 2) {
   } as StudioApi;
   const store = createEditorStore(client);
   store.setState({ status: 'ready', project, playhead, selection: { trackId: 'trk_v', clipId: 'clp_a' } });
-  renderHook(() => useShortcuts(store));
-  return { store, ops, paths };
+  const calls: string[] = [];
+  const command = (name: string) => () => { calls.push(name); };
+  const commands: EditorShortcutCommands = {
+    newProject: command('new'),
+    openProject: command('open'),
+    importMedia: command('import'),
+    exportProject: command('export'),
+    saveProject: command('save'),
+    projectSettings: command('settings'),
+    preferences: command('preferences'),
+    keyboardShortcuts: command('shortcuts'),
+    copy: command('copy'),
+    cut: command('cut'),
+    paste: command('paste'),
+    duplicate: command('duplicate'),
+    rippleDelete: command('ripple'),
+    closeGap: command('close-gap'),
+    toggleFullscreen: command('fullscreen'),
+    stop: command('stop'),
+  };
+  renderHook(() => useShortcuts(store, commands));
+  return { store, ops, paths, calls };
 }
 
 describe('useShortcuts', () => {
@@ -57,6 +77,51 @@ describe('useShortcuts', () => {
     await waitFor(() => expect(paths.some((path) => path.endsWith('/undo'))).toBe(true));
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(paths.some((path) => path.endsWith('/redo'))).toBe(true));
+  });
+
+  it('routes file and edit commands to the editor', () => {
+    const { calls, store } = setup();
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'i', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'e', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    fireEvent.keyDown(window, { key: ',', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'x', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'd', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'Delete', shiftKey: true });
+    fireEvent.keyDown(window, { key: 'Delete', altKey: true });
+    fireEvent.keyDown(window, { key: 'Enter', altKey: true });
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+    expect(calls).toEqual([
+      'new',
+      'open',
+      'import',
+      'export',
+      'save',
+      'preferences',
+      'shortcuts',
+      'copy',
+      'cut',
+      'paste',
+      'duplicate',
+      'ripple',
+      'close-gap',
+      'fullscreen',
+      'stop',
+    ]);
+    expect(store.getState().playhead).toBe(2);
+  });
+
+  it('does not split or delete a clip on a locked track', async () => {
+    const { ops } = setup(2, true);
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    await Promise.resolve();
+    expect(ops).toEqual([]);
   });
 
   it('ignores keys typed into a field', () => {

@@ -247,3 +247,13 @@
 @media (max-width: 420px) {
   .stage__canvas--wide { width: 100%; height: auto; }
 }
+
+.stage__grid {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: conic-gradient(#191919 25%, #232323 0 50%, #191919 0 75%, #232323 0);
+  background-size: 16px 16px;
+}
+.stage__safe { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.stage__safe span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px dashed rgba(255, 255, 255, 0.55); }
+.stage__safe--action { width: 90%; height: 90%; }
+.stage__safe--title { width: 80%; height: 80%; border-color: rgba(255, 255, 255, 0.3); }

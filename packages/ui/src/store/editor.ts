@@ -25,6 +25,7 @@ export type EditorState = {
   select(trackId: string, clipId: string): void;
   seek(at: number): void;
   toggle(): void;
+  stop(): void;
   setZoom(zoom: number): void;
   notify(kind: 'info' | 'error', message: string): void;
 };
@@ -159,6 +160,10 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
 
       toggle() {
         set({ playing: !get().playing });
+      },
+
+      stop() {
+        set({ playing: false });
       },
 
       setZoom(zoom) {

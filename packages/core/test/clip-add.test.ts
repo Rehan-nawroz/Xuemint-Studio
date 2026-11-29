@@ -43,6 +43,14 @@ it('adds a text clip with a 3 s default and no asset', () => {
   expect(clip.id).toMatch(/^clp_/);
 });
 
+it('adds a clip at a non-default speed', () => {
+  const out = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', start: 0, duration: 2, speed: 1.5 } }],
+  });
+  expect(out.project.tracks[0]!.clips[0]!.speed).toBe(1.5);
+});
+
 it('refuses a clip on an unknown track', () => {
   expect(() =>
     applyBatch(fixture(), { author: A, ops: [{ op: 'clip.add', args: { trackId: 'trk_x', start: 0, duration: 1 } }] }),
