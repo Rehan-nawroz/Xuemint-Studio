@@ -2,12 +2,12 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
-import { join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import type { ModelProvider } from '@mintdit/agent';
 import { ProjectStore } from '@mintdit/core';
-import { probeMedia, subtitles } from '@mintdit/render';
+import { probeMedia, renderProject, subtitles } from '@mintdit/render';
 import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
 import { coverFor, createProject, fileExists, listProjects, moveToTrash, projectDirPath } from './routes/projects.js';
@@ -24,6 +24,8 @@ import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, to
 import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
 import { addChatRoutes } from './routes/chat.js';
 import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
+import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
+import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
 
 export type StartOptions = {
   root: string;
@@ -51,6 +53,7 @@ function statusFor(code: MintditErrorCode): number {
   if (code === 'OVERLAP' || code === 'TRACK_LOCKED' || code === 'TRACK_NOT_EMPTY' || code === 'ASSET_IN_USE') return 409;
   if (code === 'RANGE_NOT_SATISFIABLE') return 416;
   if (code === 'COVER_UNAVAILABLE' || code.endsWith('_NOT_FOUND') || code === 'APPROVAL_NOT_FOUND') return 404;
+  if (code === 'ENCODER_MISSING') return 409;
   if (
     code === 'INVALID_ARGS' ||
     code === 'INVALID_PROJECT' ||
@@ -106,6 +109,8 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const stores = new Map<string, Promise<ProjectStore>>();
   const renders = new RenderQueue();
   let port = requestedPort;
+  let studioUrl = '';
+  let mcpHandler: McpHttpHandler | undefined;
 
   async function openStore(dir: string): Promise<ProjectStore> {
     const dirPath = projectDirPath(root, dir);
@@ -120,6 +125,12 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       stores.delete(dirPath);
     });
     return opening;
+  }
+
+  /** The MCP bridge is confined to one project directory under the Studio root. */
+  function underRoot(target: string): boolean {
+    const rel = relative(root, target);
+    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.includes(sep);
   }
 
   async function closeStore(dirPath: string): Promise<void> {
@@ -293,6 +304,19 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
 
   addChatRoutes(router, chat);
+  const acp: AcpRoutes = addAcpRoutes(router, {
+    root,
+    settingsPath,
+    token,
+    mcpUrl: () => `${studioUrl}mcp`,
+    projectDir: async (dir) => {
+      const dirPath = projectDirPath(root, dir);
+      if (!(await fileExists(join(dirPath, 'project.json')))) {
+        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+      }
+      return dirPath;
+    },
+  });
   router.add('GET', '/api/providers', async ({ res }) => {
     await listProviders(root, res);
   });
@@ -345,6 +369,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
         }
         if (req.method !== 'GET' && req.method !== 'HEAD') assertMutation(req);
       }
+      if (mcpHandler !== undefined && (await mcpHandler(req, res, url))) return;
       if (await router.handle(req, res, url, () => readJson(req))) return;
       if (await serveUi(req, res, url, uiDir)) return;
       sendJson(res, 404, { error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${url.pathname}.` } });
@@ -373,11 +398,29 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   port = address?.port ?? requestedPort;
   const displayHost = host.includes(':') ? `[${host}]` : host;
   const url = `http://${displayHost}:${port}/`;
+  studioUrl = url;
+  mcpHandler = createMcpHandler({
+    version: options.version,
+    token,
+    port,
+    allowDir: (dir) => underRoot(resolve(dir)),
+    storeFor: async (dir) => {
+      const target = resolve(dir);
+      if (!underRoot(target)) {
+        throw new MintditError('FORBIDDEN_HOST', 'That project is outside this Studio\'s root.', { path: dir });
+      }
+      return openStore(basename(target));
+    },
+    render: renderProject,
+    cwd: root,
+    keepOpen: true,
+  });
 
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     closing ??= (async () => {
       chat.close();
+      await acp.close();
       renders.shutdown();
       server.closeAllConnections();
       await new Promise<void>((resolveClose) => {
