@@ -6,7 +6,7 @@ import { stageModel, type StageLayer } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
 type Canvas = { width: number; height: number };
-type Drag = { layer: StageLayer; dx: number; dy: number };
+type Drag = { layer: StageLayer; startX: number; startY: number; dx: number; dy: number };
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
@@ -83,16 +83,18 @@ export function Stage({
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const track = project!.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
     if (track !== undefined) select(track.id, layer.clipId);
-    setDrag({ layer, dx: 0, dy: 0 });
+    setDrag({ layer, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
   }
 
   function move(event: PointerEvent<HTMLDivElement>): void {
+    const x = event.clientX;
+    const y = event.clientY;
+    const lockAxis = event.shiftKey;
     setDrag((current) => {
       if (current === null) return current;
-      const rect = event.currentTarget.getBoundingClientRect();
-      let dx = event.clientX - (rect.left + current.layer.left);
-      let dy = event.clientY - (rect.top + current.layer.top);
-      if (event.shiftKey) {
+      let dx = x - current.startX;
+      let dy = y - current.startY;
+      if (lockAxis) {
         if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
         else dx = 0;
       }
