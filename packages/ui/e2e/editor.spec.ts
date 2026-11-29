@@ -11,6 +11,53 @@ function serious(results: Awaited<ReturnType<AxeBuilder['analyze']>>) {
   return found.map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target) }));
 }
 
+test('keeps a long timeline inside the window', async ({ page }) => {
+  await page.goto(baseUrlWithToken);
+  const created = await page.evaluate(async () => {
+    const res = await fetch('api/projects', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      body: JSON.stringify({ name: 'Long reel', width: 1080, height: 1920, fps: 30 }),
+    });
+    return (await res.json()) as { project: { dir: string } };
+  });
+  const dir = created.project.dir;
+  const status = await page.evaluate(async (target) => {
+    const res = await fetch(`api/projects/${target}/ops`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      body: JSON.stringify({
+        ops: [
+          { op: 'track.add', args: { id: 'trk_long', kind: 'caption' } },
+          { op: 'clip.add', args: { id: 'clp_long', trackId: 'trk_long', start: 0, duration: 60, text: { value: 'Long' } } },
+        ],
+      }),
+    });
+    return res.status;
+  }, dir);
+  expect(status).toBe(200);
+
+  await page.goto(`${baseUrlWithToken}#/p/${dir}`);
+  await expect(page.locator('.stage__canvas')).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const canvas = document.querySelector('.stage__canvas')?.getBoundingClientRect();
+    const scrub = document.querySelector('.transport__scrub')?.getBoundingClientRect();
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      canvas: canvas === undefined ? null : { left: canvas.left, right: canvas.right },
+      scrubWidth: scrub?.width ?? 0,
+    };
+  });
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width + 1);
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.height + 1);
+  expect(layout.canvas?.left).toBeGreaterThanOrEqual(0);
+  expect(layout.canvas?.right).toBeLessThanOrEqual(layout.width);
+  expect(layout.scrubWidth).toBeGreaterThan(200);
+});
+
 test('imports, edits and renders a film', async ({ page }) => {
   await page.goto(baseUrlWithToken);
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);

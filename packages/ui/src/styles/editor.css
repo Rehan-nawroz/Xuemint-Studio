@@ -1,6 +1,6 @@
 /* The cutting room: docks, monitor, transport and the full-width timeline. */
-.editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-deep); outline: none; }
-.editor__docks { display: grid; grid-template-columns: clamp(210px, 18vw, 260px) minmax(0, 1fr) clamp(280px, 23vw, 340px); min-height: 0; gap: 1px; background: var(--line); }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deep); outline: none; }
+.editor__docks { display: grid; grid-template-columns: clamp(210px, 18vw, 260px) minmax(0, 1fr) clamp(280px, 23vw, 340px); min-width: 0; min-height: 0; gap: 1px; background: var(--line); }
 .dock { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
 .dock--stage { background: var(--bg-deep); }
 .dock__head { display: flex; flex: 0 0 34px; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -35,7 +35,8 @@
 .stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 14px; overflow: hidden; background: var(--bg-deep); }
 .stage__canvas { position: relative; width: auto; height: 100%; max-width: 100%; overflow: hidden; border: 1px solid #000; background: var(--monitor); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36); }
 .stage__layer { position: absolute; transform-origin: center center; touch-action: none; user-select: none; }
-.stage__media { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* The renderer fits the whole frame and pads the rest; cropping here would lie about the film. */
+.stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .transport { flex: 0 0 auto; padding: 8px 10px 9px; border-top: 1px solid var(--line); background: var(--surface); }
 .transport__row { display: flex; align-items: center; gap: 12px; }
 .transport__controls { display: flex; align-items: center; gap: 2px; }
@@ -157,7 +158,7 @@
 .approval__actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .approval__actions .button { min-height: 26px; padding: 0 8px; font-size: 10.5px; }
 
-.timeline-dock { display: flex; flex: none; flex-direction: column; height: clamp(230px, 33vh, 310px); min-height: 0; border-top: 1px solid var(--line); background: var(--surface); }
+.timeline-dock { display: flex; flex: none; flex-direction: column; min-width: 0; height: clamp(230px, 33vh, 310px); min-height: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--surface); }
 .timeline-head { display: flex; flex: 0 0 36px; align-items: center; gap: 10px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .timeline-head__title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .timeline-head__title svg { color: var(--accent-ink); }
@@ -167,7 +168,7 @@
 .timeline-head__zoom { display: flex; align-items: center; gap: 1px; margin-left: auto; }
 .timeline-head__zoom .icon-button { width: 24px; height: 24px; }
 .timeline-head__zoom span { min-width: 36px; color: var(--muted); font: 9.5px/1 var(--font-mono); text-align: center; }
-.timeline { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-deep); }
+.timeline { position: relative; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deep); }
 .ruler { position: relative; z-index: 3; height: 28px; margin-left: 120px; border-bottom: 1px solid var(--line); background: var(--surface); cursor: pointer; }
 .ruler__tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .ruler__tick--major { width: 0; padding-top: 6px; padding-left: 5px; border-left: 1px solid var(--line-strong); background: transparent; color: var(--faint); font: 9.5px/1 var(--font-mono); white-space: nowrap; }

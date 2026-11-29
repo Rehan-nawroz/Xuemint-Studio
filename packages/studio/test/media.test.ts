@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -52,6 +53,35 @@ describe('media routes', () => {
     expect(ranged.headers.get('content-range')).toMatch(/^bytes 0-99\/\d+$/);
     expect((await ranged.arrayBuffer()).byteLength).toBe(100);
     expect((await call(studio, 'GET', `api/projects/trip/media/${id}`, undefined, { range: 'bytes=99999999-' })).status).toBe(416);
+  });
+
+  it('stays up when a player aborts a stream mid-body', async () => {
+    studio = await boot();
+    await createProject(studio, 'Trip');
+    const video = join(await mkdtemp(join(tmpdir(), 'mintdit media ')), 'clip.mp4');
+    await makeClip(video, 'video');
+    const upload = await fetch(`${studio.studio.url}api/projects/trip/assets?name=clip.mp4`, {
+      method: 'PUT',
+      headers: { cookie: studio.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/octet-stream' },
+      body: await readFile(video),
+    });
+    const id = ((await upload.json()) as { asset: { id: string } }).asset.id;
+    await new Promise<void>((resolve) => {
+      const req = request(`${studio.studio.url}api/projects/trip/media/${id}`, {
+        headers: { cookie: studio.cookie, range: 'bytes=0-' },
+      });
+      req.on('response', (res) => {
+        res.once('data', () => {
+          req.destroy();
+          resolve();
+        });
+      });
+      req.on('error', () => resolve());
+      req.end();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await call(studio, 'GET', 'api/health')).status).toBe(200);
+    expect((await call(studio, 'GET', `api/projects/trip/media/${id}`, undefined, { range: 'bytes=0-9' })).status).toBe(206);
   });
 
   it('makes a 320 px thumbnail and a waveform', async () => {

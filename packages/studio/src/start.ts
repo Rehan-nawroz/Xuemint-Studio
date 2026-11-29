@@ -74,6 +74,12 @@ function statusFor(code: MintditErrorCode): number {
 }
 
 function failure(res: ServerResponse, error: unknown): void {
+  // A media stream can fail after its headers are on the wire, usually because the player aborted it.
+  // There is no response left to rewrite, and writing one here would take the whole Studio down.
+  if (res.headersSent || res.writableEnded || res.destroyed) {
+    if (!res.destroyed) res.destroy();
+    return;
+  }
   if (error instanceof MintditError) {
     sendJson(res, statusFor(error.code), {
       error: { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) },
