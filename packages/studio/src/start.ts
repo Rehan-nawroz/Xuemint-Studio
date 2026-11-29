@@ -25,6 +25,7 @@ import { ChatService, studioProviderFactory, type ProviderFactory } from './chat
 import { addChatRoutes } from './routes/chat.js';
 import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
+import { addGenerateRoutes, type SpeechSynthesizer } from './routes/generate.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
 
 export type StartOptions = {
@@ -36,6 +37,8 @@ export type StartOptions = {
   version: string;
   /** Tests inject a scripted model; the Studio otherwise reads the configured provider. */
   providerFactory?: ProviderFactory;
+  /** Tests inject a scripted voice; the Studio otherwise calls the configured provider. */
+  speech?: SpeechSynthesizer;
 };
 
 export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
@@ -316,6 +319,19 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       }
       return dirPath;
     },
+  });
+  addGenerateRoutes(router, {
+    settingsPath,
+    secretsPath,
+    openStore,
+    projectDir: async (dir) => {
+      const dirPath = projectDirPath(root, dir);
+      if (!(await fileExists(join(dirPath, 'project.json')))) {
+        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+      }
+      return dirPath;
+    },
+    ...(options.speech === undefined ? {} : { speak: options.speech }),
   });
   router.add('GET', '/api/providers', async ({ res }) => {
     await listProviders(root, res);

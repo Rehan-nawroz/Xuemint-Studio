@@ -4,6 +4,7 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
 import { Button } from '../components/Button.js';
+import { VoiceDialog } from './VoiceDialog.js';
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [filename, setFilename] = useState('');
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const { jobId, event, error, start, cancel } = useJob(store, dir);
   if (project === null) return null;
 
@@ -93,6 +95,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
         <Button variant="primary" onClick={render} disabled={running}>Render</Button>
         {running ? <Button onClick={() => void cancel()}>Cancel</Button> : null}
         <Button onClick={() => void makePoster()}>Poster</Button>
+        <Button onClick={() => setVoiceOpen(true)}>Voice-over</Button>
       </div>
       {progress === null ? null : (
         <div className="export__progress">
@@ -124,6 +127,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       {error === null ? null : <p className="export__error">{error}</p>}
       {poster === null ? null : <p className="export__done">Poster <code>{poster}</code></p>}
       {posterError === null ? null : <p className="export__error">{posterError}</p>}
+      {voiceOpen ? <VoiceDialog store={store} dir={dir} onClose={() => setVoiceOpen(false)} /> : null}
     </section>
   );
 }

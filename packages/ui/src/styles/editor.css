@@ -84,6 +84,16 @@
 .export__note { color: var(--muted); font-size: 10.5px; }
 .export__error { color: var(--danger); font-size: 10.5px; }
 
+.voice-over { width: min(520px, 100%); }
+.voice-over textarea { min-height: 104px; resize: vertical; font-size: 11px; line-height: 1.55; }
+.voice-over .field-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.voice-over__count { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); color: var(--muted); font: 10.5px/1.2 var(--font-mono); }
+.voice-over__cost { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; padding: 7px 9px; border: 1px solid var(--accent-line); border-radius: var(--radius); background: var(--accent-soft); color: var(--text-soft); font-size: 10.5px; }
+.voice-over__cost strong { color: var(--accent-ink); font: 600 11px/1.2 var(--font-mono); }
+.voice-over__success { display: flex; align-items: center; gap: 7px; padding: 8px 9px; border-left: 2px solid var(--success); background: var(--surface-sunken); color: var(--text-soft); font-size: 11px; }
+.voice-over__success svg { color: var(--success); }
+.voice-over__success code { color: var(--muted); font: 9.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+
 .history { display: grid; gap: 8px; }
 .history__header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .history__header h3 { font-size: 11.5px; }

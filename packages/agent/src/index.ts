@@ -9,6 +9,7 @@ export * from './secrets.js';
 export * from './settings.js';
 export * from './registry.js';
 export * from './chat-log.js';
+export * from './speech.js';
 export * from './acp/client.js';
 export * from './acp/session.js';
 export * from './acp/host.js';

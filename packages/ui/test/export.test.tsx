@@ -18,6 +18,9 @@ function fakeClient() {
     post: async (path: string, body?: unknown) => {
       calls.push({ method: 'POST', path, body });
       if (path.endsWith('/stills')) return { path: 'out/poster.png' };
+      if (path.endsWith('/generate/voice')) {
+        return { asset: { id: 'ast_voice', kind: 'audio', path: 'assets/voice.mp3', duration: 1.4 } };
+      }
       return { jobId: 'job_1' };
     },
     del: async (path: string) => {
@@ -64,6 +67,25 @@ describe('ExportPanel', () => {
     await user.click(screen.getByRole('button', { name: /^render$/i }));
     await user.click(screen.getByRole('button', { name: /cancel/i }));
     expect(fake.calls.some((entry) => entry.method === 'DELETE' && entry.path === 'api/jobs/job_1')).toBe(true);
+  });
+
+  it('confirms the estimated cost before generating a voice-over', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /voice-over/i }));
+    expect(screen.getByRole('dialog', { name: /generate voice-over/i })).toBeInTheDocument();
+    const generate = screen.getByRole('button', { name: /^generate$/i });
+    expect(generate).toBeDisabled();
+    await user.type(screen.getByLabelText(/voice-over script/i), 'Hello');
+    await user.click(screen.getByRole('checkbox'));
+    expect(generate).toBeEnabled();
+    expect(screen.getByText(/estimated cost: \$0\.0001/i)).toBeInTheDocument();
+    await user.click(generate);
+    expect(fake.calls.find((entry) => entry.path.endsWith('/generate/voice'))).toMatchObject({
+      method: 'POST',
+      body: { text: 'Hello', voice: 'alloy', confirm: true },
+    });
+    expect(await screen.findByRole('button', { name: /add to timeline/i })).toBeInTheDocument();
   });
 
   it('exports a poster at the playhead', async () => {
