@@ -1,0 +1,24 @@
+# Third-party notices
+
+## FFmpeg
+
+Mintdit Studio bundles an unmodified FFmpeg build licensed under the GNU Lesser
+General Public License, version 2.1 or later. FFmpeg is a trademark of Fabrice
+Bellard, originator of the FFmpeg project. Mintdit is not endorsed by the FFmpeg
+project.
+
+The exact build, source URL, licence and SHA-256 digests are pinned in
+`packages/desktop/ffmpeg.lock.json`. Corresponding source and build scripts are
+available from the upstream URLs recorded there and from Mintdit's source
+distribution. The licence texts are copied beside the binaries under
+`resources/ffmpeg/<platform>/licenses/`.
+
+No GPL component is shipped: `libx264` is a development-only encoder and is
+never selected for a packaged render.
+
+## H.264
+
+H.264 encoding uses the platform encoder (VideoToolbox on macOS, Media
+Foundation on Windows) or OpenH264 on Linux when the pinned build provides it.
+OpenH264 is covered by the BSD licence reproduced in the bundled licence
+directory. H.264 patent licensing is the distributor's responsibility.

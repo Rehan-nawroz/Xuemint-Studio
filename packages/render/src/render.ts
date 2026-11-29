@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { MintditError, type Project } from '@mintdit/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
+import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type CompiledRender } from './filtergraph.js';
 import { presetCanvas, type PresetName } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -17,6 +18,8 @@ export type RenderOptions = {
   /* Integrated loudness target in LUFS. */
   loudness?: number;
   ffmpegPath?: string;
+  /** A development override; packaged builds choose a platform encoder instead. */
+  encoder?: string;
   onProgress?: (progress: RenderProgress) => void;
   signal?: AbortSignal;
 };
@@ -29,7 +32,7 @@ function num(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
 }
 
-function buildArgs(graph: CompiledRender, duration: number, outPath: string): string[] {
+function buildArgs(graph: CompiledRender, duration: number, outPath: string, codec: EncoderChoice): string[] {
   const hasAudio = graph.maps.includes('[aout]') || graph.maps.includes('[aloud]');
   return [
     '-hide_banner',
@@ -48,9 +51,10 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string): st
     '-r',
     num(graph.fps),
     '-c:v',
-    'libx264',
+    codec.encoder,
     '-pix_fmt',
     'yuv420p',
+    ...codec.args,
     ...(hasAudio ? ['-c:a', 'aac'] : []),
     '-movflags',
     '+faststart',
@@ -183,8 +187,11 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const partPath = `${opts.outPath}.part`;
   try {
     const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+    const codec = opts.encoder === undefined
+      ? await resolveEncoder(ffmpeg)
+      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };
     await mkdir(dirname(opts.outPath), { recursive: true });
-    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath, codec), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {

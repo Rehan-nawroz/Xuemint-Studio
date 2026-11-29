@@ -9,6 +9,15 @@
   ],
   "references": [
     {
+      "path": "../agent"
+    },
+    {
+      "path": "../render"
+    },
+    {
+      "path": "../schema"
+    },
+    {
       "path": "../studio"
     }
   ]

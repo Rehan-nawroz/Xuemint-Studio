@@ -15,6 +15,7 @@ import {
   type OpenDialogReturnValue,
 } from 'electron';
 import { startStudio, type StudioHandle } from '@mintdit/studio';
+import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
 import { studioRoot, studioUiDir } from './paths.js';
 import { clampBounds, readBounds, writeBounds, type Bounds } from './window-state.js';
@@ -186,6 +187,7 @@ async function start(): Promise<void> {
   if (started) return;
   started = true;
   if (process.platform === 'win32') app.setAppUserModelId('studio.mintdit.app');
+  if (app.isPackaged) await prepareBundledFfmpeg(process.resourcesPath);
 
   const root = studioRoot(app);
   const uiDir = studioUiDir(app);

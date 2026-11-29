@@ -59,6 +59,15 @@ importers:
 
   packages/desktop:
     dependencies:
+      '@mintdit/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@mintdit/render':
+        specifier: workspace:*
+        version: link:../render
+      '@mintdit/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@mintdit/studio':
         specifier: workspace:*
         version: link:../studio

@@ -6,6 +6,10 @@ dist-types/
 /docs
 /public/brand/identity
 
+# Packaged binaries and installers
+packages/desktop/resources/ffmpeg/
+packages/desktop/release/
+
 # Playwright
 packages/ui/test-results/
 packages/ui/playwright-report/

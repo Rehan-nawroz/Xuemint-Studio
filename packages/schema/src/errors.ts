@@ -21,6 +21,7 @@ export type MintditErrorCode =
   | 'NOTHING_TO_REDO'
   | 'ASSET_UNREADABLE'
   | 'FFMPEG_MISSING'
+  | 'ENCODER_MISSING'
   | 'RENDER_FAILED'
   | 'FORBIDDEN_HOST'
   | 'UNAUTHORIZED'

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "license": "LGPL-2.1-or-later",
+  "source": "https://ffmpeg.org/legal.html",
+  "platforms": {
+    "win32-x64": {
+      "platform": "win32",
+      "arch": "x64",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-28-13-45/ffmpeg-N-129349-g67240ca40f-win64-lgpl.zip",
+      "archiveSha256": "bcb9fcc79d96955cbe72873a18cc16b6febdef494b52401edd789d6b9739e778",
+      "license": "LGPL-2.1-or-later",
+      "binaries": [
+        {
+          "name": "bin/ffmpeg.exe",
+          "sha256": "855ed7eae0091b62bba0ac44fbc849c6483babb55c40ec32221e83260eed68f0"
+        },
+        {
+          "name": "bin/ffprobe.exe",
+          "sha256": "88adbc302175c0d258e7cf9dd6f149cae63de96a4df64722c4c7d48a62ceb6aa"
+        }
+      ]
+    },
+    "linux-x64": {
+      "platform": "linux",
+      "arch": "x64",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-28-13-45/ffmpeg-N-129349-g67240ca40f-linux64-lgpl.tar.xz",
+      "archiveSha256": "04cfb54158ae39327855af64e8aac93b0f828ef977066edf64e94c50b94321f2",
+      "license": "LGPL-2.1-or-later",
+      "binaries": [
+        {
+          "name": "bin/ffmpeg",
+          "sha256": "2d7c2fb7d2f0b4f7f3325aac67daed824c17e139fbdd3d211272f73554f323d8"
+        },
+        {
+          "name": "bin/ffprobe",
+          "sha256": "b15f193daf65184c5edca354fa9e28ca2081e53c0cf427379017f3b95b96dc94"
+        }
+      ]
+    },
+    "darwin-arm64": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "url": "https://github.com/dfloresc/ffmpeg-macos-builds/releases/download/v9.0.1-1/ffmpeg-9.0.1-1-lgpl-macos-arm64.tar.xz",
+      "archiveSha256": "d0ea5ea43a5adfa5d01d4137c9e5a61728b800a812f12917a26fd7af0c14c03a",
+      "license": "LGPL-2.1-or-later",
+      "binaries": [
+        {
+          "name": "bin/ffmpeg",
+          "sha256": "24271350e02b3a903e19d18fde72d79123ab8506a3f4c887a8343bec7d571ef1"
+        },
+        {
+          "name": "bin/ffprobe",
+          "sha256": "6f8ed5d34d5c8cb744b50535b01614ae04ea9a6262b24bd15f017cb7f7ef7bb0"
+        }
+      ]
+    }
+  }
+}

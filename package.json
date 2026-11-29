@@ -10,7 +10,7 @@
     "dev:ui": "pnpm --filter @mintdit/ui dev",
     "dev:app": "pnpm --filter @mintdit/desktop dev",
     "test": "vitest run",
-    "test:render": "vitest run -c vitest.render.config.ts",
+    "test:render": "node scripts/test-render.mjs",
     "test:e2e": "pnpm --filter @mintdit/ui test:e2e"
   },
   "devDependencies": {
