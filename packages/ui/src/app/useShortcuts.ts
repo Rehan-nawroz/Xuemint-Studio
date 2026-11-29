@@ -39,7 +39,8 @@ export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShor
 
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
-      if (editable(event.target)) return;
+      if (editable(event.target) || event.defaultPrevented) return;
+      if (document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]') !== null) return;
       const state = store.getState();
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
@@ -75,7 +76,7 @@ export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShor
         run?.saveProject();
         return;
       }
-      if (mod && event.shiftKey && key === ',') {
+      if (mod && event.shiftKey && (key === ',' || key === '<' || event.code === 'Comma')) {
         event.preventDefault();
         run?.preferences();
         return;

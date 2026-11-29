@@ -78,7 +78,7 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await chooseMenu(page, 'Edit', /^Redo/);
   await expect(clips).toHaveCount(2);
 
-  // View toggles the two guides Filmora shows by default.
+  // View toggles the two guides that start visible.
   await expect(page.locator('.stage__safe')).toHaveCount(1);
   await expect(page.locator('.stage__safe--action')).toHaveCount(1);
   await expect(page.locator('.stage__safe--title')).toHaveCount(1);
@@ -100,4 +100,8 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menuitemcheckbox', { name: 'Safe zones' })).toHaveCount(0);
+
+  // Ctrl+Shift+, sends '<' on a US layout but should still open Preferences.
+  await page.keyboard.press('Control+Shift+Comma');
+  await expect(page).toHaveURL(/#\/settings$/);
 });

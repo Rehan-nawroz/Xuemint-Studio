@@ -86,7 +86,7 @@ describe('useShortcuts', () => {
     fireEvent.keyDown(window, { key: 'i', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'e', ctrlKey: true });
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-    fireEvent.keyDown(window, { key: ',', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: '<', code: 'Comma', ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true, altKey: true });
     fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'x', ctrlKey: true });
@@ -122,6 +122,24 @@ describe('useShortcuts', () => {
     fireEvent.keyDown(window, { key: 'Delete' });
     await Promise.resolve();
     expect(ops).toEqual([]);
+  });
+
+  it('leaves keys to open menus and dialogs', () => {
+    const { store } = setup(1);
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    document.body.append(menu);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(store.getState().playing).toBe(false);
+    menu.remove();
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(store.getState().playing).toBe(false);
+    dialog.remove();
   });
 
   it('ignores keys typed into a field', () => {

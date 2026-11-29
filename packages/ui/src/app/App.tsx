@@ -423,7 +423,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         { label: playing ? 'Pause' : 'Play', shortcut: 'Space', disabled: project === null, onSelect: play },
         { label: 'Stop', shortcut: 'Ctrl /', disabled: project === null, onSelect: stop },
         { separator: true },
-        { label: 'Go to', submenu: goToItems },
+        { label: 'Go to', disabled: project === null, submenu: goToItems },
         { separator: true },
         { label: fullscreen ? 'Restore' : 'Full screen', shortcut: 'Alt Enter', disabled: project === null, onSelect: () => void toggleFullscreen() },
         { separator: true },
