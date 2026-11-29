@@ -49,7 +49,7 @@ export function MediaPool({
       <header className="media-pool__header">
         <div className="media-pool__title">
           <Icon name="film" size={14} />
-          <h3>Media pool</h3>
+          <h2>Media pool</h2>
           <span className="media-pool__count">{project.assets.length}</span>
         </div>
         <label className="media-pool__upload">

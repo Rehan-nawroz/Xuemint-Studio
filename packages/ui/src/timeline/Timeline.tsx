@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { Clip, Track } from '@mintdit/schema';
@@ -22,9 +22,10 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
   const seek = useStore(store, (state) => state.seek);
   const [width, setWidth] = useState(900);
   const body = useRef<HTMLDivElement | null>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const element = body.current;
+    const element = scroller.current;
     if (element === null) return;
     if (element.clientWidth > 0) setWidth(element.clientWidth);
     if (typeof ResizeObserver === 'undefined') return;
@@ -35,6 +36,18 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Keep the cut in view while playing or seeking, without fighting manual scrolling.
+  useEffect(() => {
+    const element = scroller.current;
+    if (element === null || element.clientWidth === 0) return;
+    const x = HEADER_WIDTH + playhead * BASE_PPS * zoom;
+    const margin = 36;
+    const viewLeft = element.scrollLeft + HEADER_WIDTH;
+    const viewRight = element.scrollLeft + element.clientWidth - margin;
+    if (x < viewLeft + margin) element.scrollLeft = Math.max(0, x - HEADER_WIDTH - margin);
+    else if (x > viewRight) element.scrollLeft = x - element.clientWidth + margin;
+  }, [playhead, zoom]);
 
   const pixelsPerSecond = BASE_PPS * zoom;
   const view = { pixelsPerSecond, scrollLeft: 0, width, headerWidth: HEADER_WIDTH, rowHeight: ROW_HEIGHT, playhead, selection };
@@ -53,31 +66,159 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
   const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
 
   return (
-    <div className="timeline" role="region" aria-label="Timeline">
-      <Ruler layout={layout} headerWidth={HEADER_WIDTH} onSeek={seek} />
-      <div className="timeline__body" ref={body} style={{ height: project.tracks.length * ROW_HEIGHT }}>
-        {project.tracks.map((track, index) => (
-          <div className="timeline__row" key={track.id} style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}>
-            <TrackHeader track={track} index={index} store={store} />
-            {layout.rows[index]!.clips.map((box) => {
-              const clip = clips.get(box.clipId);
-              return clip === undefined ? null : (
-                <ClipView
-                  key={box.clipId}
-                  box={box}
-                  clip={clip}
-                  track={track}
-                  store={store}
-                  drag={drag.drag}
-                  down={drag.down}
-                  move={drag.move}
-                  up={drag.up}
-                />
-              );
-            })}
+    <>
+      <div className="timeline" id="timeline" role="region" aria-label="Timeline" ref={scroller}>
+        <div className="timeline__content" style={{ width: layout.contentWidth }}>
+          <Ruler layout={layout} headerWidth={HEADER_WIDTH} onSeek={seek} />
+          <div className="timeline__body" ref={body} style={{ height: project.tracks.length * ROW_HEIGHT }}>
+            {project.tracks.map((track, index) => (
+              <div className="timeline__row" key={track.id} style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}>
+                <TrackHeader track={track} index={index} store={store} />
+                {layout.rows[index]!.clips.map((box) => {
+                  const clip = clips.get(box.clipId);
+                  return clip === undefined ? null : (
+                    <ClipView
+                      key={box.clipId}
+                      box={box}
+                      clip={clip}
+                      track={track}
+                      store={store}
+                      drag={drag.drag}
+                      down={drag.down}
+                      move={drag.move}
+                      up={drag.up}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+            <div className="playhead" style={{ left: layout.playheadX }} aria-hidden="true" />
           </div>
-        ))}
-        <div className="playhead" style={{ left: layout.playheadX }} aria-hidden="true" />
+        </div>
+      </div>
+      <TimelineScrollbar scroller={scroller} contentWidth={layout.contentWidth} />
+    </>
+  );
+}
+
+function TimelineScrollbar({ scroller, contentWidth }: { scroller: RefObject<HTMLDivElement | null>; contentWidth: number }) {
+  const track = useRef<HTMLDivElement | null>(null);
+  const thumb = useRef<HTMLDivElement | null>(null);
+  const drag = useRef<{ pointerId: number; startX: number; startLeft: number } | null>(null);
+
+  const update = (): void => {
+    const element = scroller.current;
+    const rail = track.current;
+    const handle = thumb.current;
+    if (element === null || rail === null || handle === null || rail.clientWidth === 0) return;
+    const max = Math.max(0, element.scrollWidth - element.clientWidth);
+    const ratio = element.scrollWidth === 0 ? 1 : element.clientWidth / element.scrollWidth;
+    const width = Math.max(28, Math.min(rail.clientWidth, rail.clientWidth * ratio));
+    const travel = Math.max(0, rail.clientWidth - width);
+    const position = max === 0 ? 0 : (element.scrollLeft / max) * travel;
+    handle.style.width = `${width}px`;
+    handle.style.transform = `translateX(${position}px)`;
+    const percent = max === 0 ? 0 : Math.round((element.scrollLeft / max) * 100);
+    handle.setAttribute('aria-valuenow', String(percent));
+    handle.setAttribute('aria-valuetext', `${percent}% along the timeline`);
+  };
+
+  useEffect(() => {
+    const element = scroller.current;
+    const rail = track.current;
+    if (element === null || rail === null) return;
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(element);
+    observer?.observe(rail);
+    const frame = typeof requestAnimationFrame === 'undefined' ? 0 : requestAnimationFrame(update);
+    return () => {
+      element.removeEventListener('scroll', update);
+      observer?.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, [scroller, contentWidth]);
+
+  const scrollTo = (ratio: number): void => {
+    const element = scroller.current;
+    if (element === null) return;
+    const max = Math.max(0, element.scrollWidth - element.clientWidth);
+    element.scrollLeft = Math.min(1, Math.max(0, ratio)) * max;
+    update();
+  };
+
+  const down = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const element = scroller.current;
+    const rail = track.current;
+    const handle = thumb.current;
+    if (element === null || rail === null || handle === null || event.button !== 0) return;
+    const rect = rail.getBoundingClientRect();
+    if (event.target !== handle) {
+      const travel = Math.max(1, rect.width - handle.offsetWidth);
+      scrollTo((event.clientX - rect.left - handle.offsetWidth / 2) / travel);
+    }
+    drag.current = { pointerId: event.pointerId, startX: event.clientX, startLeft: element.scrollLeft };
+    rail.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  const move = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const element = scroller.current;
+    const rail = track.current;
+    const handle = thumb.current;
+    const active = drag.current;
+    if (element === null || rail === null || handle === null || active === null || active.pointerId !== event.pointerId) return;
+    const travel = Math.max(1, rail.clientWidth - handle.offsetWidth);
+    const max = Math.max(0, element.scrollWidth - element.clientWidth);
+    element.scrollLeft = active.startLeft + ((event.clientX - active.startX) / travel) * max;
+    update();
+  };
+
+  const up = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const rail = track.current;
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (rail !== null && rail.hasPointerCapture(event.pointerId)) rail.releasePointerCapture(event.pointerId);
+  };
+
+  const key = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const element = scroller.current;
+    if (element === null) return;
+    const page = Math.max(120, element.clientWidth * 0.8);
+    if (event.key === 'ArrowRight') element.scrollLeft += 80;
+    else if (event.key === 'ArrowLeft') element.scrollLeft -= 80;
+    else if (event.key === 'PageDown') element.scrollLeft += page;
+    else if (event.key === 'PageUp') element.scrollLeft -= page;
+    else if (event.key === 'Home') element.scrollLeft = 0;
+    else if (event.key === 'End') element.scrollLeft = element.scrollWidth;
+    else return;
+    event.preventDefault();
+    update();
+  };
+
+  return (
+    <div className="timeline__scrollbar">
+      <div
+        className="timeline__scroll-track"
+        ref={track}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+      >
+        <div
+          className="timeline__scroll-thumb"
+          ref={thumb}
+          role="scrollbar"
+          tabIndex={0}
+          aria-controls="timeline"
+          aria-label="Timeline scroll"
+          aria-orientation="horizontal"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          onKeyDown={key}
+        />
       </div>
     </div>
   );

@@ -91,7 +91,7 @@ export function Home({ client }: { client: StudioApi }) {
       <StudioTitleBar context="Project library" meta="Local studio" />
       <StudioMenu menus={menus} />
       <div className="toolbar" role="toolbar" aria-label="Project actions">
-        <button type="button" className="toolbar__button toolbar__button--primary" onClick={() => setCreating(true)}>
+        <button type="button" className="toolbar__button" onClick={() => setCreating(true)}>
           <Icon name="plus" />
           New film
         </button>
@@ -116,10 +116,6 @@ export function Home({ client }: { client: StudioApi }) {
               <Icon name="plus" />
               New film
             </button>
-            <a className="button button--block" href="#/settings">
-              <Icon name="settings" />
-              Providers and keys
-            </a>
           </div>
           <div className="start__links">
             <button type="button" onClick={() => setHelp('shortcuts')}>
@@ -150,10 +146,7 @@ export function Home({ client }: { client: StudioApi }) {
           ) : projects.length === 0 ? (
             <div className="recent__empty">
               <img src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
-              <p>No films yet. Start one and give it a name.</p>
-              <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
-                Start your first film
-              </button>
+              <p>No films yet. Start one from the left and give it a name.</p>
             </div>
           ) : (
             <div className="projects__wrap">

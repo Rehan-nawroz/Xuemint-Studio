@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { durationOf } from '@mintdit/schema';
@@ -19,6 +19,7 @@ export function Transport({ store }: { store: StoreApi<EditorState> }) {
   const toggle = useStore(store, (state) => state.toggle);
   const duration = project === null ? 0 : durationOf(project);
   const fps = project?.fps ?? 30;
+  const progress = duration <= 0 ? 0 : Math.min(100, Math.max(0, (playhead / duration) * 100));
 
   useEffect(() => {
     if (!playing || duration <= 0) return;
@@ -67,6 +68,8 @@ export function Transport({ store }: { store: StoreApi<EditorState> }) {
         max={duration}
         step={1 / fps}
         value={Math.min(playhead, duration)}
+        aria-valuetext={timecode(playhead)}
+        style={{ '--scrub-progress': `${progress.toFixed(2)}%` } as CSSProperties}
         disabled={duration <= 0}
         onChange={(event) => seek(Number(event.target.value))}
       />

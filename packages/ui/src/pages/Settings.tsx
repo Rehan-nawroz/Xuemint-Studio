@@ -69,7 +69,7 @@ export function Settings({ client }: { client: StudioApi }) {
         ...(draft.apiKey === '' ? {} : { apiKey: draft.apiKey }),
       };
       await client.put(`api/providers/${encodeURIComponent(draft.id)}`, body);
-      setDrafts((current) => current.map((entry) => (entry.id === draft.id ? { ...entry, apiKey: '', hasSecret: true } : entry)));
+      setDrafts((current) => current.map((entry) => (entry.id === draft.id ? { ...entry, apiKey: '', hasSecret: entry.hasSecret || draft.apiKey !== '' } : entry)));
       setSaved(`Saved ${draft.label}.`);
     } catch (failure) {
       setError(describeError(failure));
@@ -155,130 +155,182 @@ export function Settings({ client }: { client: StudioApi }) {
 
         <AppearanceSection theme={theme} onTheme={setTheme} />
 
-        {error === null ? null : <p className="settings__error" role="alert">{error}</p>}
-        {saved === null ? null : <p className="settings__saved">{saved}</p>}
+        {settings === null && error !== null ? <p className="settings__error" role="alert">{error}</p> : null}
 
-        {settings === null ? (
+        {settings === null && error === null ? (
           <p className="settings__empty">Loading settings…</p>
-        ) : (
+        ) : null}
+        {settings === null ? null : (
           <>
-      <section className="settings__section" aria-label="Providers">
-        <h2>Providers</h2>
-        {drafts.length === 0 ? <p>No provider is configured.</p> : null}
-        {drafts.length === 0 ? null : (
-          <label className="field">
-            <span>Default provider</span>
-            <select value={settings.defaultProvider ?? drafts[0]!.id} onChange={(event) => setSettings({ ...settings, defaultProvider: event.target.value })}>
-              {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.label}</option>)}
-            </select>
-          </label>
-        )}
-        {drafts.map((draft) => (
-          <article className="settings__provider settings__provider--form" key={draft.id}>
-            <header>
-              <h3>{draft.label}</h3>
-              <code>{draft.id}</code>
-            </header>
-            <label className="field">
-              <span>Label</span>
-              <input value={draft.label} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, label: event.target.value } : entry))} />
-            </label>
-            <label className="field">
-              <span>Kind</span>
-              <select value={draft.kind} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, kind: event.target.value as ProviderView['kind'] } : entry))}>
-                <option value="openai">OpenAI-compatible</option>
-                <option value="anthropic">Anthropic</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Model</span>
-              <input value={draft.model} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, model: event.target.value } : entry))} />
-            </label>
-            <label className="field">
-              <span>Base URL</span>
-              <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
-            </label>
-            <label className="field field--wide">
-              <span>API key</span>
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder={draft.hasSecret ? 'Saved key — leave blank to keep' : 'Paste a key'}
-                value={draft.apiKey}
-                onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, apiKey: event.target.value } : entry))}
-              />
-            </label>
-            <div className="settings__actions">
-              <Button onClick={() => void saveProvider(draft)}>Save provider</Button>
-            </div>
-          </article>
-        ))}
-      </section>
+            <section className="settings__section" aria-label="Providers">
+              <div className="settings__section-head">
+                <div>
+                  <h2>Providers</h2>
+                  <p>Connect the models that write, revise, and review your films.</p>
+                </div>
+              </div>
+              {drafts.length === 0 ? <p className="settings__empty">No provider is configured. Add one below.</p> : null}
+              {drafts.length === 0 ? null : (
+                <label className="field">
+                  <span>Default provider</span>
+                  <select value={settings.defaultProvider ?? drafts[0]!.id} onChange={(event) => setSettings({ ...settings, defaultProvider: event.target.value })}>
+                    {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.label}</option>)}
+                  </select>
+                  <span className="field__hint">Used when a new conversation starts.</span>
+                </label>
+              )}
+              {drafts.map((draft) => (
+                <article className="settings__provider settings__provider--form" key={draft.id}>
+                  <header>
+                    <div className="settings__provider-title">
+                      <h3>{draft.label.trim() === '' ? draft.id : draft.label}</h3>
+                      <code>{draft.id}</code>
+                    </div>
+                    {draft.hasSecret ? <span className="settings__key-state">Key saved</span> : null}
+                  </header>
+                  <label className="field">
+                    <span>Label</span>
+                    <input value={draft.label} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, label: event.target.value } : entry))} />
+                  </label>
+                  <label className="field">
+                    <span>Kind</span>
+                    <select value={draft.kind} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, kind: event.target.value as ProviderView['kind'] } : entry))}>
+                      <option value="openai">OpenAI-compatible</option>
+                      <option value="anthropic">Anthropic</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Model</span>
+                    <input value={draft.model} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, model: event.target.value } : entry))} />
+                  </label>
+                  <label className="field">
+                    <span>Base URL</span>
+                    <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
+                  </label>
+                  <label className="field field--wide">
+                    <span>API key</span>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      placeholder={draft.hasSecret ? 'Saved key — leave blank to keep' : 'Paste a key'}
+                      value={draft.apiKey}
+                      onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, apiKey: event.target.value } : entry))}
+                    />
+                  </label>
+                  <div className="settings__actions">
+                    <Button onClick={() => void saveProvider(draft)}>Save provider</Button>
+                  </div>
+                </article>
+              ))}
+            </section>
 
-      <section className="settings__section" aria-label="Add provider">
-        <h2>Add provider</h2>
-        <div className="settings__provider settings__provider--form">
-          <label className="field"><span>New provider id</span><input value={fresh.id} onChange={(event) => setFresh({ ...fresh, id: event.target.value })} /></label>
-          <label className="field"><span>New provider label</span><input value={fresh.label} onChange={(event) => setFresh({ ...fresh, label: event.target.value })} /></label>
-          <label className="field">
-            <span>New provider kind</span>
-            <select value={fresh.kind} onChange={(event) => setFresh({ ...fresh, kind: event.target.value as ProviderView['kind'], baseUrl: event.target.value === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1' })}>
-              <option value="openai">OpenAI-compatible</option>
-              <option value="anthropic">Anthropic</option>
-            </select>
-          </label>
-          <label className="field"><span>New provider model</span><input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} /></label>
-          <label className="field"><span>New provider base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
-          <label className="field"><span>New provider API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
-          <div className="settings__actions"><Button onClick={() => void addProvider()}>Add provider</Button></div>
-        </div>
-      </section>
-      <section className="settings__section" aria-label="Approval">
-        <h2>Approval</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={settings.approveDestructive}
-            onChange={(event) => setSettings({ ...settings, approveDestructive: event.target.checked })}
-          />
-          Approve destructive changes without asking
-        </label>
-        <p className="settings__hint">A full project replacement always asks, even when this is on.</p>
-      </section>
+            <section className="settings__section" aria-label="Add provider">
+              <div className="settings__section-head">
+                <div>
+                  <h2>Add provider</h2>
+                  <p>Register another hosted model or a local OpenAI-compatible endpoint.</p>
+                </div>
+              </div>
+              <div className="settings__provider settings__provider--form settings__provider--new">
+                <label className="field">
+                  <span>Provider id</span>
+                  <input value={fresh.id} onChange={(event) => setFresh({ ...fresh, id: event.target.value })} />
+                  <span className="field__hint">Lowercase, no spaces. Cannot be changed later.</span>
+                </label>
+                <label className="field"><span>Label</span><input value={fresh.label} onChange={(event) => setFresh({ ...fresh, label: event.target.value })} /></label>
+                <label className="field">
+                  <span>Kind</span>
+                  <select value={fresh.kind} onChange={(event) => setFresh({ ...fresh, kind: event.target.value as ProviderView['kind'], baseUrl: event.target.value === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1' })}>
+                    <option value="openai">OpenAI-compatible</option>
+                    <option value="anthropic">Anthropic</option>
+                  </select>
+                </label>
+                <label className="field"><span>Model</span><input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} /></label>
+                <label className="field field--wide"><span>Base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
+                <label className="field field--wide"><span>New API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
+                <div className="settings__actions">
+                  <Button
+                    disabled={fresh.id.trim() === '' || fresh.label.trim() === '' || fresh.model.trim() === '' || fresh.baseUrl.trim() === ''}
+                    onClick={() => void addProvider()}
+                  >
+                    <Icon name="plus" size={12} /> Add provider
+                  </Button>
+                </div>
+              </div>
+            </section>
 
-      <section className="settings__section" aria-label="ACP agents">
-        <h2>ACP agents</h2>
-        {acp.map((agent, index) => (
-          <article className="settings__provider" key={index}>
-            <label className="field">
-              <span>Agent name</span>
-              <input value={agent.name} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, name: event.target.value } : entry))} />
-            </label>
-            <label className="field">
-              <span>Agent command</span>
-              <input value={agent.command} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, command: event.target.value } : entry))} />
-            </label>
-            <label className="field">
-              <span>Agent arguments</span>
-              <input
-                value={agent.args.join(' ')}
-                onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, args: event.target.value.split(/\s+/).filter(Boolean) } : entry))}
-              />
-            </label>
-            <div className="settings__actions">
-              <Button variant="danger" onClick={() => setAcp((current) => current.filter((_, at) => at !== index))}>Remove agent</Button>
-            </div>
-          </article>
-        ))}
-        <Button onClick={() => setAcp((current) => [...current, { name: '', command: '', args: [] }])}>Add ACP agent</Button>
-      </section>
+            <section className="settings__section" aria-label="Approval">
+              <div className="settings__section-head">
+                <div>
+                  <h2>Approval</h2>
+                  <p>Choose how much the agent can change without stopping to ask.</p>
+                </div>
+              </div>
+              <label className="settings__toggle">
+                <span className="settings__toggle-copy">
+                  <strong>Approve destructive changes</strong>
+                  <span>Apply destructive edits without a confirmation step.</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settings.approveDestructive}
+                  onChange={(event) => setSettings({ ...settings, approveDestructive: event.target.checked })}
+                />
+              </label>
+              <p className="settings__hint">A full project replacement always asks, even when this is on.</p>
+            </section>
 
-      <div className="settings__save">
-        <Button variant="primary" onClick={() => void saveSettings()}>Save settings</Button>
-      </div>
+            <section className="settings__section" aria-label="ACP agents">
+              <div className="settings__section-head">
+                <div>
+                  <h2>ACP agents</h2>
+                  <p>Local agents that can join a review room over the Agent Client Protocol.</p>
+                </div>
+              </div>
+              {acp.length === 0 ? <p className="settings__empty">No agent is registered.</p> : null}
+              {acp.map((agent, index) => (
+                <article className="settings__provider settings__provider--form" key={index}>
+                  <header>
+                    <h3>Agent {String(index + 1).padStart(2, '0')}</h3>
+                    <Button variant="danger" onClick={() => setAcp((current) => current.filter((_, at) => at !== index))}>Remove agent</Button>
+                  </header>
+                  <label className="field">
+                    <span>Agent name</span>
+                    <input value={agent.name} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, name: event.target.value } : entry))} />
+                  </label>
+                  <label className="field">
+                    <span>Agent command</span>
+                    <input value={agent.command} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, command: event.target.value } : entry))} />
+                  </label>
+                  <label className="field field--wide">
+                    <span>Agent arguments</span>
+                    <input
+                      value={agent.args.join(' ')}
+                      onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, args: event.target.value.split(/\s+/).filter(Boolean) } : entry))}
+                    />
+                  </label>
+                </article>
+              ))}
+              <div className="settings__actions settings__actions--start">
+                <Button onClick={() => setAcp((current) => [...current, { name: '', command: '', args: [] }])}><Icon name="plus" size={12} /> Add ACP agent</Button>
+              </div>
+            </section>
           </>
         )}
       </main>
+      {settings === null ? null : (
+        <footer className="settings__footer">
+          <p
+            className={`settings__footer-status${error === null ? '' : ' settings__footer-status--error'}${saved === null ? '' : ' settings__footer-status--saved'}`}
+            role={error === null ? 'status' : 'alert'}
+            aria-live="polite"
+          >
+            {error ?? saved ?? 'Provider cards save on their own. Defaults, approval, and agents save with Save settings.'}
+          </p>
+          <Button variant="primary" onClick={() => void saveSettings()}>Save settings</Button>
+        </footer>
+      )}
+
       <StatusBar
         left={<><span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Local settings</span><span>API keys stay on this machine</span></>}
         right={<span>Mintdit Studio</span>}

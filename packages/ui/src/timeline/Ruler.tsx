@@ -19,6 +19,7 @@ export function Ruler({
         onSeek((event.clientX - rect.left) / (layout.ticks[1]?.x !== undefined ? layout.ticks[1].x - layout.ticks[0]!.x : 100));
       }}
     >
+      <span className="ruler__playhead" style={{ left: layout.playheadX - headerWidth }} aria-hidden="true" />
       {layout.ticks.map((tick) => (
         <span
           key={tick.at}
