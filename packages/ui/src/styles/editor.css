@@ -34,9 +34,11 @@
 
 .stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 14px; overflow: hidden; background: var(--bg-deep); }
 .stage__canvas { position: relative; width: auto; height: 100%; max-width: 100%; overflow: hidden; border: 1px solid #000; background: var(--monitor); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36); }
-.stage__layer { position: absolute; transform-origin: center center; touch-action: none; user-select: none; }
-/* The renderer fits the whole frame and pads the rest; cropping here would lie about the film. */
-.stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.stage__layer { position: absolute; overflow: hidden; transform-origin: center center; touch-action: none; user-select: none; }
+/* The fitted frame is clipped to the kept area, so the preview crops exactly what the film crops. */
+.stage__visual { position: absolute; overflow: hidden; }
+.stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: center center; }
+.stage__tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
 .stage-captions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-captions__cue { position: absolute; inset: 0; display: flex; box-sizing: border-box; }
 .stage-captions__cue--free { inset: auto; display: block; transform-origin: center center; }
@@ -86,6 +88,10 @@
 .inspector__locked { padding: 7px 9px; border: 1px solid var(--warning); border-radius: var(--radius); background: var(--warning-soft); color: var(--warning); font-size: 12px; line-height: 1.45; }
 .inspector__meta { color: var(--faint); font: 11px/1.45 var(--font-mono); }
 .inspector__error { color: var(--danger); font-size: 12px; }
+.finishing__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.finishing__reset { min-height: 25px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); font-size: 10.5px; }
+.finishing__toggle { display: flex; align-items: center; gap: 7px; min-height: 30px; color: var(--muted); font-size: 11.5px; }
+.finishing__toggle input { flex: 0 0 auto; }
 
 .text-panel { display: grid; gap: 9px; min-width: 0; }
 .text-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
@@ -325,6 +331,8 @@
 .clip--selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .clip--locked { cursor: not-allowed; opacity: 0.74; }
 .clip__label { display: block; padding: 6px 9px; overflow: hidden; font-size: 11px; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.clip--transition .clip__label { padding-left: 22px; }
+.clip__transition { position: absolute; top: 3px; left: 6px; display: grid; place-items: center; width: 12px; height: 12px; border: 1px solid rgba(255, 255, 255, 0.42); border-radius: 2px; background: rgba(0, 0, 0, 0.34); color: #fff; font: 8px/1 var(--font-mono); pointer-events: none; }
 .clip__handle { position: absolute; top: 0; bottom: 0; z-index: 2; width: 5px; background: transparent; cursor: ew-resize; }
 .clip__handle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.26); }
 .clip__handle--left { left: 0; }
