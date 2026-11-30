@@ -12,6 +12,19 @@ function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/* The crop viewport is a fraction of the full frame, so it is an inset of the fitted picture. */
+function cropPath(crop: StageLayer['crop']): string | undefined {
+  if (crop.left === 0 && crop.top === 0 && crop.right === 0 && crop.bottom === 0) return undefined;
+  return `inset(${crop.top * 100}% ${crop.right * 100}% ${crop.bottom * 100}% ${crop.left * 100}%)`;
+}
+
+function flipStyle(layer: StageLayer): { filter?: string; transform?: string } {
+  const style: { filter?: string; transform?: string } = {};
+  if (layer.filter !== null) style.filter = layer.filter;
+  if (layer.flipH || layer.flipV) style.transform = `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})`;
+  return style;
+}
+
 export function Stage({
   store,
   dir,
@@ -60,12 +73,15 @@ export function Stage({
       if (video === undefined) continue;
       const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === layer.clipId);
       if (clip === undefined) continue;
-      const target = Math.max(0, playhead - clip.start + clip.in);
-      video.muted = !playing;
-      video.volume = layer.volume;
+      /* A freeze layer holds the outgoing clip's last frame for the length of the cut. */
+      const target = layer.frozen
+        ? Math.max(clip.in, clip.in + clip.duration * clip.speed - 0.04)
+        : Math.max(0, clip.in + (playhead - clip.start) * clip.speed);
+      video.muted = !playing || layer.frozen;
+      video.volume = Math.min(1, Math.max(0, layer.volume));
       try {
-        if (!playing || Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
-        if (playing) void Promise.resolve(video.play()).catch(() => undefined);
+        if (layer.frozen || !playing || Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
+        if (playing && !layer.frozen) void Promise.resolve(video.play()).catch(() => undefined);
         else if (!video.paused) video.pause();
       } catch {
         // jsdom has no media pipeline; a missing play() is not a UI failure.
@@ -139,13 +155,14 @@ export function Stage({
               key={layer.clipId}
               className="stage__layer"
               data-clip-id={layer.clipId}
+              data-frozen={layer.frozen || undefined}
               style={{
                 left,
                 top,
                 width: layer.width,
                 height: layer.height,
                 opacity: layer.opacity,
-                transform: `rotate(${layer.rotation}deg)`,
+                transform: `translateX(${layer.transition?.slide ?? 0}px) rotate(${layer.rotation}deg)`,
                 cursor: 'grab',
               }}
               onPointerDown={(event) => down(event, layer)}
@@ -153,23 +170,49 @@ export function Stage({
               onPointerUp={up}
               onPointerCancel={() => setDrag(null)}
             >
-              {layer.kind === 'video' ? (
-                <video
-                  data-testid="stage-video"
-                  ref={(element) => {
-                    if (element === null) videos.current.delete(layer.clipId);
-                    else videos.current.set(layer.clipId, element);
-                  }}
-                  src={source(layer)}
-                  preload="auto"
-                  playsInline
-                  muted
-                  draggable={false}
-                  className="stage__media"
-                />
-              ) : (
-                <img data-testid="stage-image" src={source(layer)} alt="" draggable={false} className="stage__media" />
-              )}
+              <div
+                className="stage__visual"
+                style={{
+                  left: layer.visual.left,
+                  top: layer.visual.top,
+                  width: layer.visual.width,
+                  height: layer.visual.height,
+                  clipPath: cropPath(layer.crop),
+                }}
+              >
+                {layer.kind === 'video' ? (
+                  <video
+                    data-testid="stage-video"
+                    ref={(element) => {
+                      if (element === null) videos.current.delete(layer.clipId);
+                      else videos.current.set(layer.clipId, element);
+                    }}
+                    src={source(layer)}
+                    preload="auto"
+                    playsInline
+                    muted
+                    draggable={false}
+                    className="stage__media"
+                    style={flipStyle(layer)}
+                  />
+                ) : (
+                  <img
+                    data-testid="stage-image"
+                    src={source(layer)}
+                    alt=""
+                    draggable={false}
+                    className="stage__media"
+                    style={flipStyle(layer)}
+                  />
+                )}
+                {layer.tint !== null ? (
+                  <span
+                    className="stage__tint"
+                    aria-hidden="true"
+                    style={{ background: layer.tint, opacity: layer.tintOpacity }}
+                  />
+                ) : null}
+              </div>
             </div>
           );
         })}
