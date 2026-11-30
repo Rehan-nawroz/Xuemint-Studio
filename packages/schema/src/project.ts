@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MintditError } from './errors.js';
+import { LookSchema } from './looks.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
 export const SCHEMA_VERSION = 2 as const;
@@ -69,6 +70,35 @@ export const CaptionStyleSchema = TextStyleBase.omit({ x: true, y: true, animati
   })
   .strict();
 
+/** Edge crop as a fraction of the source picture; the kept area stays at least 10% wide/tall. */
+export const CropSchema = z
+  .object({
+    left: z.number().finite().min(0).max(0.45).default(0),
+    top: z.number().finite().min(0).max(0.45).default(0),
+    right: z.number().finite().min(0).max(0.45).default(0),
+    bottom: z.number().finite().min(0).max(0.45).default(0),
+  })
+  .strict()
+  .refine((crop) => crop.left + crop.right <= 0.9, { message: 'crop must leave at least 10% of the width' })
+  .refine((crop) => crop.top + crop.bottom <= 0.9, { message: 'crop must leave at least 10% of the height' });
+
+export type Crop = z.infer<typeof CropSchema>;
+
+export const CROP_NONE: Crop = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/** A transition belongs to the incoming clip and runs from its first frame. */
+export const TransitionKindSchema = z.enum(['dissolve', 'fade', 'slide']);
+
+export const TransitionSchema = z
+  .object({
+    kind: TransitionKindSchema,
+    duration: z.number().finite().min(0.1).max(5),
+  })
+  .strict();
+
+export type TransitionKind = z.infer<typeof TransitionKindSchema>;
+export type Transition = z.infer<typeof TransitionSchema>;
+
 /**
  * One clip on a track. `start`/`duration` are timeline seconds; `in` is the offset into the
  * source asset, so trimming the head keeps picture and sound in sync. `x`/`y` place the clip
@@ -92,6 +122,17 @@ export const ClipSchema = z
     opacity: z.number().finite().min(0).max(1).default(1),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
+    look: LookSchema.default('none'),
+    lookStrength: z.number().finite().min(0).max(1).default(1),
+    brightness: z.number().finite().min(-1).max(1).default(0),
+    contrast: z.number().finite().min(-0.9).max(2).default(0),
+    saturation: z.number().finite().min(-1).max(2).default(0),
+    /** Negative cools the picture, positive warms it. */
+    temperature: z.number().finite().min(-1).max(1).default(0),
+    crop: CropSchema.default({ left: 0, top: 0, right: 0, bottom: 0 }),
+    flipH: z.boolean().default(false),
+    flipV: z.boolean().default(false),
+    transition: TransitionSchema.nullable().default(null),
   })
   .strict();
 
