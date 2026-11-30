@@ -44,6 +44,8 @@
 .stage-captions__cue--free { inset: auto; display: block; transform-origin: center center; }
 .stage-captions__text { display: inline-block; max-width: 100%; box-sizing: border-box; transform-origin: center center; }
 .stage-captions__text[role='button'] { pointer-events: auto; }
+.stage-captions__text[data-draggable='true'] { cursor: grab; touch-action: none; user-select: none; }
+.stage-captions__text[data-dragging='true'] { cursor: grabbing; }
 .stage-captions__text.is-selected { outline: 1px dashed var(--accent-ink); outline-offset: 5px; }
 .transport { flex: 0 0 auto; padding: 7px 12px 8px; border-top: 1px solid var(--line); background: var(--surface); }
 .transport__scrub-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; }

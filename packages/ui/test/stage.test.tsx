@@ -1,17 +1,41 @@
 // @vitest-environment jsdom
 import './setup.js';
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createEditorStore } from '../src/store/editor.js';
 import { Stage } from '../src/preview/Stage.js';
 import type { StudioApi } from '../src/api/client.js';
 import { projectWithCaption } from './project-fixtures.js';
 
-function storeWith(project = projectWithCaption()) {
-  const client = { get: async () => ({}), post: async () => ({}), del: async () => undefined, sse: () => () => {} } as StudioApi;
+type Op = { op: string; args: Record<string, unknown> };
+
+function storeWith(project = projectWithCaption(), ops: Op[] = []) {
+  const client = {
+    get: async () => ({}),
+    post: async (_path: string, body?: unknown) => {
+      ops.push(...(body as { ops: Op[] }).ops);
+      return { project, history: [] };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as StudioApi;
   const store = createEditorStore(client);
   store.setState({ status: 'ready', project, playhead: 0.5 });
   return store;
+}
+
+function rect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    toJSON: () => ({}),
+  };
 }
 
 describe('Stage', () => {
@@ -90,5 +114,65 @@ describe('Stage', () => {
 
     fireEvent.pointerMove(layer, { pointerId: 1, clientX: 130, clientY: 90, shiftKey: true });
     expect(layer).toHaveStyle({ left: '80px', top: '0px' });
+  });
+
+  it('turns a running-position caption into a free layer when dragged', async () => {
+    const project = projectWithCaption();
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+    const stage = text.closest('.stage-captions');
+    if (!(stage instanceof HTMLElement)) throw new Error('The caption stage is missing');
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 320, 180));
+    vi.spyOn(text, 'getBoundingClientRect').mockReturnValue(rect(100, 70, 120, 40));
+
+    fireEvent.pointerDown(text, { pointerId: 7, clientX: 160, clientY: 90, button: 0 });
+    expect(text.parentElement).toHaveClass('stage-captions__cue--free');
+
+    fireEvent.pointerMove(text, { pointerId: 7, clientX: 192, clientY: 108 });
+    expect(text.parentElement?.style.left).toBe('60%');
+    expect(text.parentElement?.style.top).toBe('60%');
+
+    fireEvent.pointerUp(text, { pointerId: 7, clientX: 192, clientY: 108 });
+    await waitFor(() => expect(ops.at(-1)?.op).toBe('clip.setText'));
+    const args = ops.at(-1)!.args as { clipId: string; value: string; x: number; y: number };
+    expect(args.clipId).toBe('clp_c');
+    expect(args.value).toBe('Hello');
+    expect(args.x).toBeCloseTo(0.6, 5);
+    expect(args.y).toBeCloseTo(0.6, 5);
+  });
+
+  it('drags a freely placed caption by its saved anchor', async () => {
+    const project = projectWithCaption();
+    const clip = project.tracks[1]!.clips[0]!;
+    clip.text = { ...clip.text!, x: 0.25, y: 0.75 };
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+
+    fireEvent.pointerDown(text, { pointerId: 8, clientX: 80, clientY: 135, button: 0 });
+    fireEvent.pointerMove(text, { pointerId: 8, clientX: 112, clientY: 153 });
+    expect(text.parentElement?.style.left).toBe('35%');
+    expect(text.parentElement?.style.top).toBe('85%');
+
+    fireEvent.pointerUp(text, { pointerId: 8, clientX: 112, clientY: 153 });
+    await waitFor(() => expect(ops.at(-1)?.op).toBe('clip.setText'));
+    const args = ops.at(-1)!.args as { x: number; y: number };
+    expect(args.x).toBeCloseTo(0.35, 5);
+    expect(args.y).toBeCloseTo(0.85, 5);
+  });
+
+  it('leaves text on a locked track in place', () => {
+    const project = projectWithCaption();
+    project.tracks[1]!.locked = true;
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+
+    fireEvent.pointerDown(text, { pointerId: 9, clientX: 160, clientY: 90, button: 0 });
+    fireEvent.pointerMove(text, { pointerId: 9, clientX: 192, clientY: 108 });
+    fireEvent.pointerUp(text, { pointerId: 9, clientX: 192, clientY: 108 });
+    expect(text).not.toHaveAttribute('data-draggable');
+    expect(ops).toEqual([]);
   });
 });

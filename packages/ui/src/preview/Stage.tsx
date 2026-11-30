@@ -96,6 +96,13 @@ export function Stage({
     return dir === undefined ? layer.src : `api/projects/${encodeURIComponent(dir)}/media/${layer.assetId}`;
   }
 
+  function positionCaption(clipId: string, x: number, y: number): void {
+    const current = store.getState().project;
+    const clip = current?.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId);
+    if (clip === undefined || clip.text === null) return;
+    void apply([{ op: 'clip.setText', args: { clipId, value: clip.text.value, x, y } }]);
+  }
+
   function down(event: PointerEvent<HTMLDivElement>, layer: StageLayer): void {
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const track = project!.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
@@ -223,6 +230,7 @@ export function Stage({
           height={canvas.height}
           selectedClipId={selection?.clipId ?? null}
           onSelect={(trackId, clipId) => select(trackId, clipId)}
+          onPosition={positionCaption}
         />
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">

@@ -106,6 +106,71 @@ test('asks how dragged media should fit the project', async ({ page }) => {
   await expect(clips).toHaveCount(4);
 });
 
+test('moves a caption by dragging it in the preview', async ({ page }) => {
+  await page.goto(baseUrlWithToken);
+  const created = await page.evaluate(async () => {
+    const res = await fetch('api/projects', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      body: JSON.stringify({ name: 'Caption drag', width: 1280, height: 720, fps: 30 }),
+    });
+    return (await res.json()) as { project: { dir: string } };
+  });
+  const dir = created.project.dir;
+  const status = await page.evaluate(async (target) => {
+    const res = await fetch(`api/projects/${target}/ops`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      body: JSON.stringify({
+        ops: [
+          { op: 'track.add', args: { id: 'trk_caption', kind: 'caption' } },
+          {
+            op: 'clip.add',
+            args: { id: 'clp_caption', trackId: 'trk_caption', start: 0, duration: 5, text: { value: 'Hello', fontSize: 64 } },
+          },
+        ],
+      }),
+    });
+    return res.status;
+  }, dir);
+  expect(status).toBe(200);
+
+  await page.goto(`${baseUrlWithToken}#/p/${dir}`);
+  const text = page.getByRole('button', { name: 'Text: Hello' });
+  await expect(text).toBeVisible();
+  const before = await text.boundingBox();
+  const stage = await page.locator('.stage__canvas').boundingBox();
+  if (before === null || stage === null) throw new Error('The caption or stage has no layout box');
+
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    before.x + before.width / 2 + stage.width * 0.25,
+    before.y + before.height / 2 - stage.height * 0.25,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+
+  const after = await text.boundingBox();
+  if (after === null) throw new Error('The caption disappeared after the drag');
+  expect(after.x).toBeGreaterThan(before.x + stage.width * 0.15);
+  expect(after.y).toBeLessThan(before.y - stage.height * 0.15);
+
+  await expect
+    .poll(async () =>
+      page.evaluate(async (target) => {
+        const res = await fetch(`api/projects/${target}`);
+        const data = (await res.json()) as {
+          project: { tracks: Array<{ kind: string; clips: Array<{ text: { x?: number; y?: number } | null }> }> };
+        };
+        const caption = data.project.tracks.find((track) => track.kind === 'caption');
+        const style = caption?.clips[0]?.text;
+        return style?.x !== undefined && style.y !== undefined;
+      }, dir),
+    )
+    .toBe(true);
+});
+
 test('imports, edits and renders a film', async ({ page }) => {
   await page.goto(baseUrlWithToken);
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
