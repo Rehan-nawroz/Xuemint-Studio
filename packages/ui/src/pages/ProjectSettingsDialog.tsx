@@ -2,16 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { StoreApi } from 'zustand';
 import type { Project } from '@mintdit/schema';
 import { Button } from '../components/Button.js';
+import { FILM_FORMATS } from '../app/film-formats.js';
 import type { EditorState, Op } from '../store/editor.js';
 
 type Draft = { name: string; width: number; height: number; fps: number; background: string };
-
-const PRESETS = [
-  { label: '16:9', width: 1920, height: 1080 },
-  { label: '9:16', width: 1080, height: 1920 },
-  { label: '1:1', width: 1080, height: 1080 },
-  { label: '4:5', width: 1080, height: 1350 },
-];
 
 function draftOf(project: Project): Draft {
   return { name: project.name, width: project.width, height: project.height, fps: project.fps, background: project.background };
@@ -103,15 +97,16 @@ export function ProjectSettingsDialog({
           </label>
         </div>
         <div className="settings-presets" role="group" aria-label="Canvas presets">
-          {PRESETS.map((preset) => (
+          {FILM_FORMATS.map((preset) => (
             <button
-              key={preset.label}
+              key={preset.id}
               type="button"
               className="settings-preset"
+              title={preset.label}
               aria-pressed={draft.width === preset.width && draft.height === preset.height}
               onClick={() => patch({ width: preset.width, height: preset.height })}
             >
-              <span>{preset.label}</span>
+              <span>{preset.id}</span>
               <small>{preset.width} × {preset.height}</small>
             </button>
           ))}
