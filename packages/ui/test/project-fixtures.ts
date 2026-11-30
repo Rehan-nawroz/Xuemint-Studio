@@ -36,6 +36,16 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     opacity: 1,
     fadeIn: 0,
     fadeOut: 0,
+    look: 'none',
+    lookStrength: 1,
+    brightness: 0,
+    contrast: 0,
+    saturation: 0,
+    temperature: 0,
+    crop: { left: 0, top: 0, right: 0, bottom: 0 },
+    flipH: false,
+    flipV: false,
+    transition: null,
     ...overrides,
   };
 }
