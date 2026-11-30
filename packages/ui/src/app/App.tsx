@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
-import { durationOf, newId, type Clip, type Project, type ProjectSummary } from '@mintdit/schema';
-import type { StudioApi } from '../api/client.js';
+import { durationOf, newId, type Clip, type Project } from '@mintdit/schema';
+import { describeError, type StudioApi } from '../api/client.js';
 import { StudioClient } from '../api/client.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
 import { HelpDialog } from '../components/HelpDialog.js';
@@ -27,8 +27,8 @@ import { useTheme } from './theme.js';
 import { clipFor, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
 import { closeGapOps, pasteClipArgs, rippleDeleteOps } from './edit-actions.js';
 import { readRecentProjects, rememberRecentProject, type RecentProject } from './recent.js';
+import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
 import { stepEdit, stepFrame, stepSecond } from './navigation.js';
-import { NewProjectDialog } from '../pages/NewProjectDialog.js';
 import { OpenProjectDialog } from '../pages/OpenProjectDialog.js';
 import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
 
@@ -74,7 +74,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
-  const [dialog, setDialog] = useState<'new' | 'open' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
+  const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
   const [safeZones, setSafeZones] = useState(true);
@@ -298,8 +299,18 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     }
   }
 
-  function newProject(): void {
-    setDialog('new');
+  async function newProject(): Promise<void> {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const project = await createFilm(client, DEFAULT_FILM_FORMAT);
+      rememberRecentProject({ dir: project.dir, name: project.name });
+      window.location.hash = `#/p/${encodeURIComponent(project.dir)}`;
+    } catch (failure) {
+      store.getState().notify('error', `Could not create a new film. ${describeError(failure)}`);
+    } finally {
+      setCreating(false);
+    }
   }
 
   function openProject(): void {
@@ -318,14 +329,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     window.location.hash = '#/';
   }
 
-  function created(summary: ProjectSummary): void {
-    setDialog(null);
-    rememberRecentProject({ dir: summary.dir, name: summary.name });
-    window.location.hash = `#/p/${encodeURIComponent(summary.dir)}`;
-  }
-
   const commands: EditorShortcutCommands = {
-    newProject,
+    newProject: () => void newProject(),
     openProject,
     importMedia,
     exportProject: () => setSideTab('export'),
@@ -377,7 +382,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       id: 'file',
       label: 'File',
       items: [
-        { label: 'New film…', shortcut: 'Ctrl N', onSelect: newProject },
+        { label: 'New film', shortcut: 'Ctrl N', disabled: creating, onSelect: () => void newProject() },
         { separator: true },
         { label: 'Open film…', shortcut: 'Ctrl O', onSelect: openProject },
         { label: 'Open recent', submenu: recentItems },
@@ -582,7 +587,6 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <Toast notice={notice} onDismiss={() => store.setState({ notice: null })} />
       ) : null}
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
-      {dialog === 'new' ? <NewProjectDialog client={client} onCreated={created} onClose={() => setDialog(null)} /> : null}
       {dialog === 'open' ? (
         <OpenProjectDialog
           client={client}
