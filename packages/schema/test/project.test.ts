@@ -111,6 +111,8 @@ it('reports the film length as the furthest clip end', () => {
   project.tracks[0]!.clips.push({
     id: 'clp_b', assetId: null, start: 5, duration: 1.5, in: 0, speed: 1, volume: 1, text: null,
     x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fadeIn: 0, fadeOut: 0,
+    look: 'none', lookStrength: 1, brightness: 0, contrast: 0, saturation: 0, temperature: 0,
+    crop: { left: 0, top: 0, right: 0, bottom: 0 }, flipH: false, flipV: false, transition: null,
   });
   expect(durationOf(project)).toBe(6.5);
 });
