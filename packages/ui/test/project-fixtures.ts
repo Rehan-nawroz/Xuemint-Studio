@@ -4,13 +4,19 @@ export const DEFAULT_CAPTION: CaptionStyle = {
   fontFamily: 'Arial',
   fontSize: 48,
   color: '#FFFFFF',
+  bold: false,
+  italic: false,
+  underline: false,
+  letterSpacing: 0,
   outlineColor: '#000000',
   outlineWidth: 2,
   shadow: 0,
+  shadowColor: '#000000',
   position: 'bottom',
   margin: 10,
   box: false,
   boxColor: '#000000',
+  boxOpacity: 1,
 };
 
 export function makeClip(overrides: Partial<Clip> = {}): Clip {
