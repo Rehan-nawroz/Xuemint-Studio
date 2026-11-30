@@ -1,6 +1,6 @@
-import { ClipSchema, MintditError, type Clip } from '@mintdit/schema';
+import { ClipSchema, CropSchema, LookSchema, MintditError, TransitionSchema, type Clip } from '@mintdit/schema';
 import { z } from 'zod';
-import { assertFades, assertTrackEditable, findClip, withTrack } from './lookup.js';
+import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -15,6 +15,16 @@ export const clipUpdateArgs = z
     fadeOut: z.number().finite().min(0).max(600).optional(),
     speed: z.number().finite().positive().optional(),
     volume: z.number().finite().min(0).max(1).optional(),
+    look: LookSchema.optional(),
+    lookStrength: z.number().finite().min(0).max(1).optional(),
+    brightness: z.number().finite().min(-1).max(1).optional(),
+    contrast: z.number().finite().min(-0.9).max(2).optional(),
+    saturation: z.number().finite().min(-1).max(2).optional(),
+    temperature: z.number().finite().min(-1).max(1).optional(),
+    crop: CropSchema.optional(),
+    flipH: z.boolean().optional(),
+    flipV: z.boolean().optional(),
+    transition: TransitionSchema.nullable().optional(),
   })
   .strict()
   .refine((args) => Object.entries(args).some(([key, value]) => key !== 'clipId' && value !== undefined), {
@@ -30,7 +40,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
  */
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
-  description: 'Change where a clip sits, how big or rotated it is, its opacity, fades, speed or volume.',
+  description: 'Change a clip\'s placement, opacity, fades, speed, volume, colour, crop, flips or transition.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -48,6 +58,16 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
+    if (args.look !== undefined) merged.look = args.look;
+    if (args.lookStrength !== undefined) merged.lookStrength = args.lookStrength;
+    if (args.brightness !== undefined) merged.brightness = args.brightness;
+    if (args.contrast !== undefined) merged.contrast = args.contrast;
+    if (args.saturation !== undefined) merged.saturation = args.saturation;
+    if (args.temperature !== undefined) merged.temperature = args.temperature;
+    if (args.crop !== undefined) merged.crop = args.crop;
+    if (args.flipH !== undefined) merged.flipH = args.flipH;
+    if (args.flipV !== undefined) merged.flipV = args.flipV;
+    if (args.transition !== undefined) merged.transition = args.transition;
 
     const parsed = ClipSchema.safeParse(merged);
     if (!parsed.success) {
@@ -57,6 +77,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
       });
     }
     assertFades(parsed.data);
+    assertTransition(project, track, parsed.data);
 
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
