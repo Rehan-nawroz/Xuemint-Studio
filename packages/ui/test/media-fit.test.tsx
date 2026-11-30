@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import './setup.js';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Asset } from '@mintdit/schema';
+import { MediaMismatchDialog } from '../src/media/MediaMismatchDialog.js';
+import {
+  buildMediaInsert,
+  matchProjectOps,
+  mediaFitLabel,
+  mediaSettingsMismatch,
+  nextFreeStart,
+  projectFitLabel,
+} from '../src/media/media-fit.js';
+import { makeProject } from './project-fixtures.js';
+
+const video: Asset = {
+  id: 'ast_wide',
+  kind: 'video',
+  path: 'assets/wide.mp4',
+  duration: 8,
+  width: 1680,
+  height: 944,
+  fps: 60,
+  hasAudio: true,
+};
+
+describe('media fit', () => {
+  it('describes the picture and frame-rate mismatch in the project', () => {
+    const project = makeProject({ width: 1920, height: 1080, fps: 25 });
+    expect(mediaSettingsMismatch(project, video)).toBe(true);
+    expect(mediaFitLabel(video)).toBe('1680 × 944 · 60 fps');
+    expect(projectFitLabel(project)).toBe('1920 × 1080 · 25 fps');
+    expect(matchProjectOps(project, video)).toEqual([
+      { op: 'project.update', args: { width: 1680, height: 944, fps: 60 } },
+    ]);
+  });
+
+  it('ignores audio and stills that have no conflicting metadata', () => {
+    const project = makeProject({ width: 1920, height: 1080, fps: 25 });
+    const audio: Asset = { id: 'ast_a', kind: 'audio', path: 'assets/a.mp3', duration: 4, width: null, height: null, hasAudio: true };
+    expect(mediaSettingsMismatch(project, audio)).toBe(false);
+    expect(matchProjectOps(project, audio)).toEqual([]);
+  });
+
+  it('adds a matching clip after the last occupied span', () => {
+    const project = makeProject({ width: 1920, height: 1080, fps: 25 });
+    const plan = buildMediaInsert(project, video, { start: 0 }, 0, true);
+    expect(plan).not.toBeNull();
+    expect(plan?.start).toBe(2);
+    expect(plan?.ops[0]).toEqual({ op: 'project.update', args: { width: 1680, height: 944, fps: 60 } });
+    expect(plan?.ops[1]).toMatchObject({ op: 'clip.add', args: { assetId: 'ast_wide', start: 2, duration: 8 } });
+  });
+
+  it('creates a compatible track when none exists and refuses a wrong drop target', () => {
+    const project = makeProject({ tracks: [], assets: [] });
+    const plan = buildMediaInsert(project, video, {}, 4, false);
+    expect(plan?.ops[0]).toMatchObject({ op: 'track.add', args: { kind: 'video' } });
+    expect(plan?.ops[1]).toMatchObject({ op: 'clip.add', args: { start: 4 } });
+
+    const audioTrack = makeProject({ tracks: [{ ...makeProject().tracks[0]!, id: 'trk_a', kind: 'audio', clips: [] }] });
+    expect(buildMediaInsert(audioTrack, video, { trackId: 'trk_a' }, 0, false)).toBeNull();
+  });
+
+  it('finds free space without pushing a clip backwards', () => {
+    const project = makeProject();
+    expect(nextFreeStart(project.tracks[0]!, 1, 3)).toBe(2);
+    expect(nextFreeStart(project.tracks[0]!, 5, 3)).toBe(5);
+  });
+});
+
+describe('media mismatch dialog', () => {
+  const project = makeProject({ width: 1920, height: 1080, fps: 25 });
+
+  it('offers both fits and closes as keep-current', async () => {
+    const user = userEvent.setup();
+    const choose = vi.fn();
+    render(<MediaMismatchDialog asset={video} project={project} onChoose={choose} />);
+
+    expect(screen.getByRole('dialog', { name: 'Mintdit Studio' })).toBeInTheDocument();
+    expect(screen.getByText(/resolution or frame rate doesn't match/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1680 × 944 · 60 fps/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1920 × 1080 · 25 fps/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(choose).toHaveBeenCalledWith('keep', false);
+  });
+
+  it('passes the remembered choice to either action and handles Escape', async () => {
+    const user = userEvent.setup();
+    const choose = vi.fn();
+    const { unmount } = render(<MediaMismatchDialog asset={video} project={project} onChoose={choose} />);
+
+    await user.click(screen.getByLabelText("Don't show this again"));
+    await user.click(screen.getByRole('button', { name: /1680 × 944 · 60 fps/ }));
+    expect(choose).toHaveBeenCalledWith('match', true);
+    unmount();
+
+    render(<MediaMismatchDialog asset={video} project={project} onChoose={choose} />);
+    await user.keyboard('{Escape}');
+    expect(choose).toHaveBeenCalledWith('keep', false);
+  });
+});

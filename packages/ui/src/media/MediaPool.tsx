@@ -14,10 +14,13 @@ export function MediaPool({
   store,
   dir,
   upload,
+  onInsert,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
   upload?: UploadFile;
+  /** The editor guards insertion so mismatched media can ask how to fit the project. */
+  onInsert?: (asset: Asset) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const uploadRef = useRef<HTMLInputElement | null>(null);
@@ -25,6 +28,10 @@ export function MediaPool({
   if (project === null) return null;
 
   function add(asset: Asset): void {
+    if (onInsert !== undefined) {
+      onInsert(asset);
+      return;
+    }
     const current = store.getState().project;
     if (current === null) return;
     const kind: TrackKind = asset.kind === 'audio' ? 'audio' : 'video';

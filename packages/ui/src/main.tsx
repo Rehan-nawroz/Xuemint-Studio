@@ -5,6 +5,7 @@ import { initTheme } from './app/theme.js';
 import './styles/tokens.css';
 import './styles/chrome.css';
 import './styles/editor.css';
+import './styles/media-fit.css';
 
 initTheme();
 

@@ -1,0 +1,152 @@
+import { newId, type Asset, type Project, type Track } from '@mintdit/schema';
+import type { Op } from '../store/editor.js';
+
+export type MediaTarget = { trackId?: string; start?: number };
+export type MediaInsert = { ops: Op[]; trackId: string; clipId: string; start: number };
+
+const EPSILON = 0.001;
+export const MEDIA_FIT_SKIP_KEY = 'mintdit.mediaFit.skip';
+
+/** The preference is local to this browser, so a project file travels without UI state. */
+export function readMediaFitSkip(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(MEDIA_FIT_SKIP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function rememberMediaFitSkip(skip: boolean): void {
+  try {
+    if (skip) globalThis.localStorage?.setItem(MEDIA_FIT_SKIP_KEY, '1');
+    else globalThis.localStorage?.removeItem(MEDIA_FIT_SKIP_KEY);
+  } catch {
+    // A blocked storage area only means the prompt appears again next launch.
+  }
+}
+
+export function assetFps(asset: Asset): number | null {
+  return typeof asset.fps === 'number' && Number.isFinite(asset.fps) ? asset.fps : null;
+}
+
+export function trackKindForAsset(asset: Asset): 'video' | 'audio' {
+  return asset.kind === 'audio' ? 'audio' : 'video';
+}
+
+function differs(left: number, right: number): boolean {
+  return Math.abs(left - right) > 0.01;
+}
+
+/** A still or moving picture whose pixels or frame rate fight the canvas settings. */
+export function mediaSettingsMismatch(project: Project, asset: Asset): boolean {
+  if (asset.kind === 'audio') return false;
+  const pixelsDiffer =
+    asset.width !== null &&
+    asset.height !== null &&
+    (asset.width !== project.width || asset.height !== project.height);
+  const fps = assetFps(asset);
+  const fpsDiffer = asset.kind === 'video' && fps !== null && differs(fps, project.fps);
+  return pixelsDiffer || fpsDiffer;
+}
+
+export function mismatchCopy(project: Project, asset: Asset): string {
+  const pixelsDiffer =
+    asset.width !== null &&
+    asset.height !== null &&
+    (asset.width !== project.width || asset.height !== project.height);
+  const fps = assetFps(asset);
+  const fpsDiffer = asset.kind === 'video' && fps !== null && differs(fps, project.fps);
+  if (asset.kind === 'image') {
+    return "This image's resolution doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+  }
+  if (fpsDiffer && !pixelsDiffer) {
+    return "This video's frame rate doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+  }
+  if (pixelsDiffer && !fpsDiffer) {
+    return "This video's resolution doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+  }
+  return "This video's resolution or frame rate doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+}
+
+function cleanFps(fps: number): string {
+  const rounded = Math.round(fps * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0+$/, '');
+}
+
+export function mediaFitLabel(asset: Asset): string {
+  const parts: string[] = [];
+  if (asset.width !== null && asset.height !== null) parts.push(`${asset.width} × ${asset.height}`);
+  const fps = assetFps(asset);
+  if (asset.kind === 'video' && fps !== null) parts.push(`${cleanFps(fps)} fps`);
+  return parts.length === 0 ? 'Original media' : parts.join(' · ');
+}
+
+export function projectFitLabel(project: Project): string {
+  return `${project.width} × ${project.height} · ${cleanFps(project.fps)} fps`;
+}
+
+/** The project fields that should follow the media; only fields the probe actually knows. */
+export function matchProjectOps(project: Project, asset: Asset): Op[] {
+  const args: Record<string, number> = {};
+  if (asset.width !== null && asset.height !== null) {
+    if (asset.width !== project.width) args.width = asset.width;
+    if (asset.height !== project.height) args.height = asset.height;
+  }
+  const fps = assetFps(asset);
+  if (asset.kind === 'video' && fps !== null && differs(fps, project.fps)) args.fps = fps;
+  return Object.keys(args).length === 0 ? [] : [{ op: 'project.update', args }];
+}
+
+/** The next spot at or after `desired` where a clip of this length does not overlap. */
+export function nextFreeStart(track: Track, desired: number, duration: number): number {
+  let start = Math.max(0, desired);
+  const clips = [...track.clips].sort((left, right) => left.start - right.start);
+  for (const clip of clips) {
+    if (start + duration <= clip.start + EPSILON) break;
+    if (clip.start + clip.duration > start) start = clip.start + clip.duration;
+  }
+  return Math.round(start * 1000) / 1000;
+}
+
+function firstTrack(project: Project, kind: 'video' | 'audio'): Track | undefined {
+  return project.tracks.find((track) => track.kind === kind && !track.locked);
+}
+
+/**
+ * Build one batch that optionally adopts the media settings and then places the clip. An explicit
+ * drop target must be an unlocked track of the right kind; the Add button falls back to a new track.
+ */
+export function buildMediaInsert(
+  project: Project,
+  asset: Asset,
+  target: MediaTarget,
+  playhead: number,
+  match: boolean,
+): MediaInsert | null {
+  const kind = trackKindForAsset(asset);
+  let track = target.trackId === undefined
+    ? firstTrack(project, kind)
+    : project.tracks.find((candidate) => candidate.id === target.trackId);
+  if (track !== undefined && (track.kind !== kind || track.locked)) return null;
+
+  const ops: Op[] = match ? matchProjectOps(project, asset) : [];
+  if (track === undefined) {
+    track = {
+      id: newId('trk'),
+      kind,
+      clips: [],
+      name: '',
+      locked: false,
+      hidden: false,
+      muted: false,
+      caption: null,
+    };
+    ops.push({ op: 'track.add', args: { id: track.id, kind } });
+  }
+
+  const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
+  const start = nextFreeStart(track, target.start ?? playhead, duration);
+  const clipId = newId('clp');
+  ops.push({ op: 'clip.add', args: { id: clipId, trackId: track.id, assetId: asset.id, start, duration } });
+  return { ops, trackId: track.id, clipId, start };
+}

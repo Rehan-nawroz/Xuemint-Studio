@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
-import { durationOf, newId, type Clip, type Project } from '@mintdit/schema';
+import { durationOf, newId, type Asset, type Clip, type Project } from '@mintdit/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { StudioClient } from '../api/client.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
@@ -11,6 +11,14 @@ import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
+import { MediaMismatchDialog, type MediaFitChoice } from '../media/MediaMismatchDialog.js';
+import {
+  buildMediaInsert,
+  mediaSettingsMismatch,
+  readMediaFitSkip,
+  rememberMediaFitSkip,
+  type MediaTarget,
+} from '../media/media-fit.js';
 import { SidePanel, type SideTab } from './SidePanel.js';
 import { Settings } from '../pages/Settings.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
@@ -82,6 +90,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [safeZones, setSafeZones] = useState(false);
   const [grid, setGrid] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [skipMediaFit, setSkipMediaFit] = useState(readMediaFitSkip);
+  const [pendingMedia, setPendingMedia] = useState<{ asset: Asset; target: MediaTarget } | null>(null);
   const { theme, toggle } = useTheme();
 
   useEffect(() => {
@@ -163,6 +173,43 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
 
   function importMedia(): void {
     document.querySelector<HTMLInputElement>('[data-testid="media-input"]')?.click();
+  }
+
+  function placeMedia(asset: Asset, target: MediaTarget, match: boolean): void {
+    const state = store.getState();
+    const current = state.project;
+    if (current === null) return;
+    const plan = buildMediaInsert(current, asset, target, state.playhead, match);
+    if (plan === null) {
+      state.notify('error', 'That track cannot accept this media.');
+      return;
+    }
+    void state.apply(plan.ops).then((saved) => {
+      if (!saved) return;
+      state.select(plan.trackId, plan.clipId);
+      setSideTab('inspector');
+    });
+  }
+
+  function requestMedia(asset: Asset, target: MediaTarget): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    if (skipMediaFit || !mediaSettingsMismatch(state.project, asset)) {
+      placeMedia(asset, target, false);
+      return;
+    }
+    setPendingMedia({ asset, target });
+  }
+
+  function chooseMediaFit(choice: MediaFitChoice, skip: boolean): void {
+    if (skip) {
+      rememberMediaFitSkip(true);
+      setSkipMediaFit(true);
+    }
+    const pending = pendingMedia;
+    setPendingMedia(null);
+    if (pending === null) return;
+    placeMedia(pending.asset, pending.target, choice === 'match');
   }
 
   function copy(): boolean {
@@ -548,7 +595,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             <h1 className="sr-only">{project.name} editor</h1>
             <div className="editor__docks">
               <aside className="dock dock--media" aria-label="Media" data-testid="media-placeholder">
-                <MediaPool store={store} dir={dir} />
+                <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
               </aside>
               <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
                 <header className="dock__head">
@@ -604,6 +651,13 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <Toast notice={notice} onDismiss={() => store.setState({ notice: null })} />
       ) : null}
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
+      {pendingMedia !== null && project !== null ? (
+        <MediaMismatchDialog
+          asset={pendingMedia.asset}
+          project={project}
+          onChoose={chooseMediaFit}
+        />
+      ) : null}
       {dialog === 'open' ? (
         <OpenProjectDialog
           client={client}

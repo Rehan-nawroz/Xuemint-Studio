@@ -79,6 +79,9 @@ test('imports, edits and renders a film', async ({ page }) => {
   await page.getByTestId('media-input').setInputFiles(TONE);
   await expect(page.getByTestId('asset-card')).toHaveCount(1);
   await page.getByRole('button', { name: /add .* to timeline/i }).click();
+  const fit = page.getByRole('dialog', { name: 'Mintdit Studio' });
+  await expect(fit).toBeVisible();
+  await fit.getByRole('button', { name: /1080 × 1920 · 25 fps/ }).click();
   const clips = page.getByTestId(/^clip-/);
   await expect(clips).toHaveCount(1);
 
