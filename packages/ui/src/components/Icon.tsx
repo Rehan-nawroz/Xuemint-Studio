@@ -83,6 +83,9 @@ const ICONS = {
   volumeOff: <path d="M2 6h2.5L8 3v10L4.5 10H2zM10.5 6.5l4 3M14.5 6.5l-4 3" />,
   close: <path d="m3 3 10 10M13 3 3 13" />,
   chevron: <path d="m4 6 4 4 4-4" />,
+  alignLeft: <path d="M2.4 3.4h11.2M2.4 6.8h7.4M2.4 10.2h11.2M2.4 13.6h6.2" />,
+  alignCenter: <path d="M2.4 3.4h11.2M4.3 6.8h7.4M2.4 10.2h11.2M4.9 13.6h6.2" />,
+  alignRight: <path d="M2.4 3.4h11.2M6.2 6.8h7.4M2.4 10.2h11.2M7.4 13.6h6.2" />,
   search: (
     <>
       <circle cx="7" cy="7" r="4.4" />
