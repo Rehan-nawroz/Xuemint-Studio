@@ -89,6 +89,8 @@ export const AssetSchema = z
     duration: z.number().finite().nonnegative().nullable(),
     width: z.number().int().positive().nullable(),
     height: z.number().int().positive().nullable(),
+    /** Source frame rate when the probe reported one; stills and older imports may omit it. */
+    fps: z.number().finite().positive().max(1000).nullable().optional(),
     hasAudio: z.boolean().default(false),
   })
   .strict();

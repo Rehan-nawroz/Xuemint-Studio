@@ -161,6 +161,7 @@ function mergeAsset(base: Asset, ours: Asset, theirs: Asset, path: string, confl
     duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
     width: mergeScalar(base.width, ours.width, theirs.width, `${path}/width`, conflicts),
     height: mergeScalar(base.height, ours.height, theirs.height, `${path}/height`, conflicts),
+    fps: mergeScalar(base.fps, ours.fps, theirs.fps, `${path}/fps`, conflicts),
     hasAudio: mergeScalar(base.hasAudio, ours.hasAudio, theirs.hasAudio, `${path}/hasAudio`, conflicts),
   };
 }

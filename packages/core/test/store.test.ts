@@ -13,6 +13,7 @@ const stubProbe = async (_file: string): Promise<AssetProbe> => ({
   duration: 4,
   width: 320,
   height: 180,
+  fps: 29.97,
   hasAudio: false,
 });
 
@@ -121,6 +122,7 @@ it('imports an asset under its id and keeps the extension', async () => {
   const asset = await store.importAsset(join(fixtures, 'my clip 1.mp4'));
   expect(asset.path).toMatch(/^assets\/ast_[0-9a-z]{8}\.mp4$/);
   expect(asset.kind).toBe('video');
+  expect(asset.fps).toBe(29.97);
   expect(asset.hasAudio).toBe(false);
   expect(await readdir(join(tmp, 'assets'))).toEqual([basename(asset.path)]);
   const onDisk = await readDoc(tmp);

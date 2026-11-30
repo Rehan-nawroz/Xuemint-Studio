@@ -21,6 +21,8 @@ export type AssetProbe = {
   duration: number | null;
   width: number | null;
   height: number | null;
+  /** Optional so existing probes that only describe picture and sound keep compiling. */
+  fps?: number | null;
   hasAudio: boolean;
 };
 
@@ -236,6 +238,7 @@ export class ProjectStore {
         duration: probe.duration,
         width: probe.width,
         height: probe.height,
+        fps: probe.fps ?? null,
         hasAudio: probe.hasAudio,
       };
       const before = this.doc;

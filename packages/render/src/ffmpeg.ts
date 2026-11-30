@@ -10,6 +10,8 @@ export type MediaProbe = {
   duration: number | null;
   width: number | null;
   height: number | null;
+  /** Frames per second for a moving image; stills and audio keep this null. */
+  fps: number | null;
   hasAudio: boolean;
 };
 
@@ -48,6 +50,8 @@ type ProbeJson = {
     width?: number;
     height?: number;
     duration?: string;
+    avg_frame_rate?: string;
+    r_frame_rate?: string;
     disposition?: { attached_pic?: number };
   }>;
 };
@@ -56,6 +60,17 @@ function toSeconds(value: string | undefined): number | null {
   if (value === undefined) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** ffprobe reports rates as `30000/1001` or `0/0`; keep a stable decimal for project matching. */
+export function parseFrameRate(value: string | undefined): number | null {
+  if (value === undefined || value === 'N/A') return null;
+  const [numerator, denominator = '1'] = value.split('/');
+  const top = Number(numerator);
+  const bottom = Number(denominator);
+  if (!Number.isFinite(top) || !Number.isFinite(bottom) || top <= 0 || bottom <= 0) return null;
+  const rate = top / bottom;
+  return Math.round(rate * 1000) / 1000;
 }
 
 /**
@@ -89,12 +104,17 @@ export async function probeMedia(file: string, opts: { ffprobePath?: string } = 
   const hasAudio = info.streams?.some((stream) => stream.codec_type === 'audio') ?? false;
   const isImage = IMAGE_EXTENSIONS.has(extname(file).toLowerCase());
   const kind: MediaProbe['kind'] = isImage ? 'image' : video ? 'video' : hasAudio ? 'audio' : 'video';
+  const fps =
+    kind === 'video'
+      ? (parseFrameRate(video?.avg_frame_rate) ?? parseFrameRate(video?.r_frame_rate))
+      : null;
 
   return {
     kind,
     duration: kind === 'image' ? null : toSeconds(info.format?.duration ?? video?.duration),
     width: kind === 'audio' ? null : (video?.width ?? null),
     height: kind === 'audio' ? null : (video?.height ?? null),
+    fps,
     hasAudio,
   };
 }
