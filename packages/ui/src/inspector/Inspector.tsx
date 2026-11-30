@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand';
 import { useStore } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { ClipSection } from './ClipSection.js';
+import { FinishingSection } from './FinishingSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -41,6 +42,7 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+          <FinishingSection clip={selectedClip} track={selectedTrack} store={store} />
           <TrackSection track={selectedTrack} store={store} />
         </>
       )}
