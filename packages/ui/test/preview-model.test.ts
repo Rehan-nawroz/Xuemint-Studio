@@ -26,4 +26,39 @@ describe('stageModel', () => {
     const style = effectiveCaptionStyle(track, track.clips[0]!);
     expect(style).toMatchObject({ fontFamily: 'Arial', fontSize: 48, position: 'bottom' });
   });
+
+  it('carries free position, timing and entrance into the caption cue', () => {
+    const project = projectWithCaption({ style: { fontFamily: 'Georgia', bold: true } });
+    const track = project.tracks[1]!;
+    track.clips[0]!.text = {
+      ...track.clips[0]!.text!,
+      fontSize: 72,
+      x: 0.2,
+      y: 0.8,
+      animation: 'rise',
+    };
+    const cue = stageModel(project, 0.5, { width: 320, height: 180 }).captions[0]!;
+    expect(cue).toMatchObject({
+      clipId: 'clp_c',
+      trackId: 'trk_cap',
+      text: 'Hello',
+      align: 'center',
+      start: 0,
+      duration: 1,
+      elapsed: 0.5,
+      fadeIn: 0,
+      fadeOut: 0,
+      scale: 1,
+      rotation: 0,
+      opacity: 1,
+    });
+    expect(cue.style).toMatchObject({
+      fontFamily: 'Georgia',
+      fontSize: 72,
+      bold: true,
+      x: 0.2,
+      y: 0.8,
+      animation: 'rise',
+    });
+  });
 });
