@@ -21,9 +21,49 @@ describe('Stage', () => {
     expect(screen.getByText('Hello')).toBeInTheDocument();
   });
 
+  it('draws a free text layer with its own look, scale and rotation', () => {
+    const project = projectWithCaption();
+    const clip = project.tracks[1]!.clips[0]!;
+    clip.text = { ...clip.text!, x: 0.25, y: 0.75, fontFamily: 'Georgia', fontSize: 72, bold: true };
+    clip.scale = 2;
+    clip.rotation = 15;
+    clip.opacity = 0.8;
+    render(<Stage store={storeWith(project)} />);
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+    expect(text).toHaveStyle({ fontFamily: 'Georgia', fontSize: '144px', fontWeight: '700', opacity: '0.8' });
+    expect(text.parentElement).toHaveClass('stage-captions__cue--free');
+    expect(text.parentElement?.style.left).toBe('25%');
+    expect(text.parentElement?.style.top).toBe('75%');
+    expect(text.style.transform).toContain('rotate(15deg)');
+  });
+
+  it('pads a text box with the same border width the film renders', () => {
+    const project = projectWithCaption();
+    project.tracks[1]!.clips[0]!.text = {
+      ...project.tracks[1]!.clips[0]!.text!,
+      box: true,
+      outlineWidth: 6,
+      boxColor: '#101010',
+      boxOpacity: 0.5,
+    };
+    render(<Stage store={storeWith(project)} />);
+    expect(screen.getByRole('button', { name: 'Text: Hello' })).toHaveStyle({
+      padding: '6px',
+      backgroundColor: 'rgba(16, 16, 16, 0.5)',
+    });
+  });
+
   it('draws no caption for a hidden track', () => {
     render(<Stage store={storeWith(projectWithCaption({ hidden: true }))} />);
     expect(screen.queryByText('Hello')).not.toBeInTheDocument();
+  });
+
+  it('selects a text layer by clicking it in the preview', () => {
+    const store = storeWith();
+    render(<Stage store={store} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Text: Hello' }));
+    expect(store.getState().selection).toEqual({ trackId: 'trk_cap', clipId: 'clp_c' });
+    expect(screen.getByRole('button', { name: 'Text: Hello' })).toHaveAttribute('aria-current', 'true');
   });
 
   it('drags from the pointer-down position and locks an axis with Shift', () => {
