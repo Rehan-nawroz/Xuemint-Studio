@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import {
   MintditError,
@@ -107,6 +107,26 @@ export async function coverExists(dirPath: string): Promise<boolean> {
   }
 }
 
+/* A folder that cannot move yet stays out of the library until the move succeeds. */
+const TRASH_PENDING = 'trash-pending';
+
+export function trashPendingPath(dirPath: string): string {
+  return join(dirPath, '.mintdit', TRASH_PENDING);
+}
+
+export async function isTrashPending(dirPath: string): Promise<boolean> {
+  return pathExists(trashPendingPath(dirPath));
+}
+
+export async function markTrashPending(dirPath: string): Promise<void> {
+  await mkdir(join(dirPath, '.mintdit'), { recursive: true });
+  await writeFile(trashPendingPath(dirPath), new Date().toISOString(), 'utf8');
+}
+
+export async function clearTrashPending(dirPath: string): Promise<void> {
+  await unlink(trashPendingPath(dirPath)).catch(() => undefined);
+}
+
 /** Every directory under the root that holds a project.json, newest edit first. */
 export async function listProjects(root: string): Promise<ProjectSummary[]> {
   let entries;
@@ -120,6 +140,7 @@ export async function listProjects(root: string): Promise<ProjectSummary[]> {
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
     const dirPath = join(root, entry.name);
+    if (await isTrashPending(dirPath)) continue;
     try {
       const project = await readProjectDocument(dirPath);
       summaries.push(summaryOf(project, entry.name, await coverExists(dirPath)));
@@ -205,14 +226,60 @@ export async function coverFor(dirPath: string, project: Project): Promise<strin
   return target;
 }
 
-/** Delete keeps the film: the directory is renamed under the root's trash. */
-export async function moveToTrash(root: string, dirPath: string, dir: string): Promise<string> {
+const TRASH_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY']);
+const TRASH_RETRY_DELAYS = [0, 50, 150];
+
+function isRetryableTrashError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code !== undefined && TRASH_RETRY_CODES.has(code);
+}
+
+/* Windows can refuse the rename while File Explorer holds the folder open. */
+async function renameIntoTrash(dirPath: string, target: string): Promise<boolean> {
+  for (const delay of TRASH_RETRY_DELAYS) {
+    if (delay > 0) await new Promise((settle) => setTimeout(settle, delay));
+    try {
+      await rename(dirPath, target);
+      return true;
+    } catch (error) {
+      if (!isRetryableTrashError(error)) throw error;
+    }
+  }
+  return false;
+}
+
+/**
+ * Delete keeps the film: the directory is renamed under the root's trash. A folder held open by
+ * another program is left marked and hidden; the sweep retries once that handle is released.
+ */
+export async function moveToTrash(root: string, dirPath: string, dir: string): Promise<boolean> {
   const trash = join(root, '.trash');
   await mkdir(trash, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const base = `${slugify(dir)}-${stamp}`;
   let target = join(trash, base);
   for (let index = 2; await pathExists(target); index += 1) target = join(trash, `${base}-${index}`);
-  await rename(dirPath, target);
-  return target;
+  return renameIntoTrash(dirPath, target);
+}
+
+/** Move every marked folder that is free again; return how many still wait. */
+export async function sweepTrash(root: string): Promise<number> {
+  let remaining = 0;
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    const dirPath = join(root, entry.name);
+    if (!(await isTrashPending(dirPath))) continue;
+    try {
+      if (!(await moveToTrash(root, dirPath, entry.name))) remaining += 1;
+    } catch {
+      if (await pathExists(dirPath)) remaining += 1;
+    }
+  }
+  return remaining;
 }

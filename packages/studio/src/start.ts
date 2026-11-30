@@ -10,7 +10,19 @@ import { ProjectStore } from '@mintdit/core';
 import { probeMedia, renderProject, subtitles } from '@mintdit/render';
 import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
-import { coverFor, createProject, fileExists, listProjects, moveToTrash, projectDirPath } from './routes/projects.js';
+import {
+  clearTrashPending,
+  coverFor,
+  createProject,
+  fileExists,
+  isTrashPending,
+  listProjects,
+  markTrashPending,
+  moveToTrash,
+  pathExists,
+  projectDirPath,
+  sweepTrash,
+} from './routes/projects.js';
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
 import { assetOf, receiveAsset } from './routes/assets.js';
 import { contentType, parseRange } from './media/serve.js';
@@ -117,12 +129,16 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const host = options.host ?? '127.0.0.1';
   const stores = new Map<string, Promise<ProjectStore>>();
   const renders = new RenderQueue();
+  let trashTimer: NodeJS.Timeout | undefined;
   let port = requestedPort;
   let studioUrl = '';
   let mcpHandler: McpHttpHandler | undefined;
 
   async function openStore(dir: string): Promise<ProjectStore> {
     const dirPath = projectDirPath(root, dir);
+    if (await isTrashPending(dirPath)) {
+      throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+    }
     if (!(await fileExists(join(dirPath, 'project.json')))) {
       throw new MintditError('PROJECT_NOT_FOUND', `There is no project named \"${dir}\".`, { dir });
     }
@@ -301,8 +317,16 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   router.add('DELETE', '/api/projects/:dir', async ({ res, params }) => {
     const dirPath = projectDirPath(root, params.dir!);
     await openStore(params.dir!);
-    await closeStore(dirPath);
-    await moveToTrash(root, dirPath, params.dir!);
+    await markTrashPending(dirPath);
+    try {
+      await closeStore(dirPath);
+      if (!(await moveToTrash(root, dirPath, params.dir!))) scheduleTrashSweep(1000);
+    } catch (error) {
+      if (await pathExists(dirPath)) {
+        await clearTrashPending(dirPath);
+        throw error;
+      }
+    }
     res.writeHead(204, { 'content-security-policy': CONTENT_SECURITY_POLICY, 'cache-control': 'no-store' });
     res.end();
   });
@@ -438,9 +462,29 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     keepOpen: true,
   });
 
+  const TRASH_RETRY_MS = 5000;
+
+  function scheduleTrashSweep(delay = TRASH_RETRY_MS): void {
+    if (trashTimer !== undefined || closing !== undefined) return;
+    trashTimer = setTimeout(() => {
+      trashTimer = undefined;
+      if (closing !== undefined) return;
+      void sweepTrash(root)
+        .then((remaining) => {
+          if (remaining > 0) scheduleTrashSweep();
+        })
+        .catch(() => scheduleTrashSweep());
+    }, delay);
+    trashTimer.unref();
+  }
+
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     closing ??= (async () => {
+      if (trashTimer !== undefined) {
+        clearTimeout(trashTimer);
+        trashTimer = undefined;
+      }
       chat.close();
       await acp.close();
       renders.shutdown();
@@ -461,6 +505,12 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     })();
     return closing;
   }
+
+  void sweepTrash(root)
+    .then((remaining) => {
+      if (remaining > 0) scheduleTrashSweep();
+    })
+    .catch(() => scheduleTrashSweep());
 
   return { url, port, token, close };
 }
