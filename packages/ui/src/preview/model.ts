@@ -1,4 +1,12 @@
-import { CaptionStyleSchema, type Asset, type CaptionStyle, type Clip, type Project, type Track } from '@mintdit/schema';
+import {
+  resolveTextStyle,
+  type Asset,
+  type Clip,
+  type ClipText,
+  type Project,
+  type ResolvedTextStyle,
+  type Track,
+} from '@mintdit/schema';
 
 export type StageCanvas = { width: number; height: number };
 
@@ -16,21 +24,31 @@ export type StageLayer = {
   src: string;
 };
 
-export type CaptionCue = { clipId: string; text: string; style: CaptionStyle };
+export type CaptionCue = {
+  clipId: string;
+  trackId: string;
+  text: string;
+  align: ClipText['align'];
+  style: ResolvedTextStyle;
+  start: number;
+  duration: number;
+  elapsed: number;
+  fadeIn: number;
+  fadeOut: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+};
 
 export type StageModel = { layers: StageLayer[]; captions: CaptionCue[] };
-
-const DEFAULTS = CaptionStyleSchema.parse({});
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
 }
 
 /** A clip's own text block overrides the track's style field by field, as it does in the renderer. */
-export function effectiveCaptionStyle(track: Track, clip: Clip): CaptionStyle {
-  const base = track.caption ?? DEFAULTS;
-  if (clip.text === null) return { ...base };
-  return { ...base, fontSize: clip.text.fontSize, color: clip.text.color };
+export function effectiveCaptionStyle(track: Track, clip: Clip): ResolvedTextStyle {
+  return resolveTextStyle(track, clip);
 }
 
 function active(clip: Clip, at: number): boolean {
@@ -61,7 +79,21 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
     for (const clip of track.clips) {
       if (!active(clip, at)) continue;
       if (clip.text !== null) {
-        captions.push({ clipId: clip.id, text: clip.text.value, style: effectiveCaptionStyle(track, clip) });
+        captions.push({
+          clipId: clip.id,
+          trackId: track.id,
+          text: clip.text.value,
+          align: clip.text.align,
+          style: effectiveCaptionStyle(track, clip),
+          start: clip.start,
+          duration: clip.duration,
+          elapsed: at - clip.start,
+          fadeIn: clip.fadeIn,
+          fadeOut: clip.fadeOut,
+          scale: clip.scale,
+          rotation: clip.rotation,
+          opacity: clip.opacity,
+        });
         continue;
       }
       if (track.kind !== 'video') continue;
