@@ -13,8 +13,10 @@ import {
   assertFades,
   assertTrackEditable,
   clampFades,
+  clampTransition,
   findClip,
   findTrack,
+  reconcileTransitions,
   withTrack,
 } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -46,21 +48,21 @@ export const clipMove = defineOp<ClipMoveArgs>({
     assertTrackEditable(source);
     const target = args.toTrackId ? findTrack(project, args.toTrackId) : source;
     if (target.id !== source.id) assertTrackEditable(target);
-    const moved: Clip = { ...clip, start: args.start };
+    const moved: Clip = { ...clip, start: args.start, transition: args.start === clip.start && target.id === source.id ? clip.transition : null };
     assertClipFitsTrack(project, target, moved);
     assertNoOverlap(target, moved);
 
     if (target.id === source.id) {
       const clips = sorted(source.clips.map((candidate) => (candidate.id === clip.id ? moved : candidate)));
-      return withTrack(project, target.id, (track) => ({ ...track, clips }));
+      return withTrack(project, target.id, (track) => reconcileTransitions({ ...track, clips }));
     }
     return {
       ...project,
       tracks: project.tracks.map((track) =>
         track.id === source.id
-          ? { ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) }
+          ? reconcileTransitions({ ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) })
           : track.id === target.id
-            ? { ...track, clips: sorted([...track.clips, moved]) }
+            ? reconcileTransitions({ ...track, clips: sorted([...track.clips, moved]) })
             : track,
       ),
     };
@@ -112,12 +114,15 @@ export const clipTrim = defineOp<ClipTrimArgs>({
       });
     }
 
-    const trimmed = clampFades({ ...clip, start, duration, in: inPoint }, duration);
+    const clipped = clampFades({ ...clip, start, duration, in: inPoint }, duration);
+    const trimmed = start === clip.start ? clampTransition(clipped, duration) : { ...clipped, transition: null };
     assertNoOverlap(track, trimmed);
-    return withTrack(project, track.id, (candidate) => ({
-      ...candidate,
-      clips: sorted(candidate.clips.map((other) => (other.id === clip.id ? trimmed : other))),
-    }));
+    return withTrack(project, track.id, (candidate) =>
+      reconcileTransitions({
+        ...candidate,
+        clips: sorted(candidate.clips.map((other) => (other.id === clip.id ? trimmed : other))),
+      }),
+    );
   },
 });
 
@@ -149,13 +154,13 @@ export const clipSplit = defineOp<ClipSplitArgs>({
     }
     const head = args.at - clip.start;
     const tail = clip.duration - head;
-    const first = clampFades({ ...clip, duration: head }, head);
+    const first = clampTransition(clampFades({ ...clip, duration: head }, head), head);
     const second = clampFades(
-      { ...clip, id: newId('clp'), start: args.at, in: clip.in + head * clip.speed, duration: tail },
+      { ...clip, id: newId('clp'), start: args.at, in: clip.in + head * clip.speed, duration: tail, transition: null },
       tail,
     );
     const clips = sorted(track.clips.flatMap((candidate) => (candidate.id === clip.id ? [first, second] : [candidate])));
-    return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
+    return withTrack(project, track.id, (candidate) => reconcileTransitions({ ...candidate, clips }));
   },
 });
 
@@ -257,9 +262,11 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
     assertClipFitsTrack(project, track, parsed.data);
     assertNoOverlap(track, parsed.data);
     assertFades(parsed.data);
-    return withTrack(project, track.id, (candidate) => ({
-      ...candidate,
-      clips: sorted([...candidate.clips, parsed.data]),
-    }));
+    return withTrack(project, track.id, (candidate) =>
+      reconcileTransitions({
+        ...candidate,
+        clips: sorted([...candidate.clips, parsed.data]),
+      }),
+    );
   },
 });
