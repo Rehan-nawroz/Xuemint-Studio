@@ -3,7 +3,7 @@ import { useStore } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { ClipSection } from './ClipSection.js';
 import { FilmSection } from './FilmSection.js';
-import { TextSection } from './TextSection.js';
+import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
 import { ProjectInfo } from './ProjectInfo.js';
 
@@ -25,6 +25,15 @@ export function Inspector({
     ? undefined
     : selectedTrack.clips.find((clip) => clip.id === selection.clipId);
 
+  if (selectedTrack !== undefined && selectedClip !== undefined && selectedClip.text !== null) {
+    return (
+      <div className="inspector">
+        <TextPanel store={store} track={selectedTrack} clip={selectedClip} onDone={() => store.getState().clearSelection()} />
+        <TrackSection track={selectedTrack} store={store} />
+      </div>
+    );
+  }
+
   return (
     <div className="inspector">
       <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
@@ -32,7 +41,6 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
-          <TextSection clip={selectedClip} store={store} />
           <TrackSection track={selectedTrack} store={store} />
         </>
       )}
