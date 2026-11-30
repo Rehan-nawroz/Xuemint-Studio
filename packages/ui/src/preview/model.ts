@@ -1,4 +1,6 @@
 import {
+  isNeutralGrade,
+  resolveGrade,
   resolveTextStyle,
   type Asset,
   type Clip,
@@ -6,9 +8,15 @@ import {
   type Project,
   type ResolvedTextStyle,
   type Track,
+  type TransitionKind,
 } from '@mintdit/schema';
 
 export type StageCanvas = { width: number; height: number };
+
+export type StageTransition = { kind: TransitionKind; progress: number; slide: number };
+
+/** The picture's box inside its layer after crop and fit, in layer pixels. */
+export type StageVisual = { left: number; top: number; width: number; height: number };
 
 export type StageLayer = {
   clipId: string;
@@ -22,6 +30,15 @@ export type StageLayer = {
   opacity: number;
   volume: number;
   src: string;
+  filter: string | null;
+  tint: string | null;
+  tintOpacity: number;
+  visual: StageVisual;
+  crop: Clip['crop'];
+  flipH: boolean;
+  flipV: boolean;
+  transition: StageTransition | null;
+  frozen: boolean;
 };
 
 export type CaptionCue = {
@@ -65,6 +82,100 @@ function opacityAt(clip: Clip, at: number): number {
   return Math.min(1, Math.max(0, opacity));
 }
 
+function round(value: number): number {
+  return Number(value.toFixed(4));
+}
+
+/* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
+function filterFor(clip: Clip): string | null {
+  const grade = resolveGrade(clip);
+  if (isNeutralGrade(grade)) return null;
+  const parts: string[] = [];
+  if (grade.brightness !== 0) parts.push(`brightness(${round(1 + grade.brightness)})`);
+  if (grade.contrast !== 0) parts.push(`contrast(${round(1 + grade.contrast)})`);
+  if (grade.saturation !== 0) parts.push(`saturate(${round(1 + grade.saturation)})`);
+  return parts.length === 0 ? null : parts.join(' ');
+}
+
+function tintFor(clip: Clip): { color: string | null; opacity: number } {
+  const grade = resolveGrade(clip);
+  if (grade.temperature === 0) return { color: null, opacity: 0 };
+  return {
+    color: grade.temperature > 0 ? '#FF9A3C' : '#4AA3FF',
+    opacity: Math.min(0.32, Math.abs(grade.temperature) * 0.25),
+  };
+}
+
+/**
+ * Crop keeps the layer's box and fits the kept picture into it, exactly as the renderer does:
+ * the largest uniform scale whose kept area still fits, centred on the kept area.
+ */
+function visualFor(clip: Clip, width: number, height: number): StageVisual {
+  const { left, top, right, bottom } = clip.crop;
+  if (left === 0 && top === 0 && right === 0 && bottom === 0) return { left: 0, top: 0, width, height };
+  const keptWidth = 1 - left - right;
+  const keptHeight = 1 - top - bottom;
+  const scale = Math.min(1 / keptWidth, 1 / keptHeight);
+  const centreX = ((left + (1 - right)) / 2) * width;
+  const centreY = ((top + (1 - bottom)) / 2) * height;
+  return {
+    left: width / 2 - scale * centreX,
+    top: height / 2 - scale * centreY,
+    width: width * scale,
+    height: height * scale,
+  };
+}
+
+function transitionAt(
+  clip: Clip,
+  previous: Clip | undefined,
+  at: number,
+): { kind: TransitionKind; progress: number; duration: number; previous: Clip } | null {
+  if (!clip.transition || previous === undefined || previous.text !== null || previous.assetId === null) return null;
+  if (Math.abs(previous.start + previous.duration - clip.start) > 0.001) return null;
+  const duration = Math.min(clip.transition.duration, clip.duration, previous.duration);
+  if (duration < 0.1) return null;
+  const progress = Math.min(1, Math.max(0, (at - clip.start) / duration));
+  return { kind: clip.transition.kind, progress, duration, previous };
+}
+
+function makeLayer(
+  project: Project,
+  canvas: StageCanvas,
+  fit: number,
+  clip: Clip,
+  at: number,
+  frozen: boolean,
+): StageLayer | null {
+  const asset = assetOf(project, clip.assetId);
+  if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
+  const width = project.width * clip.scale * fit;
+  const height = project.height * clip.scale * fit;
+  const tint = tintFor(clip);
+  return {
+    clipId: clip.id,
+    assetId: asset.id,
+    kind: asset.kind,
+    left: (canvas.width - width) * clip.x,
+    top: (canvas.height - height) * clip.y,
+    width,
+    height,
+    rotation: clip.rotation,
+    opacity: opacityAt(clip, at),
+    volume: clip.volume,
+    src: `media/${asset.id}`,
+    filter: filterFor(clip),
+    tint: tint.color,
+    tintOpacity: tint.opacity,
+    visual: visualFor(clip, width, height),
+    crop: clip.crop,
+    flipH: clip.flipH,
+    flipV: clip.flipV,
+    transition: null,
+    frozen,
+  };
+}
+
 /**
  * Pure geometry for one frame. `fit` is the largest scale that puts the whole canvas inside the
  * stage, and `x`/`y` are the clip centre as a fraction of the canvas, exactly like the renderer.
@@ -76,7 +187,8 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
 
   for (const track of project.tracks) {
     if (track.hidden) continue;
-    for (const clip of track.clips) {
+    const ordered = [...track.clips].sort((a, b) => a.start - b.start);
+    for (const [index, clip] of ordered.entries()) {
       if (!active(clip, at)) continue;
       if (clip.text !== null) {
         captions.push({
@@ -97,23 +209,35 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
         continue;
       }
       if (track.kind !== 'video') continue;
-      const asset = assetOf(project, clip.assetId);
-      if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) continue;
-      const width = project.width * clip.scale * fit;
-      const height = project.height * clip.scale * fit;
-      layers.push({
-        clipId: clip.id,
-        assetId: asset.id,
-        kind: asset.kind,
-        left: (canvas.width - width) * clip.x,
-        top: (canvas.height - height) * clip.y,
-        width,
-        height,
-        rotation: clip.rotation,
-        opacity: opacityAt(clip, at),
-        volume: clip.volume,
-        src: `media/${asset.id}`,
-      });
+      const incoming = transitionAt(clip, ordered[index - 1], at);
+      if (
+        incoming !== null &&
+        incoming.kind !== 'fade' &&
+        incoming.progress < 1 &&
+        !layers.some((layer) => layer.clipId === incoming.previous.id)
+      ) {
+        const held = makeLayer(
+          project,
+          canvas,
+          fit,
+          incoming.previous,
+          incoming.previous.start + incoming.previous.duration - 0.001,
+          true,
+        );
+        if (held !== null) layers.push(held);
+      }
+      const layer = makeLayer(project, canvas, fit, clip, at, false);
+      if (layer === null) continue;
+      if (incoming !== null) {
+        layer.transition = {
+          kind: incoming.kind,
+          progress: incoming.progress,
+          slide: incoming.kind === 'slide' ? (canvas.width - layer.left + 24) * (1 - incoming.progress) : 0,
+        };
+        if (incoming.kind !== 'slide') layer.opacity *= incoming.progress;
+        layer.volume *= incoming.progress;
+      }
+      layers.push(layer);
     }
   }
   return { layers, captions };
