@@ -113,6 +113,48 @@ describe('mergeProjects', () => {
     expect(project.tracks[0]).toMatchObject({ hidden: true, caption: { box: true, position: 'top' } });
   });
 
+  it('merges separate text look fields from each side', () => {
+    const textDoc = (): Project =>
+      parseProject({
+        schemaVersion: 2,
+        id: 'prj_abc12345',
+        name: 'Demo',
+        width: 320,
+        height: 180,
+        fps: 10,
+        background: '#0F1F1B',
+        revision: 0,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        assets: [],
+        tracks: [
+          {
+            id: 'trk_c1',
+            kind: 'caption',
+            clips: [{ id: 'clp_t', assetId: null, start: 0, duration: 2, text: { value: 'Hello' } }],
+          },
+        ],
+      });
+    const ours = textDoc();
+    ours.tracks[0]!.clips[0]!.text = { ...ours.tracks[0]!.clips[0]!.text!, bold: true, x: 0.2 };
+    const theirs = textDoc();
+    theirs.tracks[0]!.clips[0]!.text = {
+      ...theirs.tracks[0]!.clips[0]!.text!,
+      italic: true,
+      y: 0.8,
+      animation: 'rise',
+    };
+    const { project, conflicts } = mergeProjects(textDoc(), ours, theirs);
+    expect(conflicts).toEqual([]);
+    expect(project.tracks[0]!.clips[0]!.text).toMatchObject({
+      value: 'Hello',
+      bold: true,
+      italic: true,
+      x: 0.2,
+      y: 0.8,
+      animation: 'rise',
+    });
+  });
+
   it('appends a track the agent added after the ones the person has', () => {
     const theirs = {
       ...makeDoc(),
