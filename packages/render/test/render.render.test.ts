@@ -293,6 +293,58 @@ describe('renderProject', () => {
     expect(tone.duration!).toBeCloseTo(1, 1);
   });
 
+  it('renders a graded, cropped, flipped clip through a dissolve', async () => {
+    const finished = parseProject({
+      schemaVersion: 2,
+      id: 'prj_finish1',
+      name: 'Finish',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      revision: 0,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      assets: [
+        { id: 'ast_red', kind: 'video', path: 'assets/ast_red.mp4', duration: 2, width: 320, height: 180 },
+        { id: 'ast_green', kind: 'image', path: 'assets/ast_green.png', duration: null, width: 320, height: 180 },
+      ],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_red',
+              assetId: 'ast_red',
+              start: 0,
+              duration: 2,
+              look: 'warm',
+              brightness: 0.05,
+              crop: { left: 0.25, top: 0.25, right: 0.25, bottom: 0.25 },
+              flipH: true,
+              flipV: true,
+            },
+            {
+              id: 'clp_green',
+              assetId: 'ast_green',
+              start: 2,
+              duration: 1,
+              transition: { kind: 'dissolve', duration: 0.5 },
+            },
+          ],
+        },
+      ],
+    });
+    const result = await renderProject(finished, { projectDir: dir, outPath: join(dir, 'finish.mp4') });
+    const red = await pixelAt(result.outPath, 0.5);
+    expect(red.r).toBeGreaterThan(190);
+    const blend = await pixelAt(result.outPath, 2.2);
+    expect(blend.r).toBeGreaterThan(80);
+    expect(blend.g).toBeGreaterThan(40);
+    const green = await pixelAt(result.outPath, 2.7);
+    expect(green.g).toBeGreaterThan(90);
+    expect(green.r).toBeLessThan(80);
+  });
   it('leaves nothing behind when an asset is missing', async () => {
     await rm(join(dir, 'assets', 'ast_green.png'));
     await expect(renderProject(project, { projectDir: dir, outPath: join(dir, 'bad.mp4') })).rejects.toMatchObject({
