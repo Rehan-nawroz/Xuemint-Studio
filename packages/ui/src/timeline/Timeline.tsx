@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import type { Clip, Track } from '@mintdit/schema';
+import type { Asset, Clip, Track } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
 import { TIMELINE_BASE_PPS, TIMELINE_HEADER_WIDTH, timelineLayout } from './model.js';
+import { draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';
+import { trackKindForAsset } from '../media/media-fit.js';
 import { useClipDrag } from './useClipDrag.js';
 import { ClipView } from './ClipView.js';
 import { TrackHeader } from './TrackHeader.js';
@@ -18,11 +20,13 @@ export function Timeline({
   trackHeight = DEFAULT_ROW_HEIGHT,
   onTrackMenu,
   onEmptyMenu,
+  onAssetDrop,
 }: {
   store: StoreApi<EditorState>;
   trackHeight?: number;
   onTrackMenu?: (trackId: string, x: number, y: number) => void;
   onEmptyMenu?: (x: number, y: number) => void;
+  onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
@@ -30,6 +34,7 @@ export function Timeline({
   const zoom = useStore(store, (state) => state.zoom);
   const seek = useStore(store, (state) => state.seek);
   const [width, setWidth] = useState(900);
+  const [drop, setDrop] = useState<{ trackId: string; start: number } | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
 
@@ -68,6 +73,17 @@ export function Timeline({
   };
   const drag = useClipDrag(project ?? ({ tracks: [], assets: [] } as never), view, store, trackAt);
 
+  const dropTarget = (event: ReactDragEvent<HTMLElement>, track: Track): { start: number } | null => {
+    if (project === null || onAssetDrop === undefined) return null;
+    const kind = draggedAssetKind(Array.from(event.dataTransfer.types));
+    const rect = body.current?.getBoundingClientRect();
+    if (kind === null || track.kind !== kind || track.locked || rect === undefined) return null;
+    const offset = event.clientX - rect.left - HEADER_WIDTH;
+    if (offset < 0) return null;
+    const snapped = Math.round((offset / pixelsPerSecond) * project.fps) / project.fps;
+    return { start: snapped };
+  };
+
   if (project === null) return null;
   const layout = timelineLayout(project, view);
   const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
@@ -82,13 +98,35 @@ export function Timeline({
               const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
               return (
               <div
-                className="timeline__row"
+                className={`timeline__row${drop?.trackId === track.id ? ' timeline__row--drop' : ''}`}
                 key={track.id}
                 style={{ top: index * trackHeight, height: trackHeight }}
                 onContextMenu={(event) => {
                   if (event.target instanceof Element && event.target.closest('.track-header') !== null) return;
                   event.preventDefault();
                   onEmptyMenu?.(event.clientX, event.clientY);
+                }}
+                onDragOver={(event) => {
+                  const target = dropTarget(event, track);
+                  if (target === null) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'copy';
+                  setDrop({ trackId: track.id, start: target.start });
+                }}
+                onDragLeave={(event) => {
+                  const next = event.relatedTarget;
+                  if (next instanceof Node && event.currentTarget.contains(next)) return;
+                  setDrop((current) => (current?.trackId === track.id ? null : current));
+                }}
+                onDrop={(event) => {
+                  const target = dropTarget(event, track);
+                  if (target === null) return;
+                  event.preventDefault();
+                  setDrop(null);
+                  const assetId = draggedAssetId(event.dataTransfer);
+                  const asset = assetId === null ? undefined : project.assets.find((candidate) => candidate.id === assetId);
+                  if (asset === undefined || trackKindForAsset(asset) !== track.kind) return;
+                  onAssetDrop?.(asset, track.id, target.start);
                 }}
               >
                 <TrackHeader
@@ -98,6 +136,13 @@ export function Timeline({
                   height={trackHeight}
                   onMenu={(x, y) => onTrackMenu?.(track.id, x, y)}
                 />
+                {drop?.trackId === track.id ? (
+                  <div
+                    className="timeline__drop-line"
+                    style={{ left: HEADER_WIDTH + drop.start * pixelsPerSecond }}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {layout.rows[index]!.clips.map((box) => {
                   const clip = clips.get(box.clipId);
                   return clip === undefined ? null : (

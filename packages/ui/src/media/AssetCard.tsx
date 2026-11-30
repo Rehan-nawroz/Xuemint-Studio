@@ -1,5 +1,6 @@
 import type { Asset } from '@mintdit/schema';
 import { Icon } from '../components/Icon.js';
+import { ASSET_DRAG_TEXT, assetDragType } from './asset-drag.js';
 
 export function AssetCard({
   asset,
@@ -16,7 +17,17 @@ export function AssetCard({
 }) {
   const name = asset.path.split('/').at(-1) ?? asset.id;
   return (
-    <article className="asset-card" data-testid="asset-card" aria-label={name}>
+    <article
+      className="asset-card"
+      data-testid="asset-card"
+      aria-label={name}
+      draggable={!disabled}
+      onDragStart={(event) => {
+        event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
+        event.dataTransfer.setData(ASSET_DRAG_TEXT, `mintdit:${asset.id}`);
+        event.dataTransfer.effectAllowed = 'copy';
+      }}
+    >
       {asset.kind === 'audio' ? (
         <div className="asset-card__icon" aria-hidden="true"><Icon name="volume" size={18} /></div>
       ) : (
@@ -25,6 +36,7 @@ export function AssetCard({
           src={`api/projects/${encodeURIComponent(dir)}/assets/${asset.id}/thumb`}
           alt=""
           loading="lazy"
+          draggable={false}
         />
       )}
       <div className="asset-card__body">

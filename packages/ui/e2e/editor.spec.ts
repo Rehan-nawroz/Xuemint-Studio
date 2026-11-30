@@ -64,6 +64,48 @@ test('keeps a long timeline inside the window', async ({ page }) => {
   expect(layout.timeline?.width).toBeGreaterThan(400);
 });
 
+test('asks how dragged media should fit the project', async ({ page }) => {
+  await page.goto(baseUrlWithToken);
+  await page.locator('.start').getByRole('button', { name: 'New film' }).click();
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.locator('.dock--stage .dock__meta')).toContainText('1920 × 1080 · 25 fps');
+
+  await page.getByTestId('media-input').setInputFiles(TONE);
+  const card = page.getByTestId('asset-card');
+  await expect(card).toHaveCount(1);
+  const row = page.locator('.timeline__row').first();
+  const clips = page.getByTestId(/^clip-/);
+  const fit = page.getByRole('dialog', { name: 'Mintdit Studio' });
+
+  await card.dragTo(row, { targetPosition: { x: 400, y: 28 } });
+  await expect(fit).toBeVisible();
+  await expect(fit).toContainText("This video's resolution or frame rate doesn't match the project settings");
+  await expect(fit.getByRole('button', { name: /320 × 180 · 30 fps/ })).toBeVisible();
+  await fit.getByLabel("Don't show this again").check();
+  await fit.getByRole('button', { name: 'Close' }).click();
+  await expect(fit).toBeHidden();
+  await expect(clips).toHaveCount(1);
+  await expect(page.locator('.dock--stage .dock__meta')).toContainText('1920 × 1080 · 25 fps');
+
+  await card.dragTo(row, { targetPosition: { x: 700, y: 28 } });
+  await expect(fit).toBeHidden();
+  await expect(clips).toHaveCount(2);
+
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await expect(page.locator('.editor')).toBeVisible();
+  await card.dragTo(row, { targetPosition: { x: 400, y: 28 } });
+  await expect(fit).toBeVisible();
+  await fit.getByRole('button', { name: /320 × 180 · 30 fps/ }).click();
+  await expect(fit).toBeHidden();
+  await expect(clips).toHaveCount(3);
+  await expect(page.locator('.dock--stage .dock__meta')).toContainText('320 × 180 · 30 fps');
+
+  await card.dragTo(row, { targetPosition: { x: 900, y: 28 } });
+  await expect(fit).toBeHidden();
+  await expect(clips).toHaveCount(4);
+});
+
 test('imports, edits and renders a film', async ({ page }) => {
   await page.goto(baseUrlWithToken);
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);

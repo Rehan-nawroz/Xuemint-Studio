@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { durationOf, newId, type Track } from '@mintdit/schema';
+import { durationOf, newId, type Asset, type Track } from '@mintdit/schema';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
@@ -23,6 +23,7 @@ export function TimelineDock({
   onRedo,
   onAddTitle,
   onImportMedia,
+  onAssetDrop,
 }: {
   store: StoreApi<EditorState>;
   onSplit?: () => void;
@@ -31,6 +32,7 @@ export function TimelineDock({
   onRedo?: () => void;
   onAddTitle?: () => void;
   onImportMedia?: () => void;
+  onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
@@ -165,6 +167,7 @@ export function TimelineDock({
         trackHeight={HEIGHTS[height]}
         onTrackMenu={(trackId, x, y) => openAt(x, y, trackId)}
         onEmptyMenu={(x, y) => openAt(x, y)}
+        onAssetDrop={onAssetDrop}
       />
       {menu === null ? null : (
         <FlyoutMenu

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Asset } from '@mintdit/schema';
 import { MediaMismatchDialog } from '../src/media/MediaMismatchDialog.js';
+import { ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO, draggedAssetKind, draggedAssetId } from '../src/media/asset-drag.js';
 import {
   buildMediaInsert,
   matchProjectOps,
@@ -67,6 +68,13 @@ describe('media fit', () => {
     const project = makeProject();
     expect(nextFreeStart(project.tracks[0]!, 1, 3)).toBe(2);
     expect(nextFreeStart(project.tracks[0]!, 5, 3)).toBe(5);
+  });
+
+  it('reads the media kind from the drag type during dragover', () => {
+    expect(draggedAssetKind([ASSET_DRAG_VIDEO, 'text/plain'])).toBe('video');
+    expect(draggedAssetKind([ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO])).toBe('audio');
+    expect(draggedAssetKind(['text/plain'])).toBeNull();
+    expect(draggedAssetId({ getData: (type) => (type === 'text/plain' ? 'mintdit:ast_a' : '') })).toBe('ast_a');
   });
 });
 

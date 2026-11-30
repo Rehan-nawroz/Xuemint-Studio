@@ -625,6 +625,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                 onRedo={() => void store.getState().redo()}
                 onAddTitle={addTitle}
                 onImportMedia={importMedia}
+                onAssetDrop={(asset, trackId, start) => requestMedia(asset, { trackId, start })}
               />
             </section>
           </main>
