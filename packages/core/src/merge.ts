@@ -80,6 +80,42 @@ function mergeKeyed<T extends Keyed>(
   return merged;
 }
 
+function mergeOptional<T extends object>(
+  target: T,
+  keys: readonly (keyof T & string)[],
+  base: T,
+  ours: T,
+  theirs: T,
+  path: string,
+  conflicts: Conflict[],
+): T {
+  const record = target as Record<string, unknown>;
+  for (const key of keys) {
+    const value = mergeScalar(base[key] as unknown, ours[key] as unknown, theirs[key] as unknown, `${path}/${key}`, conflicts);
+    if (value === undefined) delete record[key];
+    else record[key] = value;
+  }
+  return target;
+}
+
+const TEXT_OPTIONAL = [
+  'fontFamily',
+  'bold',
+  'italic',
+  'underline',
+  'letterSpacing',
+  'outlineColor',
+  'outlineWidth',
+  'shadow',
+  'shadowColor',
+  'box',
+  'boxColor',
+  'boxOpacity',
+  'x',
+  'y',
+  'animation',
+] as const;
+
 function mergeText(
   base: ClipText | null,
   ours: ClipText | null,
@@ -89,12 +125,13 @@ function mergeText(
 ): ClipText | null {
   /* Adding or removing the whole block is one change; only a block on both sides is merged field by field. */
   if (!base || !ours || !theirs) return mergeScalar(base, ours, theirs, path, conflicts);
-  return {
+  const merged: ClipText = {
     value: mergeScalar(base.value, ours.value, theirs.value, `${path}/value`, conflicts),
     align: mergeScalar(base.align, ours.align, theirs.align, `${path}/align`, conflicts),
     fontSize: mergeScalar(base.fontSize, ours.fontSize, theirs.fontSize, `${path}/fontSize`, conflicts),
     color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
   };
+  return mergeOptional(merged, TEXT_OPTIONAL, base, ours, theirs, path, conflicts);
 }
 
 function mergeCaption(
@@ -106,7 +143,7 @@ function mergeCaption(
 ): CaptionStyle | null {
   /* Adding or removing the whole block is one change; only a block on both sides is merged field by field. */
   if (!base || !ours || !theirs) return mergeScalar(base, ours, theirs, path, conflicts);
-  return {
+  const merged: CaptionStyle = {
     fontFamily: mergeScalar(base.fontFamily, ours.fontFamily, theirs.fontFamily, `${path}/fontFamily`, conflicts),
     fontSize: mergeScalar(base.fontSize, ours.fontSize, theirs.fontSize, `${path}/fontSize`, conflicts),
     color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
@@ -117,7 +154,14 @@ function mergeCaption(
     margin: mergeScalar(base.margin, ours.margin, theirs.margin, `${path}/margin`, conflicts),
     box: mergeScalar(base.box, ours.box, theirs.box, `${path}/box`, conflicts),
     boxColor: mergeScalar(base.boxColor, ours.boxColor, theirs.boxColor, `${path}/boxColor`, conflicts),
+    bold: mergeScalar(base.bold, ours.bold, theirs.bold, `${path}/bold`, conflicts),
+    italic: mergeScalar(base.italic, ours.italic, theirs.italic, `${path}/italic`, conflicts),
+    underline: mergeScalar(base.underline, ours.underline, theirs.underline, `${path}/underline`, conflicts),
+    letterSpacing: mergeScalar(base.letterSpacing, ours.letterSpacing, theirs.letterSpacing, `${path}/letterSpacing`, conflicts),
+    shadowColor: mergeScalar(base.shadowColor, ours.shadowColor, theirs.shadowColor, `${path}/shadowColor`, conflicts),
+    boxOpacity: mergeScalar(base.boxOpacity, ours.boxOpacity, theirs.boxOpacity, `${path}/boxOpacity`, conflicts),
   };
+  return merged;
 }
 
 function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts: Conflict[]): Clip {
