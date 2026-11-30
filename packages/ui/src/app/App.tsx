@@ -121,6 +121,15 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
 
   const clip = project === null ? undefined : clipFor(project, selection, playhead);
   const clipTrack = project !== null && clip !== undefined ? trackOf(project, clip.id) : undefined;
+  const selectedTextId =
+    project === null || selection === null
+      ? null
+      : project.tracks
+          .find((track) => track.id === selection.trackId)
+          ?.clips.find((candidate) => candidate.id === selection.clipId && candidate.text !== null)?.id ?? null;
+  useEffect(() => {
+    if (selectedTextId !== null) setSideTab('inspector');
+  }, [selectedTextId]);
   const locked = clipTrack?.locked === true;
   const canSplit = clip !== undefined && !locked && playhead > clip.start && playhead < clip.start + clip.duration;
   const canDelete = clip !== undefined && !locked;
