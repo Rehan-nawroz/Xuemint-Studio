@@ -31,11 +31,11 @@ export function ClipView({
   const left = box.left + (own?.mode === 'start' ? own.dx : deltaPx);
   return (
     <div
-      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}`}
+      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}`}
       data-testid={`clip-${box.clipId}`}
       role="group"
       tabIndex={0}
-      aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}`}
+      aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
       style={{ left, width }}
       onPointerDown={(event) => down(event, clip, track)}
       onPointerMove={move}
@@ -56,6 +56,11 @@ export function ClipView({
         disabled={track.locked}
         onPointerDown={(event) => down(event, clip, track, 'start')}
       />
+      {clip.transition ? (
+        <span className="clip__transition" data-kind={clip.transition.kind} title={`${clip.transition.kind} transition in`} aria-hidden="true">
+          {clip.transition.kind.slice(0, 1).toUpperCase()}
+        </span>
+      ) : null}
       {box.selected ? <span className="clip__mark" aria-hidden="true"><Icon name="check" size={9} /></span> : null}
       <span className="clip__label">{box.label}</span>
       {track.locked ? <span className="clip__lock" aria-hidden="true"><Icon name="lock" size={9} /></span> : null}
