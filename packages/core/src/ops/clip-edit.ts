@@ -1,4 +1,12 @@
-import { ClipSchema, ClipTextSchema, MintditError, newId, type Clip, type ClipText } from '@mintdit/schema';
+import {
+  ClipSchema,
+  ClipTextSchema,
+  ClipTextStyleSchema,
+  MintditError,
+  newId,
+  type Clip,
+  type ClipText,
+} from '@mintdit/schema';
 import { z } from 'zod';
 import {
   assertClipFitsTrack,
@@ -11,8 +19,6 @@ import {
 } from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
-
-const COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 function sorted(clips: Clip[]): Clip[] {
   return [...clips].sort((a, b) => a.start - b.start);
@@ -156,10 +162,13 @@ export const clipSplit = defineOp<ClipSplitArgs>({
 export const clipSetTextArgs = z
   .object({
     clipId: z.string().min(1),
-    value: z.string(),
-    align: z.enum(['left', 'center', 'right']).optional(),
-    fontSize: z.number().finite().positive().max(400).optional(),
-    color: z.string().regex(COLOR).optional(),
+    value: z.string().max(1500),
+    ...ClipTextStyleSchema.shape,
+    /** Clear one axis of free placement without touching the rest of the look. */
+    x: z.number().finite().min(0).max(1).nullable().optional(),
+    y: z.number().finite().min(0).max(1).nullable().optional(),
+    /** Drop every style override and return the layer to its untracked defaults. */
+    resetStyle: z.boolean().optional(),
   })
   .strict();
 
@@ -167,7 +176,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
-  description: 'Rewrite the words of a text clip, and optionally its alignment, size or colour.',
+  description: 'Rewrite the words of a text clip and change its look, placement or animation.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -179,10 +188,34 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
         clipId: clip.id,
       });
     }
-    const merged: ClipText = { ...clip.text, value: args.value };
-    if (args.align !== undefined) merged.align = args.align;
-    if (args.fontSize !== undefined) merged.fontSize = args.fontSize;
-    if (args.color !== undefined) merged.color = args.color;
+
+    let merged: ClipText;
+    if (args.resetStyle === true) {
+      merged = { value: args.value, align: 'center', fontSize: 48, color: '#FFFFFF' };
+    } else {
+      merged = { ...clip.text, value: args.value };
+      if (args.align !== undefined) merged.align = args.align;
+      if (args.fontFamily !== undefined) merged.fontFamily = args.fontFamily;
+      if (args.fontSize !== undefined) merged.fontSize = args.fontSize;
+      if (args.color !== undefined) merged.color = args.color;
+      if (args.bold !== undefined) merged.bold = args.bold;
+      if (args.italic !== undefined) merged.italic = args.italic;
+      if (args.underline !== undefined) merged.underline = args.underline;
+      if (args.letterSpacing !== undefined) merged.letterSpacing = args.letterSpacing;
+      if (args.outlineColor !== undefined) merged.outlineColor = args.outlineColor;
+      if (args.outlineWidth !== undefined) merged.outlineWidth = args.outlineWidth;
+      if (args.shadow !== undefined) merged.shadow = args.shadow;
+      if (args.shadowColor !== undefined) merged.shadowColor = args.shadowColor;
+      if (args.box !== undefined) merged.box = args.box;
+      if (args.boxColor !== undefined) merged.boxColor = args.boxColor;
+      if (args.boxOpacity !== undefined) merged.boxOpacity = args.boxOpacity;
+      if (args.animation !== undefined) merged.animation = args.animation;
+      if (args.x === null) delete merged.x;
+      else if (args.x !== undefined) merged.x = args.x;
+      if (args.y === null) delete merged.y;
+      else if (args.y !== undefined) merged.y = args.y;
+    }
+
     const parsed = ClipTextSchema.safeParse(merged);
     if (!parsed.success) {
       throw new MintditError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
