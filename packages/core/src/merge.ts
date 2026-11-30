@@ -181,6 +181,16 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     opacity: mergeScalar(base.opacity, ours.opacity, theirs.opacity, `${path}/opacity`, conflicts),
     fadeIn: mergeScalar(base.fadeIn, ours.fadeIn, theirs.fadeIn, `${path}/fadeIn`, conflicts),
     fadeOut: mergeScalar(base.fadeOut, ours.fadeOut, theirs.fadeOut, `${path}/fadeOut`, conflicts),
+    look: mergeScalar(base.look, ours.look, theirs.look, `${path}/look`, conflicts),
+    lookStrength: mergeScalar(base.lookStrength, ours.lookStrength, theirs.lookStrength, `${path}/lookStrength`, conflicts),
+    brightness: mergeScalar(base.brightness, ours.brightness, theirs.brightness, `${path}/brightness`, conflicts),
+    contrast: mergeScalar(base.contrast, ours.contrast, theirs.contrast, `${path}/contrast`, conflicts),
+    saturation: mergeScalar(base.saturation, ours.saturation, theirs.saturation, `${path}/saturation`, conflicts),
+    temperature: mergeScalar(base.temperature, ours.temperature, theirs.temperature, `${path}/temperature`, conflicts),
+    crop: mergeScalar(base.crop, ours.crop, theirs.crop, `${path}/crop`, conflicts),
+    flipH: mergeScalar(base.flipH, ours.flipH, theirs.flipH, `${path}/flipH`, conflicts),
+    flipV: mergeScalar(base.flipV, ours.flipV, theirs.flipV, `${path}/flipV`, conflicts),
+    transition: mergeScalar(base.transition, ours.transition, theirs.transition, `${path}/transition`, conflicts),
   };
 }
 
