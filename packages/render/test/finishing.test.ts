@@ -1,0 +1,100 @@
+import { expect, it } from 'vitest';
+import { compile } from '../src/index.js';
+import { makeProject } from './fixtures.js';
+
+const picture = { id: 'ast_a', kind: 'video' as const, path: 'assets/ast_a.mp4', duration: 4, width: 320, height: 180, hasAudio: true };
+
+function oneClip(patch: Record<string, unknown> = {}) {
+  return makeProject({
+    assets: [picture],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [{ id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, ...patch }],
+      },
+    ],
+  });
+}
+
+function pair(transition: { kind: 'dissolve' | 'fade' | 'slide'; duration: number }) {
+  return makeProject({
+    assets: [picture],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [
+          { id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null },
+          { id: 'clp_b', assetId: 'ast_a', start: 2, duration: 2, in: 2, speed: 1, volume: 1, text: null, transition },
+        ],
+      },
+    ],
+  });
+}
+
+function graph(project: ReturnType<typeof oneClip>): string {
+  return compile(project, { projectDir: 'C:/p' }).filterComplex;
+}
+
+it('adds no finishing filters when every control is neutral', () => {
+  const filters = graph(oneClip());
+  expect(filters).not.toContain('eq=');
+  expect(filters).not.toContain('colorbalance=');
+  expect(filters).not.toContain('crop=');
+  expect(filters).not.toContain('hflip');
+  expect(filters).not.toContain('vflip');
+  expect(filters).not.toContain('tpad=');
+});
+
+it('maps a named look and its strength onto the colour chain', () => {
+  const filters = graph(oneClip({ look: 'warm' }));
+  expect(filters).toContain('eq=brightness=0.02:contrast=1.02:saturation=1.06');
+  expect(filters).toContain('colorbalance=rm=0.0525:bm=-0.0525');
+  expect(graph(oneClip({ look: 'warm', lookStrength: 0.5 }))).toContain('eq=brightness=0.01:contrast=1.01:saturation=1.03');
+});
+
+it('folds the manual grade and temperature into one chain', () => {
+  const filters = graph(oneClip({ brightness: 0.1, contrast: 0.2, saturation: -0.3, temperature: 0.4 }));
+  expect(filters).toContain('eq=brightness=0.1:contrast=1.2:saturation=0.7');
+  expect(filters).toContain('colorbalance=rm=0.06:bm=-0.06');
+});
+
+it('fits, crops and fits again so a crop zooms the kept picture', () => {
+  const filters = graph(oneClip({ crop: { left: 0.1, top: 0.2, right: 0.3, bottom: 0.1 } }));
+  expect(filters).toContain('crop=w=iw*0.6:h=ih*0.7:x=iw*0.1:y=ih*0.2');
+  expect(filters.split('scale=320:180:force_original_aspect_ratio=decrease')).toHaveLength(3);
+  expect(filters.split('pad=320:180:(ow-iw)/2:(oh-ih)/2:color=black@0')).toHaveLength(3);
+});
+
+it('flips before the crop and the fit', () => {
+  const filters = graph(oneClip({ flipH: true, flipV: true }));
+  expect(filters).toContain('format=rgba,hflip,vflip,scale=320:180');
+});
+
+it('holds the outgoing last frame through a dissolve and fades both sides of the cut', () => {
+  const filters = graph(pair({ kind: 'dissolve', duration: 1 }));
+  expect(filters).toContain('tpad=stop_mode=clone:stop_duration=1');
+  expect(filters).toContain('fade=t=in:st=2:d=1:alpha=1');
+  expect(filters).toContain('afade=t=out:st=1:d=1');
+  expect(filters).toContain('afade=t=in:st=0:d=1');
+});
+
+it('fades in from the background without holding the outgoing frame', () => {
+  const filters = graph(pair({ kind: 'fade', duration: 1 }));
+  expect(filters).not.toContain('tpad=');
+  expect(filters).toContain('fade=t=in:st=2:d=1:alpha=1');
+});
+
+it('slides the incoming clip over the held outgoing frame', () => {
+  const filters = graph(pair({ kind: 'slide', duration: 1 }));
+  expect(filters).toContain('tpad=stop_mode=clone:stop_duration=1');
+  expect(filters).not.toContain('fade=t=in:st=2');
+  expect(filters).toContain('+(1-(t-2)/1)*main_w');
+});
+
+it('clamps a transition that no longer fits either clip', () => {
+  const filters = graph(pair({ kind: 'dissolve', duration: 4 }));
+  expect(filters).toContain('tpad=stop_mode=clone:stop_duration=2');
+  expect(filters).toContain('fade=t=in:st=2:d=2:alpha=1');
+});
