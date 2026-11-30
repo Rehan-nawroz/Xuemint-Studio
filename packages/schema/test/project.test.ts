@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest';
-import { MintditError, SCHEMA_VERSION, durationOf, newId, parseProject, serializeProject } from '../src/index.js';
+import {
+  MintditError,
+  SCHEMA_VERSION,
+  durationOf,
+  newId,
+  parseProject,
+  resolveTextStyle,
+  serializeProject,
+} from '../src/index.js';
 
 const doc = {
   schemaVersion: SCHEMA_VERSION,
@@ -39,6 +47,59 @@ it('fills defaults for speed, volume, text, placement and fades', () => {
     fadeOut: 0,
   });
   expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
+});
+
+it('fills text look defaults and folds a clip over its track', () => {
+  const project = parseProject({
+    ...doc,
+    tracks: [
+      {
+        id: 'trk_c1',
+        kind: 'caption',
+        caption: { fontFamily: 'Georgia', fontSize: 60, bold: true },
+        clips: [
+          { id: 'clp_c', assetId: null, start: 0, duration: 2, text: { value: 'Hello' } },
+          {
+            id: 'clp_d',
+            assetId: null,
+            start: 3,
+            duration: 2,
+            text: {
+              value: 'Free',
+              align: 'left',
+              fontSize: 72,
+              color: '#FF0000',
+              x: 0.25,
+              y: 0.8,
+              animation: 'rise',
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const [plain, styled] = project.tracks[0]!.clips;
+  expect(plain!.text).toMatchObject({ value: 'Hello', align: 'center', fontSize: 48, color: '#FFFFFF' });
+  expect(plain!.text).not.toHaveProperty('fontFamily');
+  expect(plain!.text).not.toHaveProperty('bold');
+  expect(resolveTextStyle(project.tracks[0]!, plain!)).toMatchObject({
+    fontFamily: 'Georgia',
+    fontSize: 48,
+    color: '#FFFFFF',
+    bold: true,
+    x: null,
+    y: null,
+    animation: 'none',
+  });
+  expect(resolveTextStyle(project.tracks[0]!, styled!)).toMatchObject({
+    fontFamily: 'Georgia',
+    fontSize: 72,
+    color: '#FF0000',
+    bold: true,
+    x: 0.25,
+    y: 0.8,
+    animation: 'rise',
+  });
 });
 
 it('round-trips through serialize and parse', () => {
