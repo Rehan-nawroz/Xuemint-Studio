@@ -1,12 +1,21 @@
-import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
+import { useStore } from 'zustand';
 import type { EditorState } from '../store/editor.js';
-import { FilmSection } from './FilmSection.js';
 import { ClipSection } from './ClipSection.js';
+import { FilmSection } from './FilmSection.js';
 import { TextSection } from './TextSection.js';
 import { TrackSection } from './TrackSection.js';
+import { ProjectInfo } from './ProjectInfo.js';
 
-export function Inspector({ store }: { store: StoreApi<EditorState> }) {
+export function Inspector({
+  store,
+  dir = '',
+  onSettings,
+}: {
+  store: StoreApi<EditorState>;
+  dir?: string;
+  onSettings?: () => void;
+}) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   if (project === null) return null;
@@ -18,6 +27,7 @@ export function Inspector({ store }: { store: StoreApi<EditorState> }) {
 
   return (
     <div className="inspector">
+      <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
       <FilmSection project={project} store={store} />
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>

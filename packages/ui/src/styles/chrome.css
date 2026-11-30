@@ -44,6 +44,22 @@
 .menubar__arrow { justify-self: end; color: var(--faint); transform: rotate(-90deg); }
 .menubar__separator { height: 1px; margin: 4px 6px; background: var(--line); }
 
+/* Point-anchored menu used by timeline and track surfaces. */
+.popmenu { position: fixed; z-index: 120; min-width: 232px; padding: 5px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow); }
+.popmenu__list { display: grid; gap: 1px; min-width: 0; }
+.popmenu__row { position: relative; }
+.popmenu__action { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; gap: 7px; width: 100%; height: 29px; padding: 0 8px; border-radius: var(--radius); color: var(--text-soft); font-size: 12px; text-align: left; white-space: nowrap; }
+.popmenu__action:hover:not(:disabled), .popmenu__action:focus-visible, .popmenu__action--open { background: var(--accent-soft); color: var(--text); }
+.popmenu__action:disabled { color: var(--faint); opacity: 0.5; cursor: default; }
+.popmenu__action kbd { color: var(--faint); font: 10px/1 var(--font-mono); }
+.popmenu__check { display: grid; place-items: center; color: var(--accent-ink); }
+.popmenu__label { overflow: hidden; text-overflow: ellipsis; }
+.popmenu__arrow { color: var(--faint); transform: rotate(-90deg); }
+.popmenu__separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.popmenu__sub { position: absolute; top: -6px; left: calc(100% + 6px); z-index: 1; }
+.popmenu__sub .popmenu__list { min-width: 168px; padding: 5px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow); }
+.popmenu--flip .popmenu__sub { left: auto; right: calc(100% + 6px); }
+
 .toolbar {
   display: flex; flex: 0 0 44px; align-items: center; gap: 3px;
   padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--surface);

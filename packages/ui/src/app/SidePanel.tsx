@@ -22,11 +22,13 @@ export function SidePanel({
   dir,
   tab,
   onTabChange,
+  onSettings,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
   tab: SideTab;
   onTabChange: (tab: SideTab) => void;
+  onSettings?: () => void;
 }) {
   const active = TABS.find((entry) => entry.id === tab) ?? TABS[0]!;
   return (
@@ -53,7 +55,7 @@ export function SidePanel({
         id={`panel-${active.id}`}
         aria-label={active.label}
       >
-        {tab === 'inspector' ? <Inspector store={store} /> : null}
+        {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
         {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
         {tab === 'history' ? <HistoryPanel store={store} /> : null}
         <div className="side-panel__pane" hidden={tab !== 'chat'}>

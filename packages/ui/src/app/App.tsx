@@ -16,7 +16,8 @@ import { Settings } from '../pages/Settings.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { Transport } from '../preview/Transport.js';
-import { Timeline } from '../timeline/Timeline.js';
+import { TimelineDock } from '../timeline/TimelineDock.js';
+import { addTitleOps } from '../timeline/add-title.js';
 import { fitTimelineZoom } from '../timeline/model.js';
 import { useHashRoute } from './useHashRoute.js';
 import { StatusBar } from './StatusBar.js';
@@ -78,8 +79,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
-  const [safeZones, setSafeZones] = useState(true);
-  const [grid, setGrid] = useState(true);
+  const [safeZones, setSafeZones] = useState(false);
+  const [grid, setGrid] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const { theme, toggle } = useTheme();
 
@@ -115,7 +116,6 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const canDelete = clip !== undefined && !locked;
   const canPaste = project !== null && clipboard !== null && pasteTrackFor(project, clipboard.trackId, clipboard.clip) !== undefined;
   const canCloseGap = project !== null && clip !== undefined && !locked && closeGapOps(project, clip.id).length > 0;
-  const duration = project === null ? 0 : durationOf(project);
   const clips = project?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
 
   function currentSelection(): { clip: Clip; trackId: string } | null {
@@ -138,6 +138,17 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     const track = trackOf(store.getState().project!, found.clip.id);
     if (track?.locked === true) return;
     void store.getState().apply([{ op: 'clip.remove', args: { clipId: found.clip.id } }]);
+  }
+
+  function addTitle(): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    const placement = addTitleOps(state.project, state.playhead);
+    void state.apply(placement.ops).then((saved) => {
+      if (!saved) return;
+      state.select(placement.trackId, placement.clipId);
+      setSideTab('inspector');
+    });
   }
 
   function play(): void {
@@ -494,6 +505,15 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Icon name="trash" />
           <span className="toolbar__label">Delete</span>
         </button>
+        <span className="toolbar__divider" aria-hidden="true" />
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={addTitle} title="Add title at the playhead">
+          <Icon name="text" />
+          <span className="toolbar__label">Text</span>
+        </button>
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title="Add audio from this computer">
+          <Icon name="music" />
+          <span className="toolbar__label">Audio</span>
+        </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title="Import media">
           <Icon name="import" />
           <span className="toolbar__label">Import</span>
@@ -536,32 +556,29 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   <span className="dock__meta">{project.width} × {project.height} · {project.fps} fps</span>
                 </header>
                 <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
-                <Transport store={store} />
+                <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
               </section>
               <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
-                <SidePanel store={store} dir={dir} tab={sideTab} onTabChange={setSideTab} />
+                <SidePanel
+                  store={store}
+                  dir={dir}
+                  tab={sideTab}
+                  onTabChange={setSideTab}
+                  onSettings={() => setDialog('settings')}
+                />
               </aside>
             </div>
             <section className="timeline-dock" data-testid="timeline-placeholder" aria-label="Timeline dock">
               <ConflictBanner store={store} />
-              <header className="timeline-head">
-                <div className="timeline-head__title">
-                  <Icon name="split" size={13} />
-                  <h2>Timeline</h2>
-                  <span>{project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}</span>
-                </div>
-                <span className="timeline-head__time">{duration.toFixed(1)}s</span>
-                <div className="timeline-head__zoom" aria-label="Timeline zoom">
-                  <button type="button" className="icon-button" aria-label="Zoom out" onClick={() => store.getState().setZoom(zoom / 1.25)}>
-                    <Icon name="minus" />
-                  </button>
-                  <span>{Math.round(zoom * 100)}%</span>
-                  <button type="button" className="icon-button" aria-label="Zoom in" onClick={() => store.getState().setZoom(zoom * 1.25)}>
-                    <Icon name="plus" />
-                  </button>
-                </div>
-              </header>
-              <Timeline store={store} />
+              <TimelineDock
+                store={store}
+                onSplit={split}
+                onDelete={remove}
+                onUndo={() => void store.getState().undo()}
+                onRedo={() => void store.getState().redo()}
+                onAddTitle={addTitle}
+                onImportMedia={importMedia}
+              />
             </section>
           </main>
           <StatusBar

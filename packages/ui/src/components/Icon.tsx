@@ -125,7 +125,34 @@ const ICONS = {
       <path d="M8 7.2v4M8 4.9h.01" />
     </>
   ),
-  clock: <path d="M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8ZM8 4.4V8l2.8 1.9" />
+  clock: <path d="M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8ZM8 4.4V8l2.8 1.9" />,
+  cursor: <path d="M3.2 2.2 12.4 8l-4.1 1.1-1.7 4Z" />,
+  text: (
+    <>
+      <path d="M3 4V2.6h10V4M8 2.8v10.4M6.1 13.4h3.8" />
+    </>
+  ),
+  music: (
+    <>
+      <path d="M6.2 11.5V4.2l6.2-1.4v7.1" />
+      <circle cx="4.4" cy="12" r="1.8" />
+      <circle cx="10.6" cy="10.4" r="1.8" />
+    </>
+  ),
+  menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
+  fit: <path d="M2.2 5.7V2.2h3.5M10.3 2.2h3.5v3.5M13.8 10.3v3.5h-3.5M5.7 13.8H2.2v-3.5" />,
+  snapshot: (
+    <>
+      <path d="M2 5.2h2.5L6 3.4h4l1.5 1.8H14v7.6H2z" />
+      <circle cx="8" cy="8.7" r="2.1" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M5.2 3.6h8.4M5.2 8h8.4M5.2 12.4h8.4" />
+      <path d="M2.4 3.6h.01M2.4 8h.01M2.4 12.4h.01" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

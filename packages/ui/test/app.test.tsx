@@ -55,7 +55,7 @@ describe('App routes', () => {
   it('opens the editor shell for a project route', async () => {
     window.location.hash = '#/p/trip';
     render(<App client={client()} />);
-    expect(await screen.findByText('Trip')).toBeInTheDocument();
+    expect((await screen.findAllByText('Trip')).length).toBeGreaterThan(0);
     expect(screen.getByTestId('media-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('stage-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-placeholder')).toBeInTheDocument();

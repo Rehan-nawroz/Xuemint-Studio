@@ -12,6 +12,7 @@ function serious(results: Awaited<ReturnType<AxeBuilder['analyze']>>) {
 }
 
 test('keeps a long timeline inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 944, height: 600 });
   await page.goto(baseUrlWithToken);
   const created = await page.evaluate(async () => {
     const res = await fetch('api/projects', {
@@ -42,6 +43,7 @@ test('keeps a long timeline inside the window', async ({ page }) => {
   const layout = await page.evaluate(() => {
     const canvas = document.querySelector('.stage__canvas')?.getBoundingClientRect();
     const scrub = document.querySelector('.transport__scrub')?.getBoundingClientRect();
+    const timeline = document.querySelector('.timeline-dock')?.getBoundingClientRect();
     return {
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
@@ -49,6 +51,7 @@ test('keeps a long timeline inside the window', async ({ page }) => {
       height: window.innerHeight,
       canvas: canvas === undefined ? null : { left: canvas.left, right: canvas.right },
       scrubWidth: scrub?.width ?? 0,
+      timeline: timeline === undefined ? null : { top: timeline.top, bottom: timeline.bottom, width: timeline.width },
     };
   });
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width + 1);
@@ -56,6 +59,9 @@ test('keeps a long timeline inside the window', async ({ page }) => {
   expect(layout.canvas?.left).toBeGreaterThanOrEqual(0);
   expect(layout.canvas?.right).toBeLessThanOrEqual(layout.width);
   expect(layout.scrubWidth).toBeGreaterThan(200);
+  expect(layout.timeline?.top).toBeGreaterThanOrEqual(0);
+  expect(layout.timeline?.bottom).toBeLessThanOrEqual(layout.height + 1);
+  expect(layout.timeline?.width).toBeGreaterThan(400);
 });
 
 test('imports, edits and renders a film', async ({ page }) => {
@@ -67,6 +73,8 @@ test('imports, edits and renders a film', async ({ page }) => {
   await start.getByRole('button', { name: 'New film' }).click();
   await expect(page.locator('.editor')).toBeVisible();
   await expect(page.locator('.dock--stage .dock__meta')).toContainText('1080 × 1920 · 25 fps');
+  await expect(page.getByRole('heading', { name: 'Project info' })).toBeVisible();
+  await expect(page.getByText('SDR · Rec. 709')).toBeVisible();
 
   await page.getByTestId('media-input').setInputFiles(TONE);
   await expect(page.getByTestId('asset-card')).toHaveCount(1);

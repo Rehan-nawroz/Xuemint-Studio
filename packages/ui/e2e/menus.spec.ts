@@ -78,17 +78,17 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await chooseMenu(page, 'Edit', /^Redo/);
   await expect(clips).toHaveCount(2);
 
-  // View toggles the two guides that start visible.
+  // The preview stays clean until a guide is requested.
+  await expect(page.locator('.stage__safe')).toHaveCount(0);
+  await expect(page.locator('.stage__grid')).toHaveCount(0);
+  await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Safe zones' }).click();
   await expect(page.locator('.stage__safe')).toHaveCount(1);
   await expect(page.locator('.stage__safe--action')).toHaveCount(1);
   await expect(page.locator('.stage__safe--title')).toHaveCount(1);
   await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Safe zones' }).click();
-  await expect(page.locator('.stage__safe')).toHaveCount(0);
-  await expect(page.locator('.stage__grid')).toHaveCount(1);
-  await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Transparency grid' }).click();
-  await expect(page.locator('.stage__grid')).toHaveCount(0);
+  await expect(page.locator('.stage__grid')).toHaveCount(1);
 
   // Full screen targets the player, and the same item restores the window.
   await chooseMenu(page, 'View', /^Full screen/);

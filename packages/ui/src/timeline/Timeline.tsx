@@ -10,10 +10,20 @@ import { TrackHeader } from './TrackHeader.js';
 import { Ruler } from './Ruler.js';
 
 const HEADER_WIDTH = TIMELINE_HEADER_WIDTH;
-const ROW_HEIGHT = 56;
+const DEFAULT_ROW_HEIGHT = 56;
 const BASE_PPS = TIMELINE_BASE_PPS;
 
-export function Timeline({ store }: { store: StoreApi<EditorState> }) {
+export function Timeline({
+  store,
+  trackHeight = DEFAULT_ROW_HEIGHT,
+  onTrackMenu,
+  onEmptyMenu,
+}: {
+  store: StoreApi<EditorState>;
+  trackHeight?: number;
+  onTrackMenu?: (trackId: string, x: number, y: number) => void;
+  onEmptyMenu?: (x: number, y: number) => void;
+}) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
@@ -49,11 +59,11 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
   }, [playhead, zoom]);
 
   const pixelsPerSecond = BASE_PPS * zoom;
-  const view = { pixelsPerSecond, scrollLeft: 0, width, headerWidth: HEADER_WIDTH, rowHeight: ROW_HEIGHT, playhead, selection };
+  const view = { pixelsPerSecond, scrollLeft: 0, width, headerWidth: HEADER_WIDTH, rowHeight: trackHeight, playhead, selection };
   const trackAt = (clientY: number): Track | undefined => {
     const rect = body.current?.getBoundingClientRect();
     if (project === null || rect === undefined) return undefined;
-    const index = Math.floor((clientY - rect.top) / ROW_HEIGHT);
+    const index = Math.floor((clientY - rect.top) / trackHeight);
     return project.tracks[index];
   };
   const drag = useClipDrag(project ?? ({ tracks: [], assets: [] } as never), view, store, trackAt);
@@ -67,10 +77,27 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
       <div className="timeline" id="timeline" role="region" aria-label="Timeline" ref={scroller}>
         <div className="timeline__content" style={{ width: layout.contentWidth }}>
           <Ruler layout={layout} headerWidth={HEADER_WIDTH} onSeek={seek} />
-          <div className="timeline__body" ref={body} style={{ height: project.tracks.length * ROW_HEIGHT }}>
-            {project.tracks.map((track, index) => (
-              <div className="timeline__row" key={track.id} style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}>
-                <TrackHeader track={track} index={index} store={store} />
+          <div className="timeline__body" ref={body} style={{ height: project.tracks.length * trackHeight }}>
+            {project.tracks.map((track, index) => {
+              const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
+              return (
+              <div
+                className="timeline__row"
+                key={track.id}
+                style={{ top: index * trackHeight, height: trackHeight }}
+                onContextMenu={(event) => {
+                  if (event.target instanceof Element && event.target.closest('.track-header') !== null) return;
+                  event.preventDefault();
+                  onEmptyMenu?.(event.clientX, event.clientY);
+                }}
+              >
+                <TrackHeader
+                  track={track}
+                  index={kindIndex}
+                  store={store}
+                  height={trackHeight}
+                  onMenu={(x, y) => onTrackMenu?.(track.id, x, y)}
+                />
                 {layout.rows[index]!.clips.map((box) => {
                   const clip = clips.get(box.clipId);
                   return clip === undefined ? null : (
@@ -88,7 +115,8 @@ export function Timeline({ store }: { store: StoreApi<EditorState> }) {
                   );
                 })}
               </div>
-            ))}
+              );
+            })}
             <div className="playhead" style={{ left: layout.playheadX }} aria-hidden="true" />
           </div>
         </div>
