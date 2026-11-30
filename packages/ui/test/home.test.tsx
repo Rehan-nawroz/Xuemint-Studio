@@ -24,13 +24,14 @@ function summary(dir = 'trip', name = 'Trip'): ProjectSummary {
 type Options = {
   projects?: ProjectSummary[];
   created?: ProjectSummary;
+  post?: (path: string, body?: unknown) => Promise<unknown>;
   del?: (path: string) => Promise<void>;
 };
 
 function fakeClient(options: Options = {}): StudioApi {
   return {
     get: async () => ({ projects: options.projects ?? [] }),
-    post: async () => ({ project: options.created ?? summary() }),
+    post: options.post ?? (async () => ({ project: options.created ?? summary() })),
     del: options.del ?? (async () => undefined),
     sse: () => () => {},
   } as StudioApi;
@@ -41,12 +42,22 @@ beforeEach(() => {
 });
 
 describe('project home', () => {
-  it('creates a project and opens it', async () => {
+  it('creates a film at the chosen shape and opens it', async () => {
     const user = userEvent.setup();
-    render(<Home client={fakeClient({ created: summary('trip') })} />);
-    await user.click(screen.getAllByRole('button', { name: /new film/i })[0]!);
-    await user.type(screen.getByLabelText(/name/i), 'Trip');
-    await user.click(screen.getByRole('button', { name: /^create$/i }));
+    const post = vi.fn(async () => ({ project: summary('trip', 'Trip') }));
+    render(<Home client={fakeClient({ post })} />);
+    const start = screen.getByRole('region', { name: /start a film/i });
+
+    await user.selectOptions(within(start).getByLabelText(/aspect ratio/i), '4:5');
+    await user.click(within(start).getByRole('button', { name: /^new film$/i }));
+
+    expect(post).toHaveBeenCalledWith('api/projects', {
+      name: 'Untitled',
+      width: 1024,
+      height: 1280,
+      fps: 25,
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/p/trip');
   });
 

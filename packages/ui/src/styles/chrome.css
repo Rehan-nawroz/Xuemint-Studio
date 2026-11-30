@@ -81,7 +81,22 @@
 .start__wordmark span { font-size: 15.5px; font-weight: 650; letter-spacing: 0.02em; }
 .start__headline { max-width: 310px; margin-top: clamp(26px, 5vh, 48px); font-size: clamp(29px, 2.8vw, 39px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.06; text-wrap: balance; }
 .start__lede { max-width: 300px; margin-top: 15px; color: var(--text-soft); font-size: 13px; line-height: 1.6; }
-.start__actions { display: grid; gap: 8px; margin-top: 28px; }
+.start__format { display: grid; gap: 6px; margin-top: 26px; }
+.start__format-label { color: var(--faint); font: 10px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.start__format-control {
+  position: relative; display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken);
+}
+.start__format-control:hover { border-color: var(--line-strong); }
+.start__format-control:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
+.start__format-mark { display: grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; }
+.start__format-mark span { border: 1px solid var(--muted); background: var(--bg-deep); }
+.start__format select {
+  flex: 1; min-width: 0; min-height: 34px; padding: 0 18px 0 0;
+  border: 0; background: transparent; font-size: 12px; appearance: none; outline: none;
+}
+.start__format-chevron { position: absolute; right: 10px; color: var(--faint); pointer-events: none; }
+.start__actions { display: grid; gap: 8px; margin-top: 10px; }
 .start__actions .button--primary { background: var(--accent); }
 .start__links { display: grid; gap: 3px; margin-top: 20px; }
 .start__links button { display: flex; align-items: center; gap: 9px; padding: 5px 0; color: var(--muted); font-size: 11.5px; text-align: left; }
@@ -170,7 +185,8 @@
   .home { display: block; overflow: auto; }
   .start { min-height: 0; padding: 24px 30px; border-right: 0; border-bottom: 1px solid var(--line); }
   .start__headline { margin-top: 20px; font-size: 33px; }
-  .start__actions { margin-top: 20px; }
+  .start__format { margin-top: 20px; }
+  .start__actions { margin-top: 10px; }
   .start__links { margin-top: 12px; }
   .start__note { margin-top: 22px; padding-top: 16px; }
   .recent { overflow: visible; }

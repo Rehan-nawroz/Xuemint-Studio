@@ -62,9 +62,11 @@ test('imports, edits and renders a film', async ({ page }) => {
   await page.goto(baseUrlWithToken);
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
 
-  await page.locator('.start').getByRole('button', { name: 'New film' }).click();
-  await page.getByLabel('Name').fill('E2E');
-  await page.getByRole('button', { name: /^create$/i }).click();
+  const start = page.locator('.start');
+  await start.getByLabel('Aspect ratio').selectOption('9:16');
+  await start.getByRole('button', { name: 'New film' }).click();
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.locator('.dock--stage .dock__meta')).toContainText('1080 × 1920 · 25 fps');
 
   await page.getByTestId('media-input').setInputFiles(TONE);
   await expect(page.getByTestId('asset-card')).toHaveCount(1);
