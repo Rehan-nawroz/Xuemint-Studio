@@ -21,6 +21,18 @@ describe('Stage', () => {
     expect(screen.getByText('Hello')).toBeInTheDocument();
   });
 
+
+  it('clips the fitted picture to the kept crop and flips the picture itself', () => {
+    const project = projectWithCaption();
+    const clip = project.tracks[0]!.clips[0]!;
+    clip.crop = { left: 0.1, top: 0.2, right: 0.3, bottom: 0.4 };
+    clip.flipH = true;
+    clip.brightness = 0.2;
+    render(<Stage store={storeWith(project)} />);
+    const video = screen.getByTestId('stage-video');
+    expect(video.closest('.stage__visual')).toHaveStyle({ clipPath: 'inset(20% 30% 40% 10%)' });
+    expect(video).toHaveStyle({ filter: 'brightness(1.2)', transform: 'scale(-1, 1)' });
+  });
   it('draws a free text layer with its own look, scale and rotation', () => {
     const project = projectWithCaption();
     const clip = project.tracks[1]!.clips[0]!;
@@ -68,7 +80,7 @@ describe('Stage', () => {
 
   it('drags from the pointer-down position and locks an axis with Shift', () => {
     render(<Stage store={storeWith()} />);
-    const layer = screen.getByTestId('stage-video').parentElement;
+    const layer = screen.getByTestId('stage-video').closest('.stage__layer');
     if (layer === null) throw new Error('The stage layer is missing');
     expect(layer).toHaveStyle({ left: '0px', top: '0px' });
 
