@@ -4,6 +4,7 @@ export type MintditErrorCode =
   | 'INVALID_PROJECT'
   | 'UNKNOWN_OP'
   | 'INVALID_ARGS'
+  | 'TRANSITION_NEEDS_CUT'
   | 'STALE_REVISION'
   | 'EMPTY_BATCH'
   | 'TRACK_NOT_FOUND'
