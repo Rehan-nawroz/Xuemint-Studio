@@ -189,6 +189,102 @@ it('composes a caption track, a text clip and a text edit in one batch', () => {
   const clip = out.project.tracks.find((t) => t.id === 'trk_c1')!.clips[0]!;
   expect(clip.text).toMatchObject({ value: 'مرحبا 100%', align: 'center', fontSize: 48, color: '#FFFFFF' });
 });
+it('applies a full text look, free position and animation', () => {
+  const out = applyBatch(fixture(), {
+    author: A,
+    ops: [
+      { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+      { op: 'clip.add', args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hello' } } },
+      {
+        op: 'clip.setText',
+        args: {
+          clipId: 'clp_t',
+          value: 'Styled',
+          fontFamily: 'Georgia',
+          fontSize: 72,
+          color: '#FF0000',
+          bold: true,
+          italic: true,
+          underline: true,
+          letterSpacing: 2,
+          outlineColor: '#00FF00',
+          outlineWidth: 4,
+          shadow: 3,
+          shadowColor: '#0000FF',
+          box: true,
+          boxColor: '#111111',
+          boxOpacity: 0.5,
+          align: 'left',
+          x: 0.25,
+          y: 0.8,
+          animation: 'pop',
+        },
+      },
+    ],
+  });
+  const clip = out.project.tracks.find((track) => track.id === 'trk_c1')!.clips[0]!;
+  expect(clip.text).toMatchObject({
+    value: 'Styled',
+    fontFamily: 'Georgia',
+    fontSize: 72,
+    color: '#FF0000',
+    bold: true,
+    letterSpacing: 2,
+    outlineWidth: 4,
+    boxOpacity: 0.5,
+    align: 'left',
+    x: 0.25,
+    y: 0.8,
+    animation: 'pop',
+  });
+});
+
+it('resets a text look without losing the words', () => {
+  const styled = applyBatch(fixture(), {
+    author: A,
+    ops: [
+      { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+      { op: 'clip.add', args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hello' } } },
+      { op: 'clip.setText', args: { clipId: 'clp_t', value: 'Keep me', bold: true, x: 0.2, y: 0.3, animation: 'rise' } },
+    ],
+  });
+  const reset = applyBatch(styled.project, {
+    author: A,
+    ops: [{ op: 'clip.setText', args: { clipId: 'clp_t', value: 'Keep me', resetStyle: true } }],
+  });
+  const text = reset.project.tracks.find((track) => track.id === 'trk_c1')!.clips[0]!.text!;
+  expect(text).toMatchObject({ value: 'Keep me', align: 'center', fontSize: 48, color: '#FFFFFF' });
+  expect(text).not.toHaveProperty('bold');
+  expect(text).not.toHaveProperty('x');
+  expect(text).not.toHaveProperty('animation');
+});
+
+it('refuses a free text position outside the frame', () => {
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [
+        { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+        { op: 'clip.add', args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hello' } } },
+        { op: 'clip.setText', args: { clipId: 'clp_t', value: 'Hello', x: 1.2 } },
+      ],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
+it('refuses text longer than the 1500 character limit', () => {
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [
+        { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+        { op: 'clip.add', args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hello' } } },
+        { op: 'clip.setText', args: { clipId: 'clp_t', value: 'x'.repeat(1501) } },
+      ],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
 it('updates placement and fades in one batch', () => {
   const out = applyBatch(fixture(), {
     author: A,
