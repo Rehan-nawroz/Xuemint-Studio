@@ -4,17 +4,8 @@ import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack } from
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
-const COLOR = /^#[0-9A-Fa-f]{6}$/;
-
-/* A partial text block: the document stores the full one, the schema supplies the defaults. */
-const TextBlockArgs = z
-  .object({
-    value: z.string(),
-    align: z.enum(['left', 'center', 'right']).optional(),
-    fontSize: z.number().finite().positive().max(400).optional(),
-    color: z.string().regex(COLOR).optional(),
-  })
-  .strict();
+/* A text block may arrive with only words; the look fields fall back to the document defaults. */
+const TextBlockArgs = ClipTextSchema.extend({ value: z.string() }).strict();
 
 export const clipAddArgs = z
   .object({
