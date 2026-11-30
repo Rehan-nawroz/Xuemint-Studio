@@ -8,35 +8,64 @@ export const SCHEMA_VERSION = 2 as const;
 const PREVIOUS_VERSION = 1;
 
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
+const FONT_FAMILY = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[^,]+$/, 'a font family cannot contain a comma');
+const FONT_SIZE = z.number().finite().positive().max(400);
+const ALIGN = z.enum(['left', 'center', 'right']);
+
+/** The longest text one layer can carry; the panel counts the same limit. */
+export const TEXT_MAX = 1500;
+
+export const TextAnimationSchema = z.enum(['none', 'fade', 'rise', 'pop']);
+
+/**
+ * Every look a text layer can override. The track supplies a base and the clip fills only the
+ * fields it sets, so a new style can arrive without rewriting every caption already on a track.
+ */
+const TextStyleBase = z.object({
+  fontFamily: FONT_FAMILY.default('Arial'),
+  fontSize: FONT_SIZE.default(48),
+  color: z.string().regex(COLOR).default('#FFFFFF'),
+  bold: z.boolean().default(false),
+  italic: z.boolean().default(false),
+  underline: z.boolean().default(false),
+  letterSpacing: z.number().finite().min(-20).max(100).default(0),
+  outlineColor: z.string().regex(COLOR).default('#000000'),
+  outlineWidth: z.number().finite().min(0).max(20).default(2),
+  shadow: z.number().finite().min(0).max(20).default(0),
+  shadowColor: z.string().regex(COLOR).default('#000000'),
+  box: z.boolean().default(false),
+  boxColor: z.string().regex(COLOR).default('#000000'),
+  boxOpacity: z.number().finite().min(0).max(1).default(1),
+  /** Free placement on the canvas; absent means the track's position and margin decide. */
+  x: z.number().finite().min(0).max(1).default(0.5),
+  y: z.number().finite().min(0).max(1).default(0.5),
+  animation: TextAnimationSchema.default('none'),
+});
+
+/** The optional part of a text block; the edit operation validates it against the same shape. */
+export const ClipTextStyleSchema = TextStyleBase.partial()
+  .extend({ align: ALIGN.optional() })
+  .strict();
 
 /** A text block a caption clip draws: the words, where they sit, and how they look. */
-export const ClipTextSchema = z
-  .object({
-    value: z.string(),
-    align: z.enum(['left', 'center', 'right']).default('center'),
-    fontSize: z.number().finite().positive().max(400).default(48),
+export const ClipTextSchema = TextStyleBase.partial()
+  .extend({
+    value: z.string().max(TEXT_MAX),
+    align: ALIGN.default('center'),
+    fontSize: FONT_SIZE.default(48),
     color: z.string().regex(COLOR).default('#FFFFFF'),
   })
   .strict();
 
 /** How a caption track draws its clips; a clip's own `text` block overrides it field by field. */
-export const CaptionStyleSchema = z
-  .object({
-    fontFamily: z
-      .string()
-      .min(1)
-      .max(100)
-      .regex(/^[^,]+$/, 'a font family cannot contain a comma')
-      .default('Arial'),
-    fontSize: z.number().finite().positive().max(400).default(48),
-    color: z.string().regex(COLOR).default('#FFFFFF'),
-    outlineColor: z.string().regex(COLOR).default('#000000'),
-    outlineWidth: z.number().finite().min(0).max(20).default(2),
-    shadow: z.number().finite().min(0).max(20).default(0),
+export const CaptionStyleSchema = TextStyleBase.omit({ x: true, y: true, animation: true })
+  .extend({
     position: z.enum(['bottom', 'center', 'top']).default('bottom'),
     margin: z.number().finite().min(0).max(500).default(10),
-    box: z.boolean().default(false),
-    boxColor: z.string().regex(COLOR).default('#000000'),
   })
   .strict();
 
@@ -118,6 +147,43 @@ export type Clip = z.infer<typeof ClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
+export type TextAnimation = z.infer<typeof TextAnimationSchema>;
+
+/** A text layer's look after the track base and the clip's overrides are folded together. */
+export type ResolvedTextStyle = CaptionStyle & {
+  x: number | null;
+  y: number | null;
+  animation: TextAnimation;
+};
+
+const CAPTION_DEFAULTS = CaptionStyleSchema.parse({});
+
+/** Fold one text clip over its track base; the preview and the renderer both read this. */
+export function resolveTextStyle(track: Pick<Track, 'caption'>, clip: Pick<Clip, 'text'>): ResolvedTextStyle {
+  const base = track.caption ?? CAPTION_DEFAULTS;
+  const text = clip.text;
+  if (text === null) return { ...base, x: null, y: null, animation: 'none' };
+  return {
+    ...base,
+    fontFamily: text.fontFamily ?? base.fontFamily,
+    fontSize: text.fontSize,
+    color: text.color,
+    bold: text.bold ?? base.bold,
+    italic: text.italic ?? base.italic,
+    underline: text.underline ?? base.underline,
+    letterSpacing: text.letterSpacing ?? base.letterSpacing,
+    outlineColor: text.outlineColor ?? base.outlineColor,
+    outlineWidth: text.outlineWidth ?? base.outlineWidth,
+    shadow: text.shadow ?? base.shadow,
+    shadowColor: text.shadowColor ?? base.shadowColor,
+    box: text.box ?? base.box,
+    boxColor: text.boxColor ?? base.boxColor,
+    boxOpacity: text.boxOpacity ?? base.boxOpacity,
+    x: text.x ?? null,
+    y: text.y ?? null,
+    animation: text.animation ?? 'none',
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
