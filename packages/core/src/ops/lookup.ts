@@ -42,6 +42,74 @@ export function clampFades(clip: Clip, duration: number): Clip {
   return { ...clip, duration, fadeIn, fadeOut };
 }
 
+/**
+ * A transition needs material on both sides of the cut. Keeping the check here means a
+ * transition cannot be attached to a gap or to a clip with no picture before it.
+ */
+export function assertTransition(project: Project, track: Track, clip: Clip): void {
+  if (clip.transition === null) return;
+  if (track.kind !== 'video' || clip.text !== null || clip.assetId === null) {
+    throw new MintditError('INVALID_ARGS', `Clip ${clip.id} needs picture before it can carry a transition.`, {
+      clipId: clip.id,
+      trackId: track.id,
+    });
+  }
+  const ordered = [...track.clips].sort((a, b) => a.start - b.start);
+  const index = ordered.findIndex((candidate) => candidate.id === clip.id);
+  const previous = index > 0 ? ordered[index - 1] : undefined;
+  const touching = previous !== undefined && Math.abs(previous.start + previous.duration - clip.start) <= 0.001;
+  if (previous === undefined || !touching || previous.text !== null || previous.assetId === null) {
+    throw new MintditError('TRANSITION_NEEDS_CUT', `Clip ${clip.id} needs a touching picture clip on its left for a transition.`, {
+      clipId: clip.id,
+      start: clip.start,
+    });
+  }
+  if (clip.transition.duration > Math.min(previous.duration, clip.duration) + 1e-9) {
+    throw new MintditError(
+      'INVALID_ARGS',
+      `Transition on clip ${clip.id} is ${clip.transition.duration}s but the clips at this cut are only ${Math.min(previous.duration, clip.duration)}s long.`,
+      { clipId: clip.id, duration: clip.transition.duration, limit: Math.min(previous.duration, clip.duration) },
+    );
+  }
+}
+
+/** A trim or split shortens rather than fails when the cut no longer has room for the transition. */
+export function clampTransition(clip: Clip, duration: number): Clip {
+  if (clip.transition === null) return clip;
+  const next = Math.min(clip.transition.duration, duration);
+  return next >= 0.1 ? { ...clip, transition: { ...clip.transition, duration: next } } : { ...clip, transition: null };
+}
+
+/**
+ * Structural edits can leave a transition on a clip whose cut moved, or shorten the clips that
+ * hold one. Clear it when the cut is gone and clamp it when the cut still exists but is shorter.
+ */
+export function reconcileTransitions(track: Track): Track {
+  if (!track.clips.some((clip) => clip.transition !== null)) return track;
+  const ordered = [...track.clips].sort((a, b) => a.start - b.start);
+  const fixed = new Map<string, Clip>();
+  for (const [index, clip] of ordered.entries()) {
+    if (clip.transition === null) continue;
+    const previous = ordered[index - 1];
+    const touching = previous !== undefined && Math.abs(previous.start + previous.duration - clip.start) <= 0.001;
+    const cut =
+      track.kind === 'video' &&
+      touching &&
+      previous.text === null &&
+      previous.assetId !== null &&
+      clip.text === null &&
+      clip.assetId !== null;
+    if (!cut) {
+      fixed.set(clip.id, { ...clip, transition: null });
+      continue;
+    }
+    const duration = Math.min(clip.transition.duration, previous.duration, clip.duration);
+    if (duration < 0.1) fixed.set(clip.id, { ...clip, transition: null });
+    else if (duration !== clip.transition.duration) fixed.set(clip.id, { ...clip, transition: { ...clip.transition, duration } });
+  }
+  if (fixed.size === 0) return track;
+  return { ...track, clips: track.clips.map((clip) => fixed.get(clip.id) ?? clip) };
+}
 export function findAsset(project: Project, assetId: string): Asset {
   const asset = project.assets.find((candidate) => candidate.id === assetId);
   if (!asset) throw new MintditError('ASSET_NOT_FOUND', `No asset ${assetId} in this project.`, { assetId });
