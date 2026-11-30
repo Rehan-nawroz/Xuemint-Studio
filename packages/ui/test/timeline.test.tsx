@@ -64,4 +64,22 @@ describe('Timeline', () => {
     await user.click(screen.getByRole('button', { name: /lock/i }));
     expect(client.ops[0]).toEqual({ op: 'track.update', args: { trackId: 'trk_v', locked: true } });
   });
+
+  it('marks a clip that carries a transition', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({ id: 'clp_a', start: 0, duration: 2 }),
+            makeClip({ id: 'clp_b', start: 2, duration: 2, transition: { kind: 'slide', duration: 1 } }),
+          ],
+        }),
+      ],
+    });
+    renderTimeline(project);
+    const clip = screen.getByTestId('clip-clp_b');
+    expect(clip).toHaveClass('clip--transition');
+    expect(clip).toHaveAccessibleName(/slide transition in/i);
+    expect(clip.querySelector('.clip__transition')).toHaveTextContent('S');
+  });
 });
