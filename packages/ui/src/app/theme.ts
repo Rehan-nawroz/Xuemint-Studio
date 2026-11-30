@@ -2,14 +2,10 @@ import { useSyncExternalStore } from 'react';
 
 export type Theme = 'dark' | 'light';
 export const THEME_KEY = 'mintdit.theme';
+export const DEFAULT_THEME: Theme = 'dark';
 
 const listeners = new Set<() => void>();
 let current: Theme | null = null;
-
-function preferred(): Theme {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark';
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-}
 
 export function readStoredTheme(): Theme | null {
   try {
@@ -18,6 +14,10 @@ export function readStoredTheme(): Theme | null {
   } catch {
     return null;
   }
+}
+
+export function resolveTheme(stored: Theme | null): Theme {
+  return stored ?? DEFAULT_THEME;
 }
 
 function apply(theme: Theme): void {
@@ -32,7 +32,7 @@ function emit(): void {
 
 export function getTheme(): Theme {
   if (current === null) {
-    current = readStoredTheme() ?? preferred();
+    current = resolveTheme(readStoredTheme());
     apply(current);
   }
   return current;
@@ -72,7 +72,7 @@ export function useTheme(): { theme: Theme; setTheme: (theme: Theme) => void; to
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== null && event.key !== THEME_KEY) return;
-    current = readStoredTheme() ?? preferred();
+    current = resolveTheme(readStoredTheme());
     apply(current);
     emit();
   });

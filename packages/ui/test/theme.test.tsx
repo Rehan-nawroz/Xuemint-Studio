@@ -3,7 +3,7 @@ import './setup.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { THEME_KEY, setTheme } from '../src/app/theme.js';
+import { DEFAULT_THEME, THEME_KEY, resolveTheme, setTheme } from '../src/app/theme.js';
 import { ThemeToggle } from '../src/components/ThemeToggle.js';
 
 beforeEach(() => {
@@ -13,6 +13,12 @@ beforeEach(() => {
 });
 
 describe('theme preference', () => {
+  it('starts dark when no choice is stored', () => {
+    expect(DEFAULT_THEME).toBe('dark');
+    expect(resolveTheme(null)).toBe('dark');
+    expect(resolveTheme('light')).toBe('light');
+  });
+
   it('switches between dark and light and remembers the choice', async () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);
