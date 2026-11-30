@@ -28,6 +28,7 @@ export function Stage({
   const playing = useStore(store, (state) => state.playing);
   const apply = useStore(store, (state) => state.apply);
   const select = useStore(store, (state) => state.select);
+  const selection = useStore(store, (state) => state.selection);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -172,7 +173,14 @@ export function Stage({
             </div>
           );
         })}
-        <CaptionLayer cues={model.captions} project={project} width={canvas.width} height={canvas.height} />
+        <CaptionLayer
+          cues={model.captions}
+          project={project}
+          width={canvas.width}
+          height={canvas.height}
+          selectedClipId={selection?.clipId ?? null}
+          onSelect={(trackId, clipId) => select(trackId, clipId)}
+        />
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
             <span className="stage__safe--action" />
