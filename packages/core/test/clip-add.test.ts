@@ -43,6 +43,30 @@ it('adds a text clip with a 3 s default and no asset', () => {
   expect(clip.id).toMatch(/^clp_/);
 });
 
+it('adds a text clip with a complete look', () => {
+  const out = applyBatch(captionFixture(), {
+    author: A,
+    ops: [{
+      op: 'clip.add',
+      args: {
+        trackId: 'trk_c1', start: 0, duration: 3,
+        text: {
+          value: 'Look', fontFamily: 'Georgia', fontSize: 72, bold: true, italic: true,
+          underline: true, letterSpacing: 2, color: '#FFE066', outlineColor: '#112233',
+          outlineWidth: 4, shadow: 3, shadowColor: '#445566', box: true,
+          boxColor: '#101010', boxOpacity: 0.5, align: 'left', x: 0.2, y: 0.7, animation: 'pop',
+        },
+      },
+    }],
+  });
+  expect(out.project.tracks[0]!.clips[0]!.text).toMatchObject({
+    value: 'Look', fontFamily: 'Georgia', fontSize: 72, bold: true, italic: true,
+    underline: true, letterSpacing: 2, color: '#FFE066', outlineColor: '#112233',
+    outlineWidth: 4, shadow: 3, shadowColor: '#445566', box: true,
+    boxColor: '#101010', boxOpacity: 0.5, align: 'left', x: 0.2, y: 0.7, animation: 'pop',
+  });
+});
+
 it('adds a clip at a non-default speed', () => {
   const out = applyBatch(fixture(), {
     author: A,
