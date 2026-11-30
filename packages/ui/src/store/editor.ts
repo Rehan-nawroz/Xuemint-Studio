@@ -23,6 +23,7 @@ export type EditorState = {
   undo(): Promise<void>;
   redo(): Promise<void>;
   select(trackId: string, clipId: string): void;
+  clearSelection(): void;
   seek(at: number): void;
   toggle(): void;
   stop(): void;
@@ -152,6 +153,10 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
 
       select(trackId, clipId) {
         set({ selection: { trackId, clipId } });
+      },
+
+      clearSelection() {
+        set({ selection: null });
       },
 
       seek(at) {
