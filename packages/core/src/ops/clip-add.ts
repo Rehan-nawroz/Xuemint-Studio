@@ -1,6 +1,6 @@
 import { ClipSchema, ClipTextSchema, MintditError, newId, type ClipText, type Project } from '@mintdit/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack } from './lookup.js';
+import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
@@ -83,7 +83,9 @@ export const clipAdd = defineOp<ClipAddArgs>({
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
     return {
       ...project,
-      tracks: project.tracks.map((candidate) => (candidate.id === track.id ? { ...candidate, clips } : candidate)),
+      tracks: project.tracks.map((candidate) =>
+        candidate.id === track.id ? reconcileTransitions({ ...candidate, clips }) : candidate,
+      ),
     };
   },
 });
