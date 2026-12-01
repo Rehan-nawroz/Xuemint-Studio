@@ -49,10 +49,24 @@ let sourceDir: string;
 let projectDir: string;
 let client: Client;
 let server: Awaited<ReturnType<typeof createServer>>;
+let host: PluginHost;
 
 function text(result: unknown): string {
   const content = (result as { content?: Array<{ type: string; text?: string }> }).content ?? [];
   return content.find((part) => part.type === 'text')?.text ?? '';
+}
+
+async function connect(): Promise<void> {
+  server = await createServer({
+    version: '0.0.0',
+    storeFor: (dir) => ProjectStore.open(dir, { probe: stubProbe }),
+    render: renderProject,
+    author: { kind: 'agent', name: 'test' },
+    pluginHost: host,
+  });
+  client = new Client({ name: 'mintdit-test', version: '0.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 }
 
 beforeEach(async () => {
@@ -80,18 +94,9 @@ beforeEach(async () => {
   );
   await writeFile(join(sourceDir, 'plugin.json'), JSON.stringify(manifest, null, 2));
   await writeFile(join(sourceDir, 'index.mjs'), source);
-  const host = new PluginHost({ root });
+  host = new PluginHost({ root });
   await host.install(sourceDir, { enable: true, granted: ['project.write'] });
-  server = await createServer({
-    version: '0.0.0',
-    storeFor: (dir) => ProjectStore.open(dir, { probe: stubProbe }),
-    render: renderProject,
-    author: { kind: 'agent', name: 'test' },
-    pluginHost: host,
-  });
-  client = new Client({ name: 'mintdit-test', version: '0.0.0' });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  await connect();
 });
 
 afterEach(async () => {
@@ -105,6 +110,21 @@ describe('plugin actions over MCP', () => {
   it('lists one tool per available action', async () => {
     const listed = await client.listTools();
     expect(listed.tools.map((tool) => tool.name)).toContain('plugin_mcp_demo_add_track');
+  });
+
+  it('lists an action only while its plugin is enabled', async () => {
+    const name = 'plugin_mcp_demo_add_track';
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(name);
+    await host.update('mcp.demo', { enabled: false });
+    await client.close();
+    await server.close();
+    await connect();
+    expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(name);
+    await host.update('mcp.demo', { enabled: true });
+    await client.close();
+    await server.close();
+    await connect();
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(name);
   });
 
   it('labels plugin text as untrusted metadata', async () => {
