@@ -13,7 +13,7 @@ const stubProbe = async () => ({ kind: 'video' as const, duration: 10, width: 32
 
 function document(revision = 1) {
   return parseProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_turn',
     name: 'Turn film',
     width: 320,
