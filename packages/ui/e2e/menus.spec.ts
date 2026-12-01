@@ -105,7 +105,7 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await expect(workspace.getByRole('heading', { name: 'Plugins' })).toBeVisible();
   await expect(workspace.getByLabel('Search plugins')).toBeVisible();
   await expect(workspace.getByText(/no plugins yet/i)).toBeVisible();
-  await expect(workspace.getByRole('button', { name: 'Plugins' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(workspace.getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await workspace.getByRole('button', { name: 'Media' }).click();
   await expect(page.getByLabel('Media pool')).toBeVisible();
 
