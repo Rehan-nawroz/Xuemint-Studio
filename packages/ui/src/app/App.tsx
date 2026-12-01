@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { durationOf, newId, type Asset, type Clip, type Project } from '@mintdit/schema';
 import { describeError, type StudioApi } from '../api/client.js';
@@ -45,6 +45,7 @@ import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
 import { PluginsWorkspace } from '../plugins/PluginsWorkspace.js';
 import { ActivityRail } from './ActivityRail.js';
 import { readWorkspaceSection, rememberWorkspaceSection, type WorkspaceSection } from './workspace.js';
+import { clampDockWidth, readDockWidth, rememberDockWidth } from './dock-width.js';
 
 export { parseHash } from './useHashRoute.js';
 
@@ -90,6 +91,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const [workspace, setWorkspace] = useState<WorkspaceSection>(readWorkspaceSection);
+  const [dockWidth, setDockWidth] = useState(readDockWidth);
+  const dockResize = useRef<{ startX: number; width: number } | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
   const [creating, setCreating] = useState(false);
@@ -400,6 +403,27 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     window.location.hash = '#/settings';
   }
 
+  function startDockResize(event: React.PointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dockResize.current = { startX: event.clientX, width: dockWidth };
+  }
+
+  function moveDockResize(event: React.PointerEvent<HTMLDivElement>): void {
+    const state = dockResize.current;
+    if (state === null) return;
+    setDockWidth(clampDockWidth(state.width - (event.clientX - state.startX)));
+  }
+
+  function endDockResize(): void {
+    if (dockResize.current === null) return;
+    dockResize.current = null;
+    setDockWidth((width) => {
+      rememberDockWidth(width);
+      return width;
+    });
+  }
+
   function showWorkspace(next: WorkspaceSection): void {
     setWorkspace(next);
     rememberWorkspaceSection(next);
@@ -637,7 +661,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
               </div>
             ) : (
               <>
-                <div className="editor__docks">
+                <div className="editor__docks" style={{ '--dock-width': `${dockWidth}px` } as React.CSSProperties}>
                   <aside
                     className="dock dock--media"
                     aria-label="Media"
@@ -657,6 +681,16 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
                   </section>
                   <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
+                    <div
+                      className="dock__resizer"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize panels"
+                      onPointerDown={startDockResize}
+                      onPointerMove={moveDockResize}
+                      onPointerUp={endDockResize}
+                      onPointerCancel={endDockResize}
+                    />
                     <SidePanel
                       store={store}
                       dir={dir}
