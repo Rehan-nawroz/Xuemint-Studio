@@ -43,11 +43,31 @@ export const BoardShotSchema = NodeBase.extend({
   assetId: ID.nullable().default(null),
 }).strict();
 
+/** A prompt that becomes an image; the asset id stays null until a result is imported. */
+export const BoardImageSchema = NodeBase.extend({
+  kind: z.literal('image'),
+  prompt: z.string().max(2000).default(''),
+  size: z.enum(['1024x1024', '1024x1536', '1536x1024']).default('1024x1024'),
+  assetId: ID.nullable().default(null),
+  caption: z.string().max(300).default(''),
+}).strict();
+
+/** A line of speech and the audio asset made from it. */
+export const BoardVoiceSchema = NodeBase.extend({
+  kind: z.literal('voice'),
+  text: z.string().max(4096).default(''),
+  voice: z.string().min(1).max(80).default('alloy'),
+  assetId: ID.nullable().default(null),
+  caption: z.string().max(300).default(''),
+}).strict();
+
 export const BoardNodeSchema = z.discriminatedUnion('kind', [
   BoardNoteSchema,
   BoardAssetSchema,
   BoardLinkSchema,
   BoardShotSchema,
+  BoardImageSchema,
+  BoardVoiceSchema,
 ]);
 
 export const BoardEdgeSchema = z
@@ -93,6 +113,8 @@ export type BoardNote = z.infer<typeof BoardNoteSchema>;
 export type BoardAsset = z.infer<typeof BoardAssetSchema>;
 export type BoardLink = z.infer<typeof BoardLinkSchema>;
 export type BoardShot = z.infer<typeof BoardShotSchema>;
+export type BoardImage = z.infer<typeof BoardImageSchema>;
+export type BoardVoice = z.infer<typeof BoardVoiceSchema>;
 export type BoardEdge = z.infer<typeof BoardEdgeSchema>;
 export type Board = z.infer<typeof BoardSchema>;
 
