@@ -107,6 +107,22 @@ describe('render jobs', () => {
     expect(replay).toContainEqual(done);
   }, 120_000);
 
+  it('renders only the requested range', async () => {
+    await projectWithClip();
+    const created = await call(studio, 'POST', 'api/projects/trip/renders', { range: { start: 0.2, end: 0.7 } });
+    expect(created.status).toBe(202);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${created.body.jobId}/events`, studio.cookie);
+    const done = events.at(-1);
+    expect(done).toMatchObject({ type: 'done' });
+    if (done?.type !== 'done') throw new Error('no done event');
+    expect(done.duration).toBeCloseTo(0.5, 6);
+  }, 120_000);
+
+  it('refuses a range that ends before it starts', async () => {
+    await projectWithClip();
+    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { range: { start: 1, end: 0.5 } });
+    expect(refused.status).toBe(400);
+  });
   it('cancels a running render and keeps no partial file', async () => {
     await projectWithClip();
     const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '1080p' });
