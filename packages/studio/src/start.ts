@@ -445,7 +445,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const displayHost = host.includes(':') ? `[${host}]` : host;
   const url = `http://${displayHost}:${port}/`;
   studioUrl = url;
-  mcpHandler = createMcpHandler({
+  mcpHandler = await createMcpHandler({
     version: options.version,
     token,
     port,
