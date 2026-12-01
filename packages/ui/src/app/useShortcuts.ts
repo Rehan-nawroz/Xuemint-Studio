@@ -22,6 +22,9 @@ export type EditorShortcutCommands = {
   duplicate(): void;
   rippleDelete(): void;
   closeGap(): void;
+  slip(direction: -1 | 1): void;
+  slide(direction: -1 | 1): void;
+  roll(direction: -1 | 1): void;
   toggleFullscreen(): void;
   stop(): void;
 };
@@ -114,6 +117,14 @@ export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShor
       if (mod && key === 'd') {
         event.preventDefault();
         run?.duplicate();
+        return;
+      }
+      if (event.altKey && (key === 'arrowleft' || key === 'arrowright')) {
+        event.preventDefault();
+        const direction = key === 'arrowright' ? 1 : -1;
+        if (mod) run?.roll(direction);
+        else if (event.shiftKey) run?.slide(direction);
+        else run?.slip(direction);
         return;
       }
       if (mod) return;
