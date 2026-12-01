@@ -230,6 +230,25 @@ describe('renderProject', () => {
     expect(await fileExists(join(dir, 'cancelled.mp4'))).toBe(false);
   });
 
+  it('exports only the chosen range', async () => {
+    const result = await renderProject(project, {
+      projectDir: dir,
+      outPath: join(dir, 'range.mp4'),
+      range: { start: 2, end: 3 },
+    });
+    expect(result.duration).toBe(1);
+    expect(result.frames).toBe(10);
+    const green = await pixelAt(result.outPath, 0.2);
+    expect(green.g).toBeGreaterThan(90);
+    expect(green.r).toBeLessThan(60);
+  });
+
+  it('refuses a range past the end of the film', async () => {
+    await expect(
+      renderProject(project, { projectDir: dir, outPath: join(dir, 'bad-range.mp4'), range: { start: 3, end: 9 } }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+    expect(await fileExists(join(dir, 'bad-range.mp4'))).toBe(false);
+  });
   it('writes a still at the playhead', async () => {
     const still = await exportStill(captionedProject, { projectDir: dir, at: 1.2, outPath: join(dir, 'poster.png') });
     expect(still.outPath).toBe(join(dir, 'poster.png'));
