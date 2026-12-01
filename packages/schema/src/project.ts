@@ -3,10 +3,10 @@ import { MintditError } from './errors.js';
 import { LookSchema } from './looks.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 3 as const;
 
-/* The one version this build still reads; the zod defaults below are the whole migration. */
-const PREVIOUS_VERSION = 1;
+/* Older versions this build still reads; the zod defaults and optional fields are the whole migration. */
+const PREVIOUS_VERSIONS = new Set([1, 2]);
 
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const FONT_FAMILY = z
@@ -152,6 +152,11 @@ export const TrackSchema = z
   })
   .strict();
 
+/** Where an asset came from, so a project carries its own provenance. */
+export const AssetOriginSchema = z.enum(['local', 'library', 'url', 'stock', 'generated', 'browser']);
+
+export type AssetOrigin = z.infer<typeof AssetOriginSchema>;
+
 /** A media file imported into the project, addressed by id and stored under `assets/`. */
 export const AssetSchema = z
   .object({
@@ -164,6 +169,12 @@ export const AssetSchema = z
     /** Source frame rate when the probe reported one; stills and older imports may omit it. */
     fps: z.number().finite().positive().max(1000).nullable().optional(),
     hasAudio: z.boolean().default(false),
+    /** Optional provenance written by the import pipeline; older assets simply omit it. */
+    origin: AssetOriginSchema.optional(),
+    sourceUrl: z.string().max(2048).optional(),
+    license: z.string().max(200).optional(),
+    credit: z.string().max(500).optional(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   })
   .strict();
 
@@ -258,11 +269,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Bring an older document forward. Only the version stamp changes: the schema's defaults fill
- * every new field, so no per-field migration code can drift from the schema.
+ * Bring an older document forward. Only the version stamp changes: the schema's defaults and
+ * optional fields fill every new field, so no per-field migration code can drift from the schema.
  */
 export function migrateProject(value: unknown): unknown {
-  if (!isRecord(value) || value.schemaVersion !== PREVIOUS_VERSION) return value;
+  if (!isRecord(value) || !PREVIOUS_VERSIONS.has(value.schemaVersion as number)) return value;
   return { ...value, schemaVersion: SCHEMA_VERSION };
 }
 
@@ -272,7 +283,7 @@ export function migrateProject(value: unknown): unknown {
  * file.
  */
 export function parseProject(value: unknown): Project {
-  const candidate = isRecord(value) && value.schemaVersion === PREVIOUS_VERSION ? migrateProject(value) : value;
+  const candidate = migrateProject(value);
   if (isRecord(candidate) && 'schemaVersion' in candidate && candidate.schemaVersion !== SCHEMA_VERSION) {
     throw new MintditError(
       'UNSUPPORTED_SCHEMA',
