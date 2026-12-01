@@ -1,0 +1,477 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useStore } from 'zustand';
+import type { StoreApi } from 'zustand';
+import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@mintdit/schema';
+import { describeError } from '../api/client.js';
+import { Button } from '../components/Button.js';
+import { Icon } from '../components/Icon.js';
+import type { EditorState } from '../store/editor.js';
+import { addEdge, addNode, editNode, moveNode, nodeCenter, removeEdge, removeNode, resizeNode } from './board-ops.js';
+
+type Selection = { kind: 'node' | 'edge'; id: string } | null;
+type Viewport = { x: number; y: number; zoom: number };
+type Drag = { id: string; board: Board; startX: number; startY: number; x: number; y: number; moved: boolean };
+type Resize = { id: string; board: Board; startX: number; startY: number; w: number; h: number; moved: boolean };
+type Pan = { startX: number; startY: number; x: number; y: number };
+
+export function CanvasWorkspace({
+  store,
+  dir,
+  onInsertAsset,
+}: {
+  store: StoreApi<EditorState>;
+  dir: string;
+  onInsertAsset: (asset: Asset) => void;
+}) {
+  const project = useStore(store, (state) => state.project);
+  const [board, setBoard] = useState<Board | null>(null);
+  const [selected, setSelected] = useState<Selection>(null);
+  const [wiring, setWiring] = useState(false);
+  const [wireFrom, setWireFrom] = useState<string | null>(null);
+  const [viewport, setViewport] = useState<Viewport>({ x: 40, y: 40, zoom: 1 });
+  const [past, setPast] = useState<Board[]>([]);
+  const [future, setFuture] = useState<Board[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const stage = useRef<HTMLDivElement | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const resize = useRef<Resize | null>(null);
+  const pan = useRef<Pan | null>(null);
+  const dirty = useRef(false);
+  const savingRef = useRef(false);
+  const boardRef = useRef<Board | null>(null);
+
+  useEffect(() => {
+    boardRef.current = board;
+  }, [board]);
+
+  useEffect(() => {
+    let live = true;
+    store.getState().client
+      .get<Board>(`api/projects/${encodeURIComponent(dir)}/board`)
+      .then((next) => {
+        if (!live) return;
+        dirty.current = false;
+        setBoard(next);
+      })
+      .catch((failure: unknown) => {
+        if (live) setError(describeError(failure));
+      });
+    return () => {
+      live = false;
+    };
+  }, [store, dir]);
+
+  useEffect(() => {
+    if (board === null || !dirty.current) return;
+    const timer = window.setTimeout(() => void save(board), 650);
+    return () => window.clearTimeout(timer);
+  }, [board]);
+
+  async function save(next: Board): Promise<void> {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    const snapshot = JSON.stringify(next);
+    try {
+      const saved = await store.getState().client.put<Board>(`api/projects/${encodeURIComponent(dir)}/board`, {
+        board: next,
+        baseRevision: next.revision,
+      });
+      setConflict(false);
+      setError(null);
+      setBoard((current) => {
+        if (current === null) return current;
+        if (JSON.stringify(current) === snapshot) dirty.current = false;
+        return { ...current, revision: saved.revision, updatedAt: saved.updatedAt };
+      });
+    } catch (failure) {
+      const code = (failure as { code?: string }).code;
+      if (code === 'STALE_REVISION') setConflict(true);
+      else setError(describeError(failure));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  function reload(): void {
+    setConflict(false);
+    setError(null);
+    void store.getState().client.get<Board>(`api/projects/${encodeURIComponent(dir)}/board`).then((next) => {
+      dirty.current = false;
+      setBoard(next);
+      setPast([]);
+      setFuture([]);
+    });
+  }
+
+  function apply(next: Board, remember = true): void {
+    const current = boardRef.current;
+    if (current === null) return;
+    if (remember) setPast((items) => [...items.slice(-49), current]);
+    setFuture([]);
+    dirty.current = true;
+    setBoard(next);
+  }
+
+  function mutate(change: (current: Board) => Board): void {
+    const current = boardRef.current;
+    if (current === null) return;
+    apply(change(current));
+  }
+
+  function undo(): void {
+    const previous = past[past.length - 1];
+    if (previous === undefined || board === null) return;
+    setPast(past.slice(0, -1));
+    setFuture([board, ...future].slice(0, 50));
+    dirty.current = true;
+    setBoard(previous);
+    setSelected(null);
+  }
+
+  function redo(): void {
+    const next = future[0];
+    if (next === undefined || board === null) return;
+    setFuture(future.slice(1));
+    setPast([...past.slice(-49), board]);
+    dirty.current = true;
+    setBoard(next);
+    setSelected(null);
+  }
+
+  function place(): { x: number; y: number } {
+    const width = stage.current?.clientWidth ?? 900;
+    const height = stage.current?.clientHeight ?? 600;
+    return {
+      x: Math.round((width / 2 - viewport.x) / viewport.zoom - 130),
+      y: Math.round((height / 2 - viewport.y) / viewport.zoom - 90),
+    };
+  }
+
+  function createNote(): void {
+    const at = place();
+    mutate((current) => addNode(current, { id: newId('nod'), kind: 'note', ...at, w: 260, h: 180, text: 'New note', color: 'amber' }));
+  }
+
+  function createLink(): void {
+    const at = place();
+    mutate((current) => addNode(current, { id: newId('nod'), kind: 'link', ...at, w: 260, h: 160, url: 'https://example.com', title: 'New link', description: '' }));
+  }
+
+  function createShot(): void {
+    const at = place();
+    mutate((current) => addNode(current, { id: newId('nod'), kind: 'shot', ...at, w: 260, h: 170, title: 'New shot', description: '', status: 'idea', assetId: null }));
+  }
+
+  function createAsset(): void {
+    const asset = project?.assets[0];
+    if (asset === undefined) {
+      setError('Import media before adding an asset node.');
+      return;
+    }
+    const at = place();
+    mutate((current) => addNode(current, { id: newId('nod'), kind: 'asset', ...at, w: 260, h: 180, assetId: asset.id, caption: asset.path.split('/').pop() ?? asset.path }));
+  }
+
+  function chooseNode(id: string): void {
+    if (!wiring) {
+      setSelected({ kind: 'node', id });
+      return;
+    }
+    if (wireFrom === null) {
+      setWireFrom(id);
+      return;
+    }
+    if (wireFrom !== id) mutate((current) => addEdge(current, { id: newId('edg'), from: wireFrom, to: id, label: '' }));
+    setWireFrom(null);
+    setWiring(false);
+  }
+
+  function removeSelected(): void {
+    if (selected === null) return;
+    mutate((current) => selected.kind === 'node' ? removeNode(current, selected.id) : removeEdge(current, selected.id));
+    setSelected(null);
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLDivElement>, node: BoardNode): void {
+    if (event.button !== 0 || board === null) return;
+    event.stopPropagation();
+    chooseNode(node.id);
+    if (wiring) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: node.id, board, startX: event.clientX, startY: event.clientY, x: node.x, y: node.y, moved: false };
+  }
+
+  function startResize(event: ReactPointerEvent<HTMLSpanElement>, node: BoardNode): void {
+    if (event.button !== 0 || board === null) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resize.current = { id: node.id, board, startX: event.clientX, startY: event.clientY, w: node.w, h: node.h, moved: false };
+  }
+
+  function movePointer(event: ReactPointerEvent<HTMLDivElement>): void {
+    const dragState = drag.current;
+    if (dragState !== null) {
+      const dx = (event.clientX - dragState.startX) / viewport.zoom;
+      const dy = (event.clientY - dragState.startY) / viewport.zoom;
+      if (Math.abs(dx) + Math.abs(dy) > 1) dragState.moved = true;
+      setBoard(moveNode(dragState.board, dragState.id, dragState.x + dx, dragState.y + dy));
+      dirty.current = true;
+      return;
+    }
+    const resizeState = resize.current;
+    if (resizeState !== null) {
+      const dw = (event.clientX - resizeState.startX) / viewport.zoom;
+      const dh = (event.clientY - resizeState.startY) / viewport.zoom;
+      if (Math.abs(dw) + Math.abs(dh) > 1) resizeState.moved = true;
+      setBoard(resizeNode(resizeState.board, resizeState.id, resizeState.w + dw, resizeState.h + dh));
+      dirty.current = true;
+      return;
+    }
+    const panState = pan.current;
+    if (panState !== null) {
+      setViewport((current) => ({ ...current, x: panState.x + event.clientX - panState.startX, y: panState.y + event.clientY - panState.startY }));
+    }
+  }
+
+  function endPointer(): void {
+    if (drag.current?.moved === true) setPast((items) => [...items.slice(-49), drag.current!.board]);
+    if (resize.current?.moved === true) setPast((items) => [...items.slice(-49), resize.current!.board]);
+    if (drag.current?.moved === true || resize.current?.moved === true) setFuture([]);
+    drag.current = null;
+    resize.current = null;
+    pan.current = null;
+  }
+
+  function startPan(event: ReactPointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('.canvas-node') !== null || target.closest('.canvas-edge') !== null) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pan.current = { startX: event.clientX, startY: event.clientY, x: viewport.x, y: viewport.y };
+    setSelected(null);
+  }
+
+  function zoomBy(factor: number): void {
+    setViewport((current) => ({ ...current, zoom: Math.min(2, Math.max(0.35, current.zoom * factor)) }));
+  }
+
+  function fit(): void {
+    if (board === null || board.nodes.length === 0) {
+      setViewport({ x: 40, y: 40, zoom: 1 });
+      return;
+    }
+    const minX = Math.min(...board.nodes.map((node) => node.x));
+    const minY = Math.min(...board.nodes.map((node) => node.y));
+    const maxX = Math.max(...board.nodes.map((node) => node.x + node.w));
+    const maxY = Math.max(...board.nodes.map((node) => node.y + node.h));
+    const width = stage.current?.clientWidth ?? 900;
+    const height = stage.current?.clientHeight ?? 600;
+    const zoom = Math.min(1.2, Math.max(0.35, Math.min((width - 80) / (maxX - minX), (height - 80) / (maxY - minY))));
+    setViewport({ x: 40 - minX * zoom, y: 40 - minY * zoom, zoom });
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent): void {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        removeSelected();
+      } else if (event.key === 'Escape') {
+        setWireFrom(null);
+        setSelected(null);
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (project === null) return null;
+  const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
+  const selectedNode = selected?.kind === 'node' ? board?.nodes.find((node) => node.id === selected.id) ?? null : null;
+  const selectedEdge = selected?.kind === 'edge' ? board?.edges.find((edge) => edge.id === selected.id) ?? null : null;
+
+  function updateSelected(patch: Record<string, unknown>): void {
+    if (selectedNode === null) return;
+    const next = editNode(board!, selectedNode.id, patch);
+    dirty.current = true;
+    setBoard(next);
+  }
+
+  function patchEdge(patch: Partial<BoardEdge>): void {
+    if (selectedEdge === null || board === null) return;
+    const next = { ...board, edges: board.edges.map((edge) => edge.id === selectedEdge.id ? { ...edge, ...patch } : edge) };
+    dirty.current = true;
+    setBoard(next);
+  }
+
+  return (
+    <div className="canvas-workspace">
+      <header className="canvas-toolbar">
+        <strong>Canvas</strong>
+        <Button onClick={createNote}>Add note</Button>
+        <Button onClick={createAsset}>Add media</Button>
+        <Button onClick={createLink}>Add link</Button>
+        <Button onClick={createShot}>Add shot</Button>
+        <Button onClick={() => { setWiring(!wiring); setWireFrom(null); }} aria-pressed={wiring}>
+          {wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
+        </Button>
+        <span className="canvas-toolbar__spacer" />
+        <Button onClick={undo} disabled={past.length === 0} aria-label="Undo board">Undo</Button>
+        <Button onClick={redo} disabled={future.length === 0} aria-label="Redo board">Redo</Button>
+        <Button onClick={removeSelected} disabled={selected === null}>Delete</Button>
+        <Button onClick={() => zoomBy(0.9)} aria-label="Zoom out">−</Button>
+        <span className="canvas-toolbar__zoom">{Math.round(viewport.zoom * 100)}%</span>
+        <Button onClick={() => zoomBy(1.1)} aria-label="Zoom in">+</Button>
+        <Button onClick={fit}>Fit</Button>
+        <span className="canvas-toolbar__status">{conflict ? 'Out of date' : saving ? 'Saving…' : 'Saved'}</span>
+      </header>
+      {conflict ? (
+        <div className="canvas-banner" role="alert">
+          <span>The board changed in another window. Reload to keep both versions safe.</span>
+          <Button onClick={reload}>Reload</Button>
+        </div>
+      ) : null}
+      {error === null ? null : <p className="canvas-error" role="alert">{error}</p>}
+      <div className="canvas-body">
+        <div
+          ref={stage}
+          className={`canvas-stage${wiring ? ' canvas-stage--wire' : ''}`}
+          onPointerDown={startPan}
+          onPointerMove={movePointer}
+          onPointerUp={endPointer}
+          onPointerCancel={endPointer}
+          onWheel={(event) => {
+            event.preventDefault();
+            const factor = event.deltaY < 0 ? 1.1 : 0.9;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const mx = event.clientX - rect.left;
+            const my = event.clientY - rect.top;
+            setViewport((current) => {
+              const zoom = Math.min(2, Math.max(0.35, current.zoom * factor));
+              const scale = zoom / current.zoom;
+              return { zoom, x: mx - (mx - current.x) * scale, y: my - (my - current.y) * scale };
+            });
+          }}
+        >
+          <div className="canvas-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
+            <svg className="canvas-edges" aria-hidden="true">
+              {board?.edges.map((edge) => {
+                const from = board.nodes.find((node) => node.id === edge.from);
+                const to = board.nodes.find((node) => node.id === edge.to);
+                if (from === undefined || to === undefined) return null;
+                const a = nodeCenter(from);
+                const b = nodeCenter(to);
+                return (
+                  <g key={edge.id} className={selected?.kind === 'edge' && selected.id === edge.id ? 'canvas-edge canvas-edge--active' : 'canvas-edge'} onPointerDown={(event) => { event.stopPropagation(); setSelected({ kind: 'edge', id: edge.id }); }}>
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                    <line className="canvas-edge__hit" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                  </g>
+                );
+              })}
+            </svg>
+            {board?.nodes.map((node) => {
+              const asset = node.kind === 'asset' ? assets.get(node.assetId) : undefined;
+              const missing = node.kind === 'asset' && asset === undefined;
+              return (
+                <div
+                  key={node.id}
+                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}`}
+                  style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
+                  onPointerDown={(event) => startDrag(event, node)}
+                  role="group"
+                  aria-label={`${node.kind} node`}
+                >
+                  <header className="canvas-node__head">
+                    <Icon name={node.kind === 'note' ? 'text' : node.kind === 'asset' ? 'film' : node.kind === 'link' ? 'open' : 'snapshot'} size={12} />
+                    <span>{node.kind}</span>
+                    {missing ? <em className="canvas-node__missing">Missing media</em> : null}
+                  </header>
+                  {node.kind === 'note' ? <p>{node.text}</p> : null}
+                  {node.kind === 'asset' ? (
+                    <div className="canvas-node__asset">
+                      <strong>{node.caption || node.assetId}</strong>
+                      <span>{missing ? 'The media file is no longer in this project.' : asset?.path}</span>
+                    </div>
+                  ) : null}
+                  {node.kind === 'link' ? (
+                    <div className="canvas-node__link">
+                      <strong>{node.title || node.url}</strong>
+                      <span>{node.url}</span>
+                      {node.description === '' ? null : <p>{node.description}</p>}
+                    </div>
+                  ) : null}
+                  {node.kind === 'shot' ? (
+                    <div className="canvas-node__shot">
+                      <strong>{node.title}</strong>
+                      <span className={`canvas-status canvas-status--${node.status}`}>{node.status}</span>
+                      {node.description === '' ? null : <p>{node.description}</p>}
+                    </div>
+                  ) : null}
+                  <span className="canvas-node__resize" onPointerDown={(event) => startResize(event, node)} />
+                </div>
+              );
+            })}
+          </div>
+          {board !== null && board.nodes.length === 0 ? (
+            <div className="canvas-empty">
+              <h2>Start with a thought</h2>
+              <p>Add notes, media, links and shots, then wire them into a plan.</p>
+              <div>
+                <Button onClick={createNote}>Add note</Button>
+                <Button onClick={createShot}>Add shot</Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <aside className="canvas-inspector" aria-label="Canvas inspector">
+          <h3>Inspector</h3>
+          {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">Select a node or wire.</p> : null}
+          {selectedNode?.kind === 'note' ? (
+            <>
+              <label>Text<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>
+              <label>Color<select value={selectedNode.color} onChange={(event) => updateSelected({ color: event.target.value })}>{['neutral', 'amber', 'blue', 'green', 'rose'].map((color) => <option key={color}>{color}</option>)}</select></label>
+            </>
+          ) : null}
+          {selectedNode?.kind === 'asset' ? (
+            <>
+              <label>Caption<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
+              <p className="canvas-inspector__meta">{assets.get(selectedNode.assetId)?.path ?? 'Missing from the project.'}</p>
+              <Button onClick={() => { const asset = assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={!assets.has(selectedNode.assetId)}>Add to timeline</Button>
+            </>
+          ) : null}
+          {selectedNode?.kind === 'link' ? (
+            <>
+              <label>Title<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
+              <label>URL<input value={selectedNode.url} onChange={(event) => updateSelected({ url: event.target.value })} /></label>
+              <label>Description<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
+            </>
+          ) : null}
+          {selectedNode?.kind === 'shot' ? (
+            <>
+              <label>Title<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
+              <label>Status<select value={selectedNode.status} onChange={(event) => updateSelected({ status: event.target.value })}>{['idea', 'ready', 'shot', 'done'].map((status) => <option key={status}>{status}</option>)}</select></label>
+              <label>Description<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
+            </>
+          ) : null}
+          {selectedEdge === null ? null : (
+            <>
+              <label>Wire label<input value={selectedEdge.label} onChange={(event) => patchEdge({ label: event.target.value })} /></label>
+              <p className="canvas-inspector__meta">{selectedEdge.from} → {selectedEdge.to}</p>
+            </>
+          )}
+          {selected === null ? null : <Button variant="danger" onClick={removeSelected}>Delete selection</Button>}
+        </aside>
+      </div>
+    </div>
+  );
+}
