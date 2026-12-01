@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import './setup.js';
-import { expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createBoard } from '@mintdit/schema';
 import { createEditorStore } from '../src/store/editor.js';
 import { CanvasWorkspace } from '../src/canvas/CanvasWorkspace.js';
-import type { StudioApi } from '../src/api/client.js';
+import { StudioError, type StudioApi } from '../src/api/client.js';
 import { makeProject } from './project-fixtures.js';
 
 it('marks an asset node whose media left the project', async () => {
@@ -42,4 +42,88 @@ it('loads an empty board, adds a note and autosaves it', async () => {
   const body = saved as { board: { nodes: Array<{ kind: string }> }; baseRevision: number };
   expect(body.baseRevision).toBe(0);
   expect(body.board.nodes[0]?.kind).toBe('note');
+});
+it('adds a chosen project asset to the canvas', async () => {
+  const board = createBoard();
+  const client = { get: async () => board, put: async (_path: string, body: unknown) => ({ ...(body as { board: typeof board }).board, revision: 1 }), del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getByRole('button', { name: 'Add media' }));
+  await user.click(await screen.findByRole('button', { name: /add ast_v\.mp4 to canvas/i }));
+  expect(await screen.findByText('ast_v.mp4')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: /add media to the canvas/i })).not.toBeInTheDocument();
+});
+
+it('adds media handed over from the media workspace once', async () => {
+  const board = createBoard();
+  const client = { get: async () => board, put: async (_path: string, body: unknown) => ({ ...(body as { board: typeof board }).board, revision: 1 }), del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  const used = vi.fn();
+  render(<CanvasWorkspace store={store} dir="trip" seed={{ assetId: 'ast_v', token: 7 }} onSeedUsed={used} onInsertAsset={() => {}} />);
+  expect(await screen.findByText('ast_v.mp4')).toBeInTheDocument();
+  expect(screen.getAllByRole('group', { name: /asset node/i })).toHaveLength(1);
+  expect(used).toHaveBeenCalled();
+});
+
+it('reopens the saved board', async () => {
+  let current = createBoard();
+  const client = {
+    get: async () => current,
+    put: async (_path: string, body: unknown) => {
+      const document = (body as { board: typeof current }).board;
+      current = { ...document, revision: document.revision + 1, updatedAt: new Date().toISOString() };
+      return current;
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  const view = render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getAllByRole('button', { name: 'Add note' })[0]!);
+  await waitFor(() => expect(current.nodes).toHaveLength(1), { timeout: 2500 });
+  view.unmount();
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  expect(await screen.findByText('New note')).toBeInTheDocument();
+});
+
+it('shows a conflict and reloads the newer board', async () => {
+  const older = createBoard();
+  const newer = createBoard();
+  newer.nodes.push({ id: 'nod_other', kind: 'note', x: 20, y: 20, w: 240, h: 160, text: 'From the other window', color: 'blue' });
+  let reads = 0;
+  const client = {
+    get: async () => { reads += 1; return reads === 1 ? older : newer; },
+    put: async () => { throw new StudioError('STALE_REVISION', 'The board changed.', 409); },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getAllByRole('button', { name: 'Add note' })[0]!);
+  expect(await screen.findByText(/changed in another window/i, {}, { timeout: 2500 })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reload' }));
+  expect(await screen.findByText('From the other window')).toBeInTheDocument();
+});
+
+it('renders two hundred nodes', async () => {
+  const board = createBoard();
+  for (let index = 0; index < 200; index += 1) {
+    board.nodes.push({ id: `nod_${index}`, kind: 'note', x: (index % 20) * 200, y: Math.floor(index / 20) * 160, w: 180, h: 120, text: `Note ${index}`, color: 'neutral' });
+  }
+  const client = { get: async () => board, put: async () => board, del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  await waitFor(() => expect(screen.getAllByRole('group', { name: /note node/i })).toHaveLength(200));
+  cleanup();
 });
