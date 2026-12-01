@@ -286,6 +286,9 @@ export function PluginDetail({
           <h2>Details</h2>
           <dl>
             <div><dt>Version</dt><dd>{version}</dd></div>
+            {plugin?.minAppVersion === undefined ? null : (
+              <div><dt>Requires</dt><dd>Mintdit Studio {plugin.minAppVersion} or newer</dd></div>
+            )}
             <div><dt>Category</dt><dd>{CATEGORY_LABELS[category]}</dd></div>
             <div><dt>{installed === undefined ? 'Catalog checked' : 'Installed'}</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt)}</dd></div>
             <div><dt>License</dt><dd>{license ?? 'Not declared'}</dd></div>
