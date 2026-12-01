@@ -11,11 +11,16 @@ const base = {
 describe('PluginReadme', () => {
   it('renders links and relative images through the Studio proxy', () => {
     render(<PluginReadme {...base} readme={'# Title\n\n[Docs](docs/guide.md) ![Card](images/card.png)'} />);
-    expect(screen.getByRole('heading', { name: 'Title' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Title' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', `https://github.com/${base.repository}/blob/${base.commit}/plugins/title-pack/docs/guide.md`);
     const image = screen.getByRole('img', { name: 'Card' });
     expect(image.getAttribute('src')).toContain('/api/plugin-catalog/asset?');
     expect(image.getAttribute('src')).toContain('path=plugins%2Ftitle-pack%2Fimages%2Fcard.png');
+  });
+
+  it('keeps a readme that is only a title', () => {
+    render(<PluginReadme {...base} readme={'# Title\n'} />);
+    expect(screen.getByRole('heading', { name: 'Title' })).toBeInTheDocument();
   });
 
   it('strips active content and turns other image hosts into alt text', () => {

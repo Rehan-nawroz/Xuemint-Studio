@@ -21,6 +21,14 @@ const schema = {
   },
 };
 
+/** The detail hero already names the plugin, so a leading readme title would repeat it. */
+function withoutLeadingTitle(markdown: string): string {
+  const match = /^(?:[ \t]*\r?\n)*[ \t]*#(?!#)[ \t]+[^\r\n]*(?:\r?\n|$)/.exec(markdown);
+  if (match === null) return markdown;
+  const rest = markdown.slice(match[0].length);
+  return rest.trim() === '' ? markdown : rest;
+}
+
 function encodePath(path: string): string {
   return path.split('/').map((part) => encodeURIComponent(part)).join('/');
 }
@@ -105,7 +113,7 @@ export function PluginReadme({ readme, repository, commit, path }: PluginReadmeP
         rehypePlugins={[[rehypeSanitize, schema]]}
         components={components}
       >
-        {text}
+        {withoutLeadingTitle(text)}
       </ReactMarkdown>
       {truncated && (
         <p className="plugin-readme-more">
