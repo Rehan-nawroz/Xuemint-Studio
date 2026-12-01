@@ -116,4 +116,13 @@ describe('media sources', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('api/projects/trip/stock/42'));
     expect(await screen.findByText(/Imported street.jpg/)).toBeInTheDocument();
   });
+
+  it('hands a project asset to the canvas', async () => {
+    const onCanvas = vi.fn();
+    const api = client();
+    const store = setup(api);
+    render(<MediaPool store={store} dir="trip" client={api} onCanvas={onCanvas} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: /send ast_v\.mp4 to canvas/i }));
+    expect(onCanvas).toHaveBeenCalledWith(expect.objectContaining({ id: 'ast_v' }));
+  });
 });
