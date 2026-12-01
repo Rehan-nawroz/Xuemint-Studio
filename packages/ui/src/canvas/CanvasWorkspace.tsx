@@ -18,10 +18,15 @@ type Pan = { startX: number; startY: number; x: number; y: number };
 export function CanvasWorkspace({
   store,
   dir,
+  seed,
+  onSeedUsed,
   onInsertAsset,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
+  /** A media asset handed over from the Media workspace, added once after the board opens. */
+  seed?: { assetId: string; token: number } | null;
+  onSeedUsed?: () => void;
   onInsertAsset: (asset: Asset) => void;
 }) {
   const project = useStore(store, (state) => state.project);
@@ -35,6 +40,7 @@ export function CanvasWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const stage = useRef<HTMLDivElement | null>(null);
   const drag = useRef<Drag | null>(null);
   const resize = useRef<Resize | null>(null);
@@ -42,6 +48,7 @@ export function CanvasWorkspace({
   const dirty = useRef(false);
   const savingRef = useRef(false);
   const boardRef = useRef<Board | null>(null);
+  const lastSeed = useRef(0);
 
   useEffect(() => {
     boardRef.current = board;
@@ -167,14 +174,13 @@ export function CanvasWorkspace({
     mutate((current) => addNode(current, { id: newId('nod'), kind: 'shot', ...at, w: 260, h: 170, title: 'New shot', description: '', status: 'idea', assetId: null }));
   }
 
-  function createAsset(): void {
-    const asset = project?.assets[0];
-    if (asset === undefined) {
-      setError('Import media before adding an asset node.');
-      return;
-    }
+  function addAssetNode(asset: Asset): void {
     const at = place();
-    mutate((current) => addNode(current, { id: newId('nod'), kind: 'asset', ...at, w: 260, h: 180, assetId: asset.id, caption: asset.path.split('/').pop() ?? asset.path }));
+    const id = newId('nod');
+    mutate((current) => addNode(current, { id, kind: 'asset', ...at, w: 260, h: 180, assetId: asset.id, caption: asset.path.split('/').pop() ?? asset.path }));
+    setSelected({ kind: 'node', id });
+    setPicking(false);
+    setError(null);
   }
 
   function chooseNode(id: string): void {
@@ -295,6 +301,22 @@ export function CanvasWorkspace({
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  useEffect(() => {
+    if (seed === null || seed === undefined || board === null || seed.token === lastSeed.current) return;
+    lastSeed.current = seed.token;
+    const asset = project?.assets.find((candidate) => candidate.id === seed.assetId);
+    if (asset === undefined) {
+      setError('That media is no longer in this project.');
+      onSeedUsed?.();
+      return;
+    }
+    const at = place();
+    const id = newId('nod');
+    mutate((current) => addNode(current, { id, kind: 'asset', ...at, w: 260, h: 180, assetId: asset.id, caption: asset.path.split('/').pop() ?? asset.path }));
+    setSelected({ kind: 'node', id });
+    onSeedUsed?.();
+  }, [seed, board, project]);
+
   if (project === null) return null;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const selectedNode = selected?.kind === 'node' ? board?.nodes.find((node) => node.id === selected.id) ?? null : null;
@@ -319,7 +341,7 @@ export function CanvasWorkspace({
       <header className="canvas-toolbar">
         <strong>Canvas</strong>
         <Button onClick={createNote}>Add note</Button>
-        <Button onClick={createAsset}>Add media</Button>
+        <Button onClick={() => setPicking(true)} aria-expanded={picking}>Add media</Button>
         <Button onClick={createLink}>Add link</Button>
         <Button onClick={createShot}>Add shot</Button>
         <Button onClick={() => { setWiring(!wiring); setWireFrom(null); }} aria-pressed={wiring}>
@@ -342,6 +364,36 @@ export function CanvasWorkspace({
         </div>
       ) : null}
       {error === null ? null : <p className="canvas-error" role="alert">{error}</p>}
+      {picking ? (
+        <div className="canvas-picker" role="dialog" aria-label="Add media to the canvas">
+          <header className="canvas-picker__head">
+            <strong>Add media</strong>
+            <button type="button" className="icon-button" aria-label="Close media picker" onClick={() => setPicking(false)}>
+              <Icon name="close" size={12} />
+            </button>
+          </header>
+          {project.assets.length === 0 ? (
+            <p className="canvas-picker__empty">Import media into the project first.</p>
+          ) : (
+            <div className="canvas-picker__grid">
+              {project.assets.map((asset) => {
+                const name = asset.path.split('/').at(-1) ?? asset.id;
+                return (
+                  <button key={asset.id} type="button" className="canvas-picker__item" aria-label={`Add ${name} to canvas`} onClick={() => addAssetNode(asset)}>
+                    {asset.kind === 'audio' ? (
+                      <span className="canvas-picker__icon"><Icon name="volume" size={18} /></span>
+                    ) : (
+                      <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" />
+                    )}
+                    <span>{name}</span>
+                    <em>{asset.kind}</em>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
       <div className="canvas-body">
         <div
           ref={stage}
