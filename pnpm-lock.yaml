@@ -41,6 +41,9 @@ importers:
       '@mintdit/core':
         specifier: workspace:*
         version: link:../core
+      '@mintdit/plugins':
+        specifier: workspace:*
+        version: link:../plugins
       '@mintdit/render':
         specifier: workspace:*
         version: link:../render
