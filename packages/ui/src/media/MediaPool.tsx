@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { newId, type Asset } from '@mintdit/schema';
@@ -15,16 +15,19 @@ export function MediaPool({
   dir,
   upload,
   onInsert,
+  onInsertMany,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
   upload?: UploadFile;
   /** The editor guards insertion so mismatched media can ask how to fit the project. */
   onInsert?: (asset: Asset) => void;
+  onInsertMany?: (assets: Asset[]) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const uploadRef = useRef<HTMLInputElement | null>(null);
   const { uploading, progress, error, start } = useUpload(dir, upload);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   if (project === null) return null;
 
   function add(asset: Asset): void {
@@ -44,6 +47,27 @@ export function MediaPool({
     void store.getState().apply(ops);
   }
 
+  function toggle(asset: Asset): void {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(asset.id)) next.delete(asset.id);
+      else next.add(asset.id);
+      return next;
+    });
+  }
+
+  function addSelected(): void {
+    const current = store.getState().project;
+    if (current === null) return;
+    const assets = current.assets.filter((asset) => selected.has(asset.id));
+    if (assets.length === 0) return;
+    if (onInsertMany !== undefined) {
+      onInsertMany(assets);
+    } else {
+      for (const asset of assets) add(asset);
+    }
+    setSelected(new Set());
+  }
   async function remove(asset: Asset): Promise<void> {
     const name = asset.path.split('/').at(-1) ?? asset.id;
     if (!window.confirm(`Delete ${name}? Clips that use it will be removed too.`)) return;
@@ -59,6 +83,14 @@ export function MediaPool({
           <h2>Media pool</h2>
           <span className="media-pool__count">{project.assets.length}</span>
         </div>
+        <button
+          type="button"
+          className="media-pool__batch"
+          disabled={uploading || selected.size === 0}
+          onClick={addSelected}
+        >
+          Add selected ({selected.size})
+        </button>
         <label className="media-pool__upload">
           <Icon name="import" size={13} />
           Import
@@ -92,6 +124,8 @@ export function MediaPool({
               asset={asset}
               dir={dir}
               disabled={uploading}
+              selected={selected.has(asset.id)}
+              onSelect={() => toggle(asset)}
               onAdd={() => add(asset)}
               onRemove={() => void remove(asset)}
             />
