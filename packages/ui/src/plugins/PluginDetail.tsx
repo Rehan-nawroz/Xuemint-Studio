@@ -185,6 +185,8 @@ export function PluginDetail({
             key={entry}
             type="button"
             role="tab"
+            id={`plugin-tab-${entry}`}
+            aria-controls={`plugin-panel-${entry}`}
             aria-selected={tab === entry}
             className={`plugin-tabs__tab${tab === entry ? ' is-active' : ''}`}
             onClick={() => setTab(entry)}
@@ -196,11 +198,25 @@ export function PluginDetail({
       </div>
 
       <div className="plugin-detail__grid">
-        <div className="plugin-detail__main">
+        <div className="plugin-detail__main" role="tabpanel" id={`plugin-panel-${tab}`} aria-labelledby={`plugin-tab-${tab}`}>
           {tab === 'details' ? (
             <>
               {plugin === undefined ? (
-                <p className="plugin-unavailable">This plugin is installed from a local folder. Its readme is available in the plugin folder.</p>
+                installed?.remote === undefined ? (
+                  <p className="plugin-unavailable">This plugin is installed from a local folder. Its readme is available in the plugin folder.</p>
+                ) : (
+                  <div className="plugin-unavailable">
+                    <p>The catalog is unavailable, so this readme could not be loaded.</p>
+                    <a
+                      className="button"
+                      href={`https://github.com/${installed.remote.repository}/tree/${installed.remote.commit}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open on GitHub
+                    </a>
+                  </div>
+                )
               ) : detailLoading && detail === undefined ? (
                 <p className="plugin-unavailable">Reading the plugin readme…</p>
               ) : detailError !== null ? (
@@ -271,7 +287,7 @@ export function PluginDetail({
           <dl>
             <div><dt>Version</dt><dd>{version}</dd></div>
             <div><dt>Category</dt><dd>{CATEGORY_LABELS[category]}</dd></div>
-            <div><dt>Updated</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt)}</dd></div>
+            <div><dt>{installed === undefined ? 'Catalog checked' : 'Installed'}</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt)}</dd></div>
             <div><dt>License</dt><dd>{license ?? 'Not declared'}</dd></div>
             <div><dt>Publisher</dt><dd>{plugin?.publisher.name ?? installed?.author?.name ?? 'Unknown'}</dd></div>
             {repository === undefined ? null : (
@@ -280,7 +296,6 @@ export function PluginDetail({
                 <dd><a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer">{repository}</a></dd>
               </div>
             )}
-            {plugin?.minAppVersion === undefined ? null : <div><dt>Requires</dt><dd>Mintdit {plugin.minAppVersion}</dd></div>}
             <div><dt>Source</dt><dd>{unverified ? 'Unverified GitHub source' : sourceOfficial ? 'Mintdit Official' : 'Local folder'}</dd></div>
           </dl>
           {licensePath === undefined || repository === undefined ? null : (
