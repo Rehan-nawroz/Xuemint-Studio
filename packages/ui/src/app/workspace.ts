@@ -1,11 +1,14 @@
-export type WorkspaceSection = 'media' | 'plugins';
+export type WorkspaceSection = 'media' | 'canvas' | 'plugins';
+
+const SECTIONS: WorkspaceSection[] = ['media', 'canvas', 'plugins'];
 
 const STORAGE_KEY = 'mintdit.studio.workspace';
 
 /** The left workspace remembers the last view so it reopens where the editor left off. */
 export function readWorkspaceSection(): WorkspaceSection {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === 'plugins' ? 'plugins' : 'media';
+    const stored = window.localStorage.getItem(STORAGE_KEY) as WorkspaceSection | null;
+    return stored !== null && SECTIONS.includes(stored) ? stored : 'media';
   } catch {
     return 'media';
   }
