@@ -26,7 +26,7 @@ export interface StudioApi {
   post<T>(path: string, body?: unknown): Promise<T>;
   put<T>(path: string, body?: unknown): Promise<T>;
   del<T = void>(path: string): Promise<T>;
-  sse(path: string, onEvent: (event: JobEvent) => void): () => void;
+  sse<T = JobEvent>(path: string, onEvent: (event: T) => void): () => void;
 }
 
 type ErrorPayload = { error?: { code?: string; message?: string; details?: unknown } };
@@ -64,12 +64,12 @@ export class StudioClient implements StudioApi {
   }
 
   /** A job stream; the caller closes it when the panel unmounts. */
-  sse(path: string, onEvent: (event: JobEvent) => void): () => void {
+  sse<T = JobEvent>(path: string, onEvent: (event: T) => void): () => void {
     if (this.Source === undefined) throw new Error('This environment has no EventSource.');
     const source = new this.Source(`${this.base}${path}`);
     source.onmessage = (event: MessageEvent) => {
       try {
-        onEvent(JSON.parse(event.data) as JobEvent);
+        onEvent(JSON.parse(event.data) as T);
       } catch {
         // A malformed frame is dropped; the stream stays open.
       }
