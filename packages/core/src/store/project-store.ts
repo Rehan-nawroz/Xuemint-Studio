@@ -1,10 +1,13 @@
-import { appendFile, copyFile, mkdir, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { appendFile, copyFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import {
   MintditError,
   SCHEMA_VERSION,
   createBoard,
   newId,
+  AssetSchema,
   parseBoard,
   parseProject,
   serializeBoard,
@@ -31,6 +34,24 @@ export type AssetProbe = {
 };
 
 export type StoreOptions = { probe: (file: string) => Promise<AssetProbe> };
+
+export type AssetImportMeta = {
+  origin?: Asset['origin'];
+  sourceUrl?: string;
+  license?: string;
+  credit?: string;
+};
+
+/** A full-file digest, streamed so a large import never sits in memory. */
+async function digestFile(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    createReadStream(file)
+      .on('error', reject)
+      .on('data', (chunk) => hash.update(chunk))
+      .on('end', () => resolve(hash.digest('hex')));
+  });
+}
 
 export type StoreApplyRequest = { ops: OpInvocation[]; baseRevision?: number; author?: Author };
 
@@ -276,10 +297,20 @@ export class ProjectStore {
   }
 
   /** Copy the file in, probe it, and record it in the document as one more revision. */
-  async importAsset(file: string, author?: Author): Promise<Asset> {
+  async importAsset(file: string, author?: Author, meta: AssetImportMeta = {}): Promise<Asset> {
     return this.run(async () => {
       this.assertOpen();
       await assertLockHeld(this.lockPath);
+      const sha256 = await digestFile(file);
+      for (const existing of this.doc.assets) {
+        if (existing.sha256 !== sha256) continue;
+        try {
+          await stat(join(this.dir, existing.path));
+          return structuredClone(existing);
+        } catch {
+          // The record points at a file that is gone; import the bytes again instead of returning it.
+        }
+      }
       const probe = await this.options.probe(file);
       const id = newId('ast');
       const extension = extname(file).toLowerCase();
@@ -298,10 +329,21 @@ export class ProjectStore {
         height: probe.height,
         fps: probe.fps ?? null,
         hasAudio: probe.hasAudio,
+        origin: meta.origin ?? 'local',
+        sha256,
+        ...(meta.sourceUrl === undefined ? {} : { sourceUrl: meta.sourceUrl }),
+        ...(meta.license === undefined ? {} : { license: meta.license }),
+        ...(meta.credit === undefined ? {} : { credit: meta.credit }),
       };
+      const parsed = AssetSchema.safeParse(asset);
+      if (!parsed.success) {
+        throw new MintditError('INVALID_ARGS', `Invalid asset metadata: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+          issues: parsed.error.issues,
+        });
+      }
       const before = this.doc;
       const at = new Date().toISOString();
-      const next: Project = { ...before, assets: [...before.assets, asset], revision: before.revision + 1, updatedAt: at };
+      const next: Project = { ...before, assets: [...before.assets, parsed.data], revision: before.revision + 1, updatedAt: at };
       const entry: HistoryEntry = {
         seq: next.revision,
         at,
@@ -314,7 +356,7 @@ export class ProjectStore {
       this.redoStack.length = 0;
       await this.commit(next, entry);
       this.undoStack.push({ project: before, seq: entry.seq });
-      return asset;
+      return parsed.data;
     });
   }
 
