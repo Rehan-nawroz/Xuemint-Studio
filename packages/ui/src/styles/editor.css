@@ -1,8 +1,10 @@
 /* The cutting room: docks, monitor, transport and the full-width timeline. */
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deep); outline: none; }
 .editor__canvas { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.editor__docks { display: grid; grid-template-columns: clamp(210px, 18vw, 260px) minmax(0, 1fr) clamp(280px, 23vw, 340px); min-width: 0; min-height: 0; gap: 1px; background: var(--line); }
-.dock { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
+.editor__docks { display: grid; grid-template-columns: clamp(210px, 18vw, 260px) minmax(0, 1fr) var(--dock-width, clamp(280px, 23vw, 340px)); min-width: 0; min-height: 0; gap: 1px; background: var(--line); }
+.dock { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
+.dock__resizer { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 3; width: 6px; cursor: col-resize; touch-action: none; }
+.dock__resizer:hover, .dock__resizer:active { background: var(--accent-line); }
 .dock--media { flex-direction: row; }
 .dock__workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 
@@ -390,7 +392,8 @@
 
 @media (max-width: 900px) {
   .editor { display: block; overflow: auto; }
-  .editor__docks { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 360px 210px; }
+  .editor__docks { grid-template-columns: minmax(0, 1fr) var(--dock-width, 300px); grid-template-rows: 360px 210px; }
+  .dock__resizer { display: none; }
   .dock--stage { grid-column: 1; grid-row: 1; }
   .dock--media { grid-column: 1; grid-row: 2; }
   .dock--inspector { grid-column: 2; grid-row: 1 / span 2; }
