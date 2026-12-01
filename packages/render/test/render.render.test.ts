@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseProject, type Project } from '@mintdit/schema';
 import { captionedProject } from './fixtures.js';
-import { exportStill, probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
+import { exportContactSheet, exportStill, probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
 
 function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buffer }> {
   return new Promise((resolve, reject) => {
@@ -235,6 +235,21 @@ describe('renderProject', () => {
     expect(still.outPath).toBe(join(dir, 'poster.png'));
     const probe = await probeMedia(still.outPath, { ffprobePath: paths.ffprobe });
     expect(probe).toMatchObject({ kind: 'image', width: 320, height: 180 });
+  });
+
+  it('matches the rendered film frame at the same time', async () => {
+    const still = await exportStill(project, { projectDir: dir, at: 1.2, outPath: join(dir, 'parity.png') });
+    const poster = await pixelAt(still.outPath, 0);
+    const frame = await pixelAt(out, 1.2);
+    expect(Math.abs(poster.r - frame.r)).toBeLessThan(24);
+    expect(Math.abs(poster.g - frame.g)).toBeLessThan(24);
+    expect(Math.abs(poster.b - frame.b)).toBeLessThan(24);
+  });
+
+  it('cancels a contact sheet before spawning ffmpeg', async () => {
+    const outPath = join(dir, 'cancelled-sheet.png');
+    await expect(exportContactSheet(project, { projectDir: dir, outPath, times: [0, 1], signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'RENDER_FAILED' });
+    expect(await fileExists(outPath)).toBe(false);
   });
 
   it('scales a still when a width is given', async () => {
