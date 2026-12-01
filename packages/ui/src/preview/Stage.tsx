@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
-import { stageModel, type StageLayer } from './model.js';
+import { stageAudio, stageModel, type StageLayer } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
 type Canvas = { width: number; height: number };
@@ -46,6 +46,7 @@ export function Stage({
   const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const videos = useRef(new Map<string, HTMLVideoElement>());
+  const audios = useRef(new Map<string, HTMLAudioElement>());
 
   useEffect(() => {
     if (box === null || typeof ResizeObserver === 'undefined') return;
@@ -89,11 +90,33 @@ export function Stage({
     }
   }, [canvas.height, canvas.width, playhead, playing, project]);
 
+  useEffect(() => {
+    if (project === null) return;
+    const active = new Set<string>();
+    for (const sound of stageAudio(project)) {
+      const element = audios.current.get(sound.clipId);
+      if (element === undefined) continue;
+      if (playhead < sound.start || playhead >= sound.start + sound.duration) continue;
+      active.add(sound.clipId);
+      const target = Math.max(0, sound.in + (playhead - sound.start) * sound.speed);
+      element.volume = Math.min(1, Math.max(0, sound.volume));
+      element.playbackRate = Math.min(16, Math.max(0.0625, sound.speed));
+      if ('preservesPitch' in element) element.preservesPitch = true;
+      if (!playing || Math.abs(element.currentTime - target) > 0.15) element.currentTime = target;
+      if (playing) void element.play().catch(() => undefined);
+      else if (!element.paused) element.pause();
+    }
+    for (const [clipId, element] of audios.current) {
+      if (!active.has(clipId) && !element.paused) element.pause();
+    }
+  }, [playhead, playing, project]);
+
   if (project === null) return null;
   const model = stageModel(project, playhead, canvas);
+  const sounds = stageAudio(project);
 
-  function source(layer: StageLayer): string {
-    return dir === undefined ? layer.src : `api/projects/${encodeURIComponent(dir)}/media/${layer.assetId}`;
+  function source(assetId: string): string {
+    return dir === undefined ? `media/${assetId}` : `api/projects/${encodeURIComponent(dir)}/media/${assetId}`;
   }
 
   function positionCaption(clipId: string, x: number, y: number): void {
@@ -194,7 +217,7 @@ export function Stage({
                       if (element === null) videos.current.delete(layer.clipId);
                       else videos.current.set(layer.clipId, element);
                     }}
-                    src={source(layer)}
+                    src={source(layer.assetId)}
                     preload="auto"
                     playsInline
                     muted
@@ -205,7 +228,7 @@ export function Stage({
                 ) : (
                   <img
                     data-testid="stage-image"
-                    src={source(layer)}
+                    src={source(layer.assetId)}
                     alt=""
                     draggable={false}
                     className="stage__media"
@@ -238,6 +261,21 @@ export function Stage({
             <span className="stage__safe--title" />
           </div>
         ) : null}
+      </div>
+      <div className="stage__sounds" aria-hidden="true">
+        {sounds.map((sound) => (
+          <audio
+            key={sound.clipId}
+            data-testid="stage-audio"
+            data-clip-id={sound.clipId}
+            ref={(element) => {
+              if (element === null) audios.current.delete(sound.clipId);
+              else audios.current.set(sound.clipId, element);
+            }}
+            src={source(sound.assetId)}
+            preload="auto"
+          />
+        ))}
       </div>
     </div>
   );
