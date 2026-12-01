@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from 'react';
-import type { Clip, Project, Track } from '@mintdit/schema';
+import { snapToFrame, type Clip, type Project, type Track } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { edgesOf, snap, type TimelineView } from './model.js';
@@ -57,8 +57,11 @@ export function useClipDrag(project: Project, view: TimelineView, store: StoreAp
     if (current.mode === 'move') {
       if (current.toTrackId === undefined && Math.abs(current.dx) < 4) return;
       const delta = Math.abs(current.dx) < 4 ? 0 : current.dx / view.pixelsPerSecond;
-      const start = snap(Math.max(0, current.startAt + delta), [...edgesOf(project, current.clipId), playhead], 8, view.pixelsPerSecond);
-      const args: Record<string, unknown> = { clipId: current.clipId, start: Math.round(start * 1000) / 1000 };
+      const start = snapToFrame(
+        snap(Math.max(0, current.startAt + delta), [...edgesOf(project, current.clipId), playhead], 8, view.pixelsPerSecond),
+        project.fps,
+      );
+      const args: Record<string, unknown> = { clipId: current.clipId, start };
       if (current.toTrackId !== undefined) args.toTrackId = current.toTrackId;
       void store.getState().apply([{ op: 'clip.move', args }]);
       return;
@@ -66,14 +69,15 @@ export function useClipDrag(project: Project, view: TimelineView, store: StoreAp
     if (Math.abs(current.dx) < 4) return;
     const delta = current.dx / view.pixelsPerSecond;
     if (current.mode === 'end') {
-      const duration = Math.max(0.05, current.startDuration + delta);
-      void store.getState().apply([{ op: 'clip.trim', args: { clipId: current.clipId, duration: Math.round(duration * 1000) / 1000 } }]);
+      const end = snapToFrame(current.startAt + current.startDuration + delta, project.fps);
+      const duration = Math.max(1 / project.fps, end - current.startAt);
+      void store.getState().apply([{ op: 'clip.trim', args: { clipId: current.clipId, duration } }]);
       return;
     }
-    const start = Math.max(0, current.startAt + delta);
-    const duration = Math.max(0.05, current.startDuration - (start - current.startAt));
+    const start = snapToFrame(Math.max(0, current.startAt + delta), project.fps);
+    const duration = Math.max(1 / project.fps, current.startDuration - (start - current.startAt));
     void store.getState().apply([
-      { op: 'clip.trim', args: { clipId: current.clipId, start: Math.round(start * 1000) / 1000, duration: Math.round(duration * 1000) / 1000 } },
+      { op: 'clip.trim', args: { clipId: current.clipId, start, duration } },
     ]);
   }
 
