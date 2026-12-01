@@ -116,7 +116,7 @@ describe('mergeProjects', () => {
   it('merges separate text look fields from each side', () => {
     const textDoc = (): Project =>
       parseProject({
-        schemaVersion: 2,
+        schemaVersion: 3,
         id: 'prj_abc12345',
         name: 'Demo',
         width: 320,
