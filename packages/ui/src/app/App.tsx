@@ -702,7 +702,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   >
                     <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
                     <div className="dock__workspace">
-                      <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
+                      <MediaPool store={store} dir={dir} client={client} onInsert={(asset) => requestMedia(asset, {})} />
                     </div>
                   </aside>
                   <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
