@@ -34,6 +34,7 @@ import { TaskQueue } from './tasks.js';
 import { addRender, addStill, sendJobEvents } from './routes/renders.js';
 import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
 import { sendTaskEvents } from './routes/tasks.js';
+import { readBoard, writeBoard } from './routes/board.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
@@ -330,6 +331,14 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const store = await openStore(params.dir!);
     const path = await addStill(projectDirPath(root, params.dir!), store, await body());
     sendJson(res, 201, { path });
+  });
+  router.add('GET', '/api/projects/:dir/board', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 200, await readBoard(store));
+  });
+  router.add('PUT', '/api/projects/:dir/board', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 200, await writeBoard(store, await body()));
   });
   router.add('GET', '/api/projects/:dir/film', async ({ res, params }) => {
     const store = await openStore(params.dir!);
