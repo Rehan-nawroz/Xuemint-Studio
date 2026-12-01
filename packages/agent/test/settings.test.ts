@@ -35,6 +35,14 @@ describe('settings', () => {
     expect(await loadSettings(path)).toMatchObject({ defaultProvider: 'openai' });
   });
 
+  it('keeps an optional image model beside the chat model', async () => {
+    const path = join(dir, 'settings.json');
+    const settings = settingsFor('openai');
+    settings.providers[0] = { ...settings.providers[0]!, imageModel: 'image-test' };
+    await saveSettings(path, settings);
+    expect((await loadSettings(path)).providers[0]).toMatchObject({ model: 'gpt-test', imageModel: 'image-test' });
+  });
+
   it('refuses a settings file that carries a key inline', async () => {
     const path = join(dir, 'settings.json');
     const provider = { ...settingsFor('openai').providers[0]!, apiKey: 'sk-x' };
