@@ -45,6 +45,7 @@ import { deleteProvider, listProviders, putProvider, putSettings } from './route
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type SpeechSynthesizer } from './routes/generate.js';
 import { addPluginRoutes } from './routes/plugins.js';
+import { addStockRoutes } from './routes/stock.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
 import { GithubClient, PluginCatalogService, PluginHost } from '@mintdit/plugins';
 import { addPluginCatalogRoutes } from './routes/plugin-catalog.js';
@@ -205,6 +206,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
 
   const router = new Router();
+  addStockRoutes(router, root, openStore, (dir) => projectDirPath(root, dir));
   router.add('GET', '/api/health', async ({ res }) => {
     sendJson(res, 200, { ok: true, name: 'mintdit-studio', version: options.version });
   });
