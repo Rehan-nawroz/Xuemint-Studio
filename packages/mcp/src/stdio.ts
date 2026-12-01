@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
 import { ProjectStore, type Author } from '@mintdit/core';
+import { PluginHost } from '@mintdit/plugins';
 import { probeMedia, renderProject } from '@mintdit/render';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer } from './server.js';
@@ -27,6 +28,7 @@ const server = await createServer({
   storeFor: (dir) => ProjectStore.open(dir, { probe: probeMedia }),
   render: renderProject,
   author: resolveAuthor(process.env),
+  pluginHost: new PluginHost({ root: process.cwd() }),
 });
 
 await server.connect(new StdioServerTransport());
