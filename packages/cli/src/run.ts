@@ -20,6 +20,7 @@ import { stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
+import { pluginCommand } from './commands/plugin.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -82,6 +83,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
+  plugin: {
+    summary: 'Install, enable and run workspace plugins',
+    usage:
+      'plugin list | plugin install <folder> [--enable] [--grant project.read,...] | plugin remove <id> | plugin enable <id> [--grant ...] | plugin disable <id> | plugin run <id> <action> [--input \'{}\'] [--project <dir>] [--confirm]',
+    ops: [],
+  },
 };
 
 function projectDir(parsed: ParsedArgs, io: CliIo): string {
@@ -230,6 +237,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     if (verb === 'ops') {
       listOperations(io, json);
       return 0;
+    }
+    if (verb === 'plugin') {
+      return await pluginCommand(parsed, io, json);
     }
     if (verb === 'new') {
       const dir = projectDir(parsed, io);
