@@ -2,6 +2,7 @@
 export type MintditErrorCode =
   | 'UNSUPPORTED_SCHEMA'
   | 'INVALID_PROJECT'
+  | 'INVALID_BOARD'
   | 'UNKNOWN_OP'
   | 'INVALID_ARGS'
   | 'TRANSITION_NEEDS_CUT'
