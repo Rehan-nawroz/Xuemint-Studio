@@ -80,7 +80,7 @@ beforeEach(async () => {
   await mkdir(join(dir, 'assets'), { recursive: true });
   await writeFile(join(dir, 'assets', 'ast_a.mp4'), 'not real media');
   await writeFile(join(dir, 'project.json'), serializeProject(document()));
-  tools = buildTools({ storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }), render: async () => ({ outPath: '', duration: 0, frames: 0 }) });
+  tools = await buildTools({ storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }), render: async () => ({ outPath: '', duration: 0, frames: 0 }) });
 });
 
 afterEach(async () => {
