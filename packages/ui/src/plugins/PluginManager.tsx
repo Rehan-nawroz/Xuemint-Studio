@@ -37,6 +37,8 @@ type PluginListing = {
   name: string;
   version: string;
   description: string;
+  category?: 'text' | 'media' | 'audio' | 'workflow' | 'utility';
+  icon?: string;
   status: 'ready' | 'disabled' | 'permission' | 'broken';
   enabled: boolean;
   permissions: string[];
@@ -47,6 +49,16 @@ type PluginListing = {
 };
 
 type FieldValue = string | boolean;
+type PluginFilter = 'all' | 'ready' | 'attention' | 'disabled';
+
+export type PluginManagerVariant = 'default' | 'panel';
+
+const FILTERS: Array<{ id: PluginFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'ready', label: 'Ready' },
+  { id: 'attention', label: 'Needs access' },
+  { id: 'disabled', label: 'Off' },
+];
 
 const STATUS_LABEL: Record<PluginListing['status'], string> = {
   ready: 'Ready',
@@ -101,13 +113,24 @@ function fieldLabel(name: string, property: JsonProperty): string {
   return property.title ?? name;
 }
 
-export function PluginManager({ client, dir }: { client: StudioApi; dir?: string }) {
+export function PluginManager({
+  client,
+  dir,
+  variant = 'default',
+}: {
+  client: StudioApi;
+  dir?: string;
+  variant?: PluginManagerVariant;
+}) {
   const [plugins, setPlugins] = useState<PluginListing[]>([]);
   const [grants, setGrants] = useState<Record<string, string[]>>({});
   const [fields, setFields] = useState<Record<string, Record<string, FieldValue>>>({});
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [results, setResults] = useState<Record<string, string>>({});
   const [path, setPath] = useState('');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<PluginFilter>('all');
+  const [installing, setInstalling] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,6 +143,18 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
     setPlugins(listed);
     setGrants(Object.fromEntries(listed.map((plugin) => [plugin.id, [...plugin.granted]])));
     return listed;
+  }
+
+  async function reload(): Promise<void> {
+    setLoading(true);
+    setError(null);
+    try {
+      await refresh();
+    } catch (failure) {
+      setError(describeError(failure));
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -151,6 +186,36 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
     [plugins],
   );
 
+  const filterCounts = useMemo<Record<PluginFilter, number>>(
+    () => ({
+      all: plugins.length,
+      ready: plugins.filter((plugin) => plugin.status === 'ready').length,
+      attention: plugins.filter((plugin) => plugin.status === 'permission' || plugin.status === 'broken').length,
+      disabled: plugins.filter((plugin) => plugin.status === 'disabled').length,
+    }),
+    [plugins],
+  );
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return plugins.filter((plugin) => {
+      if (filter === 'ready' && plugin.status !== 'ready') return false;
+      if (filter === 'attention' && plugin.status !== 'permission' && plugin.status !== 'broken') return false;
+      if (filter === 'disabled' && plugin.status !== 'disabled') return false;
+      if (needle === '') return true;
+      const searchable = [
+        plugin.name,
+        plugin.id,
+        plugin.description,
+        plugin.category ?? '',
+        ...plugin.actions.map((action) => action.title),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return searchable.includes(needle);
+    });
+  }, [plugins, query, filter]);
+
   async function browse(): Promise<void> {
     const bridge = (window as unknown as { mintdit?: { pickFolder?: () => Promise<string | null> } }).mintdit;
     if (bridge?.pickFolder === undefined) return;
@@ -167,6 +232,7 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
       await client.post('api/plugins', { path: path.trim() });
       await refresh();
       setPath('');
+      setInstalling(false);
       setNotice('Plugin installed. Choose its access, then enable it.');
     } catch (failure) {
       setError(describeError(failure));
@@ -249,20 +315,74 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
     setFields((current) => ({ ...current, [key]: { ...(current[key] ?? {}), [name]: value } }));
   }
 
+  const installer = (
+    <div className="plugins__bar">
+      <label className="field plugins__install">
+        <span>Plugin folder</span>
+        <span className="plugins__path">
+          <input value={path} onChange={(event) => setPath(event.target.value)} placeholder="Choose a folder with plugin.json" />
+          <Button onClick={() => void browse()}>Browse…</Button>
+        </span>
+      </label>
+      <Button variant="primary" disabled={path.trim() === '' || busy !== null} onClick={() => void install()}>
+        <Icon name="plus" size={12} /> Install
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="plugins">
-      <div className="plugins__bar">
-        <label className="field plugins__install">
-          <span>Plugin folder</span>
-          <span className="plugins__path">
-            <input value={path} onChange={(event) => setPath(event.target.value)} placeholder="Choose a folder with plugin.json" />
-            <Button onClick={() => void browse()}>Browse…</Button>
-          </span>
-        </label>
-        <Button variant="primary" disabled={path.trim() === '' || busy !== null} onClick={() => void install()}>
-          <Icon name="plus" size={12} /> Install
-        </Button>
-      </div>
+    <div className={`plugins plugins--${variant}`}>
+      {variant === 'panel' ? (
+        <>
+          <div className="plugins__toolbar">
+            <Button className="plugins__install-toggle" aria-expanded={installing} onClick={() => setInstalling(!installing)}>
+              <Icon name={installing ? 'close' : 'plus'} size={13} />
+              {installing ? 'Close installer' : 'Install from folder'}
+            </Button>
+            <Button
+              className="plugins__refresh"
+              aria-label="Refresh plugins"
+              title="Refresh plugins"
+              disabled={busy !== null}
+              onClick={() => void reload()}
+            >
+              <Icon name="refresh" size={14} />
+            </Button>
+          </div>
+          {installing ? installer : null}
+          <label className="plugins__search">
+            <Icon name="search" size={13} />
+            <input
+              type="search"
+              value={query}
+              aria-label="Search plugins"
+              placeholder="Search plugins"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query === '' ? null : (
+              <button type="button" className="plugins__search-clear" aria-label="Clear search" onClick={() => setQuery('')}>
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </label>
+          <div className="plugins__filters" role="group" aria-label="Filter plugins">
+            {FILTERS.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className={`plugins__filter${filter === entry.id ? ' is-active' : ''}`}
+                aria-pressed={filter === entry.id}
+                onClick={() => setFilter(entry.id)}
+              >
+                {entry.label}
+                <span>{filterCounts[entry.id]}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        installer
+      )}
       <p className="plugins__hint">
         A plugin runs its own JavaScript on this computer. It only receives the access you approve here; write, spend and send
         actions can still change files or reach the network.
@@ -270,7 +390,7 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
 
       {error === null ? null : <p className="dialog__error" role="alert">{error}</p>}
       {notice === null ? null : <p className="plugins__notice" role="status">{notice}</p>}
-      {loading ? <p className="plugins__empty">Reading installed plugins…</p> : null}
+      {loading && plugins.length === 0 ? <p className="plugins__empty">Reading installed plugins…</p> : null}
       {!loading && plugins.length === 0 ? (
         <p className="plugins__empty">No plugins yet. Install one to add actions here, in the command line and to agents.</p>
       ) : null}
@@ -278,27 +398,21 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
         <p className="plugins__count">
           {plugins.length} plugin{plugins.length === 1 ? '' : 's'} · {totals.ready} ready · {totals.actions} action
           {totals.actions === 1 ? '' : 's'}
+          {visible.length === plugins.length ? '' : ` · showing ${visible.length}`}
         </p>
       )}
+      {!loading && plugins.length > 0 && visible.length === 0 ? (
+        <p className="plugins__empty">No plugins match this view.</p>
+      ) : null}
 
       <div className="plugins__list">
-        {plugins.map((plugin) => {
+        {visible.map((plugin) => {
           const held = grants[plugin.id] ?? plugin.granted;
           const complete = plugin.permissions.every((permission) => held.includes(permission));
           const changed =
             held.length !== plugin.granted.length || held.some((permission) => !plugin.granted.includes(permission));
-          return (
-            <article key={plugin.id} className="plugins__card" aria-label={plugin.name}>
-              <header className="plugins__head">
-                <div className="plugins__identity">
-                  <h3>{plugin.name}</h3>
-                  <span className="plugins__meta">
-                    {plugin.id} · {plugin.version}
-                  </span>
-                </div>
-                <span className={`plugins__status plugins__status--${plugin.status}`}>{STATUS_LABEL[plugin.status]}</span>
-              </header>
-              {plugin.description === '' ? null : <p className="plugins__description">{plugin.description}</p>}
+          const cardControls = (
+            <>
               {plugin.error === undefined ? null : <p className="plugins__error">{plugin.error}</p>}
 
               {plugin.permissions.length === 0 ? (
@@ -464,6 +578,47 @@ export function PluginManager({ client, dir }: { client: StudioApi; dir?: string
                   })}
                 </div>
               )}
+            </>
+          );
+
+          return variant === 'panel' ? (
+            <details key={plugin.id} className="plugins__card plugins__card--panel" aria-label={plugin.name}>
+              <summary className="plugins__summary">
+                <span className="plugins__glyph" aria-hidden="true">
+                  {plugin.icon ?? plugin.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="plugins__summary-text">
+                  <span className="plugins__summary-title">{plugin.name}</span>
+                  {plugin.description === '' ? null : (
+                    <span className="plugins__summary-description">{plugin.description}</span>
+                  )}
+                  <span className="plugins__summary-meta">
+                    {plugin.category ?? 'utility'} · {plugin.version} · {plugin.actions.length} action
+                    {plugin.actions.length === 1 ? '' : 's'}
+                  </span>
+                </span>
+                <span className={`plugins__status plugins__status--${plugin.status}`}>{STATUS_LABEL[plugin.status]}</span>
+              </summary>
+              <div className="plugins__body">
+                <span className="plugins__meta">
+                  {plugin.id} · {plugin.version}
+                </span>
+                {cardControls}
+              </div>
+            </details>
+          ) : (
+            <article key={plugin.id} className="plugins__card" aria-label={plugin.name}>
+              <header className="plugins__head">
+                <div className="plugins__identity">
+                  <h3>{plugin.name}</h3>
+                  <span className="plugins__meta">
+                    {plugin.id} · {plugin.version}
+                  </span>
+                </div>
+                <span className={`plugins__status plugins__status--${plugin.status}`}>{STATUS_LABEL[plugin.status]}</span>
+              </header>
+              {plugin.description === '' ? null : <p className="plugins__description">{plugin.description}</p>}
+              {cardControls}
             </article>
           );
         })}
