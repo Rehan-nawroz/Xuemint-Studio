@@ -607,7 +607,10 @@ export function PluginManager({
                     {plugin.actions.length === 1 ? '' : 's'}
                   </span>
                 </span>
-                <span className={`plugins__status plugins__status--${plugin.status}`}>{STATUS_LABEL[plugin.status]}</span>
+                <span className="plugins__summary-tail">
+                  <span className={`plugins__status plugins__status--${plugin.status}`}>{STATUS_LABEL[plugin.status]}</span>
+                  <Icon className="plugins__summary-chevron" name="chevron" size={12} />
+                </span>
               </summary>
               <div className="plugins__body">
                 <span className="plugins__meta">
