@@ -100,6 +100,18 @@ importers:
         specifier: 3.25.76
         version: 3.25.76
 
+  packages/plugins:
+    dependencies:
+      '@mintdit/core':
+        specifier: workspace:*
+        version: link:../core
+      '@mintdit/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+
   packages/render:
     dependencies:
       '@mintdit/schema':
