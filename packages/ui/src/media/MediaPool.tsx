@@ -21,6 +21,7 @@ export function MediaPool({
   upload,
   onInsert,
   onInsertMany,
+  onCanvas,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
@@ -29,6 +30,7 @@ export function MediaPool({
   /** The editor guards insertion so mismatched media can ask how to fit the project. */
   onInsert?: (asset: Asset) => void;
   onInsertMany?: (assets: Asset[]) => void;
+  onCanvas?: (asset: Asset) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const uploadRef = useRef<HTMLInputElement | null>(null);
@@ -204,6 +206,7 @@ export function MediaPool({
                   selected={selected.has(asset.id)}
                   onSelect={() => toggle(asset)}
                   onAdd={() => add(asset)}
+                  onCanvas={onCanvas === undefined ? undefined : () => onCanvas(asset)}
                   onRemove={() => void remove(asset)}
                 />
               )),
