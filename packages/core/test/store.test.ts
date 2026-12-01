@@ -131,6 +131,19 @@ it('imports an asset under its id and keeps the extension', async () => {
   await store.close();
 });
 
+it('records provenance and returns the same asset for an identical file', async () => {
+  const tmp = await filmDir();
+  const store = await ProjectStore.open(tmp, { probe: stubProbe });
+  const first = await store.importAsset(join(fixtures, 'my clip 1.mp4'), undefined, { origin: 'library', license: 'CC0-1.0', credit: 'Seed pack' });
+  expect(first.sha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(first.origin).toBe('library');
+  expect(first.license).toBe('CC0-1.0');
+  const again = await store.importAsset(join(fixtures, 'my clip 1.mp4'));
+  expect(again.id).toBe(first.id);
+  expect((await readDoc(tmp)).revision).toBe(1);
+  expect(await readdir(join(tmp, 'assets'))).toEqual([basename(first.path)]);
+  await store.close();
+});
 it('writes nothing when the batch is rejected', async () => {
   const tmp = await filmDir();
   const store = await ProjectStore.open(tmp, { probe: stubProbe });
