@@ -6,7 +6,7 @@ const A: Author = { kind: 'agent', name: 'test' };
 
 function fixture(): Project {
   return parseProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_abc12345',
     name: 'Demo',
     width: 320,
