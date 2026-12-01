@@ -124,7 +124,7 @@ export class ChatService {
     this.active.set(dir, active);
     this.starting.delete(dir);
 
-    const tools = buildTools({
+    const tools = await buildTools({
       storeFor: async (given) => {
         const wanted = resolve(this.deps.root, given);
         const actual = resolve(store.dir);
