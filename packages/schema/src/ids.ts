@@ -1,5 +1,5 @@
-/** The four kinds of id a project document holds. */
-export type IdPrefix = 'prj' | 'trk' | 'clp' | 'ast';
+/** The kinds of id a project or board document holds. */
+export type IdPrefix = 'prj' | 'trk' | 'clp' | 'ast' | 'nod' | 'edg';
 
 /* 32 symbols, all matching [0-9a-z], so an id is safe in URLs, filter graphs and tool names. */
 const ALPHABET = '0123456789abcdefghijklmnopqrstuv';
