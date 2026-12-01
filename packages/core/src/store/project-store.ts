@@ -3,10 +3,14 @@ import { basename, extname, join, resolve } from 'node:path';
 import {
   MintditError,
   SCHEMA_VERSION,
+  createBoard,
   newId,
+  parseBoard,
   parseProject,
+  serializeBoard,
   serializeProject,
   type Asset,
+  type Board,
   type Project,
 } from '@mintdit/schema';
 import { applyBatch, type ApplyOutcome } from '../apply.js';
@@ -146,6 +150,60 @@ export class ProjectStore {
 
   get lockPath(): string {
     return join(this.dir, '.mintdit', 'lock');
+  }
+
+  get boardPath(): string {
+    return join(this.dir, '.mintdit', 'board.json');
+  }
+
+  /** Read the board sidecar; a project that never opened the canvas gets an empty board. */
+  async readBoard(): Promise<Board> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      return this.readBoardUnlocked();
+    });
+  }
+
+  /** Save the board under the same project lock, with optimistic revision checking. */
+  async saveBoard(board: Board, baseRevision = board.revision): Promise<Board> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const current = await this.readBoardUnlocked();
+      if (baseRevision !== current.revision) {
+        throw new MintditError('STALE_REVISION', `The board changed at revision ${current.revision}; reload it and try again.`, {
+          expected: current.revision,
+          received: baseRevision,
+        });
+      }
+      const next: Board = {
+        ...parseBoard({ ...board, version: 1 }),
+        revision: current.revision + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeAtomic(this.boardPath, serializeBoard(next));
+      return next;
+    });
+  }
+
+  private async readBoardUnlocked(): Promise<Board> {
+    let text: string;
+    try {
+      text = await readFile(this.boardPath, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return createBoard();
+      throw ioFailure('read', this.boardPath, error);
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      throw new MintditError('INVALID_BOARD', `${this.boardPath} is not valid JSON: ${(error as Error).message}`, {
+        path: this.boardPath,
+      });
+    }
+    return parseBoard(value);
   }
 
   get historyPath(): string {
