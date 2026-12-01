@@ -17,6 +17,7 @@ type ProviderView = {
   kind: 'openai' | 'anthropic';
   baseUrl: string;
   model: string;
+  imageModel?: string;
   hasSecret: boolean;
 };
 
@@ -39,7 +40,7 @@ export function Settings({ client }: { client: StudioApi }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const { theme, setTheme } = useTheme();
-  const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', hasSecret: false, apiKey: '' });
+  const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
 
   useEffect(() => {
     let live = true;
@@ -68,6 +69,7 @@ export function Settings({ client }: { client: StudioApi }) {
         kind: draft.kind,
         baseUrl: draft.baseUrl,
         model: draft.model,
+        ...(draft.imageModel === undefined || draft.imageModel.trim() === '' ? {} : { imageModel: draft.imageModel.trim() }),
         ...(draft.apiKey === '' ? {} : { apiKey: draft.apiKey }),
       };
       await client.put(`api/providers/${encodeURIComponent(draft.id)}`, body);
@@ -87,13 +89,14 @@ export function Settings({ client }: { client: StudioApi }) {
         kind: fresh.kind,
         baseUrl: fresh.baseUrl,
         model: fresh.model,
+        ...(fresh.imageModel === undefined || fresh.imageModel.trim() === '' ? {} : { imageModel: fresh.imageModel.trim() }),
         ...(fresh.apiKey === '' ? {} : { apiKey: fresh.apiKey }),
       };
       await client.put(`api/providers/${encodeURIComponent(fresh.id)}`, body);
       const added: ProviderDraft = { ...fresh, hasSecret: fresh.apiKey !== '', apiKey: '' };
       setDrafts((current) => [...current, added]);
       setSettings((current) => current === null ? current : { ...current, defaultProvider: current.defaultProvider ?? fresh.id });
-      setFresh({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', hasSecret: false, apiKey: '' });
+      setFresh({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
       setSaved(`Added ${added.label}.`);
     } catch (failure) {
       setError(describeError(failure));
@@ -206,6 +209,14 @@ export function Settings({ client }: { client: StudioApi }) {
                     <input value={draft.model} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, model: event.target.value } : entry))} />
                   </label>
                   <label className="field">
+                    <span>Image model</span>
+                    <input
+                      placeholder="Defaults to the model above"
+                      value={draft.imageModel ?? ''}
+                      onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, imageModel: event.target.value } : entry))}
+                    />
+                  </label>
+                  <label className="field">
                     <span>Base URL</span>
                     <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
                   </label>
@@ -248,6 +259,7 @@ export function Settings({ client }: { client: StudioApi }) {
                   </select>
                 </label>
                 <label className="field"><span>Model</span><input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} /></label>
+                <label className="field"><span>Image model</span><input placeholder="Optional" value={fresh.imageModel ?? ''} onChange={(event) => setFresh({ ...fresh, imageModel: event.target.value })} /></label>
                 <label className="field field--wide"><span>Base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
                 <label className="field field--wide"><span>New API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
                 <div className="settings__actions">
