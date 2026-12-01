@@ -14,7 +14,19 @@ export type ParsedArgs = {
 };
 
 /* Flags that stand alone; every other flag needs a value. */
-const SWITCHES = new Set(['json', 'help', 'force', 'locked', 'hidden', 'muted', 'no-locked', 'no-hidden', 'no-muted']);
+const SWITCHES = new Set([
+  'json',
+  'help',
+  'force',
+  'locked',
+  'hidden',
+  'muted',
+  'no-locked',
+  'no-hidden',
+  'no-muted',
+  'enable',
+  'confirm',
+]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
 
