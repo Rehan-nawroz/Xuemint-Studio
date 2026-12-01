@@ -6,6 +6,23 @@ import { PluginPermissionSchema } from './manifest.js';
 
 export const PLUGIN_REGISTRY_VERSION = 1;
 
+const REMOTE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$/;
+
+export const PluginRemoteSchema = z
+  .object({
+    provider: z.literal('github'),
+    repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'a repository must look like owner/name').max(200),
+    ref: z.string().min(1).max(200),
+    commit: z.string().regex(/^[0-9a-f]{40}$/, 'a remote commit must be a full lowercase SHA'),
+    path: z.string().min(1).max(300).regex(REMOTE_PATH, 'a remote path must stay inside the repository'),
+    catalogVersion: z.string().min(1).max(64),
+    verified: z.boolean(),
+    license: z.string().max(80).nullable(),
+  })
+  .strict();
+
+export type PluginRemote = z.infer<typeof PluginRemoteSchema>;
+
 export const InstalledPluginSchema = z
   .object({
     id: z.string().min(2).max(80),
@@ -13,6 +30,7 @@ export const InstalledPluginSchema = z
     granted: z.array(PluginPermissionSchema).max(8).default([]),
     installedAt: z.string().datetime(),
     source: z.string().max(1000).optional(),
+    remote: PluginRemoteSchema.optional(),
   })
   .strict();
 

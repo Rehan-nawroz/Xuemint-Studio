@@ -63,8 +63,9 @@ const DEFAULT_PORT = 4321;
 function statusFor(code: MintditErrorCode): number {
   if (code === 'UNAUTHORIZED') return 401;
   if (code === 'FORBIDDEN_HOST' || code === 'PLUGIN_PERMISSION_REQUIRED') return 403;
-  if (code === 'PLUGIN_DISABLED' || code === 'PLUGIN_CONFIRMATION_REQUIRED' || code === 'PLUGIN_LIMIT') return 409;
+  if (code === 'PLUGIN_DISABLED' || code === 'PLUGIN_CONFIRMATION_REQUIRED' || code === 'PLUGIN_LIMIT' || code === 'PLUGIN_CONFLICT') return 409;
   if (code === 'PLUGIN_INVALID' || code === 'PLUGIN_INPUT_INVALID') return 400;
+  if (code === 'PLUGIN_REMOTE') return 502;
   if (code === 'PROVIDER_MISSING') return 400;
   if (code === 'PROVIDER_ERROR') return 502;
   if (code === 'STALE_REVISION' || code === 'TURN_IN_PROGRESS' || code === 'PROJECT_LOCKED') return 409;

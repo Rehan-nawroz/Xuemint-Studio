@@ -42,6 +42,8 @@ export type MintditErrorCode =
   | 'PLUGIN_CONFIRMATION_REQUIRED'
   | 'PLUGIN_ACTION_FAILED'
   | 'PLUGIN_LIMIT'
+  | 'PLUGIN_REMOTE'
+  | 'PLUGIN_CONFLICT'
   | 'IO_FAILED';
 
 /** The one error type the core throws; `details` carries what a caller needs to react. */

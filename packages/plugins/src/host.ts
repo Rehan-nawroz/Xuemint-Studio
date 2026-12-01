@@ -15,7 +15,7 @@ import type {
   PluginSecrets,
   PluginStorage,
 } from './api.js';
-import { pluginDirectory, readRegistry, type InstalledPlugin } from './config.js';
+import { pluginDirectory, readRegistry, type InstalledPlugin, type PluginRemote } from './config.js';
 import { installPlugin, readManifest, removePlugin, updatePlugin, type InstallOptions, type UpdateOptions } from './install.js';
 import {
   PLUGIN_PERMISSIONS,
@@ -59,6 +59,7 @@ export type PluginListing = {
   networkHosts?: string[];
   actions: PluginActionListing[];
   installedAt: string;
+  remote?: PluginRemote;
   error?: string;
 };
 
@@ -135,6 +136,7 @@ function listingFor(manifest: PluginManifest, entry: InstalledPlugin): PluginLis
     granted: entry.granted,
     missingPermissions: missing,
     ...(manifest.networkHosts === undefined ? {} : { networkHosts: manifest.networkHosts }),
+    ...(entry.remote === undefined ? {} : { remote: entry.remote }),
     actions: manifest.actions.map((action) => {
       const actionMissing = action.permissions.filter((permission) => !granted.has(permission));
       return {
@@ -166,6 +168,7 @@ function brokenListing(entry: InstalledPlugin, error: string): PluginListing {
     missingPermissions: [],
     actions: [],
     installedAt: entry.installedAt,
+    ...(entry.remote === undefined ? {} : { remote: entry.remote }),
     error,
   };
 }
