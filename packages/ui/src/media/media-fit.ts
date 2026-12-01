@@ -3,6 +3,7 @@ import type { Op } from '../store/editor.js';
 
 export type MediaTarget = { trackId?: string; start?: number };
 export type MediaInsert = { ops: Op[]; trackId: string; clipId: string; start: number };
+export type MediaBatchInsert = { ops: Op[]; placements: Array<{ trackId: string; clipId: string; start: number }> };
 
 const EPSILON = 0.001;
 export const MEDIA_FIT_SKIP_KEY = 'mintdit.mediaFit.skip';
@@ -149,4 +150,57 @@ export function buildMediaInsert(
   const clipId = newId('clp');
   ops.push({ op: 'clip.add', args: { id: clipId, trackId: track.id, assetId: asset.id, start, duration } });
   return { ops, trackId: track.id, clipId, start };
+}
+/**
+ * Places several assets one after another in a single revision. Stills last four seconds; moving
+ * media keeps its own length. An explicit drop target only accepts a batch of one compatible kind.
+ */
+export function buildMediaBatchInsert(
+  project: Project,
+  assets: readonly Asset[],
+  target: MediaTarget,
+  playhead: number,
+): MediaBatchInsert | null {
+  if (assets.length === 0) return null;
+  const targetTrack = target.trackId === undefined
+    ? undefined
+    : project.tracks.find((candidate) => candidate.id === target.trackId);
+  if (target.trackId !== undefined && targetTrack === undefined) return null;
+
+  const ops: Op[] = [];
+  const placements: MediaBatchInsert['placements'] = [];
+  const tracks = new Map<string, Track | undefined>();
+  const cursors = new Map<string, number>();
+
+  for (const asset of assets) {
+    const kind = trackKindForAsset(asset);
+    if (targetTrack !== undefined && targetTrack.kind !== kind) return null;
+    let track = targetTrack ?? tracks.get(kind) ?? firstTrack(project, kind);
+    if (targetTrack !== undefined && targetTrack.locked) return null;
+    if (track !== undefined && track.locked) return null;
+    if (track === undefined) {
+      track = {
+        id: newId('trk'),
+        kind,
+        clips: [],
+        name: '',
+        locked: false,
+        hidden: false,
+        muted: false,
+        caption: null,
+      };
+      ops.push({ op: 'track.add', args: { id: track.id, kind } });
+    }
+    tracks.set(kind, track);
+    const duration = asset.duration !== null && asset.duration > 0
+      ? asset.duration
+      : asset.kind === 'image' ? 4 : 5;
+    const cursor = cursors.get(kind) ?? target.start ?? playhead;
+    const start = nextFreeStart(track, cursor, duration);
+    const clipId = newId('clp');
+    ops.push({ op: 'clip.add', args: { id: clipId, trackId: track.id, assetId: asset.id, start, duration } });
+    placements.push({ trackId: track.id, clipId, start });
+    cursors.set(kind, start + duration);
+  }
+  return { ops, placements };
 }
