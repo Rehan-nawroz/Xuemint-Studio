@@ -7,6 +7,7 @@ import type { Asset } from '@mintdit/schema';
 import { MediaMismatchDialog } from '../src/media/MediaMismatchDialog.js';
 import { ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO, draggedAssetKind, draggedAssetId } from '../src/media/asset-drag.js';
 import {
+  buildMediaBatchInsert,
   buildMediaInsert,
   matchProjectOps,
   mediaFitLabel,
@@ -70,6 +71,24 @@ describe('media fit', () => {
     expect(nextFreeStart(project.tracks[0]!, 5, 3)).toBe(5);
   });
 
+  it('places stills one after another in one batch', () => {
+    const project = makeProject({ tracks: [], assets: [] });
+    const still = (id: string): Asset => ({ id, kind: 'image', path: `assets/${id}.png`, duration: null, width: 320, height: 180, hasAudio: false });
+    const plan = buildMediaBatchInsert(project, [still('ast_one'), still('ast_two')], {}, 1);
+    expect(plan).not.toBeNull();
+    expect(plan?.ops.filter((op) => op.op === 'track.add')).toHaveLength(1);
+    const adds = plan?.ops.filter((op) => op.op === 'clip.add') ?? [];
+    expect(adds[0]).toMatchObject({ args: { start: 1, duration: 4 } });
+    expect(adds[1]).toMatchObject({ args: { start: 5, duration: 4 } });
+    expect(plan?.placements.map((placement) => placement.start)).toEqual([1, 5]);
+  });
+
+  it('refuses a batch that mixes kinds on one drop target', () => {
+    const project = makeProject();
+    const audio: Asset = { id: 'ast_a', kind: 'audio', path: 'assets/a.mp3', duration: 4, width: null, height: null, hasAudio: true };
+    const image: Asset = { id: 'ast_i', kind: 'image', path: 'assets/i.png', duration: null, width: 320, height: 180, hasAudio: false };
+    expect(buildMediaBatchInsert(project, [audio, image], { trackId: 'trk_v' }, 0)).toBeNull();
+  });
   it('reads the media kind from the drag type during dragover', () => {
     expect(draggedAssetKind([ASSET_DRAG_VIDEO, 'text/plain'])).toBe('video');
     expect(draggedAssetKind([ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO])).toBe('audio');
