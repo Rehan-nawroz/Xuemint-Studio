@@ -30,7 +30,10 @@ import { cachedWaveform } from './media/peaks.js';
 import { thumbnail } from './media/thumbs.js';
 import { replaceCaptions } from './routes/subtitles.js';
 import { RenderQueue } from './jobs.js';
+import { TaskQueue } from './tasks.js';
 import { addRender, addStill, sendJobEvents } from './routes/renders.js';
+import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
+import { sendTaskEvents } from './routes/tasks.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
@@ -137,6 +140,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const host = options.host ?? '127.0.0.1';
   const stores = new Map<string, Promise<ProjectStore>>();
   const renders = new RenderQueue();
+  const tasks = new TaskQueue();
   let trashTimer: NodeJS.Timeout | undefined;
   let port = requestedPort;
   let studioUrl = '';
@@ -308,6 +312,14 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   router.add('GET', '/api/jobs/:jobId/events', async ({ req, res, params }) => {
     sendJobEvents(renders, params.jobId!, req, res);
   });
+  router.add('GET', '/api/tasks/:taskId/events', async ({ req, res, params }) => {
+    sendTaskEvents(tasks, params.taskId!, req, res);
+  });
+  router.add('DELETE', '/api/tasks/:taskId', async ({ res, params }) => {
+    if (tasks.get(params.taskId!) === undefined) throw new MintditError('JOB_NOT_FOUND', 'No task has that id.', { taskId: params.taskId });
+    await tasks.cancel(params.taskId!);
+    sendJson(res, 200, { ok: true });
+  });
   router.add('DELETE', '/api/jobs/:jobId', async ({ res, params }) => {
     const job = renders.get(params.jobId!);
     if (job === undefined) throw new MintditError('JOB_NOT_FOUND', 'No render has that id.', { jobId: params.jobId });
@@ -318,6 +330,31 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const store = await openStore(params.dir!);
     const path = await addStill(projectDirPath(root, params.dir!), store, await body());
     sendJson(res, 201, { path });
+  });
+  router.add('GET', '/api/projects/:dir/film', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 200, await filmOverview(store, projectDirPath(root, params.dir!)));
+  });
+  router.add('POST', '/api/projects/:dir/film/still', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 201, await filmStill(store, projectDirPath(root, params.dir!), await body()));
+  });
+  router.add('POST', '/api/projects/:dir/film/contact-sheet', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    const taskId = filmContactSheet(tasks, store, projectDirPath(root, params.dir!), await body());
+    sendJson(res, 202, { taskId });
+  });
+  router.add('GET', '/api/projects/:dir/film/cache/:name', async ({ res, params }) => {
+    const file = filmCachePath(projectDirPath(root, params.dir!), params.name!);
+    const data = await readFile(file);
+    res.writeHead(200, {
+      'content-type': 'image/png',
+      'content-length': data.length,
+      'cache-control': 'private, max-age=3600',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(data);
   });
   router.add('GET', '/api/projects/:dir/cover', async ({ res, params }) => {
     const dirPath = projectDirPath(root, params.dir!);
@@ -520,6 +557,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       chat.close();
       await acp.close();
       renders.shutdown();
+      tasks.shutdown();
       server.closeAllConnections();
       await new Promise<void>((resolveClose) => {
         server.close(() => resolveClose());
