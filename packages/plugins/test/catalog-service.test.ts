@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MintditError } from '@mintdit/schema';
-import { PluginCatalogService, type GithubClient, type GithubRepository, type GithubTarget } from '../src/index.js';
+import { ZipFile } from 'yazl';
+import { PluginCatalogService, PluginHost, type GithubClient, type GithubRepository, type GithubTarget } from '../src/index.js';
 
 const plugin = {
   id: 'title-pack',
@@ -29,24 +30,29 @@ class FakeGithub {
   repositoryCalls = 0;
   textCalls: string[] = [];
   readmeError: Error | undefined;
+  files: Record<string, string> = {};
+  archiveBytes: Buffer | undefined;
+  license: string | null = 'MIT';
+  commitDate = new Date(0).toISOString();
 
   async repository(_target: GithubTarget): Promise<GithubRepository> {
     this.repositoryCalls += 1;
     if (this.repositoryError !== undefined) throw this.repositoryError;
     return {
-      owner: 'Rehan-nawroz',
-      repo: 'mintdit-plugins',
+      owner: _target.owner,
+      repo: _target.repo,
       defaultBranch: 'main',
       commit: this.commit,
-      commitDate: new Date(0).toISOString(),
-      htmlUrl: 'https://github.com/Rehan-nawroz/mintdit-plugins',
+      commitDate: this.commitDate,
+      htmlUrl: `https://github.com/${_target.owner}/${_target.repo}`,
       description: null,
-      license: 'MIT',
+      license: this.license,
     };
   }
 
   async readText(_target: GithubTarget, _commit: string, path: string): Promise<string> {
     this.textCalls.push(path);
+    if (this.files[path] !== undefined) return this.files[path]!;
     if (path === 'plugins.json') return this.catalogText;
     if (path === plugin.readme) {
       if (this.readmeError !== undefined) throw this.readmeError;
@@ -60,19 +66,55 @@ class FakeGithub {
     if (path === plugin.icon) return { bytes: Buffer.from('<svg/>'), contentType: 'image/svg+xml; charset=utf-8' };
     return { bytes: Buffer.from('not an image'), contentType: 'text/plain' };
   }
+
+  async archive(): Promise<Buffer> {
+    if (this.archiveBytes === undefined) throw new MintditError('PLUGIN_REMOTE', 'missing archive', {});
+    return this.archiveBytes;
+  }
+}
+
+const manifest = {
+  schemaVersion: 1,
+  id: 'title-pack',
+  name: 'Title Pack',
+  version: '1.0.0',
+  description: 'Titles for films.',
+  main: 'index.mjs',
+  category: 'text',
+  permissions: ['project.write'],
+  actions: [{ id: 'apply', title: 'Apply a title', handler: 'run', effects: ['write'], scope: 'project' }],
+};
+
+async function zip(entries: Array<{ path: string; data: string }>): Promise<Buffer> {
+  const file = new ZipFile();
+  for (const entry of entries) file.addBuffer(Buffer.from(entry.data), entry.path, { mode: 0o100644 });
+  file.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of file.outputStream) chunks.push(Buffer.from(chunk as Buffer));
+  return Buffer.concat(chunks);
+}
+
+function officialArchive(overrides: Record<string, unknown> = {}): Promise<Buffer> {
+  return zip([
+    { path: `mintdit-plugins-${'a'.repeat(40)}/plugins/title-pack/plugin.json`, data: JSON.stringify({ ...manifest, ...overrides }) },
+    { path: `mintdit-plugins-${'a'.repeat(40)}/plugins/title-pack/index.mjs`, data: 'export function activate() { return { handlers: { run() { return {}; } } }; }\n' },
+  ]);
 }
 
 let root: string;
 let github: FakeGithub;
 let clock: Date;
+let host: PluginHost;
 let service: PluginCatalogService;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mintdit catalog '));
   github = new FakeGithub();
   clock = new Date('2026-01-01T00:00:00.000Z');
+  host = new PluginHost({ root });
   service = new PluginCatalogService({
     root,
+    host,
     client: github as unknown as GithubClient,
     now: () => clock,
   });
@@ -165,5 +207,64 @@ describe('the plugin catalog cache', () => {
     await expect(service.asset('Rehan-nawroz/mintdit-plugins', github.commit, 'README.md')).rejects.toMatchObject({
       code: 'PLUGIN_REMOTE',
     });
+  });
+});
+
+describe('installing from a catalog', () => {
+  it('installs a pinned official plugin disabled', async () => {
+    github.archiveBytes = await officialArchive();
+    const installed = await service.install('title-pack');
+    expect(installed.entry).toMatchObject({ enabled: false, source: `https://github.com/Rehan-nawroz/mintdit-plugins/tree/${github.commit}/plugins/title-pack` });
+    expect(installed.entry.remote).toMatchObject({
+      provider: 'github',
+      repository: 'Rehan-nawroz/mintdit-plugins',
+      commit: github.commit,
+      path: 'plugins/title-pack',
+      verified: true,
+      catalogVersion: '1.0.0',
+    });
+    expect((await host.list())[0]?.status).toBe('disabled');
+  });
+
+  it('refuses a downloaded manifest that disagrees with the catalog', async () => {
+    github.archiveBytes = await officialArchive({ version: '2.0.0' });
+    await expect(service.install('title-pack')).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+    expect(await host.list()).toEqual([]);
+  });
+
+  it('previews an unverified GitHub repository and persists that warning', async () => {
+    github.files = {
+      'plugin.json': JSON.stringify({ ...manifest, id: 'demo.pack' }),
+      'README.md': '# Demo pack\n',
+    };
+    github.license = 'Apache-2.0';
+    const preview = await service.previewGithub('https://github.com/example/demo-pack');
+    expect(preview).toMatchObject({ repository: 'example/demo-pack', path: '', verified: false, license: 'Apache-2.0' });
+    expect(preview.readme).toContain('# Demo pack');
+    github.archiveBytes = await zip([
+      { path: `demo-pack-${github.commit}/plugin.json`, data: JSON.stringify({ ...manifest, id: 'demo.pack' }) },
+      { path: `demo-pack-${github.commit}/index.mjs`, data: 'export function activate() { return { handlers: { run() { return {}; } } }; }\n' },
+    ]);
+    const installed = await service.installGithub('https://github.com/example/demo-pack', preview.commit);
+    expect(installed.entry.remote).toMatchObject({ repository: 'example/demo-pack', path: '.', verified: false });
+    expect(installed.entry.remote?.license).toBe('Apache-2.0');
+  });
+
+  it('does not download when the source moved after preview', async () => {
+    github.files = { 'plugin.json': JSON.stringify(manifest) };
+    await expect(service.installGithub('https://github.com/example/demo-pack', 'b'.repeat(40))).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+  });
+
+  it('updates a remote plugin in place and preserves its approval', async () => {
+    github.archiveBytes = await officialArchive();
+    await service.install('title-pack');
+    await host.update('title-pack', { enabled: true, granted: ['project.write'] });
+    await expect(service.update('title-pack')).resolves.toMatchObject({ updated: false, commit: github.commit });
+    github.commit = 'b'.repeat(40);
+    github.archiveBytes = await officialArchive({ version: '1.1.0' });
+    const updated = await service.update('title-pack');
+    expect(updated).toMatchObject({ updated: true, commit: github.commit });
+    const [listing] = await host.list();
+    expect(listing).toMatchObject({ version: '1.1.0', enabled: true, granted: ['project.write'] });
   });
 });

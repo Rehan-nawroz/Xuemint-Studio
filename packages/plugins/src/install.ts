@@ -91,6 +91,8 @@ export type InstallOptions = {
   replace?: boolean;
   /** Require the source manifest to declare this id. */
   expectedId?: string;
+  /** Record where the plugin came from instead of the local staging folder. */
+  source?: string;
 };
 
 export type InstallResult = { manifest: PluginManifest; entry: InstalledPlugin };
@@ -172,7 +174,7 @@ export async function installPlugin(root: string, source: string, options: Insta
     enabled: enable,
     granted,
     installedAt: current?.installedAt ?? new Date().toISOString(),
-    ...(current?.source === undefined ? { source: sourcePath } : { source: current.source }),
+    ...(current?.source === undefined ? { source: options.source ?? sourcePath } : { source: current.source }),
     ...(options.remote === undefined ? {} : { remote: options.remote }),
   };
   const plugins = current === undefined

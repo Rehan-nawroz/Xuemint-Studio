@@ -1,14 +1,21 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { MintditError } from '@mintdit/schema';
 import { z } from 'zod';
 import {
   OFFICIAL_CATALOG_REPOSITORY,
+  isOfficialRepository,
   parsePluginCatalog,
   type CatalogPlugin,
   type PluginCatalog,
 } from './catalog.js';
-import { GithubClient, type GithubTarget } from './github.js';
+import { extractZip } from './archive.js';
+import type { PluginRemote } from './config.js';
+import { GithubClient, parseGithubUrl, type GithubTarget } from './github.js';
+import { PluginHost } from './host.js';
+import { readManifest, type InstallResult } from './install.js';
+import { parsePluginManifest, type PluginManifest, type PluginPermission } from './manifest.js';
 
 const CACHE_VERSION = 1;
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -55,9 +62,35 @@ export type CatalogDetail = Omit<CatalogPlugin, 'readme'> & {
 
 export type CatalogAsset = { bytes: Buffer; contentType: string };
 
+export type RemoteInstallResult = InstallResult & {
+  repository: string;
+  commit: string;
+  path: string;
+  verified: boolean;
+};
+
+export type RemoteUpdateResult =
+  | ({ updated: true } & RemoteInstallResult)
+  | { updated: false; commit: string };
+
+export type GithubPreview = {
+  owner: string;
+  repository: string;
+  ref: string;
+  commit: string;
+  commitDate: string;
+  path: string;
+  verified: boolean;
+  license: string | null;
+  manifest: PluginManifest;
+  readme: string | null;
+  readmeError?: string;
+};
+
 export type CatalogServiceOptions = {
   root: string;
   client?: GithubClient;
+  host?: PluginHost;
   now?: () => Date;
   cacheTtlMs?: number;
 };
@@ -103,15 +136,49 @@ function assertRepository(repository: string): GithubTarget {
   return { owner, repo };
 }
 
+function repoPath(base: string, ...parts: string[]): string {
+  return [base, ...parts].filter((part) => part !== '').join('/');
+}
+
+function samePermissions(left: readonly PluginPermission[], right: readonly PluginPermission[]): boolean {
+  return [...left].sort().join(',') === [...right].sort().join(',');
+}
+
+async function repositoryRoot(extracted: string): Promise<string> {
+  const entries = await readdir(extracted, { withFileTypes: true });
+  if (entries.length === 1 && entries[0]?.isDirectory() === true) return join(extracted, entries[0].name);
+  return extracted;
+}
+
+function sourceUrl(target: GithubTarget, commit: string, path: string): string {
+  const base = `https://github.com/${target.owner}/${target.repo}/tree/${commit}`;
+  return path === '' ? base : `${base}/${path}`;
+}
+
+function remoteFor(target: GithubTarget, remote: { ref: string; commit: string; path: string; verified: boolean; license: string | null }): PluginRemote {
+  return {
+    provider: 'github',
+    repository: `${target.owner}/${target.repo}`,
+    ref: remote.ref,
+    commit: remote.commit,
+    path: remote.path === '' ? '.' : remote.path,
+    catalogVersion: '0.0.0',
+    verified: remote.verified,
+    license: remote.license,
+  };
+}
+
 export class PluginCatalogService {
   private readonly root: string;
   private readonly client: GithubClient;
+  private readonly host: PluginHost | undefined;
   private readonly now: () => Date;
   private readonly cacheTtlMs: number;
 
   constructor(options: CatalogServiceOptions) {
     this.root = resolve(options.root);
     this.client = options.client ?? new GithubClient();
+    this.host = options.host;
     this.now = options.now ?? (() => new Date());
     this.cacheTtlMs = options.cacheTtlMs ?? CACHE_TTL_MS;
   }
@@ -216,5 +283,201 @@ export class PluginCatalogService {
       throw new MintditError('PLUGIN_REMOTE', 'The catalog asset is not an image.', { path, contentType: asset.contentType });
     }
     return { bytes: asset.bytes, contentType: type };
+  }
+
+  private requireHost(): PluginHost {
+    if (this.host === undefined) {
+      throw new MintditError('PLUGIN_INVALID', 'The plugin host is not available.', {});
+    }
+    return this.host;
+  }
+
+  private async readOptional(targetValue: GithubTarget, commit: string, path: string, maxBytes = README_LIMIT): Promise<string | null> {
+    try {
+      return await this.client.readText(targetValue, commit, path, maxBytes);
+    } catch (error) {
+      if (error instanceof MintditError && error.code === 'PLUGIN_NOT_FOUND') return null;
+      throw error;
+    }
+  }
+
+  private async installRemote(source: {
+    target: GithubTarget;
+    ref: string;
+    commit: string;
+    path: string;
+    expectedId: string;
+    expectedVersion?: string;
+    expectedPermissions?: PluginPermission[];
+    verified: boolean;
+    license: string | null;
+    replace?: boolean;
+  }): Promise<RemoteInstallResult> {
+    const host = this.requireHost();
+    const temporary = await mkdtemp(join(tmpdir(), 'mintdit-plugin-'));
+    try {
+      const archive = await this.client.archive(source.target, source.commit);
+      await extractZip(archive, temporary);
+      const root = await repositoryRoot(temporary);
+      const directory = source.path === '' ? root : join(root, ...source.path.split('/'));
+      const info = await stat(directory).catch(() => undefined);
+      if (info === undefined || !info.isDirectory()) {
+        throw new MintditError('PLUGIN_NOT_FOUND', `${source.expectedId} is not in the downloaded archive.`, { id: source.expectedId });
+      }
+      const manifest = await readManifest(directory, source.expectedId);
+      if (source.expectedVersion !== undefined && manifest.version !== source.expectedVersion) {
+        throw new MintditError('PLUGIN_CONFLICT', 'The downloaded plugin version does not match the catalog.', {
+          id: manifest.id,
+          expected: source.expectedVersion,
+          actual: manifest.version,
+        });
+      }
+      if (source.expectedPermissions !== undefined && !samePermissions(manifest.permissions, source.expectedPermissions)) {
+        throw new MintditError('PLUGIN_CONFLICT', 'The downloaded plugin asks for different permissions than the catalog.', {
+          id: manifest.id,
+        });
+      }
+      const remote: PluginRemote = {
+        ...remoteFor(source.target, {
+          ref: source.ref,
+          commit: source.commit,
+          path: source.path,
+          verified: source.verified,
+          license: source.license,
+        }),
+        catalogVersion: manifest.version,
+      };
+      const installed = await host.install(directory, {
+        expectedId: manifest.id,
+        source: sourceUrl(source.target, source.commit, source.path),
+        remote,
+        ...(source.replace === true ? { replace: true } : {}),
+      });
+      return {
+        ...installed,
+        repository: `${source.target.owner}/${source.target.repo}`,
+        commit: source.commit,
+        path: source.path,
+        verified: source.verified,
+      };
+    } finally {
+      await rm(temporary, { recursive: true, force: true });
+    }
+  }
+
+  async install(id: string): Promise<RemoteInstallResult> {
+    const catalog = await this.getCatalog();
+    const plugin = catalog.plugins.find((candidate) => candidate.id === id);
+    if (plugin === undefined) {
+      throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
+    }
+    return this.installRemote({
+      target: target(),
+      ref: 'main',
+      commit: catalog.commit,
+      path: plugin.path,
+      expectedId: plugin.id,
+      expectedVersion: plugin.version,
+      expectedPermissions: plugin.permissions,
+      verified: true,
+      license: plugin.license,
+    });
+  }
+
+  async previewGithub(url: string, expectedCommit?: string): Promise<GithubPreview> {
+    const parsed = parseGithubUrl(url);
+    const source: GithubTarget = { owner: parsed.owner, repo: parsed.repo, ...(parsed.ref === undefined ? {} : { ref: parsed.ref }) };
+    const repository = await this.client.repository(source);
+    if (expectedCommit !== undefined && expectedCommit !== repository.commit) {
+      throw new MintditError('PLUGIN_CONFLICT', 'The plugin source changed since it was previewed. Preview it again.', {
+        expected: expectedCommit,
+        actual: repository.commit,
+      });
+    }
+    const ref = parsed.ref ?? repository.defaultBranch;
+    let path = parsed.path ?? '';
+    let manifestText = await this.readOptional(source, repository.commit, repoPath(path, 'plugin.json'));
+    if (manifestText === null) {
+      if (path !== '') {
+        throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
+      }
+      const catalogText = await this.readOptional(source, repository.commit, 'plugins.json', 2 * 1024 * 1024);
+      if (catalogText === null) {
+        throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub repository has no plugin.json.', {});
+      }
+      const catalog = parsePluginCatalog(parseJson(catalogText, 'plugins.json'));
+      if (catalog.plugins.length !== 1) {
+        throw new MintditError('PLUGIN_INVALID', 'That repository contains more than one plugin. Use a GitHub tree URL that points to one plugin folder.', {});
+      }
+      path = catalog.plugins[0]?.path ?? '';
+      manifestText = await this.readOptional(source, repository.commit, repoPath(path, 'plugin.json'));
+      if (manifestText === null) throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
+    }
+    const manifest = parsePluginManifest(parseJson(manifestText, 'plugin.json'));
+    let readme: string | null = null;
+    let readmeError: string | undefined;
+    for (const name of ['README.md', 'readme.md']) {
+      try {
+        readme = await this.readOptional(source, repository.commit, repoPath(path, name));
+      } catch (error) {
+        readmeError = messageOf(error);
+      }
+      if (readme !== null) break;
+    }
+    return {
+      owner: parsed.owner,
+      repository: `${parsed.owner}/${parsed.repo}`,
+      ref,
+      commit: repository.commit,
+      commitDate: repository.commitDate,
+      path,
+      verified: isOfficialRepository(`${parsed.owner}/${parsed.repo}`),
+      license: repository.license,
+      manifest,
+      readme,
+      ...(readmeError === undefined ? {} : { readmeError }),
+    };
+  }
+
+  async installGithub(url: string, commit?: string): Promise<RemoteInstallResult> {
+    const preview = await this.previewGithub(url, commit);
+    return this.installRemote({
+      target: { owner: preview.owner, repo: preview.repository.split('/')[1] ?? '' },
+      ref: preview.ref,
+      commit: preview.commit,
+      path: preview.path,
+      expectedId: preview.manifest.id,
+      expectedVersion: preview.manifest.version,
+      expectedPermissions: preview.manifest.permissions,
+      verified: preview.verified,
+      license: preview.license,
+    });
+  }
+
+  async update(id: string): Promise<RemoteUpdateResult> {
+    const host = this.requireHost();
+    const listing = (await host.list()).find((candidate) => candidate.id === id);
+    if (listing === undefined) {
+      throw new MintditError('PLUGIN_NOT_FOUND', `No plugin named "${id}" is installed.`, { id });
+    }
+    const remote = listing.remote;
+    if (remote === undefined) {
+      throw new MintditError('PLUGIN_INVALID', `${listing.name} was not installed from GitHub.`, { id });
+    }
+    const source = assertRepository(remote.repository);
+    const repository = await this.client.repository({ ...source, ref: remote.ref });
+    if (repository.commit === remote.commit) return { updated: false, commit: remote.commit };
+    const path = remote.path === '.' ? '' : remote.path;
+    const updated = await this.installRemote({
+      target: source,
+      ref: remote.ref,
+      commit: repository.commit,
+      path,
+      expectedId: id,
+      verified: remote.verified,
+      license: repository.license ?? remote.license,
+      replace: true,
+    });
+    return { updated: true, ...updated };
   }
 }
