@@ -383,10 +383,20 @@ export function PluginManager({
       ) : (
         installer
       )}
-      <p className="plugins__hint">
-        A plugin runs its own JavaScript on this computer. It only receives the access you approve here; write, spend and send
-        actions can still change files or reach the network.
-      </p>
+      {variant === 'panel' ? (
+        <details className="plugins__safety">
+          <summary>How plugins run</summary>
+          <p>
+            A plugin runs its own JavaScript on this computer. It only receives the access you approve here; write, spend and
+            send actions can still change files or reach the network.
+          </p>
+        </details>
+      ) : (
+        <p className="plugins__hint">
+          A plugin runs its own JavaScript on this computer. It only receives the access you approve here; write, spend and send
+          actions can still change files or reach the network.
+        </p>
+      )}
 
       {error === null ? null : <p className="dialog__error" role="alert">{error}</p>}
       {notice === null ? null : <p className="plugins__notice" role="status">{notice}</p>}
