@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createEditorStore } from '../src/store/editor.js';
 import { Stage } from '../src/preview/Stage.js';
 import type { StudioApi } from '../src/api/client.js';
-import { projectWithCaption } from './project-fixtures.js';
+import { makeClip, makeProject, makeTrack, projectWithCaption } from './project-fixtures.js';
 
 type Op = { op: string; args: Record<string, unknown> };
 
@@ -45,6 +45,27 @@ describe('Stage', () => {
     expect(screen.getByText('Hello')).toBeInTheDocument();
   });
 
+
+  it('plays every active sound-only clip together', async () => {
+    const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
+    const project = makeProject({
+      assets: [sound, { ...sound, id: 'ast_b' }],
+      tracks: [
+        makeTrack({ id: 'trk_a1', kind: 'audio', clips: [makeClip({ id: 'clp_l', assetId: 'ast_a', volume: 0.4 })] }),
+        makeTrack({ id: 'trk_a2', kind: 'audio', clips: [makeClip({ id: 'clp_r', assetId: 'ast_b' })] }),
+      ],
+    });
+    const store = storeWith(project);
+    render(<Stage store={store} />);
+    const elements = screen.getAllByTestId('stage-audio');
+    expect(elements).toHaveLength(2);
+    expect(elements[0]).toHaveProperty('volume', 0.4);
+
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    act(() => store.setState({ playing: true }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    play.mockRestore();
+  });
 
   it('clips the fitted picture to the kept crop and flips the picture itself', () => {
     const project = projectWithCaption();
