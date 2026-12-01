@@ -138,6 +138,9 @@ importers:
       '@mintdit/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@mintdit/plugins':
+        specifier: workspace:*
+        version: link:../plugins
       '@mintdit/render':
         specifier: workspace:*
         version: link:../render
