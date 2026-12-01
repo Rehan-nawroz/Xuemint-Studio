@@ -282,7 +282,7 @@ export function Settings({ client }: { client: StudioApi }) {
               <p className="settings__hint">A full project replacement always asks, even when this is on.</p>
             </section>
 
-            <PluginsSettings client={client} />
+            <PluginsSettings />
 
             <section className="settings__section" aria-label="ACP agents">
               <div className="settings__section-head">
