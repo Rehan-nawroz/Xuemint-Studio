@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveCaptionStyle, stageModel } from '../src/preview/model.js';
-import { makeProject, makeTrack, projectWithCaption } from './project-fixtures.js';
+import { effectiveCaptionStyle, stageAudio, stageModel } from '../src/preview/model.js';
+import { makeClip, makeProject, makeTrack, projectWithCaption } from './project-fixtures.js';
 
 describe('stageModel', () => {
   it('places a half-scale clip by its centre', () => {
@@ -60,5 +60,24 @@ describe('stageModel', () => {
       y: 0.8,
       animation: 'rise',
     });
+  });
+});
+
+describe('stageAudio', () => {
+  const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
+  const project = makeProject({
+    assets: [sound, { ...sound, id: 'ast_b' }],
+    tracks: [
+      makeTrack({ id: 'trk_a1', kind: 'audio', clips: [makeClip({ id: 'clp_l', assetId: 'ast_a', start: 1, duration: 2, in: 3, volume: 0.4 })] }),
+      makeTrack({ id: 'trk_a2', kind: 'audio', muted: true, clips: [makeClip({ id: 'clp_m', assetId: 'ast_b' })] }),
+      makeTrack({ id: 'trk_a3', kind: 'audio', hidden: true, clips: [makeClip({ id: 'clp_h', assetId: 'ast_b' })] }),
+      makeTrack({ id: 'trk_v1', clips: [makeClip({ id: 'clp_v', assetId: 'ast_v' })] }),
+    ],
+  });
+
+  it('collects sound-only clips from audible tracks only', () => {
+    expect(stageAudio(project)).toEqual([
+      { clipId: 'clp_l', assetId: 'ast_a', start: 1, duration: 2, in: 3, speed: 1, volume: 0.4 },
+    ]);
   });
 });
