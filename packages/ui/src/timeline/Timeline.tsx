@@ -87,6 +87,8 @@ export function Timeline({
   if (project === null) return null;
   const layout = timelineLayout(project, view);
   const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
+  const moving = drag.drag?.mode === 'move' ? drag.drag : null;
+  const targetIndex = moving?.toTrackId === undefined ? -1 : project.tracks.findIndex((track) => track.id === moving.toTrackId);
 
   return (
     <>
@@ -98,7 +100,7 @@ export function Timeline({
               const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
               return (
               <div
-                className={`timeline__row${drop?.trackId === track.id ? ' timeline__row--drop' : ''}`}
+                className={`timeline__row${drop?.trackId === track.id ? ' timeline__row--drop' : ''}${moving?.toTrackId === track.id ? ' timeline__row--drag-target' : ''}`}
                 key={track.id}
                 style={{ top: index * trackHeight, height: trackHeight }}
                 onContextMenu={(event) => {
@@ -153,6 +155,7 @@ export function Timeline({
                       track={track}
                       store={store}
                       drag={drag.drag}
+                      lift={moving?.clipId === box.clipId && targetIndex >= 0 ? (targetIndex - index) * trackHeight : 0}
                       down={drag.down}
                       move={drag.move}
                       up={drag.up}
