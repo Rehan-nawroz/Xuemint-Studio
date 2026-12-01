@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobEvent } from '@mintdit/schema';
 import { ExportPanel } from '../src/export/ExportPanel.js';
@@ -61,6 +61,30 @@ describe('ExportPanel', () => {
     expect(await screen.findByText(/out\/film\.mp4/)).toBeInTheDocument();
   });
 
+  it('renders only the chosen range', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('checkbox', { name: /export a range/i }));
+    fireEvent.change(screen.getByLabelText('Range in'), { target: { value: '0.5' } });
+    fireEvent.change(screen.getByLabelText('Range out'), { target: { value: '1.5' } });
+    await user.click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { range: { start: 0.5, end: 1.5 } },
+    });
+  });
+
+  it('refuses a range that ends before it starts', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('checkbox', { name: /export a range/i }));
+    fireEvent.change(screen.getByLabelText('Range in'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Range out'), { target: { value: '1' } });
+    await user.click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls).toHaveLength(0);
+    expect(screen.getByText(/end after its start/i)).toBeInTheDocument();
+  });
   it('cancels the running job', async () => {
     const fake = renderExport();
     const user = userEvent.setup();
@@ -77,7 +101,7 @@ describe('ExportPanel', () => {
     const generate = screen.getByRole('button', { name: /^generate$/i });
     expect(generate).toBeDisabled();
     await user.type(screen.getByLabelText(/voice-over script/i), 'Hello');
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('checkbox', { name: /understand this sends/i }));
     expect(generate).toBeEnabled();
     expect(screen.getByText(/estimated cost: \$0\.0001/i)).toBeInTheDocument();
     await user.click(generate);
