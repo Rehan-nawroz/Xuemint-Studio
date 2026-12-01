@@ -56,6 +56,19 @@ describe('MediaPool', () => {
     expect(await screen.findByText(/new\.mp3/)).toBeInTheDocument();
   });
 
+  it('adds several selected assets together', async () => {
+    const fake = fakeClient();
+    const store = createEditorStore(fake.client);
+    store.setState({ status: 'ready', project: projectWithAudio(), playhead: 0 });
+    const insertMany = vi.fn();
+    render(<MediaPool store={store} dir="trip" onInsertMany={insertMany} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Select ast_v.mp4'));
+    await user.click(screen.getByLabelText('Select tone.mp3'));
+    await user.click(screen.getByRole('button', { name: /add selected \(2\)/i }));
+    expect(insertMany).toHaveBeenCalledTimes(1);
+    expect(insertMany.mock.calls[0]?.[0].map((asset: Asset) => asset.id)).toEqual(['ast_v', 'ast_a']);
+  });
   it('removes an asset only after confirming', async () => {
     const fake = fakeClient();
     const store = createEditorStore(fake.client);
