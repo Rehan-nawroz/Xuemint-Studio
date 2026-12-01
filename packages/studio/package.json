@@ -17,6 +17,7 @@
     "@mintdit/agent": "workspace:*",
     "@mintdit/core": "workspace:*",
     "@mintdit/mcp": "workspace:*",
+    "@mintdit/plugins": "workspace:*",
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*",
     "zod": "3.25.76"
