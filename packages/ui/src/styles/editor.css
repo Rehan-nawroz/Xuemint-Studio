@@ -1,5 +1,6 @@
 /* The cutting room: docks, monitor, transport and the full-width timeline. */
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deep); outline: none; }
+.editor__canvas { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .editor__docks { display: grid; grid-template-columns: clamp(210px, 18vw, 260px) minmax(0, 1fr) clamp(280px, 23vw, 340px); min-width: 0; min-height: 0; gap: 1px; background: var(--line); }
 .dock { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
 .dock--media { flex-direction: row; }
@@ -440,3 +441,49 @@
 .film-panel__readiness h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .film-panel__readiness ul { margin: 0; padding-left: 16px; color: var(--muted); font-size: 11px; }
 .film-panel__ok { margin: 0; color: var(--good); font-size: 11px; }
+.canvas-workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface-sunken); }
+.canvas-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.canvas-toolbar strong { margin-right: 6px; font-size: 12px; }
+.canvas-toolbar__spacer { flex: 1; }
+.canvas-toolbar__zoom { min-width: 40px; color: var(--muted); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.canvas-toolbar__status { min-width: 56px; color: var(--muted); font-size: 11px; text-align: right; }
+.canvas-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--warning); background: var(--warning-soft); color: var(--warning-ink); font-size: 11px; }
+.canvas-error { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--danger); color: var(--danger); font-size: 11px; }
+.canvas-body { display: flex; flex: 1; min-height: 0; }
+.canvas-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; background-color: var(--surface-sunken); background-image: radial-gradient(circle, var(--line) 1px, transparent 1px); background-size: 22px 22px; }
+.canvas-stage:active { cursor: grabbing; }
+.canvas-stage--wire { cursor: crosshair; }
+.canvas-world { position: absolute; top: 0; left: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.canvas-edges { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+.canvas-edge line { stroke: var(--muted); stroke-width: 1.5; }
+.canvas-edge__hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
+.canvas-edge--active line { stroke: var(--accent); stroke-width: 2.5; }
+.canvas-node { position: absolute; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); cursor: grab; user-select: none; overflow: hidden; }
+.canvas-node:active { cursor: grabbing; }
+.canvas-node--active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.canvas-node--target { border-style: dashed; border-color: var(--accent-line); }
+.canvas-node--note { background: var(--surface-raised); }
+.canvas-node__head { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+.canvas-node__head span { flex: 1; }
+.canvas-node__missing { color: var(--danger); font-style: normal; text-transform: none; letter-spacing: 0; }
+.canvas-node p { margin: 0; color: var(--text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.canvas-node__asset, .canvas-node__link, .canvas-node__shot { display: flex; flex-direction: column; gap: 3px; min-height: 0; font-size: 11px; }
+.canvas-node__asset strong, .canvas-node__link strong, .canvas-node__shot strong { font-size: 12px; overflow-wrap: anywhere; }
+.canvas-node__asset span, .canvas-node__link span { color: var(--muted); overflow-wrap: anywhere; }
+.canvas-node__shot { align-items: flex-start; }
+.canvas-status { padding: 1px 5px; border-radius: 999px; background: var(--surface-sunken); color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; }
+.canvas-status--ready { background: var(--accent-soft); color: var(--accent-ink); }
+.canvas-status--shot { background: var(--warning-soft); color: var(--warning-ink); }
+.canvas-status--done { background: var(--good-soft); color: var(--good); }
+.canvas-node__resize { position: absolute; right: 2px; bottom: 2px; width: 10px; height: 10px; border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); cursor: nwse-resize; }
+.canvas-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; pointer-events: none; color: var(--muted); text-align: center; }
+.canvas-empty h2 { margin: 0; color: var(--text); font-size: 16px; }
+.canvas-empty p { margin: 0; font-size: 12px; }
+.canvas-empty div { display: flex; gap: 6px; margin-top: 6px; pointer-events: auto; }
+.canvas-inspector { display: flex; flex: 0 0 240px; flex-direction: column; gap: 8px; padding: 12px; overflow: auto; border-left: 1px solid var(--line); background: var(--surface); }
+.canvas-inspector h3 { margin: 0 0 2px; font-size: 12px; }
+.canvas-inspector label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.canvas-inspector input, .canvas-inspector textarea, .canvas-inspector select { width: 100%; padding: 5px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); color: var(--text); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.canvas-inspector textarea { min-height: 64px; resize: vertical; }
+.canvas-inspector__empty, .canvas-inspector__meta { margin: 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+@media (max-width: 980px) { .canvas-inspector { display: none; } }
