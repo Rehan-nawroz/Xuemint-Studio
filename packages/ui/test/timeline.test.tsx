@@ -44,10 +44,10 @@ function renderTimeline(project = makeProject(), options: { playhead?: number } 
   return { client: fake, store };
 }
 
-function drag(element: Element, dx: number): void {
+function drag(element: Element, dx: number, clientY = 20): void {
   fireEvent.pointerDown(element, { clientX: 200, clientY: 20, pointerId: 1 });
-  fireEvent.pointerMove(element, { clientX: 200 + dx, clientY: 20, pointerId: 1 });
-  fireEvent.pointerUp(element, { clientX: 200 + dx, clientY: 20, pointerId: 1 });
+  fireEvent.pointerMove(element, { clientX: 200 + dx, clientY, pointerId: 1 });
+  fireEvent.pointerUp(element, { clientX: 200 + dx, clientY, pointerId: 1 });
 }
 
 describe('Timeline', () => {
@@ -55,6 +55,56 @@ describe('Timeline', () => {
     const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1 })] })] });
     const { client } = renderTimeline(project);
     drag(screen.getByTestId('clip-clp_a'), 100);
+    expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 2 } }]);
+  });
+
+  it('moves a clip to another compatible track with a straight vertical drag', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({ id: 'trk_a1', kind: 'audio', clips: [makeClip({ assetId: 'ast_a', start: 1 })] }),
+        makeTrack({ id: 'trk_a2', kind: 'audio', clips: [] }),
+      ],
+      assets: [{ id: 'ast_a', kind: 'audio', path: 'assets/ast_a.m4a', duration: 10, width: null, height: null, hasAudio: false }],
+    });
+    const { client } = renderTimeline(project);
+    const clip = screen.getByTestId('clip-clp_a');
+    const rows = document.querySelectorAll('.timeline__row');
+    fireEvent.pointerDown(clip, { clientX: 200, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(clip, { clientX: 200, clientY: 80, pointerId: 1 });
+    expect(clip).toHaveClass('clip--lifted');
+    expect(clip.style.transform).toBe('translateY(56px)');
+    expect(rows[1]).toHaveClass('timeline__row--drag-target');
+    fireEvent.pointerUp(clip, { clientX: 200, clientY: 80, pointerId: 1 });
+    expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 1, toTrackId: 'trk_a2' } }]);
+  });
+
+  it('moves a video clip to another video track with a straight vertical drag', () => {
+    const project = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ start: 1 })] }), makeTrack({ id: 'trk_v2', kind: 'video', clips: [] })],
+    });
+    const { client } = renderTimeline(project);
+    drag(screen.getByTestId('clip-clp_a'), 0, 80);
+    expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 1, toTrackId: 'trk_v2' } }]);
+  });
+
+  it('keeps a clip on its track when the row below is not compatible', () => {
+    const project = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ start: 1 })] }), makeTrack({ id: 'trk_a1', kind: 'audio', clips: [] })],
+    });
+    const { client } = renderTimeline(project);
+    drag(screen.getByTestId('clip-clp_a'), 100, 80);
+    expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 2 } }]);
+  });
+
+  it('does not drop a clip on a locked track', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({ id: 'trk_a1', kind: 'audio', clips: [makeClip({ start: 1 })] }),
+        makeTrack({ id: 'trk_a2', kind: 'audio', locked: true, clips: [] }),
+      ],
+    });
+    const { client } = renderTimeline(project);
+    drag(screen.getByTestId('clip-clp_a'), 100, 80);
     expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 2 } }]);
   });
 
