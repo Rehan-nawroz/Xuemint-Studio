@@ -127,3 +127,16 @@ it('renders two hundred nodes', async () => {
   await waitFor(() => expect(screen.getAllByRole('group', { name: /note node/i })).toHaveLength(200));
   cleanup();
 });
+it('sends an asset node to the timeline', async () => {
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_asset', kind: 'asset', x: 30, y: 30, w: 240, h: 160, assetId: 'ast_v', caption: 'Take one' });
+  const client = { get: async () => board, put: async () => board, del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  const inserted = vi.fn();
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={inserted} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('group', { name: /asset node/i }));
+  await user.click(screen.getByRole('button', { name: 'Add to timeline' }));
+  expect(inserted).toHaveBeenCalledWith(expect.objectContaining({ id: 'ast_v' }));
+});
