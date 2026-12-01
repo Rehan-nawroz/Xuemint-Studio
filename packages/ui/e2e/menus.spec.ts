@@ -101,11 +101,13 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
 
   // Tools -> Plugins opens the plugin workspace, even with none installed.
   await chooseMenu(page, 'Tools', /^Plugins/);
-  const plugins = page.getByRole('dialog', { name: 'Plugins' });
-  await expect(plugins).toBeVisible();
-  await expect(plugins.getByText(/no plugins yet/i)).toBeVisible();
-  await plugins.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(plugins).toHaveCount(0);
+  const workspace = page.locator('.dock--media');
+  await expect(workspace.getByRole('heading', { name: 'Plugins' })).toBeVisible();
+  await expect(workspace.getByLabel('Search plugins')).toBeVisible();
+  await expect(workspace.getByText(/no plugins yet/i)).toBeVisible();
+  await expect(workspace.getByRole('button', { name: 'Plugins' })).toHaveAttribute('aria-pressed', 'true');
+  await workspace.getByRole('button', { name: 'Media' }).click();
+  await expect(page.getByLabel('Media pool')).toBeVisible();
 
   // Escape closes a menu without running an item.
   await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
