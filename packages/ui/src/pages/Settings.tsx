@@ -9,6 +9,7 @@ import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
+import { PluginsSettings } from './PluginsSettings.js';
 
 type ProviderView = {
   id: string;
@@ -280,6 +281,8 @@ export function Settings({ client }: { client: StudioApi }) {
               </label>
               <p className="settings__hint">A full project replacement always asks, even when this is on.</p>
             </section>
+
+            <PluginsSettings client={client} />
 
             <section className="settings__section" aria-label="ACP agents">
               <div className="settings__section-head">
