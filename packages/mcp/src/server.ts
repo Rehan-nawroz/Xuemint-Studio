@@ -7,10 +7,10 @@ export type ServerDeps = ToolDeps & { version: string };
  * A fresh server per transport. Tools are described from the operation registry once at
  * construction, so a new operation shows up here without touching this file.
  */
-export function createServer(deps: ServerDeps): McpServer {
+export async function createServer(deps: ServerDeps): Promise<McpServer> {
   const server = new McpServer({ name: 'mintdit', version: deps.version });
 
-  for (const tool of buildTools(deps)) {
+  for (const tool of await buildTools(deps)) {
     server.registerTool(
       tool.name,
       {
