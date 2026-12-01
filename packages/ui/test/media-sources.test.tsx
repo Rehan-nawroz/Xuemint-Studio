@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import './setup.js';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Asset, Project } from '@mintdit/schema';
+import { createEditorStore } from '../src/store/editor.js';
+import { MediaPool } from '../src/media/MediaPool.js';
+import type { StudioApi } from '../src/api/client.js';
+import { makeProject } from './project-fixtures.js';
+
+const audio: Asset = { id: 'ast_a', kind: 'audio', path: 'assets/tone.mp3', duration: 8, width: null, height: null, hasAudio: true };
+
+function project(): Project {
+  return makeProject({ assets: [...makeProject().assets, audio] });
+}
+
+function client(overrides: Partial<StudioApi> = {}): StudioApi {
+  let current = project();
+  return {
+    get: async (path: string) => (path === 'api/projects/trip' ? { project: current, history: [] } : {}),
+    post: async () => ({ project: current, history: [] }),
+    put: async () => ({}),
+    del: async () => undefined,
+    sse: () => () => {},
+    ...overrides,
+  } as StudioApi;
+}
+
+function setup(api = client()) {
+  const store = createEditorStore(api);
+  store.setState({ status: 'ready', project: project(), playhead: 0 });
+  return store;
+}
+
+describe('media import queue', () => {
+  it('imports several files one after another', async () => {
+    const api = client();
+    const store = setup(api);
+    const upload = vi.fn(async (file: File, onProgress: (value: number) => void) => {
+      onProgress(100);
+      return { ...audio, id: `ast_${file.name}`, path: `assets/${file.name}` };
+    });
+    render(<MediaPool store={store} dir="trip" client={api} upload={upload} />);
+    const files = [new File(['one'], 'one.mp3', { type: 'audio/mpeg' }), new File(['two'], 'two.mp3', { type: 'audio/mpeg' })];
+    await userEvent.setup().upload(screen.getByLabelText(/upload media/i), files);
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/Imported 2 files/)).toBeInTheDocument();
+  });
+
+  it('stops a hundred-file queue when cancelled', async () => {
+    const api = client();
+    const store = setup(api);
+    const upload = vi.fn((_file: File, onProgress: (value: number) => void, signal?: AbortSignal) =>
+      new Promise<Asset>((_resolve, reject) => {
+        onProgress(10);
+        signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+      }),
+    );
+    render(<MediaPool store={store} dir="trip" client={api} upload={upload} />);
+    const files = Array.from({ length: 100 }, (_, index) => new File(['x'], `clip-${index}.mp3`, { type: 'audio/mpeg' }));
+    await userEvent.setup().upload(screen.getByLabelText(/upload media/i), files);
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^cancel$/i }));
+    expect(await screen.findByText(/Import cancelled/)).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('media sources', () => {
+  it('browses and imports a free library still', async () => {
+    const items = [
+      { id: 'morning-dune', name: 'Morning dune', kind: 'image', width: 1600, height: 900, duration: null, orientation: 'landscape', license: 'CC0-1.0', credit: 'Mintdit Studio seed pack', description: 'Warm lines.' },
+    ];
+    const post = vi.fn(async () => ({ asset: { ...audio, id: 'ast_dune', path: 'assets/morning-dune.png' } }));
+    const api = client({
+      get: async (path: string) => (path === 'api/library' ? { items } : { project: project(), history: [] }),
+      post,
+    });
+    const store = setup(api);
+    render(<MediaPool store={store} dir="trip" client={api} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: /free library/i }));
+    await user.click(await screen.findByRole('button', { name: /preview morning dune/i }));
+    expect(await screen.findByText(/CC0-1.0/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /import to project/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('api/projects/trip/library/morning-dune'));
+    expect(await screen.findByText(/Imported morning-dune.png/)).toBeInTheDocument();
+  });
+
+  it('connects a stock key and imports a result', async () => {
+    const photo = { id: '42', name: 'Quiet street', width: 1600, height: 900, license: 'Stock provider license', credit: 'Photo by Ada' };
+    const put = vi.fn(async () => ({}));
+    const post = vi.fn(async () => ({ asset: { ...audio, id: 'ast_stock', path: 'assets/street.jpg' } }));
+    const api = client({
+      get: async (path: string) => {
+        if (path === 'api/stock') return { configured: false };
+        if (path === 'api/stock/search?q=street') return { items: [photo] };
+        return { project: project(), history: [] };
+      },
+      put,
+      post,
+    });
+    const store = setup(api);
+    render(<MediaPool store={store} dir="trip" client={api} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: /connected/i }));
+    await user.type(await screen.findByLabelText(/stock api key/i), 'a-long-secret-key');
+    await user.click(screen.getByRole('button', { name: /^connect$/i }));
+    expect(await screen.findByText(/key is connected/i)).toBeInTheDocument();
+    expect(put).toHaveBeenCalledWith('api/stock/key', { key: 'a-long-secret-key' });
+    await user.type(screen.getByLabelText(/search stock stills/i), 'street');
+    await user.click(screen.getByRole('button', { name: /^search$/i }));
+    await screen.findByText('Quiet street');
+    await user.click(screen.getByRole('button', { name: /^import quiet street$/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('api/projects/trip/stock/42'));
+    expect(await screen.findByText(/Imported street.jpg/)).toBeInTheDocument();
+  });
+});
