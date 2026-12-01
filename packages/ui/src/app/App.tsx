@@ -104,6 +104,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [skipMediaFit, setSkipMediaFit] = useState(readMediaFitSkip);
   const [pendingMedia, setPendingMedia] = useState<{ asset: Asset; target: MediaTarget } | null>(null);
+  const [canvasSeed, setCanvasSeed] = useState<{ assetId: string; token: number } | null>(null);
   const { theme, toggle } = useTheme();
 
   useEffect(() => {
@@ -690,7 +691,13 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             ) : workspace === 'canvas' ? (
               <div className="editor__canvas">
                 <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
-                <CanvasWorkspace store={store} dir={dir} onInsertAsset={(asset) => requestMedia(asset, {})} />
+                <CanvasWorkspace
+                  store={store}
+                  dir={dir}
+                  seed={canvasSeed}
+                  onSeedUsed={() => setCanvasSeed(null)}
+                  onInsertAsset={(asset) => requestMedia(asset, {})}
+                />
               </div>
             ) : (
               <>
@@ -702,7 +709,16 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   >
                     <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
                     <div className="dock__workspace">
-                      <MediaPool store={store} dir={dir} client={client} onInsert={(asset) => requestMedia(asset, {})} />
+                      <MediaPool
+                        store={store}
+                        dir={dir}
+                        client={client}
+                        onInsert={(asset) => requestMedia(asset, {})}
+                        onCanvas={(asset) => {
+                          setCanvasSeed({ assetId: asset.id, token: Date.now() });
+                          showWorkspace('canvas');
+                        }}
+                      />
                     </div>
                   </aside>
                   <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
