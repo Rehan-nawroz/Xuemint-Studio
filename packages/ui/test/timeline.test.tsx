@@ -58,6 +58,17 @@ describe('Timeline', () => {
     expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 2 } }]);
   });
 
+  it('snaps a trim to the project frame rate', () => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1, duration: 2 })] })] });
+    const { client } = renderTimeline(project);
+    const handle = screen.getByRole('button', { name: 'Trim end of ast_v.mp4' });
+    fireEvent.pointerDown(handle, { clientX: 300, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 333, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 333, clientY: 20, pointerId: 1 });
+    expect(client.ops).toHaveLength(1);
+    expect(client.ops[0]).toMatchObject({ op: 'clip.trim', args: { clipId: 'clp_a' } });
+    expect(client.ops[0]?.args.duration).toBeCloseTo(7 / 3, 6);
+  });
   it('moves a clip to another compatible track with a straight vertical drag', () => {
     const project = makeProject({
       tracks: [
