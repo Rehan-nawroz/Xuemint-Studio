@@ -99,6 +99,14 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await page.keyboard.press('Alt+Enter');
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
 
+  // Tools -> Plugins opens the plugin workspace, even with none installed.
+  await chooseMenu(page, 'Tools', /^Plugins/);
+  const plugins = page.getByRole('dialog', { name: 'Plugins' });
+  await expect(plugins).toBeVisible();
+  await expect(plugins.getByText(/no plugins yet/i)).toBeVisible();
+  await plugins.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(plugins).toHaveCount(0);
+
   // Escape closes a menu without running an item.
   await page.locator('.menubar').getByRole('button', { name: 'View', exact: true }).click();
   await page.keyboard.press('Escape');
