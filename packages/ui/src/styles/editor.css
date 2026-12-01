@@ -420,3 +420,23 @@
 
 
 
+.film-panel { display: flex; flex-direction: column; gap: 12px; }
+.film-panel__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.film-panel__head h3 { margin: 0; font-size: 13px; }
+.film-panel__head span { color: var(--muted); font-size: 11px; }
+.film-panel__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.film-panel__grid div { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
+.film-panel__grid dt { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.film-panel__grid dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-size: 12px; }
+.film-panel__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.film-panel__actions select { height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 11px; }
+.film-panel__progress { margin: 0; color: var(--accent-ink); font-size: 11px; }
+.film-panel__error { margin: 0; color: var(--danger); font-size: 11px; }
+.film-panel__result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 11px; }
+.film-panel__sheet { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface-sunken); }
+.film-panel__sheet img { display: block; width: 100%; height: auto; }
+.film-panel__sheet figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: 11px; }
+.film-panel__readiness { padding-top: 8px; border-top: 1px solid var(--line); }
+.film-panel__readiness h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.film-panel__readiness ul { margin: 0; padding-left: 16px; color: var(--muted); font-size: 11px; }
+.film-panel__ok { margin: 0; color: var(--good); font-size: 11px; }
