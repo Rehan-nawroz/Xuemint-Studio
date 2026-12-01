@@ -53,7 +53,7 @@ export function createPluginStorage(root: string, id: string): PluginStorage {
       const file = await readFileShape(path);
       return file.values[key] as T | undefined;
     },
-    set(key: string, value: unknown): Promise<void> {
+    async set(key: string, value: unknown): Promise<void> {
       assertKey(key, 'key');
       return exclusive(async () => {
         let encoded: string;
@@ -107,7 +107,7 @@ export function createPluginSecrets(root: string, id: string): PluginSecrets {
       const value = file.values[key];
       return typeof value === 'string' ? value : undefined;
     },
-    set(key: string, value: string): Promise<void> {
+    async set(key: string, value: string): Promise<void> {
       assertKey(key, 'secret name');
       if (typeof value !== 'string' || value.length === 0 || Buffer.byteLength(value, 'utf8') > MAX_SECRET) {
         throw new MintditError('INVALID_ARGS', `A secret must be a non-empty string under ${MAX_SECRET} bytes.`, { key });
