@@ -60,6 +60,13 @@ describe('compile', () => {
     expect(graph.filterComplex).toContain('overlay=');
   });
 
+  it('leaves audio filters out when only one frame is wanted', () => {
+    const graph = compile(twoAudioProject, { projectDir: 'C:/p', includeAudio: false });
+    expect(graph.maps).toEqual(['-map', '[vout]']);
+    expect(graph.filterComplex).not.toContain('[aout]');
+    expect(graph.filterComplex).not.toContain('adelay=');
+  });
+
   it('draws no subtitles for a hidden caption track', () => {
     const hidden = makeProject({ tracks: [{ ...caption('Hidden'), hidden: true }] });
     expect(compile(hidden, { projectDir: 'C:/p' }).filterComplex).not.toContain('subtitles=');
