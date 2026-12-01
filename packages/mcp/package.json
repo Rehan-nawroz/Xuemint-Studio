@@ -15,6 +15,7 @@
   "scripts": { "build": "tsc -b" },
   "dependencies": {
     "@mintdit/core": "workspace:*",
+    "@mintdit/plugins": "workspace:*",
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
