@@ -38,7 +38,9 @@ import { addChatRoutes } from './routes/chat.js';
 import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type SpeechSynthesizer } from './routes/generate.js';
+import { addPluginRoutes } from './routes/plugins.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
+import { PluginHost } from '@mintdit/plugins';
 
 export type StartOptions = {
   root: string;
@@ -60,7 +62,9 @@ const DEFAULT_PORT = 4321;
 
 function statusFor(code: MintditErrorCode): number {
   if (code === 'UNAUTHORIZED') return 401;
-  if (code === 'FORBIDDEN_HOST') return 403;
+  if (code === 'FORBIDDEN_HOST' || code === 'PLUGIN_PERMISSION_REQUIRED') return 403;
+  if (code === 'PLUGIN_DISABLED' || code === 'PLUGIN_CONFIRMATION_REQUIRED' || code === 'PLUGIN_LIMIT') return 409;
+  if (code === 'PLUGIN_INVALID' || code === 'PLUGIN_INPUT_INVALID') return 400;
   if (code === 'PROVIDER_MISSING') return 400;
   if (code === 'PROVIDER_ERROR') return 502;
   if (code === 'STALE_REVISION' || code === 'TURN_IN_PROGRESS' || code === 'PROJECT_LOCKED') return 409;
@@ -171,11 +175,13 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
 
   const settingsPath = join(root, '.mintdit', 'settings.json');
   const secretsPath = join(root, '.mintdit', 'secrets.json');
+  const plugins = new PluginHost({ root });
   const chat = new ChatService({
     root,
     settingsPath,
     secretsPath,
     openStore,
+    pluginHost: plugins,
     providerFactory: options.providerFactory ?? studioProviderFactory(root),
   });
 
@@ -350,6 +356,18 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       return dirPath;
     },
   });
+  addPluginRoutes(router, {
+    host: plugins,
+    root,
+    openStore,
+    projectDir: async (dir) => {
+      const dirPath = projectDirPath(root, dir);
+      if (!(await fileExists(join(dirPath, 'project.json')))) {
+        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+      }
+      return dirPath;
+    },
+  });
   addGenerateRoutes(router, {
     settingsPath,
     secretsPath,
@@ -460,6 +478,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     render: renderProject,
     cwd: root,
     keepOpen: true,
+    pluginHost: plugins,
   });
 
   const TRASH_RETRY_MS = 5000;
