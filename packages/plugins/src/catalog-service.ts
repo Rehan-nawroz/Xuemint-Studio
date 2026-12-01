@@ -93,6 +93,8 @@ export type CatalogServiceOptions = {
   host?: PluginHost;
   now?: () => Date;
   cacheTtlMs?: number;
+  /** The running build, so a catalog entry can refuse a minimum it does not meet. */
+  appVersion?: string;
 };
 
 function messageOf(error: unknown): string {
@@ -144,6 +146,56 @@ function samePermissions(left: readonly PluginPermission[], right: readonly Plug
   return [...left].sort().join(',') === [...right].sort().join(',');
 }
 
+type ParsedVersion = { core: [number, number, number]; prerelease: string[] };
+
+function parseVersion(value: string): ParsedVersion | null {
+  const withoutBuild = value.split('+', 1)[0] ?? '';
+  const dash = withoutBuild.indexOf('-');
+  const coreText = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+  const prereleaseText = dash === -1 ? '' : withoutBuild.slice(dash + 1);
+  const parts = coreText.split('.');
+  if (parts.length !== 3) return null;
+  const core = parts.map((part) => (/^\d+$/.test(part) ? Number(part) : Number.NaN));
+  if (core.some((part) => !Number.isSafeInteger(part))) return null;
+  return {
+    core: [core[0]!, core[1]!, core[2]!],
+    prerelease: prereleaseText === '' ? [] : prereleaseText.split('.'),
+  };
+}
+
+/** Compare two semantic versions, including prerelease precedence. */
+function compareVersions(left: string, right: string): number {
+  const first = parseVersion(left);
+  const second = parseVersion(right);
+  if (first === null || second === null) return 0;
+  for (let index = 0; index < 3; index += 1) {
+    if (first.core[index] !== second.core[index]) return first.core[index]! < second.core[index]! ? -1 : 1;
+  }
+  if (first.prerelease.length === 0 || second.prerelease.length === 0) {
+    return first.prerelease.length === second.prerelease.length ? 0 : first.prerelease.length === 0 ? 1 : -1;
+  }
+  for (let index = 0; index < Math.max(first.prerelease.length, second.prerelease.length); index += 1) {
+    const one = first.prerelease[index];
+    const two = second.prerelease[index];
+    if (one === undefined) return -1;
+    if (two === undefined) return 1;
+    const oneNumber = /^\d+$/.test(one);
+    const twoNumber = /^\d+$/.test(two);
+    if (oneNumber && twoNumber) {
+      const a = Number(one);
+      const b = Number(two);
+      if (a !== b) return a < b ? -1 : 1;
+    } else if (oneNumber) {
+      return -1;
+    } else if (twoNumber) {
+      return 1;
+    } else if (one !== two) {
+      return one < two ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
 async function repositoryRoot(extracted: string): Promise<string> {
   const entries = await readdir(extracted, { withFileTypes: true });
   if (entries.length === 1 && entries[0]?.isDirectory() === true) return join(extracted, entries[0].name);
@@ -174,6 +226,7 @@ export class PluginCatalogService {
   private readonly host: PluginHost | undefined;
   private readonly now: () => Date;
   private readonly cacheTtlMs: number;
+  private readonly appVersion: string;
 
   constructor(options: CatalogServiceOptions) {
     this.root = resolve(options.root);
@@ -181,6 +234,17 @@ export class PluginCatalogService {
     this.host = options.host;
     this.now = options.now ?? (() => new Date());
     this.cacheTtlMs = options.cacheTtlMs ?? CACHE_TTL_MS;
+    this.appVersion = options.appVersion ?? '0.0.0';
+  }
+
+  private assertCompatible(plugin: CatalogPlugin): void {
+    const minimum = plugin.minAppVersion;
+    if (minimum === undefined || compareVersions(this.appVersion, minimum) >= 0) return;
+    throw new MintditError(
+      'PLUGIN_CONFLICT',
+      `${plugin.name} needs Mintdit Studio ${minimum} or newer. This build is ${this.appVersion}.`,
+      { id: plugin.id, minimum, appVersion: this.appVersion },
+    );
   }
 
   private get cachePath(): string {
@@ -251,6 +315,7 @@ export class PluginCatalogService {
     if (plugin === undefined) {
       throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
     }
+    this.assertCompatible(plugin);
     let readme: string | null = null;
     let readmeError: string | undefined;
     try {
@@ -371,6 +436,7 @@ export class PluginCatalogService {
     if (plugin === undefined) {
       throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
     }
+    this.assertCompatible(plugin);
     return this.installRemote({
       target: target(),
       ref: 'main',
