@@ -9,7 +9,7 @@ type FixtureOptions = { secondStart?: number; transition?: Transition | null };
 /** clp_a 0-2 s and clp_b 2-4 s on one video track, with a one-second dissolve into clp_b. */
 function fixture(options: FixtureOptions = {}): Project {
   return parseProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_abc12345',
     name: 'Demo',
     width: 320,
