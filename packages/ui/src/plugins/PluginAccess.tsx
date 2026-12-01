@@ -66,8 +66,8 @@ export function PluginAccess({
       <div className="plugin-access__lead">
         <h3>Access</h3>
         <p>
-          A plugin runs its own JavaScript on this computer. It receives only the access approved here; write, spend and send
-          actions can still change files or reach the network.
+          A plugin runs its own JavaScript on this computer and receives only the access approved here. Write actions can
+          change files; spend and send actions ask for confirmation each time.
         </p>
       </div>
 
@@ -123,7 +123,7 @@ export function PluginAccess({
           <Button disabled={busy} onClick={() => setRemoving(true)}>Remove</Button>
         )}
       </div>
-      <p className="plugin-access__remove">Removing a plugin deletes its installed files but keeps no copy in this workspace.</p>
+      <p className="plugin-access__remove">Removing a plugin deletes its installed files. Plugin data stays on this computer.</p>
     </div>
   );
 }
