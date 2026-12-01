@@ -68,6 +68,7 @@ export const PluginManifestSchema = z
     category: PluginCategorySchema.default('utility'),
     main: z.string().min(1).max(240).regex(ENTRY, 'a main entry must be a relative POSIX path inside the plugin'),
     permissions: z.array(PluginPermissionSchema).max(8).default([]),
+    networkHosts: z.array(z.string().min(1).max(253)).max(20).optional(),
     actions: z.array(PluginActionSchema).min(1).max(100),
     engines: z.object({ mintdit: z.string().max(80).optional() }).strict().default({}),
   })
