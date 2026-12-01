@@ -40,7 +40,9 @@ import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
 import { stepEdit, stepFrame, stepSecond } from './navigation.js';
 import { OpenProjectDialog } from '../pages/OpenProjectDialog.js';
 import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
-import { PluginsDialog } from '../plugins/PluginsDialog.js';
+import { PluginsPanel } from '../plugins/PluginsPanel.js';
+import { ActivityRail } from './ActivityRail.js';
+import { readWorkspaceSection, rememberWorkspaceSection, type WorkspaceSection } from './workspace.js';
 
 export { parseHash } from './useHashRoute.js';
 
@@ -83,8 +85,9 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const zoom = useStore(store, (state) => state.zoom);
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
+  const [workspace, setWorkspace] = useState<WorkspaceSection>(readWorkspaceSection);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
-  const [dialog, setDialog] = useState<'open' | 'settings' | 'plugins' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
   const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
@@ -393,6 +396,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     window.location.hash = '#/settings';
   }
 
+  function showWorkspace(next: WorkspaceSection): void {
+    setWorkspace(next);
+    rememberWorkspaceSection(next);
+  }
+
   function returnToLibrary(): void {
     window.location.hash = '#/';
   }
@@ -523,7 +531,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     {
       id: 'tools',
       label: 'Tools',
-      items: [{ label: 'Plugins…', onSelect: () => setDialog('plugins') }],
+      items: [{ label: 'Plugins', onSelect: () => showWorkspace('plugins') }],
     },
     {
       id: 'help',
@@ -608,9 +616,20 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <>
           <main className="editor" id="editor-main" tabIndex={-1}>
             <h1 className="sr-only">{project.name} editor</h1>
-            <div className="editor__docks">
-              <aside className="dock dock--media" aria-label="Media" data-testid="media-placeholder">
-                <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
+            <div className={`editor__docks${workspace === 'plugins' ? ' editor__docks--plugins' : ''}`}>
+              <aside
+                className="dock dock--media"
+                aria-label={workspace === 'media' ? 'Media' : 'Plugins'}
+                data-testid="media-placeholder"
+              >
+                <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
+                <div className="dock__workspace">
+                  {workspace === 'media' ? (
+                    <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
+                  ) : (
+                    <PluginsPanel client={client} dir={dir} />
+                  )}
+                </div>
               </aside>
               <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
                 <header className="dock__head">
@@ -688,7 +707,6 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       {dialog === 'settings' && project !== null ? (
         <ProjectSettingsDialog project={project} store={store} onClose={() => setDialog(null)} />
       ) : null}
-      {dialog === 'plugins' ? <PluginsDialog client={client} dir={dir} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }
