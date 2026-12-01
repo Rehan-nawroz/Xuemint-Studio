@@ -33,6 +33,7 @@ import { RenderQueue } from './jobs.js';
 import { TaskQueue } from './tasks.js';
 import { addRender, addStill, sendJobEvents } from './routes/renders.js';
 import { importFromUrl } from './routes/import-url.js';
+import { importLibraryItem, readLibrary, serveLibraryItem } from './library.js';
 import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
 import { sendTaskEvents } from './routes/tasks.js';
 import { readBoard, writeBoard } from './routes/board.js';
@@ -230,6 +231,17 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const projectDir = projectDirPath(root, params.dir!);
     const name = url.searchParams.get('name') ?? 'upload.bin';
     sendJson(res, 201, { asset: await receiveAsset(store, projectDir, name, req) });
+  });
+  router.add('GET', '/api/library', async ({ res, url }) => {
+    const items = await readLibrary({ q: url.searchParams.get('q') ?? undefined, kind: url.searchParams.get('kind') ?? undefined, orientation: url.searchParams.get('orientation') ?? undefined });
+    sendJson(res, 200, { items });
+  });
+  router.add('GET', '/api/library/:id/file', async ({ req, res, params }) => {
+    await serveLibraryItem(req, res, params.id!);
+  });
+  router.add('POST', '/api/projects/:dir/library/:id', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 201, { asset: await importLibraryItem(store, params.id!) });
   });
   router.add('POST', '/api/projects/:dir/assets/import-url', async ({ res, params, body }) => {
     const store = await openStore(params.dir!);
