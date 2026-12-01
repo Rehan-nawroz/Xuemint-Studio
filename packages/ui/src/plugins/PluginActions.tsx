@@ -9,19 +9,21 @@ function actionKey(plugin: InstalledPlugin, action: PluginAction): string {
 }
 
 function Field({
+  scope,
   name,
   property,
   value,
   required,
   onChange,
 }: {
+  scope: string;
   name: string;
   property: JsonProperty;
   value: FieldValue;
   required: boolean;
   onChange: (value: FieldValue) => void;
 }) {
-  const id = `plugin-field-${name}`;
+  const id = `plugin-field-${scope}-${name}`;
   if (property.type === 'boolean') {
     return (
       <label className="plugin-action__check" htmlFor={id}>
@@ -150,6 +152,7 @@ export function PluginActions({
                 {properties.map(([name, property]) => (
                   <Field
                     key={name}
+                    scope={action.id}
                     name={name}
                     property={property}
                     value={values[name] ?? ''}
