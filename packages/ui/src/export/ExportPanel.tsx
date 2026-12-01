@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
+import { snapRange } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
@@ -21,20 +22,32 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [rangeOn, setRangeOn] = useState(false);
+  const [rangeIn, setRangeIn] = useState(0);
+  const [rangeOut, setRangeOut] = useState(0);
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const { jobId, event, error, start, cancel } = useJob(store, dir);
   if (project === null) return null;
 
   const duration = Math.max(0, ...project.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.duration)));
-  const totalFrames = Math.max(1, Math.round(duration * project.fps));
+  const chosenRange = rangeOn ? snapRange({ start: rangeIn, end: rangeOut }, project.fps) : null;
+  const span = chosenRange === null ? duration : Math.max(0, chosenRange.end - chosenRange.start);
+  const totalFrames = Math.max(1, Math.round(span * project.fps));
   const progress = event?.type === 'progress' ? event : null;
   const done = event?.type === 'done' ? event : null;
   const running = jobId !== null && event?.type !== 'done' && event?.type !== 'error' && event?.type !== 'cancelled';
   const eta = progress === null ? null : Math.max(0, Math.round((totalFrames - progress.frame) / project.fps));
 
   function render(): void {
+    setRangeError(null);
+    if (rangeOn && (chosenRange === null || chosenRange.end <= chosenRange.start)) {
+      setRangeError('Set a range with an end after its start.');
+      return;
+    }
     const lufs = loudness.trim() === '' ? undefined : Number(loudness);
     void start({
       preset,
+      ...(chosenRange === null ? {} : { range: chosenRange }),
       ...(lufs === undefined || !Number.isFinite(lufs) ? {} : { loudness: lufs }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
     });
@@ -80,6 +93,61 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
             onChange={(changed) => setLoudness(changed.target.value)}
           />
         </label>
+      </div>
+      <div className="export__range">
+        <label className="export__range-toggle">
+          <input
+            type="checkbox"
+            checked={rangeOn}
+            onChange={(changed) => {
+              setRangeError(null);
+              setRangeOn(changed.target.checked);
+              if (changed.target.checked) {
+                setRangeIn(0);
+                setRangeOut(Number(duration.toFixed(3)));
+              }
+            }}
+          />
+          <span>Export a range</span>
+        </label>
+        {rangeOn ? (
+          <div className="field-row">
+            <label className="field">
+              <span className="field__label">In</span>
+              <input
+                className="field__input"
+                type="number"
+                min={0}
+                max={duration}
+                step={1 / project.fps}
+                aria-label="Range in"
+                value={rangeIn}
+                onChange={(changed) => setRangeIn(Number(changed.target.value))}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Out</span>
+              <input
+                className="field__input"
+                type="number"
+                min={0}
+                max={duration}
+                step={1 / project.fps}
+                aria-label="Range out"
+                value={rangeOut}
+                onChange={(changed) => setRangeOut(Number(changed.target.value))}
+              />
+            </label>
+          </div>
+        ) : null}
+        {rangeOn ? (
+          <div className="export__range-actions">
+            <Button onClick={() => setRangeIn(Math.min(playhead, rangeOut))}>Set in</Button>
+            <Button onClick={() => setRangeOut(Math.max(playhead, rangeIn))}>Set out</Button>
+            <span>{span.toFixed(2)}s · {totalFrames} frames</span>
+          </div>
+        ) : null}
+        {rangeError === null ? null : <p className="export__error">{rangeError}</p>}
       </div>
       <label className="field">
         <span className="field__label">Filename</span>
