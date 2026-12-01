@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { JobEvent, Project } from '@mintdit/schema';
+import type { FilmRange, JobEvent, Project } from '@mintdit/schema';
 import { MintditError } from '@mintdit/schema';
 import { renderProject, type PresetName, type RenderResult } from '@mintdit/render';
 
@@ -13,6 +13,7 @@ export type RenderRequest = {
   name: string;
   preset?: PresetName;
   loudness?: number;
+  range?: FilmRange;
 };
 
 export type Job = {
@@ -132,6 +133,7 @@ export class RenderQueue {
         outPath: job.outPath,
         ...(request.preset === undefined ? {} : { preset: request.preset }),
         ...(request.loudness === undefined ? {} : { loudness: request.loudness }),
+        ...(request.range === undefined ? {} : { range: request.range }),
         signal: job.controller.signal,
         onProgress: (progress) => this.emit(job, { type: 'progress', ...progress }),
       });
