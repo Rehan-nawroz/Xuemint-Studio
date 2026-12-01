@@ -31,7 +31,9 @@ function client(): StudioApi {
     get: async (path: string) =>
       path === 'api/plugin-catalog'
         ? { catalog: { repository: 'Rehan-nawroz/mintdit-plugins', commit: '0'.repeat(40), fetchedAt: new Date(0).toISOString(), stale: false, offline: false, plugins: [] }, installed: [] }
-        : projectPayload(),
+        : path.endsWith('/film')
+          ? { width: 320, height: 180, fps: 10, duration: 0, frames: 0, timecode: '00:00:00:00', tracks: 0, clips: 0, captions: 0, transitions: 0, missingFiles: [], issues: [] }
+          : projectPayload(),
     post: async () => projectPayload(),
     del: async () => undefined,
     sse: () => () => {},
