@@ -20,6 +20,7 @@ import {
   type MediaTarget,
 } from '../media/media-fit.js';
 import { SidePanel, type SideTab } from './SidePanel.js';
+import { CanvasWorkspace } from '../canvas/CanvasWorkspace.js';
 import { Settings } from '../pages/Settings.js';
 import { PluginsPage } from '../pages/PluginsPage.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
@@ -628,6 +629,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   onBack={() => showWorkspace('media')}
                   backLabel="Back to film"
                 />
+              </div>
+            ) : workspace === 'canvas' ? (
+              <div className="editor__canvas">
+                <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
+                <CanvasWorkspace store={store} dir={dir} onInsertAsset={(asset) => requestMedia(asset, {})} />
               </div>
             ) : (
               <>
