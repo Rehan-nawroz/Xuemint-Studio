@@ -22,6 +22,8 @@ export type CompileOptions = {
   fps?: number;
   /* Integrated loudness target in LUFS; omitted keeps the mix as it was. */
   loudness?: number;
+  /* Stills map one video frame, so an audio chain would leave unconnected filter outputs. */
+  includeAudio?: boolean;
 };
 
 /**
@@ -264,7 +266,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     );
   }
 
-  audio.forEach((clip, index) => {
+  const withAudio = opts.includeAudio !== false;
+  if (withAudio) audio.forEach((clip, index) => {
     const input = ensureInput(clip.assetId!);
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
@@ -287,21 +290,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       .join(',');
     segments.push(`[${input}:a]${chain}[a${index}]`);
   });
-  if (audio.length === 1) {
+  if (withAudio && audio.length === 1) {
     segments.push(`[a0]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
-  } else if (audio.length > 1) {
+  } else if (withAudio && audio.length > 1) {
     const labels = audio.map((_, index) => `[a${index}]`).join('');
     segments.push(`${labels}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
     segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
   }
-  const normalise = opts.loudness !== undefined && audio.length > 0;
+  const normalise = withAudio && opts.loudness !== undefined && audio.length > 0;
   if (normalise) segments.push(`[aout]loudnorm=I=${num(opts.loudness!)}:TP=-1.5:LRA=11[aloud]`);
 
   const audioLabel = normalise ? '[aloud]' : '[aout]';
   return {
     inputs,
     filterComplex: segments.join(';'),
-    maps: audio.length > 0 ? ['-map', '[vout]', '-map', audioLabel] : ['-map', '[vout]'],
+    maps: withAudio && audio.length > 0 ? ['-map', '[vout]', '-map', audioLabel] : ['-map', '[vout]'],
     ass: hasCaptions ? captionsToAss(project, { width, height }) : null,
     duration,
     width: outWidth,
