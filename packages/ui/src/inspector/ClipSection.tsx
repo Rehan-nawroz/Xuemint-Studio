@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Clip, Track } from '@mintdit/schema';
+import { snapToFrame, type Clip, type Track } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Field } from './Field.js';
@@ -19,7 +19,11 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...args } }]);
   };
   const trim = (args: Record<string, unknown>): void => {
-    void store.getState().apply([{ op: 'clip.trim', args: { clipId: clip.id, ...args } }]);
+    const fps = store.getState().project?.fps ?? 30;
+    const snapped = { ...args };
+    if (typeof snapped.start === 'number') snapped.start = snapToFrame(snapped.start, fps);
+    if (typeof snapped.duration === 'number') snapped.duration = Math.max(1 / fps, snapToFrame(snapped.duration, fps));
+    void store.getState().apply([{ op: 'clip.trim', args: { clipId: clip.id, ...snapped } }]);
   };
 
   function fade(field: 'fadeIn' | 'fadeOut', value: number): void {
