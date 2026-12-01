@@ -17,6 +17,7 @@ import { buildTools } from '@mintdit/mcp';
 import type { ProjectStore } from '@mintdit/core';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import { renderProject } from '@mintdit/render';
+import type { PluginHost } from '@mintdit/plugins';
 
 export type ProviderFactory = (id?: string) => Promise<ModelProvider>;
 
@@ -37,6 +38,7 @@ export type ChatDeps = {
   settingsPath: string;
   secretsPath: string;
   openStore(dir: string): Promise<ProjectStore>;
+  pluginHost?: PluginHost;
   providerFactory: ProviderFactory;
 };
 
@@ -138,6 +140,7 @@ export class ChatService {
       author: { kind: 'chat', name: 'studio' },
       cwd: this.deps.root,
       keepOpen: true,
+      ...(this.deps.pluginHost === undefined ? {} : { pluginHost: this.deps.pluginHost }),
     });
 
     const approve = (request: { id: string; call: Call; summary: string }): Promise<boolean> => {
