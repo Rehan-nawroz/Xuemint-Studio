@@ -46,7 +46,7 @@ function text(result: unknown): string {
 }
 
 async function connect(deps: ServerDeps): Promise<Harness> {
-  const server = createServer(deps);
+  const server = await createServer(deps);
   const client = new Client({ name: 'mintdit-test', version: '0.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
