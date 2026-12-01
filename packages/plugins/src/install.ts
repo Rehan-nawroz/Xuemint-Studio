@@ -1,7 +1,7 @@
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { MintditError } from '@mintdit/schema';
-import { pluginDirectory, pluginRoot, readRegistry, writeRegistry, type InstalledPlugin } from './config.js';
+import { pluginDirectory, pluginRoot, readRegistry, writeRegistry, type InstalledPlugin, type PluginRemote } from './config.js';
 import { parsePluginManifest, type PluginManifest, type PluginPermission } from './manifest.js';
 
 const MAX_FILES = 2000;
@@ -85,13 +85,30 @@ async function copyTree(source: string, target: string, scan: Scan, depth = 0): 
 export type InstallOptions = {
   enable?: boolean;
   granted?: PluginPermission[];
+  /** A remote source recorded with the installation. */
+  remote?: PluginRemote;
+  /** Replace an existing plugin with the same id, preserving its data and approval history. */
+  replace?: boolean;
+  /** Require the source manifest to declare this id. */
+  expectedId?: string;
 };
 
 export type InstallResult = { manifest: PluginManifest; entry: InstalledPlugin };
 
+function approve(manifest: PluginManifest, requested: PluginPermission[]): PluginPermission[] {
+  const known = new Set(manifest.permissions);
+  const unknown = requested.filter((permission) => !known.has(permission));
+  if (unknown.length > 0) {
+    throw new MintditError('PLUGIN_INVALID', `${manifest.name} did not ask for: ${unknown.join(', ')}.`, { id: manifest.id, unknown });
+  }
+  return [...new Set(requested)];
+}
+
 /**
  * Copy a plugin folder into the workspace plugin root. Installs are off until a person either
- * enables a permission-free plugin or approves the permissions it asks for.
+ * enables a permission-free plugin or approves the permissions it asks for. A replacement stages
+ * the new copy first and swaps folders only after the manifest is valid, so an interrupted
+ * update leaves the installed version in place. Plugin data lives outside the folder and is kept.
  */
 export async function installPlugin(root: string, source: string, options: InstallOptions = {}): Promise<InstallResult> {
   const sourcePath = await realpath(resolve(source));
@@ -99,36 +116,52 @@ export async function installPlugin(root: string, source: string, options: Insta
   if (info === undefined || !info.isDirectory()) {
     throw new MintditError('PLUGIN_INVALID', `${source} is not a plugin directory.`, { source });
   }
-  const manifest = await readManifest(sourcePath);
+  const manifest = await readManifest(sourcePath, options.expectedId);
   const target = pluginDirectory(root, manifest.id);
   if (isInside(sourcePath, target)) {
     throw new MintditError('PLUGIN_INVALID', 'A plugin cannot be installed inside its own source directory.', { source, target });
   }
 
   const registry = await readRegistry(root);
-  if (registry.plugins.some((entry) => entry.id === manifest.id)) {
-    throw new MintditError('PLUGIN_INVALID', `A plugin with the id "${manifest.id}" is already installed.`, { id: manifest.id });
+  const current = registry.plugins.find((entry) => entry.id === manifest.id);
+  const targetExists = await stat(target).then(() => true).catch(() => false);
+  if (current !== undefined && options.replace !== true) {
+    throw new MintditError('PLUGIN_CONFLICT', `A plugin with the id "${manifest.id}" is already installed.`, { id: manifest.id });
   }
-  if (await stat(target).then(() => true).catch(() => false)) {
-    throw new MintditError('PLUGIN_INVALID', `The plugin folder ${target} already exists.`, { path: target });
+  if (current === undefined && targetExists) {
+    throw new MintditError('PLUGIN_CONFLICT', `The plugin folder ${target} already exists.`, { path: target });
   }
 
   await mkdir(pluginRoot(root), { recursive: true });
-  const staging = `${target}.installing-${process.pid}-${Date.now()}`;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const staging = `${target}.installing-${suffix}`;
+  const backup = `${target}.previous-${suffix}`;
   try {
     await copyTree(sourcePath, staging, { files: 0, bytes: 0 });
-    await rename(staging, target);
+    await readManifest(staging, manifest.id);
   } catch (error) {
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   }
 
-  const granted = [...new Set(options.granted ?? [])];
-  const required = new Set(manifest.permissions);
+  if (targetExists) await rename(target, backup);
+  try {
+    await rename(staging, target);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    if (targetExists) await rename(backup, target).catch(() => undefined);
+    throw error;
+  }
+
+  const granted = options.granted !== undefined
+    ? approve(manifest, options.granted)
+    : (current?.granted ?? []).filter((permission) => manifest.permissions.includes(permission));
   const missing = manifest.permissions.filter((permission) => !granted.includes(permission));
-  const enable = options.enable === true;
-  if (enable && missing.length > 0) {
+  const requestedEnable = options.enable ?? current?.enabled ?? false;
+  const enable = requestedEnable && missing.length === 0;
+  if (options.enable === true && missing.length > 0) {
     await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    if (targetExists) await rename(backup, target).catch(() => undefined);
     throw new MintditError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} needs approval for: ${missing.join(', ')}.`, {
       id: manifest.id,
       missing,
@@ -137,16 +170,22 @@ export async function installPlugin(root: string, source: string, options: Insta
   const entry: InstalledPlugin = {
     id: manifest.id,
     enabled: enable,
-    granted: granted.filter((permission) => required.has(permission)),
-    installedAt: new Date().toISOString(),
-    source: sourcePath,
+    granted,
+    installedAt: current?.installedAt ?? new Date().toISOString(),
+    ...(current?.source === undefined ? { source: sourcePath } : { source: current.source }),
+    ...(options.remote === undefined ? {} : { remote: options.remote }),
   };
+  const plugins = current === undefined
+    ? [...registry.plugins, entry]
+    : registry.plugins.map((candidate) => (candidate.id === manifest.id ? entry : candidate));
   try {
-    await writeRegistry(root, { ...registry, plugins: [...registry.plugins, entry] });
+    await writeRegistry(root, { ...registry, plugins });
   } catch (error) {
     await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    if (targetExists) await rename(backup, target).catch(() => undefined);
     throw error;
   }
+  if (targetExists) await rm(backup, { recursive: true, force: true }).catch(() => undefined);
   return { manifest, entry };
 }
 

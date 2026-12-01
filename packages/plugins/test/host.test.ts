@@ -62,7 +62,7 @@ const source = `export function activate(api) {
         const response = await api.fetch(input.url);
         return { status: response.status };
       },
-      slow() { return new Promise(() => {}); },
+      slow() { api.log('slow-started'); return new Promise(() => {}); },
       circle() { const value = {}; value.self = value; return value; },
     },
   };
@@ -81,6 +81,7 @@ let projectDir: string;
 let store: ProjectStore;
 let host: PluginHost;
 let bridge: PluginProjectBridge;
+let markStarted: (() => void) | undefined;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mintdit plugins '));
@@ -111,7 +112,13 @@ beforeEach(async () => {
     read: () => store.read(),
     apply: async (ops, options) => (await store.apply({ ops, baseRevision: options?.baseRevision, author: { kind: 'user', name: 'test' } })).project,
   };
-  host = new PluginHost({ root, fetch: async () => new Response('ok', { status: 200 }) });
+  host = new PluginHost({
+    root,
+    fetch: async () => new Response('ok', { status: 200 }),
+    onLog: (event) => {
+      if (event.message === 'slow-started') markStarted?.();
+    },
+  });
   await writePlugin(sourceDir);
 });
 
@@ -184,6 +191,18 @@ describe('the plugin host', () => {
       code: 'PLUGIN_ACTION_FAILED',
       details: { timeout: true },
     });
+  });
+
+  it('keeps a busy plugin from being replaced or removed', async () => {
+    await host.install(sourceDir, { enable: true, granted: ['project.read', 'project.write', 'network', 'notifications'] });
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const running = host.run({ id: 'demo.tools', action: 'slow' }).catch((error: unknown) => error);
+    await started;
+    await expect(host.update('demo.tools', { enabled: false })).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+    await expect(host.remove('demo.tools')).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+    await expect(host.install(sourceDir, { replace: true })).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+    await expect(running).resolves.toMatchObject({ code: 'PLUGIN_ACTION_FAILED' });
+    markStarted = undefined;
   });
 
   it('rejects a handler result that cannot be JSON', async () => {
