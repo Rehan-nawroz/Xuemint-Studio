@@ -41,6 +41,16 @@ export type StageLayer = {
   frozen: boolean;
 };
 
+export type StageAudio = {
+  clipId: string;
+  assetId: string;
+  start: number;
+  duration: number;
+  in: number;
+  speed: number;
+  volume: number;
+};
+
 export type CaptionCue = {
   clipId: string;
   trackId: string;
@@ -61,6 +71,27 @@ export type StageModel = { layers: StageLayer[]; captions: CaptionCue[] };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
+}
+
+export function stageAudio(project: Project): StageAudio[] {
+  const clips: StageAudio[] = [];
+  for (const track of project.tracks) {
+    if (track.hidden || track.muted) continue;
+    for (const clip of track.clips) {
+      const asset = assetOf(project, clip.assetId);
+      if (asset?.kind !== 'audio') continue;
+      clips.push({
+        clipId: clip.id,
+        assetId: asset.id,
+        start: clip.start,
+        duration: clip.duration,
+        in: clip.in,
+        speed: clip.speed,
+        volume: clip.volume,
+      });
+    }
+  }
+  return clips;
 }
 
 /** A clip's own text block overrides the track's style field by field, as it does in the renderer. */
