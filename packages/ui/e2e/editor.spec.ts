@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { baseUrlWithToken, MISSING, TONE } from './fixtures.js';
+import { baseUrlWithToken, MISSING, TONE, TONE_AUDIO } from './fixtures.js';
 
 const reason = existsSync(MISSING) ? readFileSync(MISSING, 'utf8').trim() : '';
 test.skip(reason !== '', reason);
@@ -169,6 +169,51 @@ test('moves a caption by dragging it in the preview', async ({ page }) => {
       }, dir),
     )
     .toBe(true);
+});
+
+test('splits audio and drags one half to a second audio track', async ({ page }) => {
+  await page.goto(baseUrlWithToken);
+  await page.locator('.start').getByRole('button', { name: 'New film' }).click();
+  await expect(page.locator('.editor')).toBeVisible();
+
+  await page.getByTestId('media-input').setInputFiles(TONE_AUDIO);
+  await expect(page.getByTestId('asset-card')).toHaveCount(1);
+  await page.getByRole('button', { name: /add .* to timeline/i }).click();
+  const clips = page.getByTestId(/^clip-/);
+  await expect(clips).toHaveCount(1);
+
+  await clips.first().click();
+  await page.locator('.ruler').click({ position: { x: 100, y: 8 } });
+  await page.keyboard.press('s');
+  await expect(clips).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Timeline options' }).click();
+  await page.getByRole('menuitem', { name: 'Add Audio Track' }).click();
+  const rows = page.locator('.timeline__row');
+  await expect(rows).toHaveCount(3);
+
+  const sourceRow = rows.nth(1);
+  const targetRow = rows.nth(2);
+  const halves = sourceRow.locator('.clip--audio');
+  await expect(halves).toHaveCount(2);
+  const second = await halves.nth(1).boundingBox();
+  const target = await targetRow.boundingBox();
+  expect(second).not.toBeNull();
+  expect(target).not.toBeNull();
+  if (second === null || target === null) return;
+
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(second.x + second.width / 2, target.y + target.height / 2, { steps: 8 });
+  await page.mouse.up();
+
+  await expect(sourceRow.locator('.clip--audio')).toHaveCount(1);
+  await expect(targetRow.getByTestId(/^clip-/)).toHaveCount(1);
+  await expect(page.getByTestId('stage-audio')).toHaveCount(2);
+
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.keyboard.press('Space');
 });
 
 test('imports, edits and renders a film', async ({ page }) => {
