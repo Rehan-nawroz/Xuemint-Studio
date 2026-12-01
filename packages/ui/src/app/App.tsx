@@ -13,6 +13,7 @@ import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
 import { MediaMismatchDialog, type MediaFitChoice } from '../media/MediaMismatchDialog.js';
 import {
+  buildMediaBatchInsert,
   buildMediaInsert,
   mediaSettingsMismatch,
   readMediaFitSkip,
@@ -221,6 +222,22 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     setPendingMedia({ asset, target });
   }
 
+  function placeMediaBatch(assets: Asset[]): void {
+    const state = store.getState();
+    const current = state.project;
+    if (current === null || assets.length === 0) return;
+    const plan = buildMediaBatchInsert(current, assets, {}, state.playhead);
+    if (plan === null) {
+      state.notify('error', 'Those assets cannot share one drop target.');
+      return;
+    }
+    void state.apply(plan.ops).then((saved) => {
+      if (!saved) return;
+      const first = plan.placements[0];
+      if (first !== undefined) state.select(first.trackId, first.clipId);
+      setSideTab('inspector');
+    });
+  }
   function chooseMediaFit(choice: MediaFitChoice, skip: boolean): void {
     if (skip) {
       rememberMediaFitSkip(true);
