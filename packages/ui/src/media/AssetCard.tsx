@@ -9,6 +9,7 @@ export function AssetCard({
   selected,
   onSelect,
   onAdd,
+  onCanvas,
   onRemove,
 }: {
   asset: Asset;
@@ -17,6 +18,8 @@ export function AssetCard({
   selected?: boolean;
   onSelect?: () => void;
   onAdd: () => void;
+  /** Optional hand-off to the canvas; hidden when the workspace has no board. */
+  onCanvas?: () => void;
   onRemove: () => void;
 }) {
   const name = asset.path.split('/').at(-1) ?? asset.id;
@@ -62,6 +65,11 @@ export function AssetCard({
           <Icon name="plus" size={12} />
           Add
         </button>
+        {onCanvas === undefined ? null : (
+          <button type="button" className="icon-button" disabled={disabled} aria-label={`Send ${name} to canvas`} title={`Send ${name} to canvas`} onClick={onCanvas}>
+            <Icon name="canvas" size={12} />
+          </button>
+        )}
         <button type="button" className="icon-button icon-button--danger" disabled={disabled} aria-label={`Delete ${name}`} title={`Delete ${name}`} onClick={onRemove}>
           <Icon name="trash" size={12} />
         </button>
