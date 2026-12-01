@@ -40,6 +40,7 @@ import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
 import { stepEdit, stepFrame, stepSecond } from './navigation.js';
 import { OpenProjectDialog } from '../pages/OpenProjectDialog.js';
 import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
+import { PluginsDialog } from '../plugins/PluginsDialog.js';
 
 export { parseHash } from './useHashRoute.js';
 
@@ -83,7 +84,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
-  const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'settings' | 'plugins' | null>(null);
   const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
@@ -520,6 +521,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       ],
     },
     {
+      id: 'tools',
+      label: 'Tools',
+      items: [{ label: 'Plugins…', onSelect: () => setDialog('plugins') }],
+    },
+    {
       id: 'help',
       label: 'Help',
       items: [
@@ -682,6 +688,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       {dialog === 'settings' && project !== null ? (
         <ProjectSettingsDialog project={project} store={store} onClose={() => setDialog(null)} />
       ) : null}
+      {dialog === 'plugins' ? <PluginsDialog client={client} dir={dir} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }
