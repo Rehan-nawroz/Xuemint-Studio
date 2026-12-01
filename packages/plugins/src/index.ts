@@ -1,4 +1,5 @@
 export * from './api.js';
+export * from './catalog.js';
 export * from './config.js';
 export * from './host.js';
 export * from './install.js';
