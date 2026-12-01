@@ -144,7 +144,7 @@ async function meanVolume(file: string): Promise<number> {
 
 function talkingProject(): Project {
   return parseProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_talking',
     name: 'Talking',
     width: 320,
@@ -160,7 +160,7 @@ function talkingProject(): Project {
 
 function redProject(overrides: Partial<Project['tracks'][number]['clips'][number]> = {}): Project {
   return parseProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_placed1',
     name: 'Placed',
     width: 320,
@@ -295,7 +295,7 @@ describe('renderProject', () => {
 
   it('renders a graded, cropped, flipped clip through a dissolve', async () => {
     const finished = parseProject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       id: 'prj_finish1',
       name: 'Finish',
       width: 320,
