@@ -108,6 +108,48 @@ describe('PluginManager', () => {
     expect(call?.body).toEqual({ enabled: true, granted: ['project.read'] });
   });
 
+  it('finds and filters plugins in the workspace view', async () => {
+    const fake = fakeClient([
+      {
+        ...base,
+        id: 'titles.demo',
+        name: 'Titles',
+        category: 'text',
+        actions: [],
+      },
+      {
+        ...base,
+        id: 'sound.demo',
+        name: 'Sound bed',
+        description: 'Adds a bed of room tone.',
+        category: 'audio',
+        status: 'permission',
+        enabled: false,
+        permissions: ['project.read'],
+        granted: [],
+        missingPermissions: ['project.read'],
+        actions: [],
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<PluginManager client={fake.client} variant="panel" />);
+    await screen.findByText('Titles');
+    expect(screen.getByRole('button', { name: /install from folder/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /install from folder/i }));
+    expect(screen.getByLabelText(/plugin folder/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Search plugins'), 'room tone');
+    expect(screen.queryByText('Titles')).not.toBeInTheDocument();
+    expect(screen.getByText('Sound bed')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Search plugins'));
+    await user.click(screen.getByRole('button', { name: /needs access/i }));
+    expect(screen.queryByText('Titles')).not.toBeInTheDocument();
+    expect(screen.getByText('Sound bed')).toBeInTheDocument();
+    expect(screen.getByText(/showing 1/i)).toBeInTheDocument();
+  });
+
   it('installs a folder and asks for access afterwards', async () => {
     const fake = fakeClient([]);
     render(<PluginManager client={fake.client} />);
