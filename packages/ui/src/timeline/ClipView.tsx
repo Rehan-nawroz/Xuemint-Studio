@@ -11,6 +11,7 @@ export function ClipView({
   track,
   store,
   drag,
+  lift = 0,
   down,
   move,
   up,
@@ -20,23 +21,25 @@ export function ClipView({
   track: Track;
   store: StoreApi<EditorState>;
   drag: DragState | null;
+  lift?: number;
   down: ReturnType<typeof useClipDrag>['down'];
   move: ReturnType<typeof useClipDrag>['move'];
   up: ReturnType<typeof useClipDrag>['up'];
 }) {
   const own = drag?.clipId === box.clipId ? drag : null;
+  const lifted = lift !== 0;
   const flavor = track.kind === 'audio' ? 'audio' : track.kind === 'caption' ? 'caption' : 'video';
   const deltaPx = own?.mode === 'move' ? own.dx : 0;
   const width = own?.mode === 'end' ? Math.max(2, box.width + own.dx) : own?.mode === 'start' ? Math.max(2, box.width - own.dx) : box.width;
   const left = box.left + (own?.mode === 'start' ? own.dx : deltaPx);
   return (
     <div
-      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}`}
+      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${own?.mode === 'move' ? ' clip--dragging' : ''}${lifted ? ' clip--lifted' : ''}`}
       data-testid={`clip-${box.clipId}`}
       role="group"
       tabIndex={0}
       aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
-      style={{ left, width }}
+      style={{ left, width, transform: lifted ? `translateY(${lift}px)` : undefined }}
       onPointerDown={(event) => down(event, clip, track)}
       onPointerMove={move}
       onPointerUp={up}
