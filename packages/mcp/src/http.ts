@@ -135,10 +135,10 @@ function guardStore(deps: HttpDeps): ServerDeps {
   };
 }
 
-export function createMcpHandler(deps: HttpDeps): McpHttpHandler {
+export async function createMcpHandler(deps: HttpDeps): Promise<McpHttpHandler> {
   const expected = digest(deps.token);
   const serverDeps = guardStore(deps);
-  const toolCount = buildTools(serverDeps).length;
+  const toolCount = (await buildTools(serverDeps)).length;
   const port = deps.port;
 
   const checkHost = (req: IncomingMessage, res: ServerResponse): boolean => {
@@ -185,7 +185,7 @@ export function createMcpHandler(deps: HttpDeps): McpHttpHandler {
     }
 
     /* A fresh server and transport per request: nothing about a call survives it. */
-    const mcp = createMcpServer(serverDeps);
+    const mcp = await createMcpServer(serverDeps);
     const transport = new StreamableHTTPServerTransport(transportOptions(port));
     await mcp.connect(transport);
     try {
@@ -259,7 +259,7 @@ export async function createHttpServer(deps: HttpDeps): Promise<HttpServerHandle
   await listen(node, deps.port ?? 0, host);
   const address = node.address();
   const port = typeof address === 'object' && address !== null ? address.port : (deps.port ?? 0);
-  handler = createMcpHandler({ ...deps, host, port });
+  handler = await createMcpHandler({ ...deps, host, port });
 
   return {
     url: `http://${formatHost(host)}:${port}/mcp`,
