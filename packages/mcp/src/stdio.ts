@@ -22,7 +22,7 @@ function resolveAuthor(env: Record<string, string | undefined>): Author {
 }
 
 /* stdout belongs to the protocol; every diagnostic in this process goes to stderr. */
-const server = createServer({
+const server = await createServer({
   version,
   storeFor: (dir) => ProjectStore.open(dir, { probe: probeMedia }),
   render: renderProject,
