@@ -3,10 +3,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startStudio } from '../../studio/dist/index.js';
+import { pluginCatalogFetch } from './plugin-catalog.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'mintdit e2e '));
 const uiDir = fileURLToPath(new URL('../dist', import.meta.url));
-const studio = await startStudio({ root, port: 4173, host: '127.0.0.1', token: 'e2e-token', uiDir, version: 'e2e' });
+const studio = await startStudio({
+  root,
+  port: 4173,
+  host: '127.0.0.1',
+  token: 'e2e-token',
+  uiDir,
+  version: 'e2e',
+  pluginCatalog: { fetch: pluginCatalogFetch },
+});
 process.stdout.write(`E2E Studio ready at ${studio.url}\n`);
 
 let stopping = false;
