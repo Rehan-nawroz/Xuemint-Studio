@@ -32,7 +32,7 @@ const catalog = {
       icon: 'plugins/title-pack/icon.svg',
       screenshots: [],
       permissions: ['project.write'],
-      minAppVersion: '0.1.0',
+      minAppVersion: '0.0.0',
     },
   ],
 };
