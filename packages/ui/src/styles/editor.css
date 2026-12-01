@@ -38,6 +38,7 @@
 /* The fitted frame is clipped to the kept area, so the preview crops exactly what the film crops. */
 .stage__visual { position: absolute; overflow: hidden; }
 .stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: center center; }
+.stage__sounds { display: none; }
 .stage__tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
 .stage-captions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-captions__cue { position: absolute; inset: 0; display: flex; box-sizing: border-box; }
@@ -310,6 +311,7 @@
 .timeline__row { position: absolute; left: 0; width: 100%; border-bottom: 1px solid var(--line); background: var(--bg-deep); }
 .timeline__row:hover { background: var(--surface-sunken); }
 .timeline__row:nth-child(even) { background: var(--bg-deep); }
+.timeline__row--drag-target { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .track-header { position: sticky; left: 0; z-index: 5; height: 100%; display: grid; grid-template-columns: 18px minmax(0, 1fr); grid-template-rows: auto 20px; align-content: center; align-items: center; column-gap: 5px; width: 120px; padding: 5px 8px; border-right: 1px solid var(--line-strong); background: var(--surface); }
 .track-header__kind { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-strong); color: var(--muted); font: 10.5px/1 var(--font-mono); }
 .track-header__kind--video { border-color: var(--clip-video-line); color: var(--clip-video-line); }
@@ -332,6 +334,8 @@
 .clip:hover { filter: brightness(1.08); }
 .clip--selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .clip--locked { cursor: not-allowed; opacity: 0.74; }
+.clip--dragging { z-index: 4; cursor: grabbing; }
+.clip--lifted { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32); }
 .clip__label { display: block; padding: 6px 9px; overflow: hidden; font-size: 11px; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .clip--transition .clip__label { padding-left: 22px; }
 .clip__transition { position: absolute; top: 3px; left: 6px; display: grid; place-items: center; width: 12px; height: 12px; border: 1px solid rgba(255, 255, 255, 0.42); border-radius: 2px; background: rgba(0, 0, 0, 0.34); color: #fff; font: 8px/1 var(--font-mono); pointer-events: none; }
