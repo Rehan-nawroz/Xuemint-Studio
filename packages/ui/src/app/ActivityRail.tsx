@@ -4,6 +4,7 @@ import type { WorkspaceSection } from './workspace.js';
 
 const VIEWS: Array<{ id: WorkspaceSection; label: string; icon: IconName }> = [
   { id: 'media', label: 'Media', icon: 'library' },
+  { id: 'canvas', label: 'Canvas', icon: 'snapshot' },
   { id: 'plugins', label: 'Plugins', icon: 'puzzle' },
 ];
 
