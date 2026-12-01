@@ -208,14 +208,14 @@ export function CanvasWorkspace({
     event.stopPropagation();
     chooseNode(node.id);
     if (wiring) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     drag.current = { id: node.id, board, startX: event.clientX, startY: event.clientY, x: node.x, y: node.y, moved: false };
   }
 
   function startResize(event: ReactPointerEvent<HTMLSpanElement>, node: BoardNode): void {
     if (event.button !== 0 || board === null) return;
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     resize.current = { id: node.id, board, startX: event.clientX, startY: event.clientY, w: node.w, h: node.h, moved: false };
   }
 
@@ -257,7 +257,7 @@ export function CanvasWorkspace({
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest('.canvas-node') !== null || target.closest('.canvas-edge') !== null) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     pan.current = { startX: event.clientX, startY: event.clientY, x: viewport.x, y: viewport.y };
     setSelected(null);
   }
