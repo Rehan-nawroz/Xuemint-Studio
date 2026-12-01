@@ -41,7 +41,7 @@ function run(bin: string, args: string[]): Promise<void> {
  * Seeking is on the output side, after the overlays have been composed.
  */
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
-  const graph = compile(project, { projectDir: opts.projectDir });
+  const graph = compile(project, { projectDir: opts.projectDir, includeAudio: false });
   const captionsPath = join(opts.projectDir, '.mintdit', 'captions.ass');
   if (graph.ass !== null) {
     await mkdir(dirname(captionsPath), { recursive: true });
