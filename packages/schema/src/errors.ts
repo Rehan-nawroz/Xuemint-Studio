@@ -34,6 +34,14 @@ export type MintditErrorCode =
   | 'APPROVAL_NOT_FOUND'
   | 'PROVIDER_MISSING'
   | 'PROVIDER_ERROR'
+  | 'PLUGIN_NOT_FOUND'
+  | 'PLUGIN_INVALID'
+  | 'PLUGIN_DISABLED'
+  | 'PLUGIN_PERMISSION_REQUIRED'
+  | 'PLUGIN_INPUT_INVALID'
+  | 'PLUGIN_CONFIRMATION_REQUIRED'
+  | 'PLUGIN_ACTION_FAILED'
+  | 'PLUGIN_LIMIT'
   | 'IO_FAILED';
 
 /** The one error type the core throws; `details` carries what a caller needs to react. */
