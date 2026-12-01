@@ -3,6 +3,7 @@ import { createServer as createNodeServer, type IncomingMessage, type Server, ty
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { ProjectStore } from '@mintdit/core';
+import { PluginHost } from '@mintdit/plugins';
 import { probeMedia, renderProject } from '@mintdit/render';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import { StreamableHTTPServerTransport, type StreamableHTTPServerTransportOptions } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -295,6 +296,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     author: { kind: 'agent', name: 'mcp' },
     storeFor: (dir) => ProjectStore.open(dir, { probe: probeMedia }),
     render: renderProject,
+    pluginHost: new PluginHost({ root: process.cwd() }),
   });
 
   /* The token never reaches a log line: the URL is what a supervisor reads. */
