@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { opNames, registry, type Author, type ProjectStore } from '@mintdit/core';
+import type { PluginHost } from '@mintdit/plugins';
 import { MintditError } from '@mintdit/schema';
 import { PRESETS, type PresetName, type renderProject } from '@mintdit/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
@@ -22,6 +23,8 @@ export type ToolDeps = {
   author?: Author;
   /** A long-lived host already holds the store open; the tool must not close it after each call. */
   keepOpen?: boolean;
+  /** When present, enabled plugin actions join the tool surface. */
+  pluginHost?: PluginHost;
 };
 
 export type ToolResult =
@@ -52,7 +55,7 @@ const BASE_REVISION = z
   .describe('The revision the caller read. A write built on an older revision is refused, not merged.');
 
 /** A model-facing failure keeps the code and details the operation layer produced. */
-function failure(error: unknown): ToolResult {
+export function failure(error: unknown): ToolResult {
   if (error instanceof MintditError) {
     return { ok: false, code: error.code, message: error.message, details: error.details };
   }
@@ -63,7 +66,7 @@ function failure(error: unknown): ToolResult {
  * One project at a time: the directory comes in with the call, the store is opened for that call
  * and closed again, so the session holds no state and two calls cannot share a stale document.
  */
-async function withStore<T extends ToolResult>(
+export async function withStore<T extends ToolResult>(
   deps: ToolDeps,
   given: string,
   work: (store: ProjectStore) => Promise<T>,
@@ -249,8 +252,13 @@ function getDefinition(name: string) {
   return definition;
 }
 
-/** One editing tool per registered operation, then the batch and project tools. */
-export function buildTools(deps: ToolDeps): ToolDefinition[] {
+/** One editing tool per registered operation, then the batch, project and plugin tools. */
+export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
-  return [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps)];
+  const tools = [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps)];
+  if (deps.pluginHost !== undefined) {
+    const { pluginTools } = await import('./plugins.js');
+    tools.push(...(await pluginTools(deps.pluginHost, deps, new Set(tools.map((tool) => tool.name)))));
+  }
+  return tools;
 }
