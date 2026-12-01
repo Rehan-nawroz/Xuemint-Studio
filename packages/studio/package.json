@@ -5,14 +5,19 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "bin": { "mintdit-studio": "./dist/main.js" },
+  "bin": {
+    "mintdit-studio": "./dist/main.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
   },
-  "scripts": { "build": "tsc -b", "start": "node dist/main.js" },
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/main.js"
+  },
   "dependencies": {
     "@mintdit/agent": "workspace:*",
     "@mintdit/core": "workspace:*",
@@ -21,5 +26,9 @@
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*",
     "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/yazl": "^3.3.1",
+    "yazl": "^3.3.1"
   }
 }

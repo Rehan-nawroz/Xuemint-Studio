@@ -40,7 +40,8 @@ import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type SpeechSynthesizer } from './routes/generate.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
-import { PluginHost } from '@mintdit/plugins';
+import { GithubClient, PluginCatalogService, PluginHost } from '@mintdit/plugins';
+import { addPluginCatalogRoutes } from './routes/plugin-catalog.js';
 
 export type StartOptions = {
   root: string;
@@ -53,6 +54,8 @@ export type StartOptions = {
   providerFactory?: ProviderFactory;
   /** Tests inject a scripted voice; the Studio otherwise calls the configured provider. */
   speech?: SpeechSynthesizer;
+  /** Tests inject a scripted GitHub transport; the Studio otherwise uses the network. */
+  pluginCatalog?: { fetch?: typeof fetch };
 };
 
 export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
@@ -177,6 +180,13 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const settingsPath = join(root, '.mintdit', 'settings.json');
   const secretsPath = join(root, '.mintdit', 'secrets.json');
   const plugins = new PluginHost({ root });
+  const pluginCatalog = new PluginCatalogService({
+    root,
+    host: plugins,
+    ...(options.pluginCatalog?.fetch === undefined
+      ? {}
+      : { client: new GithubClient({ fetch: options.pluginCatalog.fetch }) }),
+  });
   const chat = new ChatService({
     root,
     settingsPath,
@@ -357,6 +367,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       return dirPath;
     },
   });
+  addPluginCatalogRoutes(router, { catalog: pluginCatalog, host: plugins });
   addPluginRoutes(router, {
     host: plugins,
     root,
