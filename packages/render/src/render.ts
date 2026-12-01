@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { MintditError, type Project } from '@mintdit/schema';
+import { MintditError, type FilmRange, type Project } from '@mintdit/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type CompiledRender } from './filtergraph.js';
@@ -22,6 +22,8 @@ export type RenderOptions = {
   encoder?: string;
   onProgress?: (progress: RenderProgress) => void;
   signal?: AbortSignal;
+  /** Export only this half-open span; the film still renders from its first frame. */
+  range?: FilmRange;
 };
 
 export type RenderResult = { outPath: string; duration: number; frames: number };
@@ -32,7 +34,7 @@ function num(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
 }
 
-function buildArgs(graph: CompiledRender, duration: number, outPath: string, codec: EncoderChoice): string[] {
+function buildArgs(graph: CompiledRender, duration: number, outPath: string, codec: EncoderChoice, start = 0): string[] {
   const hasAudio = graph.maps.includes('[aout]') || graph.maps.includes('[aloud]');
   return [
     '-hide_banner',
@@ -46,6 +48,7 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string, cod
     '-filter_complex',
     graph.filterComplex,
     ...graph.maps,
+    ...(start > 0 ? ['-ss', num(start)] : []),
     '-t',
     num(duration),
     '-r',
@@ -168,7 +171,22 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
  */
 export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
   if (opts.signal?.aborted) throw cancelled();
-  const { duration, frames } = filmLength(project);
+  const film = filmLength(project);
+  const range = opts.range;
+  if (range !== undefined) {
+    if (!Number.isFinite(range.start) || !Number.isFinite(range.end) || range.start < 0 || range.end <= range.start) {
+      throw new MintditError('INVALID_ARGS', 'A render range needs a finite start and an end after it.', { range });
+    }
+    if (range.end > film.duration + 1e-6) {
+      throw new MintditError('INVALID_ARGS', `The render range ends at ${range.end}s but the film is ${film.duration}s long.`, {
+        range,
+        duration: film.duration,
+      });
+    }
+  }
+  const start = range?.start ?? 0;
+  const duration = range === undefined ? film.duration : range.end - range.start;
+  const frames = range === undefined ? film.frames : Math.max(1, Math.round(duration * project.fps));
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
   const graph = compile(project, {
     projectDir: opts.projectDir,
@@ -191,7 +209,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       ? await resolveEncoder(ffmpeg)
       : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };
     await mkdir(dirname(opts.outPath), { recursive: true });
-    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath, codec), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath, codec, start), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
