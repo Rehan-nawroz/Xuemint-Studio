@@ -16,9 +16,9 @@ const v1 = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-it('reads a version-1 document as version 2 with every new field at its default', () => {
+it('reads a version-1 document as version 3 with every new field at its default', () => {
   const project = parseProject(v1);
-  expect(project.schemaVersion).toBe(2);
+  expect(project.schemaVersion).toBe(3);
   expect(project.revision).toBe(4);
   expect(project.tracks[0]!.clips[0]).toMatchObject({
     x: 0.5,
@@ -31,13 +31,39 @@ it('reads a version-1 document as version 2 with every new field at its default'
   });
   expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
   expect(project.assets[0]!.hasAudio).toBe(false);
-  expect(serializeProject(project)).toContain('"schemaVersion": 2');
+  expect(serializeProject(project)).toContain('"schemaVersion": 3');
+});
+
+it('reads a version-2 document as version 3 without changing its data', () => {
+  const project = parseProject({ ...v1, schemaVersion: 2 });
+  expect(project.schemaVersion).toBe(3);
+  expect(project.tracks[0]!.clips[0]!.duration).toBe(2);
+  expect(project.assets[0]).not.toHaveProperty('origin');
+});
+
+it('carries optional asset provenance through a round trip', () => {
+  const project = parseProject({
+    ...v1,
+    assets: [
+      {
+        ...v1.assets[0],
+        origin: 'library',
+        sourceUrl: 'https://example.test/clip.mp4',
+        license: 'CC0-1.0',
+        credit: 'Example Studio',
+        sha256: 'a'.repeat(64),
+      },
+    ],
+  });
+  expect(project.assets[0]).toMatchObject({ origin: 'library', license: 'CC0-1.0' });
+  const again = parseProject(JSON.parse(serializeProject(project)));
+  expect(again.assets[0]).toEqual(project.assets[0]);
 });
 
 it('keeps refusing a version it does not know', () => {
-  expect(() => parseProject({ ...v1, schemaVersion: 3 })).toThrow(/version 3/);
+  expect(() => parseProject({ ...v1, schemaVersion: 4 })).toThrow(/version 4/);
   try {
-    parseProject({ ...v1, schemaVersion: 3 });
+    parseProject({ ...v1, schemaVersion: 4 });
   } catch (error) {
     expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
   }
