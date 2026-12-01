@@ -6,12 +6,16 @@ export function AssetCard({
   asset,
   dir,
   disabled,
+  selected,
+  onSelect,
   onAdd,
   onRemove,
 }: {
   asset: Asset;
   dir: string;
   disabled: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
   onAdd: () => void;
   onRemove: () => void;
 }) {
@@ -21,6 +25,7 @@ export function AssetCard({
       className="asset-card"
       data-testid="asset-card"
       aria-label={name}
+      data-selected={selected === true ? 'true' : undefined}
       draggable={!disabled}
       onDragStart={(event) => {
         event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
@@ -39,6 +44,15 @@ export function AssetCard({
           draggable={false}
         />
       )}
+      <label className="asset-card__select" title={`Select ${name}`}>
+        <input
+          type="checkbox"
+          checked={selected === true}
+          disabled={disabled || onSelect === undefined}
+          aria-label={`Select ${name}`}
+          onChange={onSelect}
+        />
+      </label>
       <div className="asset-card__body">
         <span className="asset-card__name" title={name}>{name}</span>
         <span className="asset-card__meta">{asset.kind}{asset.duration === null ? '' : ` · ${asset.duration.toFixed(1)}s`}</span>
