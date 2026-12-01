@@ -9,7 +9,7 @@ import type { StudioApi } from '../src/api/client.js';
 import type { Project } from '@mintdit/schema';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
-function renderDock(project: Project = makeProject()) {
+function renderDock(project: Project = makeProject(), props: { onNudge?: (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1) => void } = {}) {
   const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
   const client = {
     get: async () => ({ project, history: [] }),
@@ -22,7 +22,7 @@ function renderDock(project: Project = makeProject()) {
   } as StudioApi;
   const store = createEditorStore(client);
   store.setState({ status: 'ready', project, playhead: 0 });
-  render(<TimelineDock store={store} />);
+  render(<TimelineDock store={store} {...props} />);
   return { ops, store };
 }
 
@@ -46,6 +46,16 @@ describe('TimelineDock', () => {
     expect(ops[0]).toEqual({ op: 'track.update', args: { trackId: 'trk_v', locked: true } });
   });
 
+  it('nudges the selected clip from the toolbar menu', async () => {
+    const user = userEvent.setup();
+    const calls: Array<[string, number]> = [];
+    const { store } = renderDock(makeProject(), { onNudge: (kind, direction) => calls.push([kind, direction]) });
+    const button = screen.getByRole('button', { name: 'Nudge selected clip' });
+    store.setState({ selection: { trackId: 'trk_v', clipId: 'clp_a' } });
+    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: /Slip right/ }));
+    expect(calls).toEqual([['slip', 1]]);
+  });
   it('renames and deletes tracks from the track manager', async () => {
     const user = userEvent.setup();
     const project = makeProject({ tracks: [makeTrack({ clips: [makeClip()] })] });
