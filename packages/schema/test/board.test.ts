@@ -28,6 +28,18 @@ it('parses nodes and edges and round-trips them', () => {
   expect(parseBoard(JSON.parse(serializeBoard(board)))).toEqual(board);
 });
 
+it('keeps generated image and voice drafts with stable defaults', () => {
+  const board = parseBoard({
+    version: 1,
+    nodes: [
+      { id: 'nod_img', kind: 'image', x: 0, y: 0, prompt: 'A misty valley' },
+      { id: 'nod_voice', kind: 'voice', x: 300, y: 0, text: 'Welcome', voice: 'alloy', assetId: 'ast_voice' },
+    ],
+  });
+  expect(board.nodes[0]).toMatchObject({ kind: 'image', size: '1024x1024', assetId: null, caption: '' });
+  expect(board.nodes[1]).toMatchObject({ kind: 'voice', voice: 'alloy', assetId: 'ast_voice' });
+});
+
 it('refuses edges that do not connect two nodes', () => {
   expect(() => parseBoard({ version: 1, nodes: [note], edges: [{ id: 'edg_a', from: 'nod_a', to: 'nod_missing' }] })).toThrow(MintditError);
 });
