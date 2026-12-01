@@ -147,7 +147,7 @@ describe('job retention', () => {
       render: async (_project, options) => ({ outPath: options.outPath, duration: 0, frames: 0 }),
     });
     const project = parseProject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       id: 'prj_retention',
       name: 'Retention',
       width: 320,
