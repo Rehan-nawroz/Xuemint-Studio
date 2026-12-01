@@ -58,7 +58,7 @@ export function makeTrack(overrides: Partial<Track> = {}): Track {
 
 export function makeProject(overrides: Partial<Project> = {}): Project {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'prj_trip',
     name: 'Trip',
     width: 320,
