@@ -19,6 +19,7 @@ const PROVIDER_BODY = z
     kind: z.enum(['openai', 'anthropic']).optional(),
     baseUrl: z.string().url().optional(),
     model: z.string().min(1).max(200).optional(),
+    imageModel: z.string().min(1).max(200).optional(),
     secretRef: z.string().min(1).max(200).optional(),
     apiKey: z.string().min(1).max(20000).optional(),
   })
@@ -36,10 +37,20 @@ function invalid(error: z.ZodError): MintditError {
   return new MintditError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
 }
 
-export type ProviderView = Pick<ProviderConfig, 'id' | 'label' | 'kind' | 'baseUrl' | 'model'> & { hasSecret: boolean };
+export type ProviderView = Pick<ProviderConfig, 'id' | 'label' | 'kind' | 'baseUrl' | 'model' | 'imageModel'> & {
+  hasSecret: boolean;
+};
 
 function mask(provider: ProviderConfig, hasSecret: boolean): ProviderView {
-  return { id: provider.id, label: provider.label, kind: provider.kind, baseUrl: provider.baseUrl, model: provider.model, hasSecret };
+  return {
+    id: provider.id,
+    label: provider.label,
+    kind: provider.kind,
+    baseUrl: provider.baseUrl,
+    model: provider.model,
+    ...(provider.imageModel === undefined ? {} : { imageModel: provider.imageModel }),
+    hasSecret,
+  };
 }
 
 function paths(root: string): { settings: string; secrets: string } {
