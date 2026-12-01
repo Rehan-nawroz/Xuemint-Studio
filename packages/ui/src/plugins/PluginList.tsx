@@ -111,7 +111,7 @@ export function PluginList(props: PluginListProps) {
         </select>
       </label>
 
-      <div className="plugin-browser__list" role="list" aria-label={view === 'explore' ? 'Official plugins' : 'Installed plugins'}>
+      <div className="plugin-browser__list" role="group" aria-label={view === 'explore' ? 'Official plugins' : 'Installed plugins'}>
         {rows.length === 0 ? (
           <div className="plugin-browser__empty">
             <Icon name="puzzle" size={22} />
@@ -129,7 +129,6 @@ export function PluginList(props: PluginListProps) {
               <button
                 key={id}
                 type="button"
-                role="listitem"
                 className={`plugin-browser__item${selectedId === id ? ' is-selected' : ''}`}
                 aria-current={selectedId === id ? 'true' : undefined}
                 onClick={() => props.onSelect(id)}
