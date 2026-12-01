@@ -183,6 +183,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   const pluginCatalog = new PluginCatalogService({
     root,
     host: plugins,
+    appVersion: options.version,
     ...(options.pluginCatalog?.fetch === undefined
       ? {}
       : { client: new GithubClient({ fetch: options.pluginCatalog.fetch }) }),
