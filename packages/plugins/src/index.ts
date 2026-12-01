@@ -1,6 +1,7 @@
 export * from './api.js';
 export * from './catalog.js';
 export * from './config.js';
+export * from './github.js';
 export * from './host.js';
 export * from './install.js';
 export * from './manifest.js';
