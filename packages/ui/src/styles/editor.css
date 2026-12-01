@@ -436,6 +436,10 @@
 
 
 .film-panel { display: flex; flex-direction: column; gap: 12px; }
+.browser-panel { display: flex; flex: 1; min-height: 0; }
+.browser-panel__empty { display: grid; align-content: center; justify-items: center; gap: 7px; width: 100%; padding: 28px 20px; color: var(--muted); text-align: center; }
+.browser-panel__empty h3 { color: var(--text-soft); font-size: 12.5px; }
+.browser-panel__empty p { max-width: 260px; font-size: 12px; line-height: 1.55; }
 .film-panel__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .film-panel__head h3 { margin: 0; font-size: 13px; }
 .film-panel__head span { color: var(--muted); font-size: 11px; }
