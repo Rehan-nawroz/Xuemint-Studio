@@ -315,7 +315,6 @@ export class PluginCatalogService {
     if (plugin === undefined) {
       throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
     }
-    this.assertCompatible(plugin);
     let readme: string | null = null;
     let readmeError: string | undefined;
     try {
