@@ -24,6 +24,7 @@ export function TimelineDock({
   onAddTitle,
   onImportMedia,
   onAssetDrop,
+  onNudge,
 }: {
   store: StoreApi<EditorState>;
   onSplit?: () => void;
@@ -33,6 +34,7 @@ export function TimelineDock({
   onAddTitle?: () => void;
   onImportMedia?: () => void;
   onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
+  onNudge?: (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1) => void;
 }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
@@ -41,6 +43,7 @@ export function TimelineDock({
   const [height, setHeight] = useState<TrackHeight>('standard');
   const [manager, setManager] = useState(false);
   const [menu, setMenu] = useState<{ point: MenuPoint; trackId?: string } | null>(null);
+  const [nudgeMenu, setNudgeMenu] = useState<MenuPoint | null>(null);
   if (project === null) return null;
 
   const duration = durationOf(project);
@@ -100,6 +103,22 @@ export function TimelineDock({
     { label: allLocked ? 'Unlock All Tracks' : 'Lock All Tracks', disabled: project.tracks.length === 0, onSelect: lockAll },
   ];
 
+  const canNudge = clip !== undefined && !locked && onNudge !== undefined;
+  const runNudge = (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1): void => {
+    setNudgeMenu(null);
+    setMenu(null);
+    onNudge?.(kind, direction);
+  };
+  const nudgeItems: MenuItem[] = [
+    { label: 'Slip left', shortcut: 'Alt ←', disabled: !canNudge, onSelect: () => runNudge('slip', -1) },
+    { label: 'Slip right', shortcut: 'Alt →', disabled: !canNudge, onSelect: () => runNudge('slip', 1) },
+    { separator: true },
+    { label: 'Slide left', shortcut: 'Alt Shift ←', disabled: !canNudge, onSelect: () => runNudge('slide', -1) },
+    { label: 'Slide right', shortcut: 'Alt Shift →', disabled: !canNudge, onSelect: () => runNudge('slide', 1) },
+    { separator: true },
+    { label: 'Roll left', shortcut: 'Ctrl Alt ←', disabled: !canNudge, onSelect: () => runNudge('roll', -1) },
+    { label: 'Roll right', shortcut: 'Ctrl Alt →', disabled: !canNudge, onSelect: () => runNudge('roll', 1) },
+  ];
   return (
     <>
       <header className="timeline-head">
@@ -119,6 +138,21 @@ export function TimelineDock({
           <h2>Timeline</h2>
           <span>{project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}</span>
         </div>
+        <button
+          type="button"
+          className="timeline-tool timeline-tool--nudge"
+          aria-label="Nudge selected clip"
+          aria-haspopup="menu"
+          aria-expanded={nudgeMenu !== null}
+          title="Slip, slide or roll the selected clip"
+          disabled={!canNudge}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setNudgeMenu({ x: rect.left, y: rect.bottom + 4 });
+          }}
+        >
+          Nudge
+        </button>
         <div className="timeline-tools" role="toolbar" aria-label="Timeline tools">
           <button type="button" className="timeline-tool timeline-tool--active" aria-label="Select tool" title="Select tool" aria-pressed="true">
             <Icon name="cursor" size={13} />
@@ -169,11 +203,20 @@ export function TimelineDock({
         onEmptyMenu={(x, y) => openAt(x, y)}
         onAssetDrop={onAssetDrop}
       />
+      {nudgeMenu === null ? null : (
+        <FlyoutMenu
+          key={`nudge:${nudgeMenu.x}:${nudgeMenu.y}`}
+          point={nudgeMenu}
+          items={nudgeItems}
+          label="Nudge options"
+          onClose={() => setNudgeMenu(null)}
+        />
+      )}
       {menu === null ? null : (
         <FlyoutMenu
           key={`${menu.point.x}:${menu.point.y}:${menu.trackId ?? ''}`}
           point={menu.point}
-          items={items}
+          items={[...items, { separator: true as const }, ...nudgeItems]}
           label="Timeline options"
           onClose={() => setMenu(null)}
         />
