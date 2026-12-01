@@ -37,6 +37,7 @@ function client(): StudioApi {
 
 beforeEach(() => {
   window.location.hash = '#/';
+  window.localStorage.removeItem('mintdit.studio.workspace');
 });
 
 describe('App routes', () => {
@@ -61,6 +62,26 @@ describe('App routes', () => {
     expect(screen.getByTestId('timeline-placeholder')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
+  });
+
+  it('switches the left workspace between media and plugins', async () => {
+    window.location.hash = '#/p/trip';
+    render(<App client={client()} />);
+    await screen.findAllByText('Trip');
+    expect(screen.getByLabelText('Media pool')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Plugins' }));
+
+    expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search plugins')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Media pool')).not.toBeInTheDocument();
+    expect(await screen.findByText(/no plugins yet/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plugins' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Media' }));
+    expect(await screen.findByLabelText('Media pool')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Plugins' })).not.toBeInTheDocument();
   });
 
   it('shows provider settings at the settings route', async () => {
