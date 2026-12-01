@@ -1,0 +1,20 @@
+export type WorkspaceSection = 'media' | 'plugins';
+
+const STORAGE_KEY = 'mintdit.studio.workspace';
+
+/** The left workspace remembers the last view so it reopens where the editor left off. */
+export function readWorkspaceSection(): WorkspaceSection {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === 'plugins' ? 'plugins' : 'media';
+  } catch {
+    return 'media';
+  }
+}
+
+export function rememberWorkspaceSection(section: WorkspaceSection): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, section);
+  } catch {
+    // A blocked storage area should not keep the editor from switching views.
+  }
+}
