@@ -157,6 +157,14 @@ const ICONS = {
     </>
   ),
   puzzle: <path d="M2.5 3h3a1.4 1.4 0 1 1 2.8 0h5.2v3a1.4 1.4 0 1 1 0 2.8v4.7H2.5V3Z" />,
+  canvas: (
+    <>
+      <rect x="1.8" y="2.2" width="12.4" height="11.6" rx="1" />
+      <circle cx="5.4" cy="5.8" r="1.3" />
+      <circle cx="10.8" cy="10.2" r="1.3" />
+      <path d="M6.5 6.7 9.7 9.3" />
+    </>
+  ),
   refresh: <path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.8M13.4 2.7v3.2h-3.2" />,
   list: (
     <>
