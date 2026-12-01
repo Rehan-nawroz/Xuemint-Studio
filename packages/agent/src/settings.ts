@@ -10,6 +10,8 @@ export const ProviderConfigSchema = z
     kind: z.enum(['openai', 'anthropic']),
     baseUrl: z.string().url(),
     model: z.string().min(1).max(200),
+    /** Optional model used by image generation; the chat model is the fallback. */
+    imageModel: z.string().min(1).max(200).optional(),
     secretRef: z.string().min(1).max(200),
   })
   .strict();
