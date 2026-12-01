@@ -406,3 +406,51 @@
 .stage__safe span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px dashed rgba(255, 255, 255, 0.55); }
 .stage__safe--action { width: 90%; height: 90%; }
 .stage__safe--title { width: 80%; height: 80%; border-color: rgba(255, 255, 255, 0.3); }
+
+/* Plugins */
+.dialog--plugins { width: min(780px, 100%); overflow: hidden; }
+.dialog--plugins > .plugins { max-height: min(72vh, 720px); overflow-y: auto; padding-right: 2px; }
+.plugins { display: grid; gap: 12px; align-content: start; }
+.plugins__bar { display: flex; align-items: end; gap: 10px; }
+.plugins__install { flex: 1; }
+.plugins__path { display: flex; gap: 7px; }
+.plugins__path input { flex: 1; min-width: 0; }
+.plugins__hint { margin: 0; color: var(--faint); font-size: 11.5px; line-height: 1.5; }
+.plugins__notice { margin: 0; padding: 7px 9px; border: 1px solid var(--accent-line); border-radius: var(--radius); background: var(--accent-soft); color: var(--text-soft); font-size: 12px; }
+.plugins__empty, .plugins__count { margin: 0; color: var(--faint); font-size: 12px; }
+.plugins__list { display: grid; gap: 10px; }
+.plugins__card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
+.plugins__head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.plugins__identity { display: grid; gap: 2px; min-width: 0; }
+.plugins__identity h3 { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 600; }
+.plugins__meta { color: var(--faint); font: 11px var(--font-mono); }
+.plugins__status { padding: 2px 7px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 10.5px; letter-spacing: 0.02em; white-space: nowrap; }
+.plugins__status--ready { border-color: var(--accent-line); color: var(--accent); }
+.plugins__status--broken { border-color: var(--danger); color: var(--danger); }
+.plugins__status--permission { border-color: var(--accent-line); color: var(--accent); }
+.plugins__description, .plugins__error, .plugins__warning, .plugins__none { margin: 0; font-size: 11.5px; line-height: 1.55; }
+.plugins__description { color: var(--muted); }
+.plugins__error, .plugins__warning { color: var(--danger); }
+.plugins__none { color: var(--faint); }
+.plugins__access { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 8px 9px; border: 1px solid var(--line); border-radius: var(--radius); }
+.plugins__access legend { padding: 0 4px; color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+.plugins__grant, .plugins__check { display: flex; align-items: center; gap: 6px; color: var(--text-soft); font-size: 11.5px; }
+.plugins__warning { flex-basis: 100%; }
+.plugins__actions-bar { display: flex; flex-wrap: wrap; gap: 7px; }
+.plugins__actions { display: grid; gap: 6px; }
+.plugins__action { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.plugins__action > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; color: var(--text-soft); font-size: 12px; cursor: pointer; list-style: none; }
+.plugins__action > summary::-webkit-details-marker { display: none; }
+.plugins__action > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.plugins__effect { color: var(--faint); font: 10.5px var(--font-mono); }
+.plugins__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 9px 9px; }
+.plugins__run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 9px 9px; }
+.plugins__result { max-height: 200px; margin: 0 9px 9px; padding: 8px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); color: var(--text-soft); font: 11px/1.5 var(--font-mono); }
+
+@media (max-width: 680px) {
+  .plugins__bar { align-items: stretch; flex-direction: column; }
+  .plugins__fields { grid-template-columns: minmax(0, 1fr); }
+  .dialog--plugins { padding: 14px; }
+}
+
+
