@@ -24,9 +24,9 @@ const doc = {
 };
 
 it('rejects another schema version with UNSUPPORTED_SCHEMA', () => {
-  expect(() => parseProject({ ...doc, schemaVersion: 3 })).toThrowError(MintditError);
+  expect(() => parseProject({ ...doc, schemaVersion: 4 })).toThrowError(MintditError);
   try {
-    parseProject({ ...doc, schemaVersion: 3 });
+    parseProject({ ...doc, schemaVersion: 4 });
   } catch (error) {
     expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
   }
