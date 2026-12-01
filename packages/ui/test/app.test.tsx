@@ -84,6 +84,15 @@ describe('App routes', () => {
     expect(screen.queryByRole('heading', { name: 'Plugins' })).not.toBeInTheDocument();
   });
 
+  it('reopens the last workspace after a reload', async () => {
+    window.localStorage.setItem('mintdit.studio.workspace', 'plugins');
+    window.location.hash = '#/p/trip';
+    render(<App client={client()} />);
+    await screen.findAllByText('Trip');
+    expect(screen.getByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows provider settings at the settings route', async () => {
     window.location.hash = '#/settings';
     const api = client();
