@@ -5,14 +5,16 @@ import { CaptionsPanel } from '../captions/CaptionsPanel.js';
 import { HistoryPanel } from '../history/HistoryPanel.js';
 import { ChatPanel } from '../chat/ChatPanel.js';
 import { ExportPanel } from '../export/ExportPanel.js';
+import { FilmPanel } from '../film/FilmPanel.js';
 import { Icon, type IconName } from '../components/Icon.js';
 
-export type SideTab = 'inspector' | 'captions' | 'history' | 'chat' | 'export';
+export type SideTab = 'inspector' | 'captions' | 'history' | 'film' | 'chat' | 'export';
 
 const TABS: Array<{ id: SideTab; label: string; icon: IconName }> = [
   { id: 'inspector', label: 'Inspector', icon: 'settings' },
   { id: 'captions', label: 'Captions', icon: 'captions' },
   { id: 'history', label: 'History', icon: 'history' },
+  { id: 'film', label: 'Film', icon: 'film' },
   { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'export', label: 'Export', icon: 'export' },
 ];
@@ -58,6 +60,9 @@ export function SidePanel({
         {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
         {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
         {tab === 'history' ? <HistoryPanel store={store} /> : null}
+        <div className="side-panel__pane" hidden={tab !== 'film'}>
+          <FilmPanel store={store} dir={dir} />
+        </div>
         <div className="side-panel__pane" hidden={tab !== 'chat'}>
           <ChatPanel dir={dir} />
         </div>
