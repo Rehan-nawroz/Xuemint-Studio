@@ -37,10 +37,21 @@ describe('Settings', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
     const first = fake.calls.find((entry) => entry.path === 'api/providers/openai');
     expect(first?.body).not.toHaveProperty('apiKey');
+    expect(first?.body).not.toHaveProperty('imageModel');
     await userEvent.setup().type(key, 'sk-new');
     await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
     const saved = fake.calls.filter((entry) => entry.path === 'api/providers/openai').at(-1);
     expect(saved?.body).toMatchObject({ apiKey: 'sk-new' });
+  });
+
+  it('saves an image model beside the chat model', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    const fields = await screen.findAllByLabelText('Image model');
+    await userEvent.setup().type(fields[0]!, 'image-test');
+    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    const saved = fake.calls.filter((entry) => entry.path === 'api/providers/openai').at(-1);
+    expect(saved?.body).toMatchObject({ model: 'gpt-test', imageModel: 'image-test' });
   });
 
   it('saves the destructive switch and ACP agents', async () => {
