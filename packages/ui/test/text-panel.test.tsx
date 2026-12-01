@@ -47,12 +47,14 @@ describe('TextPanel', () => {
     expect(ops).toEqual([{ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello there' } }]);
   });
 
-  it('toggles weight and alignment through clip.setText', () => {
+  it('toggles weight, case and alignment through clip.setText', () => {
     const { ops } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Uppercase' }));
     fireEvent.click(screen.getByRole('button', { name: 'Align left' }));
     expect(ops).toEqual([
       { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', bold: true } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', uppercase: true } },
       { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', align: 'left' } },
     ]);
   });
@@ -66,9 +68,9 @@ describe('TextPanel', () => {
         clipId: 'clp_c',
         value: 'Hello',
         fontFamily: 'Arial Black',
-        fontSize: 62,
+        fontSize: 56,
         bold: true,
-        outlineWidth: 6,
+        outlineWidth: 7,
         animation: 'rise',
       },
     });

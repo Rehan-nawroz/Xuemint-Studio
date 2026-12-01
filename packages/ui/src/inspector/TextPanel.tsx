@@ -1,22 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { TEXT_MAX, resolveTextStyle, type Clip, type ClipText, type TextAnimation, type Track } from '@mintdit/schema';
 import type { StoreApi } from 'zustand';
 import { Icon } from '../components/Icon.js';
 import type { EditorState } from '../store/editor.js'
 import { Field } from './Field.js';
 
-const FONTS = [
-  'Arial',
-  'Arial Black',
-  'Georgia',
-  'Trebuchet MS',
-  'Verdana',
-  'Times New Roman',
-  'Courier New',
-  'Segoe Script',
-  'Impact',
-  'Comic Sans MS',
+const FONT_GROUPS = [
+  { name: 'Display', fonts: ['Arial Black', 'Impact', 'Bahnschrift', 'Franklin Gothic Medium'] },
+  { name: 'Sans', fonts: ['Segoe UI', 'Arial', 'Trebuchet MS', 'Verdana', 'Tahoma'] },
+  { name: 'Serif', fonts: ['Georgia', 'Palatino Linotype', 'Cambria', 'Times New Roman'] },
+  { name: 'Script', fonts: ['Segoe Script', 'Brush Script MT', 'Lucida Handwriting'] },
+  { name: 'Mono', fonts: ['Consolas', 'Courier New'] },
 ];
+const FONTS = FONT_GROUPS.flatMap((group) => group.fonts);
+
+const SWATCHES = ['#FFFFFF', '#F6E7C1', '#FFD166', '#FF7A6B', '#7BF1C4', '#8AB4FF', '#E7B8FF', '#141414'];
 
 type TextPatch = Partial<Omit<ClipText, 'value' | 'align' | 'x' | 'y'>> & {
   align?: ClipText['align'];
@@ -26,157 +24,157 @@ type TextPatch = Partial<Omit<ClipText, 'value' | 'align' | 'x' | 'y'>> & {
 
 type Preset = { id: string; name: string; style: TextPatch };
 
+const LOOK_BASE: TextPatch = {
+  fontFamily: 'Arial',
+  fontSize: 64,
+  color: '#FFFFFF',
+  bold: false,
+  italic: false,
+  underline: false,
+  letterSpacing: 0,
+  uppercase: false,
+  outlineColor: '#000000',
+  outlineWidth: 0,
+  shadow: 0,
+  shadowColor: '#000000',
+  box: false,
+  boxColor: '#000000',
+  boxOpacity: 1,
+  boxPadding: 18,
+  animation: 'none',
+};
+
+function look(patch: TextPatch): TextPatch {
+  return { ...LOOK_BASE, ...patch };
+}
+
 const PRESETS: Preset[] = [
   {
-    id: 'minimal',
-    name: 'Minimal',
-    style: {
-      fontFamily: 'Arial',
-      fontSize: 52,
-      color: '#FFFFFF',
-      bold: false,
-      italic: false,
-      underline: false,
-      letterSpacing: 0,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 0,
-      box: false,
-      animation: 'none',
-    },
+    id: 'clean',
+    name: 'Clean',
+    style: look({ fontFamily: 'Segoe UI', fontSize: 74, color: '#F8F5EF', letterSpacing: 3, shadow: 2 }),
   },
   {
-    id: 'bold',
-    name: 'Bold',
-    style: {
-      fontFamily: 'Arial',
-      fontSize: 58,
-      color: '#FFFFFF',
+    id: 'headline',
+    name: 'Headline',
+    style: look({
+      fontFamily: 'Arial Black',
+      fontSize: 104,
       bold: true,
-      italic: false,
-      underline: false,
-      letterSpacing: 0,
-      outlineColor: '#000000',
-      outlineWidth: 4,
-      shadow: 0,
-      box: false,
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'editorial',
-    name: 'Editorial',
-    style: {
-      fontFamily: 'Georgia',
-      fontSize: 52,
-      color: '#F5EFE4',
-      bold: false,
-      italic: true,
-      underline: false,
+      uppercase: true,
       letterSpacing: 0.5,
-      outlineColor: '#1B1712',
-      outlineWidth: 1,
+      outlineWidth: 4,
       shadow: 2,
-      shadowColor: '#1B1712',
-      box: false,
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'script',
-    name: 'Script',
-    style: {
-      fontFamily: 'Segoe Script',
-      fontSize: 54,
-      color: '#FFF4D6',
-      bold: false,
-      italic: false,
-      underline: false,
-      letterSpacing: 0,
-      outlineColor: '#3B2416',
-      outlineWidth: 2,
-      shadow: 3,
-      shadowColor: '#3B2416',
-      box: false,
-      animation: 'fade',
-    },
+      animation: 'rise',
+    }),
   },
   {
     id: 'cinema',
     name: 'Cinema',
-    style: {
+    style: look({
       fontFamily: 'Arial Black',
-      fontSize: 62,
-      color: '#FFFFFF',
+      fontSize: 112,
       bold: true,
-      italic: false,
-      underline: false,
-      letterSpacing: 1.5,
-      outlineColor: '#000000',
-      outlineWidth: 6,
-      shadow: 4,
-      shadowColor: '#000000',
-      box: false,
+      uppercase: true,
+      letterSpacing: 2,
+      outlineWidth: 7,
+      shadow: 6,
       animation: 'rise',
-    },
+    }),
+  },
+  {
+    id: 'poster',
+    name: 'Poster',
+    style: look({
+      fontFamily: 'Impact',
+      fontSize: 122,
+      color: '#F3D26B',
+      bold: true,
+      uppercase: true,
+      letterSpacing: 1.5,
+      outlineColor: '#1B1307',
+      outlineWidth: 8,
+      animation: 'stamp',
+    }),
+  },
+  {
+    id: 'editorial',
+    name: 'Editorial',
+    style: look({
+      fontFamily: 'Georgia',
+      fontSize: 84,
+      color: '#F4E8D2',
+      italic: true,
+      outlineColor: '#211B13',
+      outlineWidth: 1,
+      shadow: 3,
+      shadowColor: '#211B13',
+      animation: 'fade',
+    }),
+  },
+  {
+    id: 'signature',
+    name: 'Signature',
+    style: look({
+      fontFamily: 'Segoe Script',
+      fontSize: 94,
+      color: '#FFF1CA',
+      outlineColor: '#4A2B18',
+      outlineWidth: 2,
+      shadow: 3,
+      shadowColor: '#4A2B18',
+      animation: 'fade',
+    }),
   },
   {
     id: 'neon',
     name: 'Neon',
-    style: {
+    style: look({
       fontFamily: 'Trebuchet MS',
-      fontSize: 54,
-      color: '#7CF7D4',
+      fontSize: 86,
+      color: '#8AFBE0',
       bold: true,
-      italic: false,
-      underline: false,
-      letterSpacing: 1,
-      outlineColor: '#0B3A34',
+      letterSpacing: 2,
+      outlineColor: '#06352F',
       outlineWidth: 4,
-      shadow: 7,
+      shadow: 10,
       shadowColor: '#2EE6C5',
-      box: false,
       animation: 'pop',
-    },
+    }),
   },
   {
-    id: 'boxed',
-    name: 'Boxed',
-    style: {
-      fontFamily: 'Arial',
-      fontSize: 46,
-      color: '#FFFFFF',
-      bold: false,
-      italic: false,
-      underline: false,
-      letterSpacing: 0,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 0,
-      box: true,
-      boxColor: '#111111',
-      boxOpacity: 0.72,
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'pop',
-    name: 'Pop',
-    style: {
-      fontFamily: 'Arial Black',
-      fontSize: 58,
-      color: '#FFE066',
+    id: 'label',
+    name: 'Label',
+    style: look({
+      fontFamily: 'Bahnschrift',
+      fontSize: 62,
+      color: '#F7F2E8',
       bold: true,
-      italic: false,
-      underline: false,
-      letterSpacing: 0.5,
-      outlineColor: '#3B2A00',
-      outlineWidth: 5,
+      uppercase: true,
+      letterSpacing: 1.5,
+      box: true,
+      boxColor: '#0B0B0B',
+      boxOpacity: 0.84,
+      boxPadding: 24,
+      animation: 'fade',
+    }),
+  },
+  {
+    id: 'gold',
+    name: 'Gold',
+    style: look({
+      fontFamily: 'Palatino Linotype',
+      fontSize: 96,
+      color: '#E9C46A',
+      bold: true,
+      uppercase: true,
+      letterSpacing: 1,
+      outlineColor: '#3A2A0C',
+      outlineWidth: 3,
       shadow: 3,
-      shadowColor: '#3B2A00',
-      box: false,
-      animation: 'pop',
-    },
+      shadowColor: '#1A1206',
+      animation: 'zoom',
+    }),
   },
 ];
 
@@ -184,7 +182,12 @@ const ANIMATIONS: { id: TextAnimation; name: string }[] = [
   { id: 'none', name: 'None' },
   { id: 'fade', name: 'Fade' },
   { id: 'rise', name: 'Rise' },
+  { id: 'drop', name: 'Drop' },
+  { id: 'slide', name: 'Slide' },
   { id: 'pop', name: 'Pop' },
+  { id: 'zoom', name: 'Zoom' },
+  { id: 'blur', name: 'Blur' },
+  { id: 'stamp', name: 'Stamp' },
 ];
 
 function useTextDraft(store: StoreApi<EditorState>, clipId: string, remote: string) {
@@ -269,6 +272,13 @@ export function TextPanel({
 
   const defaultY = style.position === 'top' ? 0.08 : style.position === 'center' ? 0.5 : 0.92;
   const current = style as unknown as Record<string, unknown>;
+  const frameHeight = store.getState().project?.height ?? 1080;
+  const sizeScale = Math.min(2, Math.max(0.5, frameHeight / 1080));
+  const presetSize = (preset: Preset) => Math.round((preset.style.fontSize ?? 64) * sizeScale);
+
+  function applyPreset(preset: Preset): void {
+    commit({ ...preset.style, fontSize: presetSize(preset) });
+  }
 
   return (
     <section className="text-panel" aria-label="Text">
@@ -341,10 +351,15 @@ export function TextPanel({
                   value={style.fontFamily}
                   onChange={(event) => commit({ fontFamily: event.target.value })}
                 >
-                  {[...new Set([...FONTS, style.fontFamily])].map((font) => (
-                    <option key={font} value={font}>
-                      {font}
-                    </option>
+                  {!FONTS.includes(style.fontFamily) ? <option value={style.fontFamily}>{style.fontFamily}</option> : null}
+                  {FONT_GROUPS.map((group) => (
+                    <optgroup key={group.name} label={group.name}>
+                      {group.fonts.map((font) => (
+                        <option key={font} value={font}>
+                          {font}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </label>
@@ -394,6 +409,15 @@ export function TextPanel({
                 >
                   U
                 </button>
+                <button
+                  type="button"
+                  className="text-panel__tool text-panel__tool--case"
+                  aria-label="Uppercase"
+                  aria-pressed={style.uppercase}
+                  onClick={() => commit({ uppercase: !style.uppercase })}
+                >
+                  AA
+                </button>
               </div>
               <div className="text-panel__segmented" role="group" aria-label="Text alignment">
                 {(['left', 'center', 'right'] as const).map((align) => (
@@ -416,25 +440,12 @@ export function TextPanel({
                 <button
                   key={preset.id}
                   type="button"
-                  className={`text-preset${isPresetActive(preset, current) ? ' is-active' : ''}`}
+                  className={`text-preset${isPresetActive(preset, current, presetSize(preset)) ? ' is-active' : ''}`}
                   aria-label={`${preset.name} preset`}
-                  onClick={() => commit({ ...preset.style })}
+                  onClick={() => applyPreset(preset)}
                 >
-                  <span
-                    className="text-preset__a"
-                    style={{
-                      fontFamily: preset.style.fontFamily,
-                      fontWeight: preset.style.bold ? 700 : 400,
-                      fontStyle: preset.style.italic ? 'italic' : 'normal',
-                      textDecoration: preset.style.underline ? 'underline' : 'none',
-                      color: preset.style.color,
-                      WebkitTextStroke:
-                        preset.style.outlineWidth && preset.style.outlineWidth > 0
-                          ? `1px ${preset.style.outlineColor}`
-                          : undefined,
-                    }}
-                  >
-                    A
+                  <span className="text-preset__a" style={presetSample(preset.style)}>
+                    Aa
                   </span>
                   <span className="text-preset__name">{preset.name}</span>
                 </button>
@@ -497,6 +508,19 @@ export function TextPanel({
             </Disclosure>
 
             <Disclosure title="Fill & outline">
+              <div className="text-panel__swatches" role="group" aria-label="Fill colors">
+                {SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className={`text-panel__swatch${style.color === hex ? ' is-active' : ''}`}
+                    style={{ background: hex }}
+                    aria-label={`Fill ${hex}`}
+                    aria-pressed={style.color === hex}
+                    onClick={() => commit({ color: hex })}
+                  />
+                ))}
+              </div>
               <div className="text-panel__grid">
                 <Field
                   label="Outline width"
@@ -566,6 +590,15 @@ export function TextPanel({
                   step={1}
                   onCommit={(value) => commit({ boxOpacity: Number(value) / 100 })}
                 />
+                <Field
+                  label="Box padding"
+                  type="number"
+                  value={style.boxPadding}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onCommit={(value) => commit({ boxPadding: Number(value) })}
+                />
               </div>
             </Disclosure>
           </div>
@@ -629,8 +662,40 @@ export function TextPanel({
   );
 }
 
-function isPresetActive(preset: Preset, current: Record<string, unknown>): boolean {
-  return Object.entries(preset.style).every(([key, value]) => current[key] === value);
+function isPresetActive(preset: Preset, current: Record<string, unknown>, fontSize: number): boolean {
+  return Object.entries(preset.style).every(([key, value]) =>
+    key === 'fontSize' ? current[key] === fontSize : current[key] === value,
+  );
+}
+
+function presetSample(style: TextPatch): CSSProperties {
+  const stroke = style.outlineWidth ?? 0;
+  return {
+    fontFamily: style.fontFamily,
+    fontSize: 19,
+    fontWeight: style.bold ? 800 : 500,
+    fontStyle: style.italic ? 'italic' : 'normal',
+    textDecoration: style.underline ? 'underline' : 'none',
+    textDecorationThickness: '0.06em',
+    letterSpacing: Math.min(1.2, (style.letterSpacing ?? 0) * 0.35),
+    lineHeight: 1.05,
+    color: style.color,
+    textTransform: style.uppercase ? 'uppercase' : 'none',
+    background: style.box ? hexTint(style.boxColor ?? '#000000', style.boxOpacity ?? 1) : undefined,
+    padding: style.box ? '2px 5px' : undefined,
+    borderRadius: style.box ? 2 : undefined,
+    textShadow: (style.shadow ?? 0) > 0 ? `0 1px 0 ${style.shadowColor ?? '#000000'}` : undefined,
+    WebkitTextStroke:
+      stroke > 0 ? `${Math.min(1.1, 0.35 + stroke * 0.08)}px ${style.outlineColor ?? '#000000'}` : undefined,
+    paintOrder: 'stroke fill',
+  };
+}
+
+function hexTint(hex: string, opacity: number): string {
+  const red = Number.parseInt(hex.slice(1, 3), 16);
+  const green = Number.parseInt(hex.slice(3, 5), 16);
+  const blue = Number.parseInt(hex.slice(5, 7), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 }
 
 function Disclosure({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean }) {

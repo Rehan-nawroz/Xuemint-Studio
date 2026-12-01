@@ -1,5 +1,8 @@
 import {
   resolveTextStyle,
+  textEntranceFadeSeconds,
+  textEntranceSeconds,
+  textExitFadeSeconds,
   type CaptionStyle,
   type Clip,
   type ClipText,
@@ -80,7 +83,7 @@ export function styleLine(name: string, style: CaptionStyle): string {
     String(style.letterSpacing),
     '0',
     String(border),
-    String(style.outlineWidth),
+    String(style.box ? style.boxPadding : style.outlineWidth),
     String(style.shadow),
     String(alignment(style, 'center')),
     String(style.margin),
@@ -107,6 +110,7 @@ const ADVANCED_STYLE_FIELDS = [
   'italic',
   'underline',
   'letterSpacing',
+  'uppercase',
   'outlineColor',
   'outlineWidth',
   'shadow',
@@ -114,6 +118,7 @@ const ADVANCED_STYLE_FIELDS = [
   'box',
   'boxColor',
   'boxOpacity',
+  'boxPadding',
 ] as const;
 
 function hasAdvancedStyle(text: ClipText): boolean {
@@ -172,11 +177,13 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
     if (cue.resolved.color !== style.color) overrides.push(`\\c${assColor(cue.resolved.color)}&`);
   }
 
-  if (clip.scale !== 1 && cue.resolved.animation !== 'pop') {
+  const animation = cue.resolved.animation;
+  const scalesIn = animation === 'pop' || animation === 'zoom' || animation === 'stamp';
+  if (clip.scale !== 1 && !scalesIn) {
     const percent = Math.round(clip.scale * 100);
     overrides.push(`\\fscx${percent}\\fscy${percent}`);
   }
-  if (clip.rotation !== 0) overrides.push(`\\frz${clip.rotation}`);
+  if (clip.rotation !== 0 && animation !== 'stamp') overrides.push(`\\frz${clip.rotation}`);
   if (clip.opacity < 1) {
     const alpha = Math.round((1 - Math.max(0, clip.opacity)) * 255)
       .toString(16)
@@ -185,36 +192,50 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
     overrides.push(`\\alpha&H${alpha}&`);
   }
 
-  const animation = cue.resolved.animation;
-  /* A plain Fade gets a default length; Rise and Pop move without fading unless fades were set. */
-  const fadeIn = animation === 'fade' && clip.fadeIn === 0 ? 0.35 : clip.fadeIn;
-  const fadeOut = animation === 'fade' && clip.fadeOut === 0 ? 0.35 : clip.fadeOut;
-  const entrance = clip.fadeIn > 0 ? clip.fadeIn : 0.35;
+  const fadeIn = textEntranceFadeSeconds(animation, clip.fadeIn);
+  const fadeOut = textExitFadeSeconds(animation, clip.fadeOut);
+  const entrance = textEntranceSeconds(animation, clip.fadeIn);
+  const entranceMs = Math.round(entrance * 1000);
   if (fadeIn > 0 || fadeOut > 0) {
     overrides.push(`\\fad(${Math.round(fadeIn * 1000)},${Math.round(fadeOut * 1000)})`);
   }
 
-  if (animation === 'rise') {
-    const point = pointOf(cue, opts);
-    const startY = point.y + 48;
+  const point = pointOf(cue, opts);
+  const em = cue.resolved.fontSize * clip.scale;
+  if (animation === 'rise' || animation === 'drop' || animation === 'slide') {
+    const startX = animation === 'slide' ? point.x + (text.align === 'right' ? em * 0.28 : -em * 0.28) : point.x;
+    const startY = animation === 'rise' ? point.y + em * 0.24 : animation === 'drop' ? point.y - em * 0.24 : point.y;
     overrides.push(
-      `\\move(${Math.round(point.x)},${Math.round(startY)},${Math.round(point.x)},${Math.round(point.y)},0,${Math.round(entrance * 1000)})`,
+      `\\move(${Math.round(startX)},${Math.round(startY)},${Math.round(point.x)},${Math.round(point.y)},0,${entranceMs})`,
     );
   } else if (freePosition(text)) {
-    const point = pointOf(cue, opts);
     overrides.push(`\\pos(${Math.round(point.x)},${Math.round(point.y)})`);
   }
 
+  const base = Math.round(clip.scale * 100);
   if (animation === 'pop') {
-    const base = Math.round(clip.scale * 100);
-    const start = Math.round(base * 0.7);
-    const peak = Math.round(base * 1.04);
+    const start = Math.round(base * 0.4);
+    const peak = Math.round(base * 1.05);
+    const peakAt = Math.round(entranceMs * 0.7);
     overrides.push(`\\fscx${start}\\fscy${start}`);
-    overrides.push(`\\t(0,${Math.round(entrance * 1000)},\\fscx${peak}\\fscy${peak})`);
-    overrides.push(`\\t(${Math.round(entrance * 1000)},${Math.round(entrance * 1000) + 120},\\fscx${base}\\fscy${base})`);
+    overrides.push(`\\t(0,${peakAt},\\fscx${peak}\\fscy${peak})`);
+    overrides.push(`\\t(${peakAt},${entranceMs},\\fscx${base}\\fscy${base})`);
+  } else if (animation === 'zoom') {
+    const start = Math.round(base * 0.84);
+    overrides.push(`\\fscx${start}\\fscy${start}`);
+    overrides.push(`\\t(0,${entranceMs},\\fscx${base}\\fscy${base})`);
+  } else if (animation === 'stamp') {
+    const start = Math.round(base * 0.6);
+    const peak = Math.round(base * 1.05);
+    const peakAt = Math.round(entranceMs * 0.7);
+    overrides.push(`\\frz${clip.rotation - 3}\\fscx${start}\\fscy${start}`);
+    overrides.push(`\\t(0,${peakAt},\\frz${clip.rotation}\\fscx${peak}\\fscy${peak})`);
+    overrides.push(`\\t(${peakAt},${entranceMs},\\fscx${base}\\fscy${base})`);
+  } else if (animation === 'blur') {
+    overrides.push(`\\blur10\\t(0,${entranceMs},\\blur0)`);
   }
 
-  const body = escapeAssText(text.value);
+  const body = escapeAssText(cue.resolved.uppercase ? text.value.toUpperCase() : text.value);
   const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
   return `Dialogue: 0,${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
 }

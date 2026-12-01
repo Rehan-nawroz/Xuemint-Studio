@@ -35,7 +35,7 @@ describe('captionsToAss', () => {
         ],
       });
     expect(captionsToAss(styled({ fontSize: 64, position: 'top', box: true }), { width: 320, height: 180 })).toMatch(
-      /Style: T0,Arial,64,.*,3,2,0,8,/,
+      /Style: T0,Arial,64,.*,3,18,0,8,/,
     );
     expect(captionsToAss(styled({}), { width: 320, height: 180 })).toMatch(/Style: T0,Arial,48,.*,1,2,0,2,/);
   });
@@ -92,6 +92,7 @@ describe('captionsToAss', () => {
         shadow: 3,
         shadowColor: '#445566',
         box: true,
+        boxPadding: 4,
         boxColor: '#101010',
         boxOpacity: 0.5,
       }),
@@ -110,15 +111,40 @@ describe('captionsToAss', () => {
 
   it('turns a rise into a timed move and a pop into a timed scale', () => {
     const rise = captionsToAss(withText('Up', { animation: 'rise' }), { width: 320, height: 180 });
-    expect(rise).toContain('{\\move(160,218,160,170,0,350)}Up');
+    expect(rise).toContain('{\\fad(400,0)\\move(160,182,160,170,0,450)}Up');
+    const big = captionsToAss(withText('Big', { animation: 'rise', fontSize: 96 }), { width: 320, height: 180 });
+    expect(big).toContain('{\\fs96\\fad(400,0)\\move(160,193,160,170,0,450)}Big');
     const pop = captionsToAss(withText('Pop', { animation: 'pop' }), { width: 320, height: 180 });
-    expect(pop).toContain('{\\fscx70\\fscy70\\t(0,350,\\fscx104\\fscy104)\\t(350,470,\\fscx100\\fscy100)}Pop');
+    expect(pop).toContain(
+      '{\\fad(400,0)\\fscx40\\fscy40\\t(0,315,\\fscx105\\fscy105)\\t(315,450,\\fscx100\\fscy100)}Pop',
+    );
     const fade = captionsToAss(withText('Fade', { animation: 'fade' }), { width: 320, height: 180 });
     expect(fade).toContain('{\\fad(350,350)}Fade');
     const risingProject = withText('Rise', { animation: 'rise' });
     risingProject.tracks[0]!.clips[0]!.fadeIn = 0.2;
     const risingFade = captionsToAss(risingProject, { width: 320, height: 180 });
-    expect(risingFade).toContain('{\\fad(200,0)\\move(160,218,160,170,0,200)}Rise');
+    expect(risingFade).toContain('{\\fad(200,0)\\move(160,182,160,170,0,200)}Rise');
+  });
+
+  it('animates the drop, slide, zoom, blur and stamp looks', () => {
+    const drop = captionsToAss(withText('Down', { animation: 'drop' }), { width: 320, height: 180 });
+    expect(drop).toContain('{\\fad(400,0)\\move(160,158,160,170,0,450)}Down');
+    const slide = captionsToAss(withText('Slide', { animation: 'slide' }), { width: 320, height: 180 });
+    expect(slide).toContain('{\\fad(400,0)\\move(147,170,160,170,0,450)}Slide');
+    const zoom = captionsToAss(withText('Zoom', { animation: 'zoom' }), { width: 320, height: 180 });
+    expect(zoom).toContain('{\\fad(400,0)\\fscx84\\fscy84\\t(0,450,\\fscx100\\fscy100)}Zoom');
+    const blur = captionsToAss(withText('Soft', { animation: 'blur' }), { width: 320, height: 180 });
+    expect(blur).toContain('{\\fad(400,0)\\blur10\\t(0,450,\\blur0)}Soft');
+    const stamp = captionsToAss(withText('Stamp', { animation: 'stamp' }), { width: 320, height: 180 });
+    expect(stamp).toContain(
+      '{\\fad(400,0)\\frz-3\\fscx60\\fscy60\\t(0,315,\\frz0\\fscx105\\fscy105)\\t(315,450,\\fscx100\\fscy100)}Stamp',
+    );
+  });
+
+  it('uppercases the words on screen and in the file', () => {
+    const ass = captionsToAss(withText('Loud', { uppercase: true }), { width: 320, height: 180 });
+    expect(ass).toContain('LOUD');
+    expect(ass).not.toContain('Loud');
   });
 
   it('truncates to centiseconds', () => {

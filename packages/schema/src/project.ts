@@ -20,7 +20,7 @@ const ALIGN = z.enum(['left', 'center', 'right']);
 /** The longest text one layer can carry; the panel counts the same limit. */
 export const TEXT_MAX = 1500;
 
-export const TextAnimationSchema = z.enum(['none', 'fade', 'rise', 'pop']);
+export const TextAnimationSchema = z.enum(['none', 'fade', 'rise', 'drop', 'slide', 'pop', 'zoom', 'blur', 'stamp']);
 
 /**
  * Every look a text layer can override. The track supplies a base and the clip fills only the
@@ -34,6 +34,7 @@ const TextStyleBase = z.object({
   italic: z.boolean().default(false),
   underline: z.boolean().default(false),
   letterSpacing: z.number().finite().min(-20).max(100).default(0),
+  uppercase: z.boolean().default(false),
   outlineColor: z.string().regex(COLOR).default('#000000'),
   outlineWidth: z.number().finite().min(0).max(20).default(2),
   shadow: z.number().finite().min(0).max(20).default(0),
@@ -41,6 +42,7 @@ const TextStyleBase = z.object({
   box: z.boolean().default(false),
   boxColor: z.string().regex(COLOR).default('#000000'),
   boxOpacity: z.number().finite().min(0).max(1).default(1),
+  boxPadding: z.number().finite().min(0).max(100).default(18),
   /** Free placement on the canvas; absent means the track's position and margin decide. */
   x: z.number().finite().min(0).max(1).default(0.5),
   y: z.number().finite().min(0).max(1).default(0.5),
@@ -197,6 +199,29 @@ export type ResolvedTextStyle = CaptionStyle & {
   animation: TextAnimation;
 };
 
+/**
+ * How long the entrance takes. A fade has a short in-place beat; the moving looks share a
+ * slightly longer beat so the travel reads, and an explicit fade-in always wins.
+ */
+export function textEntranceSeconds(animation: TextAnimation, fadeIn: number): number {
+  if (fadeIn > 0) return fadeIn;
+  if (animation === 'none') return 0;
+  return animation === 'fade' ? 0.35 : 0.45;
+}
+
+/** Opacity ramp for an entrance. Moving looks fade as they arrive unless told otherwise. */
+export function textEntranceFadeSeconds(animation: TextAnimation, fadeIn: number): number {
+  if (fadeIn > 0) return fadeIn;
+  if (animation === 'none') return 0;
+  return animation === 'fade' ? 0.35 : 0.4;
+}
+
+/** A fade-out default belongs to the fade look; the other looks leave when fade-out says so. */
+export function textExitFadeSeconds(animation: TextAnimation, fadeOut: number): number {
+  if (fadeOut > 0) return fadeOut;
+  return animation === 'fade' ? 0.35 : 0;
+}
+
 const CAPTION_DEFAULTS = CaptionStyleSchema.parse({});
 
 /** Fold one text clip over its track base; the preview and the renderer both read this. */
@@ -213,6 +238,7 @@ export function resolveTextStyle(track: Pick<Track, 'caption'>, clip: Pick<Clip,
     italic: text.italic ?? base.italic,
     underline: text.underline ?? base.underline,
     letterSpacing: text.letterSpacing ?? base.letterSpacing,
+    uppercase: text.uppercase ?? base.uppercase,
     outlineColor: text.outlineColor ?? base.outlineColor,
     outlineWidth: text.outlineWidth ?? base.outlineWidth,
     shadow: text.shadow ?? base.shadow,
@@ -220,6 +246,7 @@ export function resolveTextStyle(track: Pick<Track, 'caption'>, clip: Pick<Clip,
     box: text.box ?? base.box,
     boxColor: text.boxColor ?? base.boxColor,
     boxOpacity: text.boxOpacity ?? base.boxOpacity,
+    boxPadding: text.boxPadding ?? base.boxPadding,
     x: text.x ?? null,
     y: text.y ?? null,
     animation: text.animation ?? 'none',

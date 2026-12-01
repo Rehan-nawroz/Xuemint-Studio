@@ -22,9 +22,29 @@ export function addTitleOps(project: Project, playhead: number): TitlePlacement 
   const ops: Op[] = [];
   if (existing === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind: 'caption' } });
   const start = freeStart(project, trackId, playhead, 3);
+  const fontSize = Math.round(Math.min(160, Math.max(56, project.height * 0.09)));
   ops.push({
     op: 'clip.add',
-    args: { id: clipId, trackId, assetId: null, start, duration: 3, text: { value: 'Your title' } },
+    args: {
+      id: clipId,
+      trackId,
+      assetId: null,
+      start,
+      duration: 3,
+      text: {
+        value: 'Your title',
+        fontFamily: 'Arial Black',
+        fontSize,
+        bold: true,
+        color: '#FFFFFF',
+        letterSpacing: 1,
+        outlineColor: '#000000',
+        outlineWidth: 4,
+        shadow: 2,
+        shadowColor: '#000000',
+        animation: 'rise',
+      },
+    },
   });
   return { ops, trackId, clipId, start };
 }

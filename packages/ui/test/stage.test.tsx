@@ -81,31 +81,37 @@ describe('Stage', () => {
   it('draws a free text layer with its own look, scale and rotation', () => {
     const project = projectWithCaption();
     const clip = project.tracks[1]!.clips[0]!;
-    clip.text = { ...clip.text!, x: 0.25, y: 0.75, fontFamily: 'Georgia', fontSize: 72, bold: true };
+    clip.text = { ...clip.text!, x: 0.25, y: 0.75, fontFamily: 'Georgia', fontSize: 72, bold: true, uppercase: true };
     clip.scale = 2;
     clip.rotation = 15;
     clip.opacity = 0.8;
     render(<Stage store={storeWith(project)} />);
     const text = screen.getByRole('button', { name: 'Text: Hello' });
-    expect(text).toHaveStyle({ fontFamily: 'Georgia', fontSize: '144px', fontWeight: '700', opacity: '0.8' });
+    expect(text).toHaveStyle({
+      fontFamily: 'Georgia',
+      fontSize: '144px',
+      fontWeight: '800',
+      textTransform: 'uppercase',
+      opacity: '0.8',
+    });
     expect(text.parentElement).toHaveClass('stage-captions__cue--free');
     expect(text.parentElement?.style.left).toBe('25%');
     expect(text.parentElement?.style.top).toBe('75%');
     expect(text.style.transform).toContain('rotate(15deg)');
   });
 
-  it('pads a text box with the same border width the film renders', () => {
+  it('pads a text box with its own padding and keeps the box colour', () => {
     const project = projectWithCaption();
     project.tracks[1]!.clips[0]!.text = {
       ...project.tracks[1]!.clips[0]!.text!,
       box: true,
-      outlineWidth: 6,
+      boxPadding: 24,
       boxColor: '#101010',
       boxOpacity: 0.5,
     };
     render(<Stage store={storeWith(project)} />);
     expect(screen.getByRole('button', { name: 'Text: Hello' })).toHaveStyle({
-      padding: '6px',
+      padding: '24px',
       backgroundColor: 'rgba(16, 16, 16, 0.5)',
     });
   });
@@ -161,6 +167,27 @@ describe('Stage', () => {
     expect(args.value).toBe('Hello');
     expect(args.x).toBeCloseTo(0.6, 5);
     expect(args.y).toBeCloseTo(0.6, 5);
+  });
+
+  it('snaps a dragged caption to the frame centre and shows the guides', () => {
+    const project = projectWithCaption();
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+    const stage = text.closest('.stage-captions');
+    if (!(stage instanceof HTMLElement)) throw new Error('The caption stage is missing');
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 320, 180));
+    vi.spyOn(text, 'getBoundingClientRect').mockReturnValue(rect(100, 70, 120, 40));
+
+    fireEvent.pointerDown(text, { pointerId: 10, clientX: 160, clientY: 90, button: 0 });
+    fireEvent.pointerMove(text, { pointerId: 10, clientX: 155, clientY: 88 });
+    expect(text.parentElement?.style.left).toBe('50%');
+    expect(text.parentElement?.style.top).toBe('50%');
+    expect(document.querySelectorAll('.stage-captions__guide')).toHaveLength(2);
+
+    fireEvent.pointerMove(text, { pointerId: 10, clientX: 200, clientY: 120 });
+    expect(text.parentElement?.style.left).toBe('62.5%');
+    expect(document.querySelectorAll('.stage-captions__guide')).toHaveLength(0);
   });
 
   it('drags a freely placed caption by its saved anchor', async () => {

@@ -104,6 +104,7 @@ const TEXT_OPTIONAL = [
   'italic',
   'underline',
   'letterSpacing',
+  'uppercase',
   'outlineColor',
   'outlineWidth',
   'shadow',
@@ -111,6 +112,7 @@ const TEXT_OPTIONAL = [
   'box',
   'boxColor',
   'boxOpacity',
+  'boxPadding',
   'x',
   'y',
   'animation',
@@ -158,8 +160,10 @@ function mergeCaption(
     italic: mergeScalar(base.italic, ours.italic, theirs.italic, `${path}/italic`, conflicts),
     underline: mergeScalar(base.underline, ours.underline, theirs.underline, `${path}/underline`, conflicts),
     letterSpacing: mergeScalar(base.letterSpacing, ours.letterSpacing, theirs.letterSpacing, `${path}/letterSpacing`, conflicts),
+    uppercase: mergeScalar(base.uppercase, ours.uppercase, theirs.uppercase, `${path}/uppercase`, conflicts),
     shadowColor: mergeScalar(base.shadowColor, ours.shadowColor, theirs.shadowColor, `${path}/shadowColor`, conflicts),
     boxOpacity: mergeScalar(base.boxOpacity, ours.boxOpacity, theirs.boxOpacity, `${path}/boxOpacity`, conflicts),
+    boxPadding: mergeScalar(base.boxPadding, ours.boxPadding, theirs.boxPadding, `${path}/boxPadding`, conflicts),
   };
   return merged;
 }

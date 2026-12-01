@@ -1,5 +1,10 @@
-import { useRef, useState, type PointerEvent } from 'react';
-import type { Project } from '@mintdit/schema';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  textEntranceFadeSeconds,
+  textEntranceSeconds,
+  textExitFadeSeconds,
+  type Project,
+} from '@mintdit/schema';
 import type { CaptionCue } from './model.js';
 
 type CaptionDrag = {
@@ -11,7 +16,11 @@ type CaptionDrag = {
   x: number;
   y: number;
   moved: boolean;
+  snapX: boolean;
+  snapY: boolean;
 };
+
+type CaptionSettle = { clipId: string; x: number; y: number };
 
 /* libass and the browser measure fonts slightly differently; a few pixels are expected. */
 export function CaptionLayer({
@@ -33,16 +42,31 @@ export function CaptionLayer({
 }) {
   const fit = Math.min(width / project.width, height / project.height);
   const [drag, setDrag] = useState<CaptionDrag | null>(null);
+  const [settle, setSettle] = useState<CaptionSettle | null>(null);
   const dragRef = useRef<CaptionDrag | null>(null);
+
+  /* The stage is repainted from the project once the write lands; hold the dropped spot meanwhile. */
+  useEffect(() => {
+    if (settle === null) return;
+    const cue = cues.find((candidate) => candidate.clipId === settle.clipId);
+    if (cue === undefined || (cue.style.x === settle.x && cue.style.y === settle.y)) {
+      setSettle(null);
+      return;
+    }
+    const timer = setTimeout(() => setSettle(null), 1600);
+    return () => clearTimeout(timer);
+  }, [cues, settle]);
 
   return (
     <div className="stage-captions" aria-hidden={cues.length === 0 ? true : undefined}>
+      {drag?.snapX ? <span className="stage-captions__guide stage-captions__guide--x" aria-hidden="true" /> : null}
+      {drag?.snapY ? <span className="stage-captions__guide stage-captions__guide--y" aria-hidden="true" /> : null}
       {cues.map((cue) => {
         const style = cue.style;
         const animation = style.animation;
-        const fadeIn = animation === 'fade' && cue.fadeIn === 0 ? 0.35 : cue.fadeIn;
-        const fadeOut = animation === 'fade' && cue.fadeOut === 0 ? 0.35 : cue.fadeOut;
-        const entrance = cue.fadeIn > 0 ? cue.fadeIn : 0.35;
+        const fadeIn = textEntranceFadeSeconds(animation, cue.fadeIn);
+        const fadeOut = textExitFadeSeconds(animation, cue.fadeOut);
+        const entrance = textEntranceSeconds(animation, cue.fadeIn);
         const local = Math.max(0, cue.elapsed);
         const tail = Math.max(0, cue.duration - cue.elapsed);
         let fade = 1;
@@ -51,21 +75,37 @@ export function CaptionLayer({
         const opacity = Math.min(1, Math.max(0, cue.opacity * fade));
 
         const progress = entrance > 0 ? Math.min(1, local / entrance) : 1;
-        const rise = animation === 'rise' ? (1 - progress) * 48 * fit : 0;
+        /* The browser's ease-out curve settles like the final film's timed tags. */
+        const eased = 1 - (1 - progress) * (1 - progress) * (1 - progress);
+        const textScale = fit * cue.scale;
+        const em = style.fontSize * textScale;
+        let shiftX = 0;
+        let shiftY = 0;
         let pop = 1;
-        if (animation === 'pop') {
-          if (local < entrance) pop = 0.7 + 0.34 * progress;
-          else if (local < entrance + 0.12) pop = 1.04 - 0.04 * ((local - entrance) / 0.12);
-        }
-        const textScale = fit * cue.scale * pop;
+        let turn = 0;
+        let blur = 0;
+        if (animation === 'rise') shiftY = (1 - eased) * em * 0.24;
+        else if (animation === 'drop') shiftY = -(1 - eased) * em * 0.24;
+        else if (animation === 'slide') shiftX = (1 - eased) * em * 0.28 * (cue.align === 'right' ? 1 : -1);
+        else if (animation === 'pop') {
+          if (progress < 0.7) pop = 0.4 + 0.65 * (progress / 0.7);
+          else pop = 1.05 - 0.05 * ((progress - 0.7) / 0.3);
+        } else if (animation === 'zoom') pop = 0.84 + 0.16 * eased;
+        else if (animation === 'stamp') {
+          if (progress < 0.7) pop = 0.6 + 0.45 * (progress / 0.7);
+          else pop = 1.05 - 0.05 * ((progress - 0.7) / 0.3);
+          turn = -3 * (1 - Math.min(1, progress / 0.7));
+        } else if (animation === 'blur') blur = 10 * (1 - eased);
         const track = project.tracks.find((candidate) => candidate.id === cue.trackId);
         const draggable = onPosition !== undefined && track?.locked !== true;
-        const active = drag?.clipId === cue.clipId ? drag : null;
+        const active = drag?.clipId === cue.clipId ? drag : settle?.clipId === cue.clipId ? settle : null;
         const x = active?.x ?? style.x;
         const y = active?.y ?? style.y;
         const free = x !== null && y !== null;
         const anchor = cue.align === 'left' ? '0%' : cue.align === 'right' ? '-100%' : '-50%';
-        const transform = free ? `translate(${anchor}, -50%) translateY(${rise}px)` : `translateY(${rise}px)`;
+        const transform = free
+          ? `translate(${anchor}, -50%) translate(${shiftX}px, ${shiftY}px)`
+          : `translate(${shiftX}px, ${shiftY}px)`;
         const rotateX = cue.align === 'left' ? '0%' : cue.align === 'right' ? '100%' : '50%';
         const rotateY = free ? '50%' : style.position === 'top' ? '0%' : style.position === 'center' ? '50%' : '100%';
 
@@ -74,6 +114,7 @@ export function CaptionLayer({
           if (draggable) {
             event.preventDefault();
             event.stopPropagation();
+            setSettle(null);
             const textRect = event.currentTarget.getBoundingClientRect();
             let startX = style.x;
             let startY = style.y;
@@ -103,6 +144,8 @@ export function CaptionLayer({
               x: unit(startX ?? 0.5),
               y: unit(startY ?? fallbackY),
               moved: false,
+              snapX: false,
+              snapY: false,
             };
             dragRef.current = start;
             setDrag(start);
@@ -116,11 +159,17 @@ export function CaptionLayer({
           if (current === null || current.clipId !== cue.clipId) return;
           const dx = event.clientX - current.startX;
           const dy = event.clientY - current.startY;
+          const rawX = unit(current.anchorX + dx / Math.max(1, width));
+          const rawY = unit(current.anchorY + dy / Math.max(1, height));
+          const snapX = Math.abs(rawX - 0.5) * width < 8;
+          const snapY = Math.abs(rawY - 0.5) * height < 8;
           const next: CaptionDrag = {
             ...current,
-            x: unit(current.anchorX + dx / Math.max(1, width)),
-            y: unit(current.anchorY + dy / Math.max(1, height)),
+            x: snapX ? 0.5 : rawX,
+            y: snapY ? 0.5 : rawY,
             moved: current.moved || Math.hypot(dx, dy) >= 4,
+            snapX,
+            snapY,
           };
           dragRef.current = next;
           setDrag(next);
@@ -131,7 +180,10 @@ export function CaptionLayer({
           if (current === null || current.clipId !== cue.clipId) return;
           dragRef.current = null;
           setDrag(null);
-          if (current.moved) onPosition?.(cue.clipId, current.x, current.y);
+          if (current.moved) {
+            setSettle({ clipId: cue.clipId, x: current.x, y: current.y });
+            onPosition?.(cue.clipId, current.x, current.y);
+          }
         }
 
         function cancel(): void {
@@ -169,7 +221,7 @@ export function CaptionLayer({
               aria-label={onSelect === undefined ? undefined : `Text: ${cue.text}`}
               aria-current={selectedClipId === cue.clipId ? 'true' : undefined}
               data-draggable={draggable ? 'true' : undefined}
-              data-dragging={active === null ? undefined : 'true'}
+              data-dragging={drag?.clipId === cue.clipId ? 'true' : undefined}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
@@ -187,16 +239,21 @@ export function CaptionLayer({
               style={{
                 fontFamily: style.fontFamily,
                 fontSize: style.fontSize * textScale,
-                fontWeight: style.bold ? 700 : 400,
+                fontWeight: style.bold ? 800 : 400,
                 fontStyle: style.italic ? 'italic' : 'normal',
                 textDecoration: style.underline ? 'underline' : 'none',
+                textDecorationThickness: '0.055em',
+                textUnderlineOffset: '0.12em',
                 letterSpacing: style.letterSpacing * textScale,
-                lineHeight: 1.2,
+                lineHeight: 1.12,
                 color: style.color,
                 textAlign: cue.align,
+                textTransform: style.uppercase ? 'uppercase' : 'none',
                 whiteSpace: 'pre-wrap',
+                overflowWrap: 'break-word',
                 backgroundColor: style.box ? rgba(style.boxColor, style.boxOpacity) : 'transparent',
-                padding: style.box ? style.outlineWidth * textScale : undefined,
+                padding: style.box ? style.boxPadding * textScale : undefined,
+                paintOrder: 'stroke fill',
                 textShadow:
                   style.shadow > 0
                     ? `${style.shadow * textScale}px ${style.shadow * textScale}px 0 ${rgba(style.shadowColor, 1)}`
@@ -205,8 +262,9 @@ export function CaptionLayer({
                   !style.box && style.outlineWidth > 0
                     ? `${style.outlineWidth * textScale}px ${style.outlineColor}`
                     : undefined,
-                transform: cue.rotation === 0 ? undefined : `rotate(${cue.rotation}deg)`,
+                transform: cue.rotation !== 0 || turn !== 0 || pop !== 1 ? `rotate(${cue.rotation + turn}deg) scale(${pop})` : undefined,
                 transformOrigin: `${rotateX} ${rotateY}`,
+                filter: blur > 0.05 ? `blur(${blur * textScale}px)` : undefined,
                 opacity,
               }}
             >

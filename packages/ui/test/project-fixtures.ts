@@ -8,6 +8,7 @@ export const DEFAULT_CAPTION: CaptionStyle = {
   italic: false,
   underline: false,
   letterSpacing: 0,
+  uppercase: false,
   outlineColor: '#000000',
   outlineWidth: 2,
   shadow: 0,
@@ -17,6 +18,7 @@ export const DEFAULT_CAPTION: CaptionStyle = {
   box: false,
   boxColor: '#000000',
   boxOpacity: 1,
+  boxPadding: 18,
 };
 
 export function makeClip(overrides: Partial<Clip> = {}): Clip {
