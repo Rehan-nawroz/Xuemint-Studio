@@ -3,22 +3,28 @@ import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { newId, type Asset } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
+import type { StudioApi } from '../api/client.js';
 import { AssetCard } from './AssetCard.js';
 import { Icon } from '../components/Icon.js';
+import { LibraryBrowser } from './LibraryBrowser.js';
+import { StockBrowser } from './StockBrowser.js';
 import { useUpload, type UploadFile } from './useUpload.js';
 
 type TrackKind = 'video' | 'audio';
+type MediaTab = 'project' | 'free' | 'connected';
 const KINDS: TrackKind[] = ['video', 'audio'];
 
 export function MediaPool({
   store,
   dir,
+  client,
   upload,
   onInsert,
   onInsertMany,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
+  client?: StudioApi;
   upload?: UploadFile;
   /** The editor guards insertion so mismatched media can ask how to fit the project. */
   onInsert?: (asset: Asset) => void;
@@ -26,8 +32,11 @@ export function MediaPool({
 }) {
   const project = useStore(store, (state) => state.project);
   const uploadRef = useRef<HTMLInputElement | null>(null);
-  const { uploading, progress, error, start } = useUpload(dir, upload);
+  const folderRef = useRef<HTMLInputElement | null>(null);
+  const { uploading, progress, error, cancelled, completed, total, currentName, startMany, cancel } = useUpload(dir, upload);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [tab, setTab] = useState<MediaTab>('project');
+  const [notice, setNotice] = useState<string | null>(null);
   if (project === null) return null;
 
   function add(asset: Asset): void {
@@ -68,6 +77,18 @@ export function MediaPool({
     }
     setSelected(new Set());
   }
+
+  async function importFiles(files: File[]): Promise<void> {
+    if (files.length === 0) return;
+    setNotice(null);
+    const imported = await startMany(files);
+    if (imported.length === 0) return;
+    await store.getState().load(dir);
+    setNotice(`Imported ${imported.length} ${imported.length === 1 ? 'file' : 'files'}.`);
+    setSelected(new Set(imported.map((asset) => asset.id)));
+    setTab('project');
+  }
+
   async function remove(asset: Asset): Promise<void> {
     const name = asset.path.split('/').at(-1) ?? asset.id;
     if (!window.confirm(`Delete ${name}? Clips that use it will be removed too.`)) return;
@@ -75,63 +96,129 @@ export function MediaPool({
     uploadRef.current?.focus();
   }
 
+  async function imported(asset: Asset): Promise<void> {
+    await store.getState().load(dir);
+    setSelected(new Set([asset.id]));
+    setNotice(`Imported ${asset.path.split('/').at(-1) ?? 'media'}.`);
+    setTab('project');
+  }
+
   return (
     <section className="media-pool" aria-label="Media pool">
       <header className="media-pool__header">
         <div className="media-pool__title">
           <Icon name="film" size={14} />
-          <h2>Media pool</h2>
+          <h2>Media</h2>
           <span className="media-pool__count">{project.assets.length}</span>
         </div>
-        <button
-          type="button"
-          className="media-pool__batch"
-          disabled={uploading || selected.size === 0}
-          onClick={addSelected}
-        >
-          Add selected ({selected.size})
-        </button>
-        <label className="media-pool__upload">
-          <Icon name="import" size={13} />
-          Import
-          <input
-            ref={uploadRef}
-            data-testid="media-input"
-            type="file"
-            accept="video/*,audio/*,image/*"
-            aria-label="Upload media"
-            disabled={uploading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file === undefined) return;
-              void (async () => {
-                const asset = await start(file);
-                if (asset !== null) await store.getState().load(dir);
-              })();
-            }}
-          />
-        </label>
       </header>
-      {uploading ? <progress max={100} value={progress} aria-label="Upload progress" /> : null}
-      {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
-      <div className="media-pool__assets">
-        {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Import a video, image or audio file.</p> : null}
-        {KINDS.map((kind) =>
-          project.assets.filter((asset) => (kind === 'audio' ? asset.kind === 'audio' : asset.kind !== 'audio')).map((asset) => (
-            <AssetCard
-              key={asset.id}
-              asset={asset}
-              dir={dir}
-              disabled={uploading}
-              selected={selected.has(asset.id)}
-              onSelect={() => toggle(asset)}
-              onAdd={() => add(asset)}
-              onRemove={() => void remove(asset)}
-            />
-          )),
-        )}
+      <div className="media-pool__tabs" role="tablist" aria-label="Media sources">
+        {(['project', 'free', 'connected'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            className="media-pool__tab"
+            onClick={() => setTab(value)}
+          >
+            {value === 'project' ? 'Project' : value === 'free' ? 'Free library' : 'Connected'}
+          </button>
+        ))}
       </div>
+      {tab === 'project' ? (
+        <>
+          <div className="media-pool__tools">
+            <button
+              type="button"
+              className="media-pool__batch"
+              disabled={uploading || selected.size === 0}
+              onClick={addSelected}
+            >
+              Add selected ({selected.size})
+            </button>
+            <label className="media-pool__upload">
+              <Icon name="import" size={13} />
+              Import
+              <input
+                ref={uploadRef}
+                data-testid="media-input"
+                type="file"
+                multiple
+                accept="video/*,audio/*,image/*"
+                aria-label="Upload media"
+                disabled={uploading}
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  event.target.value = '';
+                  void importFiles(files);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="media-pool__upload"
+              disabled={uploading}
+              onClick={() => folderRef.current?.click()}
+            >
+              <Icon name="folder" size={13} />
+              Folder
+            </button>
+            <input
+              ref={(node) => {
+                folderRef.current = node;
+                node?.setAttribute('webkitdirectory', '');
+              }}
+              data-testid="media-folder-input"
+              type="file"
+              multiple
+              aria-label="Import a folder"
+              disabled={uploading}
+              hidden
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                void importFiles(files);
+              }}
+            />
+          </div>
+          {uploading ? (
+            <div className="media-pool__progress">
+              <progress max={100} value={progress} aria-label="Upload progress" />
+              <span>{currentName === '' ? `${completed} of ${total}` : `${completed + 1} of ${total}: ${currentName}`}</span>
+              <button type="button" className="button button--ghost" onClick={cancel}>Cancel</button>
+            </div>
+          ) : null}
+          {cancelled ? <p className="media-pool__notice">Import cancelled. Files already added stay in the project.</p> : null}
+          {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
+          {notice === null ? null : <p className="media-pool__notice">{notice}</p>}
+          <div className="media-pool__assets">
+            {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Import a video, image or audio file.</p> : null}
+            {KINDS.map((kind) =>
+              project.assets.filter((asset) => (kind === 'audio' ? asset.kind === 'audio' : asset.kind !== 'audio')).map((asset) => (
+                <AssetCard
+                  key={asset.id}
+                  asset={asset}
+                  dir={dir}
+                  disabled={uploading}
+                  selected={selected.has(asset.id)}
+                  onSelect={() => toggle(asset)}
+                  onAdd={() => add(asset)}
+                  onRemove={() => void remove(asset)}
+                />
+              )),
+            )}
+          </div>
+        </>
+      ) : tab === 'free' ? (
+        client === undefined ? <p className="media-pool__empty">The free library is unavailable.</p> : (
+          <LibraryBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
+        )
+      ) : client === undefined ? (
+        <p className="media-pool__empty">Connected sources are unavailable.</p>
+      ) : (
+        <StockBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
+      )}
     </section>
   );
 }
