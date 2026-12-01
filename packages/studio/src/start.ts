@@ -32,6 +32,7 @@ import { replaceCaptions } from './routes/subtitles.js';
 import { RenderQueue } from './jobs.js';
 import { TaskQueue } from './tasks.js';
 import { addRender, addStill, sendJobEvents } from './routes/renders.js';
+import { importFromUrl } from './routes/import-url.js';
 import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
 import { sendTaskEvents } from './routes/tasks.js';
 import { readBoard, writeBoard } from './routes/board.js';
@@ -229,6 +230,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const projectDir = projectDirPath(root, params.dir!);
     const name = url.searchParams.get('name') ?? 'upload.bin';
     sendJson(res, 201, { asset: await receiveAsset(store, projectDir, name, req) });
+  });
+  router.add('POST', '/api/projects/:dir/assets/import-url', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 201, { asset: await importFromUrl(store, projectDirPath(root, params.dir!), await body()) });
   });
   router.add('GET', '/api/projects/:dir/media/:assetId', async ({ req, res, params }) => {
     const store = await openStore(params.dir!);
