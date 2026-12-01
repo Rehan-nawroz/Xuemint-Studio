@@ -20,11 +20,12 @@ describe('provider settings', () => {
       kind: 'openai',
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-test',
+      imageModel: 'image-test',
       apiKey: 'sk-secret',
     });
     expect(saved.status).toBe(200);
     expect(JSON.stringify(saved.body)).not.toContain('sk-secret');
-    expect(saved.body.provider).toMatchObject({ id: 'openai', hasSecret: true });
+    expect(saved.body.provider).toMatchObject({ id: 'openai', imageModel: 'image-test', hasSecret: true });
 
     const settings = await readFile(join(target.root, '.mintdit', 'settings.json'), 'utf8');
     const secrets = await readFile(join(target.root, '.mintdit', 'secrets.json'), 'utf8');
@@ -34,7 +35,7 @@ describe('provider settings', () => {
     const listed = await call(target, 'GET', 'api/providers');
     expect(listed.status).toBe(200);
     expect(listed.body.providers).toEqual([
-      { id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-test', hasSecret: true },
+      { id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-test', imageModel: 'image-test', hasSecret: true },
     ]);
     expect(JSON.stringify(listed.body)).not.toContain('sk-secret');
   });
