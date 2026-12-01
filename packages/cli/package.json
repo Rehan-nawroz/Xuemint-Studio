@@ -8,6 +8,7 @@
   "scripts": { "build": "tsc -b" },
   "dependencies": {
     "@mintdit/core": "workspace:*",
+    "@mintdit/plugins": "workspace:*",
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*"
   }
