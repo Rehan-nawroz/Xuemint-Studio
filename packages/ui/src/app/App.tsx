@@ -309,6 +309,19 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     void state.apply(ops);
   }
 
+  function nudgeClip(kind: 'slip' | 'slide' | 'roll', direction: -1 | 1): void {
+    const state = store.getState();
+    const found = currentSelection();
+    if (state.project === null || found === null) return;
+    const track = trackOf(state.project, found.clip.id);
+    if (track?.locked === true) {
+      state.notify('error', 'Unlock the track before nudging its clips.');
+      return;
+    }
+    const op: 'clip.slip' | 'clip.slide' | 'clip.roll' = kind === 'slip' ? 'clip.slip' : kind === 'slide' ? 'clip.slide' : 'clip.roll';
+    const by = direction / state.project.fps;
+    void state.apply([{ op, args: { clipId: found.clip.id, by } }]);
+  }
   function saveProject(): void {
     if (store.getState().project === null) return;
     store.getState().notify('info', 'All changes are saved locally.');
@@ -448,6 +461,9 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     duplicate,
     rippleDelete,
     closeGap,
+    slip: (direction) => nudgeClip('slip', direction),
+    slide: (direction) => nudgeClip('slide', direction),
+    roll: (direction) => nudgeClip('roll', direction),
     toggleFullscreen: () => void toggleFullscreen(),
     stop,
   };
