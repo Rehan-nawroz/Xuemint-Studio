@@ -226,7 +226,7 @@ describe('installing from a catalog', () => {
     expect((await host.list())[0]?.status).toBe('disabled');
   });
 
-  it('refuses a plugin that needs a newer build', async () => {
+  it('refuses to install a plugin that needs a newer build', async () => {
     github.catalogText = JSON.stringify({ schemaVersion: 1, plugins: [{ ...plugin, minAppVersion: '1.0.0' }] });
     const older = new PluginCatalogService({
       root,
@@ -235,7 +235,7 @@ describe('installing from a catalog', () => {
       now: () => clock,
       appVersion: '0.9.9',
     });
-    await expect(older.getDetail('title-pack')).rejects.toMatchObject({ code: 'PLUGIN_CONFLICT' });
+    await expect(older.getDetail('title-pack')).resolves.toMatchObject({ minAppVersion: '1.0.0' });
     github.archiveBytes = await officialArchive();
     await expect(older.install('title-pack')).rejects.toThrow('This build is 0.9.9.');
     expect(await host.list()).toEqual([]);
