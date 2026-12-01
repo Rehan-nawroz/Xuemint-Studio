@@ -43,7 +43,7 @@ import { ChatService, studioProviderFactory, type ProviderFactory } from './chat
 import { addChatRoutes } from './routes/chat.js';
 import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
-import { addGenerateRoutes, type SpeechSynthesizer } from './routes/generate.js';
+import { addGenerateRoutes, type ImageGenerator, type SpeechSynthesizer } from './routes/generate.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { addStockRoutes } from './routes/stock.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
@@ -61,6 +61,8 @@ export type StartOptions = {
   providerFactory?: ProviderFactory;
   /** Tests inject a scripted voice; the Studio otherwise calls the configured provider. */
   speech?: SpeechSynthesizer;
+  /** Tests inject a scripted image generator; the Studio otherwise calls the configured provider. */
+  image?: ImageGenerator;
   /** Tests inject a scripted GitHub transport; the Studio otherwise uses the network. */
   pluginCatalog?: { fetch?: typeof fetch };
 };
@@ -457,7 +459,9 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       }
       return dirPath;
     },
+    tasks,
     ...(options.speech === undefined ? {} : { speak: options.speech }),
+    ...(options.image === undefined ? {} : { imagine: options.image }),
   });
   router.add('GET', '/api/providers', async ({ res }) => {
     await listProviders(root, res);
