@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
-import type { CatalogDetailResponse, CatalogOverview } from './types.js';
+import type { CatalogDetailResponse, CatalogOverview, CatalogView, InstalledPlugin } from './types.js';
+
+function unavailableCatalog(): CatalogView {
+  return {
+    repository: '',
+    commit: '',
+    fetchedAt: new Date().toISOString(),
+    stale: true,
+    offline: true,
+    plugins: [],
+  };
+}
 
 export type PluginsData = {
   overview: CatalogOverview | null;
@@ -29,7 +40,14 @@ export function usePluginsData(client: StudioApi): PluginsData {
     try {
       setOverview(await client.get<CatalogOverview>('api/plugin-catalog'));
     } catch (failure) {
-      setError(describeError(failure));
+      const message = describeError(failure);
+      try {
+        const local = await client.get<{ plugins: InstalledPlugin[] }>('api/plugins');
+        if (local.plugins.length > 0) setOverview({ catalog: unavailableCatalog(), installed: local.plugins });
+      } catch {
+        // The installed list is best effort; the original catalog error is the useful one.
+      }
+      setError(message);
     } finally {
       setLoading(false);
     }
