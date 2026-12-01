@@ -21,6 +21,7 @@ import {
 } from '../media/media-fit.js';
 import { SidePanel, type SideTab } from './SidePanel.js';
 import { Settings } from '../pages/Settings.js';
+import { PluginsPage } from '../pages/PluginsPage.js';
 import { ConflictBanner } from '../history/ConflictBanner.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { Transport } from '../preview/Transport.js';
@@ -40,7 +41,7 @@ import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
 import { stepEdit, stepFrame, stepSecond } from './navigation.js';
 import { OpenProjectDialog } from '../pages/OpenProjectDialog.js';
 import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
-import { PluginsPanel } from '../plugins/PluginsPanel.js';
+import { PluginsWorkspace } from '../plugins/PluginsWorkspace.js';
 import { ActivityRail } from './ActivityRail.js';
 import { readWorkspaceSection, rememberWorkspaceSection, type WorkspaceSection } from './workspace.js';
 
@@ -69,6 +70,8 @@ export function App({ client }: { client?: StudioApi }) {
       <Editor key={route.dir} dir={route.dir} client={api} />
     ) : route.name === 'settings' ? (
       <Settings client={api} />
+    ) : route.name === 'plugins' ? (
+      <PluginsPage client={api} />
     ) : (
       <Home client={api} />
     );
@@ -616,52 +619,62 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <>
           <main className="editor" id="editor-main" tabIndex={-1}>
             <h1 className="sr-only">{project.name} editor</h1>
-            <div className={`editor__docks${workspace === 'plugins' ? ' editor__docks--plugins' : ''}`}>
-              <aside
-                className="dock dock--media"
-                aria-label={workspace === 'media' ? 'Media' : 'Plugins'}
-                data-testid="media-placeholder"
-              >
+            {workspace === 'plugins' ? (
+              <div className="editor__plugins">
                 <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
-                <div className="dock__workspace">
-                  {workspace === 'media' ? (
-                    <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
-                  ) : (
-                    <PluginsPanel client={client} dir={dir} />
-                  )}
-                </div>
-              </aside>
-              <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
-                <header className="dock__head">
-                  <span className="dock__title">Player</span>
-                  <span className="dock__meta">{project.width} × {project.height} · {project.fps} fps</span>
-                </header>
-                <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
-                <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
-              </section>
-              <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
-                <SidePanel
-                  store={store}
+                <PluginsWorkspace
+                  client={client}
                   dir={dir}
-                  tab={sideTab}
-                  onTabChange={setSideTab}
-                  onSettings={() => setDialog('settings')}
+                  onBack={() => showWorkspace('media')}
+                  backLabel="Back to film"
                 />
-              </aside>
-            </div>
-            <section className="timeline-dock" data-testid="timeline-placeholder" aria-label="Timeline dock">
-              <ConflictBanner store={store} />
-              <TimelineDock
-                store={store}
-                onSplit={split}
-                onDelete={remove}
-                onUndo={() => void store.getState().undo()}
-                onRedo={() => void store.getState().redo()}
-                onAddTitle={addTitle}
-                onImportMedia={importMedia}
-                onAssetDrop={(asset, trackId, start) => requestMedia(asset, { trackId, start })}
-              />
-            </section>
+              </div>
+            ) : (
+              <>
+                <div className="editor__docks">
+                  <aside
+                    className="dock dock--media"
+                    aria-label="Media"
+                    data-testid="media-placeholder"
+                  >
+                    <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
+                    <div className="dock__workspace">
+                      <MediaPool store={store} dir={dir} onInsert={(asset) => requestMedia(asset, {})} />
+                    </div>
+                  </aside>
+                  <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
+                    <header className="dock__head">
+                      <span className="dock__title">Player</span>
+                      <span className="dock__meta">{project.width} × {project.height} · {project.fps} fps</span>
+                    </header>
+                    <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
+                    <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
+                  </section>
+                  <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
+                    <SidePanel
+                      store={store}
+                      dir={dir}
+                      tab={sideTab}
+                      onTabChange={setSideTab}
+                      onSettings={() => setDialog('settings')}
+                    />
+                  </aside>
+                </div>
+                <section className="timeline-dock" data-testid="timeline-placeholder" aria-label="Timeline dock">
+                  <ConflictBanner store={store} />
+                  <TimelineDock
+                    store={store}
+                    onSplit={split}
+                    onDelete={remove}
+                    onUndo={() => void store.getState().undo()}
+                    onRedo={() => void store.getState().redo()}
+                    onAddTitle={addTitle}
+                    onImportMedia={importMedia}
+                    onAssetDrop={(asset, trackId, start) => requestMedia(asset, { trackId, start })}
+                  />
+                </section>
+              </>
+            )}
           </main>
           <StatusBar
             left={

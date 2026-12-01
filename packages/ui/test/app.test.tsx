@@ -28,7 +28,10 @@ function projectPayload() {
 
 function client(): StudioApi {
   return {
-    get: async () => projectPayload(),
+    get: async (path: string) =>
+      path === 'api/plugin-catalog'
+        ? { catalog: { repository: 'Rehan-nawroz/mintdit-plugins', commit: '0'.repeat(40), fetchedAt: new Date(0).toISOString(), stale: false, offline: false, plugins: [] }, installed: [] }
+        : projectPayload(),
     post: async () => projectPayload(),
     del: async () => undefined,
     sse: () => () => {},
@@ -45,6 +48,7 @@ describe('App routes', () => {
     expect(parseHash('#/')).toEqual({ name: 'home' });
     expect(parseHash('#/p/trip%202')).toEqual({ name: 'project', dir: 'trip 2' });
     expect(parseHash('#/settings')).toEqual({ name: 'settings' });
+    expect(parseHash('#/plugins')).toEqual({ name: 'plugins' });
     expect(parseHash('#/elsewhere')).toEqual({ name: 'home' });
   });
 
@@ -64,7 +68,7 @@ describe('App routes', () => {
     expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
   });
 
-  it('switches the left workspace between media and plugins', async () => {
+  it('opens the plugin workspace in the editor and returns to the film', async () => {
     window.location.hash = '#/p/trip';
     render(<App client={client()} />);
     await screen.findAllByText('Trip');
@@ -76,8 +80,11 @@ describe('App routes', () => {
     expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
     expect(screen.getByLabelText('Search plugins')).toBeInTheDocument();
     expect(screen.queryByLabelText('Media pool')).not.toBeInTheDocument();
-    expect(await screen.findByText(/no plugins yet/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Plugins' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText(/no plugins in this view/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /back to film/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('stage-placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-placeholder')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Media' }));
     expect(await screen.findByLabelText('Media pool')).toBeInTheDocument();
@@ -91,6 +98,14 @@ describe('App routes', () => {
     await screen.findAllByText('Trip');
     expect(screen.getByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows the plugin library at the plugin route', async () => {
+    window.location.hash = '#/plugins';
+    render(<App client={client()} />);
+    expect(await screen.findByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search plugins')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '#/');
   });
 
   it('shows provider settings at the settings route', async () => {

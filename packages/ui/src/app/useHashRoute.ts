@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 
-export type Route = { name: 'home' } | { name: 'settings' } | { name: 'project'; dir: string };
+export type Route = { name: 'home' } | { name: 'settings' } | { name: 'plugins' } | { name: 'project'; dir: string };
 
-/** `#/p/<dir>` is the only deep route; anything else is the project home. */
+/** `#/p/<dir>` opens a film; unknown hashes open the project home. */
 export function parseHash(hash: string): Route {
   if (hash === '#/settings' || hash === '#/settings/') return { name: 'settings' };
+  if (hash === '#/plugins' || hash === '#/plugins/') return { name: 'plugins' };
   const match = /^#\/p\/([^/?#]+)\/?$/.exec(hash);
   if (match === null) return { name: 'home' };
   try {
