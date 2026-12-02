@@ -6,7 +6,7 @@ import { startStudio, type StudioHandle, type StartOptions } from '../src/start.
 
 export type Boot = { root: string; studio: StudioHandle; cookie: string };
 
-type BootOptions = Pick<StartOptions, 'uiDir' | 'providerFactory' | 'speech' | 'pluginCatalog'>;
+type BootOptions = Pick<StartOptions, 'uiDir' | 'providerFactory' | 'speech' | 'pluginCatalog' | 'cloudProviders'>;
 
 /** Start one Studio on an ephemeral port and log in the way the launch URL does. */
 export async function boot(options: BootOptions = {}): Promise<Boot> {
