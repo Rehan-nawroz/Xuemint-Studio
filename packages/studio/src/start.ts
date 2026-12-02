@@ -37,6 +37,7 @@ import { importLibraryItem, readLibrary, serveLibraryItem } from './library.js';
 import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
 import { sendTaskEvents } from './routes/tasks.js';
 import { readBoard, writeBoard } from './routes/board.js';
+import { saveBrowserReference } from './routes/browser.js';
 import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
@@ -360,6 +361,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   router.add('PUT', '/api/projects/:dir/board', async ({ res, params, body }) => {
     const store = await openStore(params.dir!);
     sendJson(res, 200, await writeBoard(store, await body()));
+  });
+  router.add('POST', '/api/projects/:dir/browser/reference', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 201, await saveBrowserReference(store, projectDirPath(root, params.dir!), await body()));
   });
   router.add('GET', '/api/projects/:dir/film', async ({ res, params }) => {
     const store = await openStore(params.dir!);
