@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { session, WebContentsView, type BrowserWindow, type Session, type WebContents } from 'electron';
+import { faviconDataUrl, MAX_FAVICON_BYTES } from './favicon.js';
 import { browserTitle, clampBrowserBounds, MAX_BROWSER_TABS, normalizeBrowserUrl, type BrowserBounds } from './policy.js';
 
 export type BrowserTabView = {
@@ -19,7 +20,7 @@ export type BrowserSnapshot = {
   visible: boolean;
 };
 
-type Tab = BrowserTabView & { view: WebContentsView; slot: number };
+type Tab = BrowserTabView & { view: WebContentsView; slot: number; faviconSeq: number };
 
 /**
  * Owns every native browser view for one window. Pages run sandboxed with no preload or
@@ -46,7 +47,7 @@ export class BrowserController {
 
   snapshot(): BrowserSnapshot {
     return {
-      tabs: this.tabs.map(({ view: _view, slot: _slot, ...tab }) => tab),
+      tabs: this.tabs.map(({ view: _view, slot: _slot, faviconSeq: _seq, ...tab }) => tab),
       activeTabId: this.activeTabId,
       visible: this.visible,
     };
@@ -110,6 +111,7 @@ export class BrowserController {
       error: null,
       view,
       slot,
+      faviconSeq: 0,
     };
     this.tabs.push(tab);
     this.win.contentView.addChildView(view);
@@ -130,12 +132,16 @@ export class BrowserController {
     });
     contents.on('page-favicon-updated', (_event, favicons) => {
       const candidate = favicons.find((icon) => icon.startsWith('https://') || icon.startsWith('http://'));
-      tab.favicon = candidate ?? null;
+      tab.favicon = null;
+      tab.faviconSeq += 1;
+      if (candidate !== undefined) void this.loadFavicon(tab, candidate, tab.faviconSeq);
       this.refresh(tab);
     });
     contents.on('did-start-loading', () => {
       tab.loading = true;
       tab.error = null;
+      tab.favicon = null;
+      tab.faviconSeq += 1;
       this.refresh(tab);
     });
     contents.on('did-stop-loading', () => {
@@ -189,9 +195,53 @@ export class BrowserController {
     });
   }
 
+  /** Fetch the icon through the tab's own isolated session, never through the Studio page. */
+  private async loadFavicon(tab: Tab, raw: string, seq: number): Promise<void> {
+    try {
+      const url = new URL(raw);
+      if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username !== '' || url.password !== '') return;
+      const response = await tab.view.webContents.session.fetch(url.toString(), {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'follow',
+      });
+      if (!response.ok) return;
+      const declared = Number(response.headers.get('content-length') ?? '0');
+      if (Number.isFinite(declared) && declared > MAX_FAVICON_BYTES) return;
+      const stream = response.body;
+      if (stream === null) return;
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_FAVICON_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return;
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let at = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, at);
+        at += chunk.byteLength;
+      }
+      const dataUrl = faviconDataUrl(bytes);
+      if (dataUrl === null || seq !== tab.faviconSeq || !this.tabs.includes(tab)) return;
+      tab.favicon = dataUrl;
+      this.refresh(tab);
+    } catch {
+      /* A missing or slow icon falls back to the globe; the page stays usable. */
+    }
+  }
+
   private load(tab: Tab, url: string): void {
     tab.url = url;
     tab.error = null;
+    tab.favicon = null;
+    tab.faviconSeq += 1;
     void tab.view.webContents.loadURL(url).catch((error: unknown) => {
       if (tab.error === null) this.fail(tab, error instanceof Error ? error.message : 'The page could not load.');
     });
