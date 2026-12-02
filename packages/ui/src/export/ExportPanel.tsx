@@ -7,11 +7,6 @@ import { useJob } from './useJob.js';
 import { Button } from '../components/Button.js';
 import { VoiceDialog } from './VoiceDialog.js';
 
-declare global {
-  interface Window {
-    mintdit?: { reveal(path: string): void };
-  }
-}
 
 export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
   const project = useStore(store, (state) => state.project);
