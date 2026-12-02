@@ -40,6 +40,10 @@ export class BrowserController {
     return this.tabs.length;
   }
 
+  state(): BrowserSnapshot {
+    return this.snapshot();
+  }
+
   snapshot(): BrowserSnapshot {
     return {
       tabs: this.tabs.map(({ view: _view, slot: _slot, ...tab }) => tab),
