@@ -15,6 +15,7 @@ import {
   type OpenDialogReturnValue,
 } from 'electron';
 import { startStudio, type StudioHandle } from '@mintdit/studio';
+import { BrowserController } from './browser/controller.js';
 import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
 import { studioRoot, studioUiDir } from './paths.js';
@@ -27,10 +28,17 @@ const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 let studio: StudioHandle | null = null;
 let studioOrigin = '';
 let mainWindow: BrowserWindow | null = null;
+let browser: BrowserController | null = null;
 let started = false;
 let quitting = false;
 
 app.setName('Mintdit Studio');
+
+/* Reference pages never get to bypass a certificate error. */
+app.on('certificate-error', (event, _contents, _url, _error, _certificate, callback) => {
+  event.preventDefault();
+  callback(false);
+});
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -65,6 +73,17 @@ function stringArg(value: unknown, label: string): string {
     throw new TypeError(`${label} must be a non-empty string.`);
   }
   return value;
+}
+
+function browserTab(value: unknown): string {
+  const tabId = stringArg(value, 'A browser tab');
+  if (tabId.length > 80) throw new TypeError('A browser tab id is too long.');
+  return tabId;
+}
+
+function activeBrowser(): BrowserController {
+  if (browser === null) throw new Error('The browser is not available yet.');
+  return browser;
 }
 
 function windowStateFile(): string {
@@ -134,6 +153,57 @@ function registerIpc(root: string, origin: string): void {
     assertCaller(event);
     return app.getVersion();
   });
+
+  ipcMain.handle('mintdit:browser-create', (event, raw: unknown) => {
+    assertCaller(event);
+    if (raw !== undefined) return activeBrowser().create(stringArg(raw, 'A web address'));
+    return activeBrowser().create();
+  });
+  ipcMain.handle('mintdit:browser-close', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().close(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-select', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().select(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-navigate', (event, rawTab: unknown, rawUrl: unknown) => {
+    assertCaller(event);
+    return activeBrowser().navigate(browserTab(rawTab), stringArg(rawUrl, 'A web address'));
+  });
+  ipcMain.handle('mintdit:browser-back', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().back(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-forward', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().forward(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-reload', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().reload(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-stop', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().stop(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-bounds', (event, raw: unknown) => {
+    assertCaller(event);
+    activeBrowser().setBounds(raw);
+  });
+  ipcMain.handle('mintdit:browser-visible', (event, raw: unknown) => {
+    assertCaller(event);
+    if (typeof raw !== 'boolean') throw new TypeError('Browser visibility must be a boolean.');
+    activeBrowser().setVisible(raw);
+  });
+  ipcMain.handle('mintdit:browser-capture', (event, raw: unknown) => {
+    assertCaller(event);
+    return activeBrowser().capture(browserTab(raw));
+  });
+  ipcMain.handle('mintdit:browser-clear', async (event) => {
+    assertCaller(event);
+    await activeBrowser().clearData();
+  });
 }
 
 async function createWindow(): Promise<void> {
@@ -156,6 +226,9 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = win;
+  browser = new BrowserController(win, (snapshot) => {
+    if (!win.isDestroyed()) win.webContents.send('mintdit:browser-event', snapshot);
+  });
 
   win.once('ready-to-show', () => win.show());
   win.on('close', () => {
@@ -166,6 +239,8 @@ async function createWindow(): Promise<void> {
     }
   });
   win.on('closed', () => {
+    browser?.dispose();
+    browser = null;
     if (mainWindow === win) mainWindow = null;
   });
 
