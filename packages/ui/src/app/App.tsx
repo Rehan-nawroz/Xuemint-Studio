@@ -149,6 +149,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const canPaste = project !== null && clipboard !== null && pasteTrackFor(project, clipboard.trackId, clipboard.clip) !== undefined;
   const canCloseGap = project !== null && clip !== undefined && !locked && closeGapOps(project, clip.id).length > 0;
   const clips = project?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
+  const overlayOpen = dialog !== null || help !== null || pendingMedia !== null;
 
   function currentSelection(): { clip: Clip; trackId: string } | null {
     const state = store.getState();
@@ -744,6 +745,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                       store={store}
                       dir={dir}
                       tab={sideTab}
+                      client={client}
+                      overlayOpen={overlayOpen}
                       onTabChange={setSideTab}
                       onSettings={() => setDialog('settings')}
                     />
