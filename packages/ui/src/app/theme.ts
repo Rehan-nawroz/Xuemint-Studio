@@ -7,12 +7,31 @@ export const DEFAULT_THEME: Theme = 'dark';
 const listeners = new Set<() => void>();
 let current: Theme | null = null;
 
+function readThemeCookie(): Theme | null {
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)mintdit\.theme=(dark|light)(?:;|$)/);
+    return match?.[1] === 'light' || match?.[1] === 'dark' ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
 export function readStoredTheme(): Theme | null {
+  const cookie = readThemeCookie();
+  if (cookie !== null) return cookie;
   try {
     const value = window.localStorage.getItem(THEME_KEY);
     return value === 'light' || value === 'dark' ? value : null;
   } catch {
     return null;
+  }
+}
+
+function writeThemeCookie(theme: Theme): void {
+  try {
+    document.cookie = `${THEME_KEY}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    // A blocked cookie API should not stop the theme from switching.
   }
 }
 
@@ -42,6 +61,7 @@ export function setTheme(theme: Theme, persist = true): void {
   current = theme;
   apply(theme);
   if (persist) {
+    writeThemeCookie(theme);
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
