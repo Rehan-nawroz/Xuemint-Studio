@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createBoard } from '@mintdit/schema';
 import { createEditorStore } from '../src/store/editor.js';
@@ -68,6 +68,45 @@ it('adds media handed over from the media workspace once', async () => {
   expect(screen.getAllByRole('group', { name: /asset node/i })).toHaveLength(1);
   expect(used).toHaveBeenCalled();
 });
+
+it('keeps undo history after dragging a node', async () => {
+ const board = createBoard();
+ board.nodes.push({ id: 'nod_note', kind: 'note', x: 30, y: 30, w: 240, h: 160, text: 'Move me', color: 'neutral' });
+ const client = { get: async () => board, put: async () => board, del: async () => undefined, sse: () => () => {} } as StudioApi;
+ const store = createEditorStore(client);
+ store.setState({ status: 'ready', project: makeProject() });
+ render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+ const node = await screen.findByRole('group', { name: /note node/i });
+ const stage = document.querySelector('.canvas-stage');
+ expect(stage).not.toBeNull();
+ fireEvent.pointerDown(node, { button: 0, clientX: 40, clientY: 40, pointerId: 1 });
+ fireEvent.pointerMove(stage!, { clientX: 90, clientY: 80, pointerId: 1 });
+ fireEvent.pointerMove(stage!, { clientX: 140, clientY: 120, pointerId: 1 });
+ fireEvent.pointerUp(stage!, { clientX: 140, clientY: 120, pointerId: 1 });
+ await waitFor(() => expect(node.style.left).toBe('130px'));
+ await userEvent.setup().click(screen.getByRole('button', { name: 'Undo board' }));
+ await waitFor(() => expect(node.style.left).toBe('30px'));
+ });
+
+ it('keeps undo history after resizing a node', async () => {
+ const board = createBoard();
+ board.nodes.push({ id: 'nod_note', kind: 'note', x: 30, y: 30, w: 240, h: 160, text: 'Resize me', color: 'neutral' });
+ const client = { get: async () => board, put: async () => board, del: async () => undefined, sse: () => () => {} } as StudioApi;
+ const store = createEditorStore(client);
+ store.setState({ status: 'ready', project: makeProject() });
+ render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+ const node = await screen.findByRole('group', { name: /note node/i });
+ const handle = node.querySelector('.canvas-node__resize');
+ const stage = document.querySelector('.canvas-stage');
+ expect(handle).not.toBeNull();
+ expect(stage).not.toBeNull();
+ fireEvent.pointerDown(handle!, { button: 0, clientX: 250, clientY: 180, pointerId: 1 });
+ fireEvent.pointerMove(stage!, { clientX: 290, clientY: 200, pointerId: 1 });
+ fireEvent.pointerUp(stage!, { clientX: 290, clientY: 200, pointerId: 1 });
+ await waitFor(() => expect(node.style.width).toBe('280px'));
+ await userEvent.setup().click(screen.getByRole('button', { name: 'Undo board' }));
+ await waitFor(() => expect(node.style.width).toBe('240px'));
+ });
 
 it('reopens the saved board', async () => {
   let current = createBoard();
