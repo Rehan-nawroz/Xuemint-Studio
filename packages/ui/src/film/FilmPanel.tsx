@@ -21,11 +21,6 @@ type FilmSummary = {
   issues: Array<{ kind: string; message: string }>;
 };
 
-declare global {
-  interface Window {
-    mintdit?: { reveal(path: string): void };
-  }
-}
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
