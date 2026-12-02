@@ -5,6 +5,8 @@ directories:
   output: release
   buildResources: build
 asar: true
+asarUnpack:
+  - node_modules/@mintdit/studio/library/**
 npmRebuild: false
 files:
   - dist/**/*
