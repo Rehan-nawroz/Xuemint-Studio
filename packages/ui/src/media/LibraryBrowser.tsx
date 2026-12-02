@@ -117,10 +117,19 @@ export function LibraryBrowser({
               className="library__card"
               aria-pressed={selected === item.id}
               aria-label={`Preview ${item.name}`}
-              onClick={() => setSelected(item.id)}
+              onClick={() => setSelected((current) => (current === item.id ? null : item.id))}
             >
               {item.kind === 'audio' ? (
                 <span className="library__sound"><Icon name="music" size={22} /></span>
+              ) : item.kind === 'video' ? (
+                <video
+                  className="library__clip"
+                  src={`api/library/${item.id}/file`}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-hidden="true"
+                />
               ) : (
                 <img src={`api/library/${item.id}/file`} alt="" loading="lazy" />
               )}
@@ -132,6 +141,9 @@ export function LibraryBrowser({
       )}
       {chosen === null ? null : (
         <aside className="library__detail" aria-label={`${chosen.name} details`}>
+          <button type="button" className="library__close" aria-label="Close preview" onClick={() => setSelected(null)}>
+            <Icon name="close" size={12} />
+          </button>
           <div className="library__preview">
             {chosen.kind === 'image' ? (
               <img src={`api/library/${chosen.id}/file`} alt={chosen.name} />
