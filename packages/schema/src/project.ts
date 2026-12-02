@@ -153,7 +153,7 @@ export const TrackSchema = z
   .strict();
 
 /** Where an asset came from, so a project carries its own provenance. */
-export const AssetOriginSchema = z.enum(['local', 'library', 'url', 'stock', 'generated', 'browser']);
+export const AssetOriginSchema = z.enum(['local', 'library', 'url', 'stock', 'cloud', 'generated', 'browser']);
 
 export type AssetOrigin = z.infer<typeof AssetOriginSchema>;
 
