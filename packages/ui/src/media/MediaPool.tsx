@@ -6,6 +6,7 @@ import type { EditorState } from '../store/editor.js';
 import type { StudioApi } from '../api/client.js';
 import { AssetCard } from './AssetCard.js';
 import { Icon } from '../components/Icon.js';
+import { CloudBrowser } from './CloudBrowser.js';
 import { LibraryBrowser } from './LibraryBrowser.js';
 import { StockBrowser } from './StockBrowser.js';
 import { useUpload, type UploadFile } from './useUpload.js';
@@ -220,7 +221,10 @@ export function MediaPool({
       ) : client === undefined ? (
         <p className="media-pool__empty">Connected sources are unavailable.</p>
       ) : (
-        <StockBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
+        <div className="media-pool__connected">
+          <CloudBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
+          <StockBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
+        </div>
       )}
     </section>
   );
