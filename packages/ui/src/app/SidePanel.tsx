@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import type { StudioApi } from '../api/client.js';
 import type { EditorState } from '../store/editor.js';
 import { Inspector } from '../inspector/Inspector.js';
 import { CaptionsPanel } from '../captions/CaptionsPanel.js';
@@ -25,12 +26,16 @@ export function SidePanel({
   store,
   dir,
   tab,
+  client,
+  overlayOpen = false,
   onTabChange,
   onSettings,
 }: {
   store: StoreApi<EditorState>;
   dir: string;
   tab: SideTab;
+  client: StudioApi;
+  overlayOpen?: boolean;
   onTabChange: (tab: SideTab) => void;
   onSettings?: () => void;
 }) {
@@ -66,7 +71,7 @@ export function SidePanel({
           <FilmPanel store={store} dir={dir} />
         </div>
         <div className="side-panel__pane" hidden={tab !== 'browser'}>
-          <BrowserPanel />
+          <BrowserPanel dir={dir} client={client} active={tab === 'browser' && !overlayOpen} />
         </div>
         <div className="side-panel__pane" hidden={tab !== 'chat'}>
           <ChatPanel dir={dir} />
