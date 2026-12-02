@@ -317,9 +317,11 @@ export function CanvasWorkspace({
   }
 
   function endPointer(): void {
-    if (drag.current?.moved === true) setPast((items) => [...items.slice(-49), drag.current!.board]);
-    if (resize.current?.moved === true) setPast((items) => [...items.slice(-49), resize.current!.board]);
-    if (drag.current?.moved === true || resize.current?.moved === true) setFuture([]);
+    const finishedDrag = drag.current;
+ if (finishedDrag?.moved === true) setPast((items) => [...items.slice(-49), finishedDrag.board]);
+    const finishedResize = resize.current;
+ if (finishedResize?.moved === true) setPast((items) => [...items.slice(-49), finishedResize.board]);
+    if (finishedDrag?.moved === true || finishedResize?.moved === true) setFuture([]);
     drag.current = null;
     resize.current = null;
     pan.current = null;
