@@ -135,10 +135,11 @@ export function MediaPool({
             <button
               type="button"
               className="media-pool__batch"
+              aria-label={`Add selected (${selected.size})`}
               disabled={uploading || selected.size === 0}
               onClick={addSelected}
             >
-              Add selected ({selected.size})
+              Add ({selected.size})
             </button>
             <label className="media-pool__upload">
               <Icon name="import" size={13} />
