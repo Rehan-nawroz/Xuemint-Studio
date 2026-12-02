@@ -20,6 +20,7 @@ export type BrowserSnapshot = {
 };
 
 export type BrowserBridge = {
+  state(): Promise<BrowserSnapshot>;
   create(url?: string): Promise<string>;
   close(tabId: string): Promise<void>;
   select(tabId: string): Promise<void>;
