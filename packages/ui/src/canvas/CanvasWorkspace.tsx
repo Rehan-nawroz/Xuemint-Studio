@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type {
+  ChangeEvent as ReactChangeEvent,
+  FocusEvent as ReactFocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@mintdit/schema';
@@ -15,6 +20,18 @@ type Viewport = { x: number; y: number; zoom: number };
 type Drag = { id: string; board: Board; startX: number; startY: number; x: number; y: number; moved: boolean };
 type Resize = { id: string; board: Board; startX: number; startY: number; w: number; h: number; moved: boolean };
 type Pan = { startX: number; startY: number; x: number; y: number };
+
+/** The one field each card kind edits in place on double-click. */
+const EDIT_FIELDS = { note: 'text', asset: 'caption', image: 'caption', voice: 'caption', link: 'title', shot: 'title' } as const;
+
+function primaryText(node: BoardNode): string {
+  switch (node.kind) {
+    case 'note': return node.text;
+    case 'link':
+    case 'shot': return node.title;
+    default: return node.caption;
+  }
+}
 
 export function CanvasWorkspace({
   store,
@@ -33,6 +50,7 @@ export function CanvasWorkspace({
   const project = useStore(store, (state) => state.project);
   const [board, setBoard] = useState<Board | null>(null);
   const [selected, setSelected] = useState<Selection>(null);
+  const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [wiring, setWiring] = useState(false);
   const [wireFrom, setWireFrom] = useState<string | null>(null);
   const [viewport, setViewport] = useState<Viewport>({ x: 40, y: 40, zoom: 1 });
@@ -57,6 +75,7 @@ export function CanvasWorkspace({
   const dirty = useRef(false);
   const savingRef = useRef(false);
   const boardRef = useRef<Board | null>(null);
+  const editingRef = useRef<{ id: string; value: string } | null>(null);
   const lastSeed = useRef(0);
   const pendingGeneration = useRef<{ nodeId: string; kind: 'image' | 'voice' } | null>(null);
 
@@ -271,12 +290,66 @@ export function CanvasWorkspace({
 
   function removeSelected(): void {
     if (selected === null) return;
+    editingRef.current = null;
+    setEditing(null);
     mutate((current) => selected.kind === 'node' ? removeNode(current, selected.id) : removeEdge(current, selected.id));
     setSelected(null);
   }
 
+  function startEdit(node: BoardNode): void {
+    if (wiring) return;
+    const session = { id: node.id, value: primaryText(node) };
+    editingRef.current = session;
+    setEditing(session);
+    setSelected({ kind: 'node', id: node.id });
+  }
+
+  function commitEdit(): void {
+    const session = editingRef.current;
+    editingRef.current = null;
+    setEditing(null);
+    if (session === null) return;
+    const node = boardRef.current?.nodes.find((candidate) => candidate.id === session.id);
+    if (node === undefined || primaryText(node) === session.value) return;
+    mutate((current) => editNode(current, session.id, { [EDIT_FIELDS[node.kind]]: session.value }));
+  }
+
+  function onEditKey(event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      editingRef.current = null;
+      setEditing(null);
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      commitEdit();
+    }
+  }
+
+  function editControl(node: BoardNode) {
+    const shared = {
+      value: editing?.value ?? '',
+      'aria-label': `Edit ${node.kind} text`,
+      autoFocus: true,
+      onFocus: (event: ReactFocusEvent<HTMLInputElement | HTMLTextAreaElement>) => event.target.select(),
+      onChange: (event: ReactChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        const session = editingRef.current;
+        if (session === null) return;
+        const next = { ...session, value: event.target.value };
+        editingRef.current = next;
+        setEditing(next);
+      },
+      onBlur: commitEdit,
+      onKeyDown: onEditKey,
+      onPointerDown: (event: ReactPointerEvent<HTMLInputElement | HTMLTextAreaElement>) => event.stopPropagation(),
+    };
+    return node.kind === 'note'
+      ? <textarea {...shared} className="canvas-node__edit canvas-node__edit--area" />
+      : <input {...shared} type="text" className="canvas-node__edit" />;
+  }
+
   function startDrag(event: ReactPointerEvent<HTMLDivElement>, node: BoardNode): void {
     if (event.button !== 0 || board === null) return;
+    if (editingRef.current?.id === node.id) return;
     event.stopPropagation();
     chooseNode(node.id);
     if (wiring) return;
@@ -455,40 +528,25 @@ export function CanvasWorkspace({
 
   return (
     <div className="canvas-workspace">
-      <header className="canvas-toolbar">
-        <strong>Canvas</strong>
-        <Button onClick={createNote}>Add note</Button>
-        <Button onClick={() => setPicking(true)} aria-expanded={picking}>Add media</Button>
-        <Button onClick={createLink}>Add link</Button>
-        <Button onClick={createShot}>Add shot</Button>
-        <Button onClick={() => openGeneration('image')} disabled={job !== null}>Generate image</Button>
-        <Button onClick={() => openGeneration('voice')} disabled={job !== null}>Generate voice</Button>
-        <Button onClick={() => { setWiring(!wiring); setWireFrom(null); }} aria-pressed={wiring}>
-          {wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
-        </Button>
-        <span className="canvas-toolbar__spacer" />
-        <Button onClick={undo} disabled={past.length === 0} aria-label="Undo board">Undo</Button>
-        <Button onClick={redo} disabled={future.length === 0} aria-label="Redo board">Redo</Button>
-        <Button onClick={removeSelected} disabled={selected === null}>Delete</Button>
-        <Button onClick={() => zoomBy(0.9)} aria-label="Zoom out">−</Button>
-        <span className="canvas-toolbar__zoom">{Math.round(viewport.zoom * 100)}%</span>
-        <Button onClick={() => zoomBy(1.1)} aria-label="Zoom in">+</Button>
-        <Button onClick={fit}>Fit</Button>
-        <span className="canvas-toolbar__status">{conflict ? 'Out of date' : saving ? 'Saving…' : 'Saved'}</span>
-      </header>
-      {conflict ? (
-        <div className="canvas-banner" role="alert">
-          <span>The board changed in another window. Reload to keep both versions safe.</span>
-          <Button onClick={reload}>Reload</Button>
+      <div className="canvas-body">
+        <div className="canvas-notices">
+          {conflict ? (
+            <div className="canvas-banner" role="alert">
+              <span>The board changed in another window. Reload to keep both versions safe.</span>
+              <Button onClick={reload}>Reload</Button>
+            </div>
+          ) : null}
+          {job === null ? null : (
+            <div className="canvas-job" role="status">
+              <span>{job.message}</span>
+              {job.kind === 'image' ? <Button onClick={() => void task.cancel()}>Cancel generation</Button> : null}
+            </div>
+          )}
+          {error === null ? null : <p className="canvas-error" role="alert">{error}</p>}
+          {wiring ? (
+            <p className="canvas-hint" role="status">{wireFrom === null ? 'Pick a source node to connect from.' : 'Pick a target node to connect to.'}</p>
+          ) : null}
         </div>
-      ) : null}
-      {job === null ? null : (
-        <div className="canvas-job" role="status">
-          <span>{job.message}</span>
-          {job.kind === 'image' ? <Button onClick={() => void task.cancel()}>Cancel generation</Button> : null}
-        </div>
-      )}
-      {error === null ? null : <p className="canvas-error" role="alert">{error}</p>}
       {picking ? (
         <div className="canvas-picker" role="dialog" aria-label="Add media to the canvas">
           <header className="canvas-picker__head">
@@ -552,7 +610,6 @@ export function CanvasWorkspace({
           )}
         </div>
       )}
-      <div className="canvas-body">
         <div
           ref={stage}
           className={`canvas-stage${wiring ? ' canvas-stage--wire' : ''}`}
@@ -599,9 +656,10 @@ export function CanvasWorkspace({
               return (
                 <div
                   key={node.id}
-                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}`}
+                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}${editing?.id === node.id ? ' canvas-node--editing' : ''}`}
                   style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   onPointerDown={(event) => startDrag(event, node)}
+                  onDoubleClick={(event) => { event.stopPropagation(); startEdit(node); }}
                   role="group"
                   aria-label={`${node.kind} node`}
                 >
@@ -611,37 +669,37 @@ export function CanvasWorkspace({
                     {(node.kind === 'image' || node.kind === 'voice') && node.assetId === null ? <em className="canvas-node__pending">Not generated</em> : null}
                     {missing ? <em className="canvas-node__missing">Missing media</em> : null}
                   </header>
-                  {node.kind === 'note' ? <p>{node.text}</p> : null}
+                  {node.kind === 'note' ? (editing?.id === node.id ? editControl(node) : <p>{node.text}</p>) : null}
                   {node.kind === 'asset' ? (
                     <div className="canvas-node__asset">
-                      <strong>{node.caption || node.assetId}</strong>
+                      {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.assetId}</strong>}
                       <span>{missing ? 'The media file is no longer in this project.' : asset?.path}</span>
                     </div>
                   ) : null}
                   {node.kind === 'image' ? (
                     <div className="canvas-node__image">
                       {asset !== undefined && node.assetId !== null ? <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + node.assetId + '/thumb'} alt="" loading="lazy" /> : null}
-                      <strong>{node.caption || node.prompt}</strong>
+                      {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.prompt}</strong>}
                       <span>{node.size}</span>
                     </div>
                   ) : null}
                   {node.kind === 'voice' ? (
                     <div className="canvas-node__voice">
                       <Icon name="volume" size={20} />
-                      <strong>{node.caption || node.text}</strong>
+                      {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.text}</strong>}
                       <span>{asset?.path ?? 'No audio yet'}</span>
                     </div>
                   ) : null}
                   {node.kind === 'link' ? (
                     <div className="canvas-node__link">
-                      <strong>{node.title || node.url}</strong>
+                      {editing?.id === node.id ? editControl(node) : <strong>{node.title || node.url}</strong>}
                       <span>{node.url}</span>
                       {node.description === '' ? null : <p>{node.description}</p>}
                     </div>
                   ) : null}
                   {node.kind === 'shot' ? (
                     <div className="canvas-node__shot">
-                      <strong>{node.title}</strong>
+                      {editing?.id === node.id ? editControl(node) : <strong>{node.title}</strong>}
                       <span className={`canvas-status canvas-status--${node.status}`}>{node.status}</span>
                       {node.description === '' ? null : <p>{node.description}</p>}
                     </div>
@@ -656,15 +714,71 @@ export function CanvasWorkspace({
               <h2>Start with a thought</h2>
               <p>Add notes, media, links and shots, then wire them into a plan.</p>
               <div>
-                <Button onClick={createNote}>Add note</Button>
+                <Button variant="primary" onClick={createNote}>Add note</Button>
                 <Button onClick={createShot}>Add shot</Button>
               </div>
             </div>
           ) : null}
         </div>
+        <div className="canvas-rail" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+          <button type="button" className="canvas-rail__button" aria-label="Add note" title="Add note" onClick={createNote}>
+            <Icon name="text" size={16} />
+          </button>
+          <button type="button" className="canvas-rail__button" aria-label="Add media" title="Add media" aria-expanded={picking} onClick={() => setPicking(true)}>
+            <Icon name="film" size={16} />
+          </button>
+          <button type="button" className="canvas-rail__button" aria-label="Add link" title="Add link" onClick={createLink}>
+            <Icon name="globe" size={16} />
+          </button>
+          <button type="button" className="canvas-rail__button" aria-label="Add shot" title="Add shot" onClick={createShot}>
+            <Icon name="snapshot" size={16} />
+          </button>
+          <span className="canvas-rail__divider" aria-hidden="true" />
+          <button type="button" className="canvas-rail__button" aria-label="Generate image" title="Generate image" disabled={job !== null} onClick={() => openGeneration('image')}>
+            <Icon name="image" size={16} />
+          </button>
+          <button type="button" className="canvas-rail__button" aria-label="Generate voice" title="Generate voice" disabled={job !== null} onClick={() => openGeneration('voice')}>
+            <Icon name="volume" size={16} />
+          </button>
+          <button
+            type="button"
+            className="canvas-rail__button"
+            aria-label={wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
+            title={wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
+            aria-pressed={wiring}
+            onClick={() => { setWiring(!wiring); setWireFrom(null); }}
+          >
+            <Icon name="wire" size={16} />
+          </button>
+          <span className="canvas-rail__divider" aria-hidden="true" />
+          <button type="button" className="canvas-rail__button canvas-rail__button--danger" aria-label="Delete" title="Delete selection" disabled={selected === null} onClick={removeSelected}>
+            <Icon name="trash" size={16} />
+          </button>
+        </div>
+        <div className="canvas-dock">
+          <div className="canvas-dock__group">
+            <button type="button" className="canvas-dock__button" onClick={undo} disabled={past.length === 0} aria-label="Undo board" title="Undo (Ctrl Z)">
+              <Icon name="undo" size={14} />
+            </button>
+            <button type="button" className="canvas-dock__button" onClick={redo} disabled={future.length === 0} aria-label="Redo board" title="Redo (Ctrl Shift Z)">
+              <Icon name="redo" size={14} />
+            </button>
+          </div>
+          <div className="canvas-dock__group">
+            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(0.9)} aria-label="Zoom out" title="Zoom out">
+              <Icon name="minus" size={14} />
+            </button>
+            <span className="canvas-dock__zoom">{Math.round(viewport.zoom * 100)}%</span>
+            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(1.1)} aria-label="Zoom in" title="Zoom in">
+              <Icon name="plus" size={14} />
+            </button>
+            <button type="button" className="canvas-dock__fit" onClick={fit} title="Fit board to view">Fit</button>
+          </div>
+          <span className="canvas-dock__status">{conflict ? 'Out of date' : saving ? 'Saving…' : 'Saved'}</span>
+        </div>
         <aside className="canvas-inspector" aria-label="Canvas inspector">
           <h3>Inspector</h3>
-          {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">Select a node or wire.</p> : null}
+          {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">Select a node or wire. Double-click a card to edit its text in place.</p> : null}
           {selectedNode?.kind === 'note' ? (
             <>
               <label>Text<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>

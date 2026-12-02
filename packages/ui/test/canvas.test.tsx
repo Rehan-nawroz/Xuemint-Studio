@@ -274,3 +274,48 @@ it('sends an asset node to the timeline', async () => {
   await user.click(screen.getByRole('button', { name: 'Add to timeline' }));
   expect(inserted).toHaveBeenCalledWith(expect.objectContaining({ id: 'ast_v' }));
 });
+
+it('edits a note in place on double click and saves on Enter', async () => {
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_note', kind: 'note', x: 30, y: 30, w: 240, h: 160, text: 'Old words', color: 'neutral' });
+  let saved: { board: { nodes: Array<{ text: string }> } } | null = null;
+  const client = {
+    get: async () => board,
+    put: async (_path: string, body: unknown) => {
+      saved = body as { board: { nodes: Array<{ text: string }> } };
+      return { ...saved.board, revision: 1, updatedAt: new Date().toISOString() };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const node = await screen.findByRole('group', { name: /note node/i });
+  fireEvent.doubleClick(node);
+  const editor = await screen.findByRole('textbox', { name: 'Edit note text' });
+  expect(editor).toHaveValue('Old words');
+  await user.clear(editor);
+  await user.type(editor, 'New words{Enter}');
+  expect(screen.queryByRole('textbox', { name: 'Edit note text' })).not.toBeInTheDocument();
+  expect(within(node).getByText('New words')).toBeInTheDocument();
+  await waitFor(() => expect(saved?.board.nodes[0]?.text).toBe('New words'), { timeout: 2500 });
+});
+
+it('leaves the note untouched when an in-place edit is escaped', async () => {
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_note', kind: 'note', x: 30, y: 30, w: 240, h: 160, text: 'Keep me', color: 'neutral' });
+  const client = { get: async () => board, put: async () => board, del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const node = await screen.findByRole('group', { name: /note node/i });
+  fireEvent.doubleClick(node);
+  const editor = await screen.findByRole('textbox', { name: 'Edit note text' });
+  await user.clear(editor);
+  await user.type(editor, 'Discarded{Escape}');
+  expect(screen.queryByRole('textbox', { name: 'Edit note text' })).not.toBeInTheDocument();
+  expect(within(node).getByText('Keep me')).toBeInTheDocument();
+});
