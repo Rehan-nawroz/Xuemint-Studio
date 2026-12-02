@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProjectStore } from '@mintdit/core';
@@ -9,7 +9,10 @@ import { z } from 'zod';
 import { assertContainedPath } from './net/guard.js';
 import { contentType, parseRange } from './media/serve.js';
 
-export const LIBRARY_DIR = fileURLToPath(new URL('../library', import.meta.url));
+const LIBRARY_ROOT = fileURLToPath(new URL('../library', import.meta.url));
+
+/** Media probes run outside Electron, so packaged library files must live beside the asar. */
+export const LIBRARY_DIR = LIBRARY_ROOT.replace(`${sep}app.asar${sep}`, `${sep}app.asar.unpacked${sep}`);
 
 const LibraryKind = z.enum(['image', 'video', 'audio']);
 const Orientation = z.enum(['landscape', 'portrait', 'square', 'none']);
