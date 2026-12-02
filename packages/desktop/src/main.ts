@@ -154,6 +154,10 @@ function registerIpc(root: string, origin: string): void {
     return app.getVersion();
   });
 
+  ipcMain.handle('mintdit:browser-state', (event) => {
+    assertCaller(event);
+    return activeBrowser().state();
+  });
   ipcMain.handle('mintdit:browser-create', (event, raw: unknown) => {
     assertCaller(event);
     if (raw !== undefined) return activeBrowser().create(stringArg(raw, 'A web address'));
