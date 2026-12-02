@@ -272,7 +272,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
-    const delay = Math.round(clip.start * 1000);
+    const fadeIn = Math.max(clip.fadeIn, incoming?.duration ?? 0);
+ const fadeOut = Math.max(clip.fadeOut, outgoing?.duration ?? 0);
+ const delay = Math.round(clip.start * 1000);
     const span = clip.duration * clip.speed;
     const tempo = atempoChain(clip.speed);
     const chain = [
@@ -280,10 +282,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       'asetpts=PTS-STARTPTS',
       tempo === '' ? null : tempo,
       `volume=${num(clip.volume)}`,
-      outgoing !== null
-        ? `afade=t=out:st=${num(Math.max(clip.duration - outgoing.duration, 0))}:d=${num(outgoing.duration)}`
-        : null,
-      incoming !== null ? `afade=t=in:st=0:d=${num(incoming.duration)}` : null,
+      fadeOut > 0 ? `afade=t=out:st=${num(Math.max(clip.duration - fadeOut, 0))}:d=${num(fadeOut)}` : null,
+ fadeIn > 0 ? `afade=t=in:st=0:d=${num(fadeIn)}` : null,
       `adelay=${delay}|${delay}`,
     ]
       .filter((part): part is string => part !== null)
