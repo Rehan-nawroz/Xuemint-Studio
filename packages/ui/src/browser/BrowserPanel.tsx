@@ -76,7 +76,11 @@ export function BrowserPanel({
         return;
       }
       const rect = node.getBoundingClientRect();
-      if (rect.width < 1 || rect.height < 1) {
+      const clipper = node.closest('.side-panel__content')?.getBoundingClientRect() ?? null;
+      const clippedOut =
+        clipper !== null &&
+        (rect.top < clipper.top - 1 || rect.left < clipper.left - 1 || rect.bottom > clipper.bottom + 1 || rect.right > clipper.right + 1);
+      if (rect.width < 1 || rect.height < 1 || clippedOut) {
         void bridge.setVisible(false).catch(() => undefined);
         return;
       }
