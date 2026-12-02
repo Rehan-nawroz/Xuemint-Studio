@@ -466,6 +466,7 @@
 .canvas-toolbar__zoom { min-width: 40px; color: var(--muted); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
 .canvas-toolbar__status { min-width: 56px; color: var(--muted); font-size: 11px; text-align: right; }
 .canvas-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--warning); background: var(--warning-soft); color: var(--warning-ink); font-size: 11px; }
+.canvas-job { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; }
 .canvas-error { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--danger); color: var(--danger); font-size: 11px; }
 .canvas-picker { position: relative; z-index: 3; display: grid; flex: 0 0 auto; gap: 6px; max-height: 42vh; padding: 8px 10px 10px; overflow: auto; border-bottom: 1px solid var(--accent-line); background: var(--surface-raised); box-shadow: 0 8px 20px rgb(0 0 0 / 18%); }
 .canvas-picker__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -478,6 +479,13 @@
 .canvas-picker__icon { display: grid; place-items: center; color: var(--accent-ink); background: var(--surface); }
 .canvas-picker__item span { overflow: hidden; color: var(--text-soft); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
 .canvas-picker__item em { color: var(--faint); font-size: 9.5px; font-style: normal; text-transform: uppercase; letter-spacing: 0.05em; }
+.canvas-generate { gap: 8px; max-height: 54vh; }
+.canvas-generate label { display: grid; gap: 3px; color: var(--muted); font-size: 11px; }
+.canvas-generate textarea { min-height: 64px; resize: vertical; }
+.canvas-generate__notice { margin: 0; color: var(--warning-ink); font-size: 11px; }
+.canvas-generate__confirm { display: flex !important; grid-template-columns: none; align-items: center; gap: 6px !important; color: var(--text-soft); font-size: 11px; }
+.canvas-generate__confirm input { width: auto; }
+.canvas-generate__actions { display: flex; gap: 6px; }
 .canvas-body { display: flex; flex: 1; min-height: 0; }
 .canvas-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; background-color: var(--surface-sunken); background-image: radial-gradient(circle, var(--line) 1px, transparent 1px); background-size: 22px 22px; }
 .canvas-stage:active { cursor: grabbing; }
@@ -495,8 +503,13 @@
 .canvas-node__head { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
 .canvas-node__head span { flex: 1; }
 .canvas-node__missing { color: var(--danger); font-style: normal; text-transform: none; letter-spacing: 0; }
+.canvas-node__pending { color: var(--warning-ink); font-style: normal; text-transform: none; letter-spacing: 0; }
 .canvas-node p { margin: 0; color: var(--text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-.canvas-node__asset, .canvas-node__link, .canvas-node__shot { display: flex; flex-direction: column; gap: 3px; min-height: 0; font-size: 11px; }
+.canvas-node__asset, .canvas-node__link, .canvas-node__shot, .canvas-node__image, .canvas-node__voice { display: flex; flex-direction: column; gap: 3px; min-height: 0; font-size: 11px; }
+.canvas-node__image img { flex: 1; width: 100%; min-height: 0; border: 1px solid var(--line); border-radius: 2px; background: var(--surface-sunken); object-fit: cover; }
+.canvas-node__image strong, .canvas-node__voice strong { font-size: 12px; overflow-wrap: anywhere; }
+.canvas-node__image span, .canvas-node__voice span { color: var(--muted); overflow-wrap: anywhere; }
+.canvas-node__voice svg { color: var(--accent-ink); }
 .canvas-node__asset strong, .canvas-node__link strong, .canvas-node__shot strong { font-size: 12px; overflow-wrap: anywhere; }
 .canvas-node__asset span, .canvas-node__link span { color: var(--muted); overflow-wrap: anywhere; }
 .canvas-node__shot { align-items: flex-start; }
