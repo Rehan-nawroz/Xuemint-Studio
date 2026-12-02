@@ -159,7 +159,14 @@ export function BrowserPanel({
     setMessage(null);
     setSaved(null);
     try {
-      const screenshot = includeShot ? await bridge.capture(activeTab.id) : null;
+      let screenshot: string | null = null;
+      if (includeShot) {
+        try {
+          screenshot = await bridge.capture(activeTab.id);
+        } catch {
+          screenshot = null;
+        }
+      }
       await client.post(`api/projects/${encodeURIComponent(dir)}/browser/reference`, {
         url: activeTab.url,
         title: activeTab.title,
