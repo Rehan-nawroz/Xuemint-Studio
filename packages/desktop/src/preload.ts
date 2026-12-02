@@ -17,6 +17,7 @@ type BrowserTabView = {
 type BrowserSnapshot = { tabs: BrowserTabView[]; activeTabId: string | null; visible: boolean };
 
 const browser = {
+  state: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('mintdit:browser-state') as Promise<BrowserSnapshot>,
   create: (url?: string): Promise<string> => ipcRenderer.invoke('mintdit:browser-create', url) as Promise<string>,
   close: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-close', tabId) as Promise<void>,
   select: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-select', tabId) as Promise<void>,
