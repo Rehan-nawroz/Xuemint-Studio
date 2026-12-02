@@ -148,6 +148,26 @@ it('saves a page and its screenshot to Canvas', async () => {
   expect(await screen.findByText('Saved to Canvas.')).toBeInTheDocument();
 });
 
+it('still saves the link when a screenshot cannot be captured', async () => {
+  const fakeBridge = fake(oneTab);
+  fakeBridge.calls.capture.mockRejectedValueOnce(new Error('Page is not ready'));
+  window.mintdit = { browser: fakeBridge.bridge, openExternal: vi.fn() };
+  const post = vi.fn(async () => undefined);
+  render(<BrowserPanel dir="trip" client={{ post } as unknown as StudioApi} />);
+
+  const user = userEvent.setup();
+  await screen.findByLabelText('Address');
+  await user.click(screen.getByRole('button', { name: 'Save reference to Canvas' }));
+  await user.click(screen.getByRole('button', { name: 'Save reference' }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post).toHaveBeenCalledWith('api/projects/trip/browser/reference', {
+    url: 'https://example.com/reference',
+    title: 'Reference board',
+    screenshot: null,
+  });
+  expect(await screen.findByText('Saved the link; no screenshot was available.')).toBeInTheDocument();
+});
+
 it('explains the browser in the web build', () => {
   render(<BrowserPanel dir="trip" />);
   expect(screen.getByText('Research beside the cut')).toBeInTheDocument();
