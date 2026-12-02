@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type {} from '../bridge.js';
 
 export type Theme = 'dark' | 'light';
 export const THEME_KEY = 'mintdit.theme';
@@ -43,6 +44,8 @@ function apply(theme: Theme): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
+  // Keep the native window controls in step with the app title bar (desktop shell only).
+  void window.mintdit?.setTitleBarTheme?.(theme).catch(() => {});
 }
 
 function emit(): void {

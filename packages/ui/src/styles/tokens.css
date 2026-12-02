@@ -35,7 +35,8 @@
   --clip-text: #ffffff;
   --scroll: #3d4248;
   --shadow: 0 16px 44px rgba(0, 0, 0, 0.38);
-  --radius: 2px;
+  --radius: 6px;
+  --radius-lg: 10px;
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 }
@@ -189,7 +190,7 @@ input[type='file'] { color: var(--muted); }
 .dialog {
   display: grid; gap: 14px; width: min(460px, 100%); max-height: calc(100vh - 40px);
   padding: 20px; overflow: auto;
-  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
   background: var(--surface); box-shadow: var(--shadow);
 }
 .dialog--help { width: min(540px, 100%); }
@@ -207,7 +208,7 @@ input[type='file'] { color: var(--muted); }
 .shortcut-list dd { margin: 0; }
 kbd {
   display: inline-block; min-width: 20px; padding: 1px 5px;
-  border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 2px;
+  border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px;
   background: var(--surface-sunken); color: var(--muted);
   font: 11px/1.55 var(--font-mono); text-align: center;
 }
@@ -219,7 +220,7 @@ kbd {
   position: fixed; left: 50%; bottom: 34px; z-index: 100; transform: translateX(-50%);
   display: flex; align-items: center; gap: 14px; max-width: min(560px, calc(100vw - 32px));
   padding: 9px 9px 9px 12px; border: 1px solid var(--line-strong);
-  border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow);
+  border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow);
   color: var(--text-soft); font-size: 12px;
 }
 .toast--error { border-color: var(--danger); }

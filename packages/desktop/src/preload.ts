@@ -44,6 +44,7 @@ const bridge = {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('mintdit:pick-folder') as Promise<string | null>,
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('mintdit:pick-files') as Promise<string[]>,
   version: (): Promise<string> => ipcRenderer.invoke('mintdit:version') as Promise<string>,
+  setTitleBarTheme: (theme: 'dark' | 'light'): Promise<void> => ipcRenderer.invoke('mintdit:titlebar-theme', theme) as Promise<void>,
   browser,
   platform: process.platform,
 };

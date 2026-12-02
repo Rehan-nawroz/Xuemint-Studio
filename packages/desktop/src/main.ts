@@ -23,6 +23,13 @@ import { clampBounds, readBounds, writeBounds, type Bounds } from './window-stat
 
 const BACKGROUND = '#17191b';
 const WINDOW_STATE = 'window-state.json';
+/* Same values as the UI's --surface / --text-soft tokens, so the native
+   window controls sit inside the app title bar instead of a white OS strip. */
+const TITLEBAR_HEIGHT = 38;
+const TITLEBAR_THEMES = {
+  dark: { color: '#1d2023', symbolColor: '#c3bfba' },
+  light: { color: '#ffffff', symbolColor: '#494c50' },
+} as const;
 const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 
 let studio: StudioHandle | null = null;
@@ -154,6 +161,13 @@ function registerIpc(root: string, origin: string): void {
     return app.getVersion();
   });
 
+  ipcMain.handle('mintdit:titlebar-theme', (event, raw: unknown) => {
+    assertCaller(event);
+    if (raw !== 'dark' && raw !== 'light') throw new TypeError('Title bar theme must be dark or light.');
+    if (process.platform !== 'win32' || mainWindow === null || mainWindow.isDestroyed()) return;
+    mainWindow.setTitleBarOverlay({ ...TITLEBAR_THEMES[raw], height: TITLEBAR_HEIGHT });
+  });
+
   ipcMain.handle('mintdit:browser-state', (event) => {
     assertCaller(event);
     return activeBrowser().state();
@@ -221,6 +235,10 @@ async function createWindow(): Promise<void> {
     title: 'Mintdit Studio',
     backgroundColor: BACKGROUND,
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'win32'
+      ? { titleBarOverlay: { ...TITLEBAR_THEMES.dark, height: TITLEBAR_HEIGHT } }
+      : {}),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,

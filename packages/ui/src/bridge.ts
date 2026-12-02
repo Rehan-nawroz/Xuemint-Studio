@@ -42,6 +42,7 @@ export type MintditBridge = {
   pickFolder?(): Promise<string | null>;
   pickFiles?(): Promise<string[]>;
   version?(): Promise<string>;
+  setTitleBarTheme?(theme: 'dark' | 'light'): Promise<void>;
   browser?: BrowserBridge;
   platform?: string;
 };
