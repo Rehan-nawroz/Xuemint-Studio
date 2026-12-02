@@ -80,6 +80,12 @@ it('holds the outgoing last frame through a dissolve and fades both sides of the
   expect(filters).toContain('afade=t=in:st=0:d=1');
 });
 
+it('applies a clip\'s own audio fades', () => {
+ const filters = graph(oneClip({ fadeIn: 0.5, fadeOut: 0.4 }));
+ expect(filters).toContain('afade=t=in:st=0:d=0.5');
+ expect(filters).toContain('afade=t=out:st=1.6:d=0.4');
+});
+
 it('fades in from the background without holding the outgoing frame', () => {
   const filters = graph(pair({ kind: 'fade', duration: 1 }));
   expect(filters).not.toContain('tpad=');
