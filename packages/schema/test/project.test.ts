@@ -49,6 +49,27 @@ it('fills defaults for speed, volume, text, placement and fades', () => {
   expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
 });
 
+it('accepts cloud provenance on an imported asset', () => {
+  const project = parseProject({
+    ...doc,
+    assets: [
+      {
+        id: 'ast_cloud',
+        kind: 'image',
+        path: 'assets/ast_cloud.jpg',
+        duration: null,
+        width: 1200,
+        height: 800,
+        hasAudio: false,
+        origin: 'cloud',
+        sourceUrl: 'https://example.com/file/123',
+        credit: 'Connected drive',
+      },
+    ],
+  });
+  expect(project.assets[0]).toMatchObject({ origin: 'cloud', credit: 'Connected drive' });
+});
+
 it('fills text look defaults and folds a clip over its track', () => {
   const project = parseProject({
     ...doc,
