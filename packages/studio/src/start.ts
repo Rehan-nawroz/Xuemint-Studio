@@ -47,6 +47,10 @@ import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type ImageGenerator, type SpeechSynthesizer } from './routes/generate.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { addStockRoutes } from './routes/stock.js';
+import { CloudService } from './cloud/service.js';
+import { CLOUD_PROVIDERS } from './cloud/providers.js';
+import type { CloudProvider } from './cloud/types.js';
+import { addCloudRoutes } from './routes/cloud.js';
 import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
 import { GithubClient, PluginCatalogService, PluginHost } from '@mintdit/plugins';
 import { addPluginCatalogRoutes } from './routes/plugin-catalog.js';
@@ -66,6 +70,8 @@ export type StartOptions = {
   image?: ImageGenerator;
   /** Tests inject a scripted GitHub transport; the Studio otherwise uses the network. */
   pluginCatalog?: { fetch?: typeof fetch };
+  /** Tests inject a scripted cloud connector; the Studio otherwise offers the built-in drives. */
+  cloudProviders?: readonly CloudProvider[];
 };
 
 export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
@@ -209,7 +215,15 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
 
   const router = new Router();
+  const cloud = new CloudService({ root, providers: options.cloudProviders ?? CLOUD_PROVIDERS });
   addStockRoutes(router, root, openStore, (dir) => projectDirPath(root, dir));
+  addCloudRoutes(
+    router,
+    cloud,
+    openStore,
+    (dir) => projectDirPath(root, dir),
+    () => `${studioUrl}oauth/callback`,
+  );
   router.add('GET', '/api/health', async ({ res }) => {
     sendJson(res, 200, { ok: true, name: 'mintdit-studio', version: options.version });
   });
