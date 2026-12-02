@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createBoard } from '@mintdit/schema';
 import { createEditorStore } from '../src/store/editor.js';
@@ -127,6 +127,101 @@ it('renders two hundred nodes', async () => {
   await waitFor(() => expect(screen.getAllByRole('group', { name: /note node/i })).toHaveLength(200));
   cleanup();
 });
+it('confirms and completes an image generation node', async () => {
+  let board = createBoard();
+  let onTask: ((event: unknown) => void) | null = null;
+  let posted: { path: string; body: unknown } | null = null;
+  const generated = { id: 'ast_img', kind: 'image', path: 'assets/generated.png', duration: 0, width: 1024, height: 1024, hasAudio: false };
+  const project = makeProject();
+  const client = {
+    get: async (path: string) => path.endsWith('/board') ? board : { project: { ...project, assets: [...project.assets, generated] }, history: [] },
+    put: async (_path: string, body: unknown) => {
+      const document = (body as { board: typeof board }).board;
+      board = { ...document, revision: document.revision + 1, updatedAt: new Date().toISOString() };
+      return board;
+    },
+    post: async (path: string, body: unknown) => { posted = { path, body }; return { taskId: 'tsk_img' }; },
+    del: async () => undefined,
+    sse: (_path: string, callback: (event: unknown) => void) => { onTask = callback; return () => {}; },
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getByRole('button', { name: 'Generate image' }));
+  const imageDialog = await screen.findByRole('dialog', { name: 'Generate an image' });
+  await user.type(within(imageDialog).getByLabelText('Image prompt'), 'A lighthouse at dusk');
+  const submit = within(imageDialog).getByRole('button', { name: 'Generate image' });
+  expect(submit).toBeDisabled();
+  await user.click(screen.getByLabelText('Confirm image cost'));
+  await user.click(submit);
+  expect(posted).toMatchObject({ path: 'api/projects/trip/generate/image', body: { prompt: 'A lighthouse at dusk', count: 1, confirm: true } });
+  expect(await screen.findByText('Not generated')).toBeInTheDocument();
+  await act(async () => { onTask!({ type: 'done', taskId: 'tsk_img', result: { assets: [generated] } }); });
+  const node = screen.getByRole('group', { name: /image node/i });
+  await waitFor(() => expect(node.querySelector('img')?.getAttribute('src')).toContain('ast_img'));
+  expect(screen.queryByText('Not generated')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add to timeline' })).toBeEnabled();
+});
+
+it('cancels an image generation job from the canvas', async () => {
+  const board = createBoard();
+  let onTask: ((event: unknown) => void) | null = null;
+  let cancelled: string | null = null;
+  const client = {
+    get: async () => board,
+    put: async (_path: string, body: unknown) => ({ ...(body as { board: typeof board }).board, revision: 1 }),
+    post: async () => ({ taskId: 'tsk_stop' }),
+    del: async (path: string) => { cancelled = path; },
+    sse: (_path: string, callback: (event: unknown) => void) => { onTask = callback; return () => {}; },
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getByRole('button', { name: 'Generate image' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Generate an image' });
+  await user.type(within(dialog).getByLabelText('Image prompt'), 'A quiet street');
+  await user.click(within(dialog).getByLabelText('Confirm image cost'));
+  await user.click(within(dialog).getByRole('button', { name: 'Generate image' }));
+  await user.click(await screen.findByRole('button', { name: 'Cancel generation' }));
+  expect(cancelled).toBe('api/tasks/tsk_stop');
+  await act(async () => { onTask!({ type: 'cancelled', taskId: 'tsk_stop' }); });
+  expect(await screen.findByText('Generation cancelled.')).toBeInTheDocument();
+  expect(screen.getByText('Not generated')).toBeInTheDocument();
+});
+
+it('renders a voice node after a confirmed voice-over', async () => {
+  const board = createBoard();
+  let posted: { path: string; body: unknown } | null = null;
+  const generated = { id: 'ast_voice', kind: 'audio', path: 'assets/voice.mp3', duration: 3, width: 0, height: 0, hasAudio: true };
+  const project = makeProject();
+  const client = {
+    get: async (path: string) => path.endsWith('/board') ? board : { project: { ...project, assets: [...project.assets, generated] }, history: [] },
+    put: async (_path: string, body: unknown) => ({ ...(body as { board: typeof board }).board, revision: 1 }),
+    post: async (path: string, body: unknown) => { posted = { path, body }; return { asset: generated }; },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  await screen.findByText('Start with a thought');
+  await user.click(screen.getByRole('button', { name: 'Generate voice' }));
+  const voiceDialog = await screen.findByRole('dialog', { name: 'Generate a voice-over' });
+  await user.type(within(voiceDialog).getByLabelText('Voice text'), 'The tide turns at midnight.');
+  const submit = within(voiceDialog).getByRole('button', { name: 'Generate voice-over' });
+  expect(submit).toBeDisabled();
+  await user.click(screen.getByLabelText('Confirm voice cost'));
+  await user.click(submit);
+  expect(posted).toMatchObject({ path: 'api/projects/trip/generate/voice', body: { text: 'The tide turns at midnight.', voice: 'alloy', confirm: true } });
+  const node = await screen.findByRole('group', { name: /voice node/i });
+  expect(within(node).getByText('assets/voice.mp3')).toBeInTheDocument();
+});
+
 it('sends an asset node to the timeline', async () => {
   const board = createBoard();
   board.nodes.push({ id: 'nod_asset', kind: 'asset', x: 30, y: 30, w: 240, h: 160, assetId: 'ast_v', caption: 'Take one' });
