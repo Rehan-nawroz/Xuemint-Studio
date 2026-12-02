@@ -96,7 +96,7 @@ it('restores tabs, navigates and switches between them', async () => {
   render(<BrowserPanel dir="trip" client={client} />);
 
   const address = await screen.findByLabelText('Address');
-  expect(address).toHaveValue('https://example.com/reference');
+  await waitFor(() => expect(address).toHaveValue('https://example.com/reference'));
   expect(fakeBridge.calls.create).not.toHaveBeenCalled();
 
   const user = userEvent.setup();
