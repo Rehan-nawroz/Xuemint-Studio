@@ -58,3 +58,91 @@ describe('openAiCompatible', () => {
     });
   });
 });
+
+const SIGNED_CALL = [
+  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"project_read","arguments":"{}"},"extra_content":{"google":{"thought_signature":"SIG"}}}]}}]}\n\n',
+  'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+  'data: [DONE]\n\n',
+].join('');
+
+const TEXT_ONLY = 'data: {"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+
+function sequenced(...bodies: string[]) {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  const fake = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    return response(bodies[Math.min(calls.length - 1, bodies.length - 1)]!);
+  }) as typeof fetch;
+  return { calls, fake };
+}
+
+describe('signed tool calls', () => {
+  it('keeps the signature on the call and replays it on the assistant message', async () => {
+    const { calls, fake } = sequenced(SIGNED_CALL, TEXT_ONLY);
+    const provider = openAiCompatible({
+      id: 'signed',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: 'key',
+      model: 'signed-test',
+      fetch: fake,
+    });
+
+    const events = await collect(provider.complete({ messages: [{ role: 'user', content: 'read it' }], tools: [] }));
+    const call = events.find((event) => event.type === 'tool-call');
+    if (call?.type !== 'tool-call') throw new Error('The signed tool call was not reported');
+    expect(call.call.extra).toEqual({ google: { thought_signature: 'SIG' } });
+
+    await collect(provider.complete({
+      messages: [
+        { role: 'user', content: 'read it' },
+        { role: 'assistant', content: '', toolCalls: [call.call] },
+        { role: 'tool', toolCallId: 'call_1', name: 'project_read', content: '{"ok":true}' },
+      ],
+      tools: [],
+    }));
+
+    const replay = JSON.parse(String(calls[1]!.init.body)) as { messages: Array<{ role: string; tool_calls?: Array<{ extra_content?: unknown }> }> };
+    const assistant = replay.messages.find((message) => message.role === 'assistant');
+    expect(assistant?.tool_calls?.[0]?.extra_content).toEqual({ google: { thought_signature: 'SIG' } });
+  });
+
+  it('leaves an unsigned tool pair out for a signing provider instead of failing the turn', async () => {
+    const { calls, fake } = sequenced(TEXT_ONLY);
+    const provider = openAiCompatible({
+      id: 'signed',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: 'key',
+      model: 'signed-test',
+      fetch: fake,
+    });
+
+    await collect(provider.complete({
+      messages: [
+        { role: 'user', content: 'old question' },
+        { role: 'assistant', content: '', toolCalls: [{ id: 'call_old', name: 'project_read', arguments: '{}' }] },
+        { role: 'tool', toolCallId: 'call_old', name: 'project_read', content: '{"ok":true}' },
+        { role: 'user', content: 'new question' },
+      ],
+      tools: [],
+    }));
+
+    const sent = JSON.parse(String(calls[0]!.init.body)) as { messages: Array<{ role: string; tool_calls?: unknown }> };
+    expect(sent.messages.map((message) => message.role)).toEqual(['user', 'user']);
+    expect(sent.messages.some((message) => message.tool_calls !== undefined)).toBe(false);
+  });
+
+  it('still replays unsigned tool calls to providers that do not sign them', async () => {
+    const { calls, provider } = configWith(TEXT_ONLY);
+    await collect(provider.complete({
+      messages: [
+        { role: 'assistant', content: '', toolCalls: [{ id: 'call_plain', name: 'project_read', arguments: '{}' }] },
+        { role: 'tool', toolCallId: 'call_plain', name: 'project_read', content: '{"ok":true}' },
+      ],
+      tools: [],
+    }));
+    const sent = JSON.parse(String(calls[0]!.init.body)) as { messages: Array<{ role: string; tool_calls?: Array<Record<string, unknown>> }> };
+    expect(sent.messages[0]?.tool_calls?.[0]).toMatchObject({ id: 'call_plain', type: 'function' });
+    expect(sent.messages[0]?.tool_calls?.[0]).not.toHaveProperty('extra_content');
+    expect(sent.messages[1]?.role).toBe('tool');
+  });
+});
