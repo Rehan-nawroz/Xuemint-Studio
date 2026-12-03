@@ -11,26 +11,52 @@ export type OpenAiConfig = {
 };
 
 type WireMessage = Record<string, unknown>;
-type WireToolCall = { index: number; id: string; name: string; arguments: string };
+type WireToolCall = { index: number; id: string; name: string; arguments: string; extra?: Record<string, unknown> };
 
-function wireMessages(messages: Message[]): WireMessage[] {
-  return messages.map((message) => {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Some OpenAI-compatible gateways sign every function call and refuse a follow-up request
+ * that replays the assistant call without it. Older transcripts have no signature, so those
+ * tool pairs are left out rather than failing the turn.
+ */
+function wireMessages(messages: Message[], requireSignatures: boolean): WireMessage[] {
+  const output: WireMessage[] = [];
+  const skipped = new Set<string>();
+  for (const message of messages) {
     if (message.role === 'tool') {
-      return { role: 'tool', tool_call_id: message.toolCallId, name: message.name, content: message.content };
+      if (skipped.has(message.toolCallId)) continue;
+      output.push({ role: 'tool', tool_call_id: message.toolCallId, name: message.name, content: message.content });
+      continue;
     }
     if (message.role === 'assistant' && message.toolCalls !== undefined && message.toolCalls.length > 0) {
-      return {
+      const calls = requireSignatures
+        ? message.toolCalls.filter((call) => call.extra !== undefined)
+        : message.toolCalls;
+      for (const call of message.toolCalls) {
+        if (!calls.includes(call)) skipped.add(call.id);
+      }
+      if (calls.length === 0) {
+        if (message.content !== '') output.push({ role: 'assistant', content: message.content });
+        continue;
+      }
+      output.push({
         role: 'assistant',
         content: message.content === '' ? null : message.content,
-        tool_calls: message.toolCalls.map((call) => ({
+        tool_calls: calls.map((call) => ({
           id: call.id,
           type: 'function',
           function: { name: call.name, arguments: call.arguments },
+          ...(call.extra === undefined ? {} : { extra_content: call.extra }),
         })),
-      };
+      });
+      continue;
     }
-    return { role: message.role, content: message.content };
-  });
+    output.push({ role: message.role, content: message.content });
+  }
+  return output;
 }
 
 function wireTools(tools: ToolSpec[]): WireMessage[] {
@@ -63,6 +89,8 @@ function failure(status: number, body: string): MintditError {
 export function openAiCompatible(config: OpenAiConfig): ModelProvider {
   const transport = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const endpoint = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  /* A signing gateway refuses function calls replayed without their signature. */
+  const requireSignatures = /generativelanguage\.googleapis\.com/i.test(config.baseUrl);
 
   return {
     id: config.id,
@@ -76,7 +104,7 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
         },
         body: JSON.stringify({
           model: config.model,
-          messages: wireMessages(request.messages),
+          messages: wireMessages(request.messages, requireSignatures),
           tools: wireTools(request.tools),
           stream: true,
         }),
@@ -107,8 +135,9 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
         if (Array.isArray(delta?.tool_calls)) {
           for (const part of delta.tool_calls) {
             const index = typeof part.index === 'number' ? part.index : 0;
-            const current = calls.get(index) ?? { index, id: '', name: '', arguments: '' };
+            const current = calls.get(index) ?? { index, id: '', name: '', arguments: '', extra: undefined };
             if (typeof part.id === 'string' && part.id !== '') current.id = part.id;
+            if (isRecord(part.extra_content)) current.extra = part.extra_content;
             if (typeof part.function?.name === 'string') current.name += part.function.name;
             if (typeof part.function?.arguments === 'string') current.arguments += part.function.arguments;
             calls.set(index, current);
@@ -130,7 +159,12 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
 
       const ordered = [...calls.values()].sort((left, right) => left.index - right.index);
       for (const call of ordered) {
-        const assembled: ToolCall = { id: call.id, name: call.name, arguments: call.arguments };
+        const assembled: ToolCall = {
+          id: call.id,
+          name: call.name,
+          arguments: call.arguments,
+          ...(call.extra === undefined ? {} : { extra: call.extra }),
+        };
         yield { type: 'tool-call', call: assembled };
       }
       if (ordered.length > 0) reason = 'tool-calls';
