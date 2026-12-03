@@ -223,4 +223,62 @@ describe('Stage', () => {
     expect(text).not.toHaveAttribute('data-draggable');
     expect(ops).toEqual([]);
   });
+
+  it('shows corner grips and a rotate grip on the selected text', () => {
+    render(<Stage store={storeWith()} />);
+    expect(document.querySelectorAll('.stage-captions__handle')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Text: Hello' }));
+
+    expect(document.querySelectorAll('.stage-captions__handle')).toHaveLength(5);
+    expect(document.querySelector('.stage-captions__handle--rotate')).not.toBeNull();
+    expect(document.querySelectorAll('.stage-captions__handle--nw, .stage-captions__handle--ne, .stage-captions__handle--sw, .stage-captions__handle--se')).toHaveLength(4);
+  });
+
+  it('resizes the selected text from a corner grip', async () => {
+    const project = projectWithCaption();
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Text: Hello' }));
+
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+    vi.spyOn(text, 'getBoundingClientRect').mockReturnValue(rect(100, 60, 120, 40));
+    Object.defineProperty(text, 'offsetWidth', { configurable: true, value: 120 });
+    Object.defineProperty(text, 'offsetHeight', { configurable: true, value: 40 });
+
+    const grip = document.querySelector<HTMLElement>('.stage-captions__handle--se');
+    if (grip === null) throw new Error('The resize grip is missing');
+    fireEvent.pointerDown(grip, { pointerId: 21, clientX: 220, clientY: 100, button: 0 });
+    fireEvent.pointerMove(grip, { pointerId: 21, clientX: 260, clientY: 100 });
+    fireEvent.pointerUp(grip, { pointerId: 21, clientX: 260, clientY: 100 });
+
+    await waitFor(() => expect(ops.at(-1)?.op).toBe('clip.update'));
+    const args = ops.at(-1)!.args as { clipId: string; scale: number; rotation: number };
+    expect(args.clipId).toBe('clp_c');
+    expect(args.rotation).toBe(0);
+    expect(args.scale).toBeGreaterThan(1.5);
+  });
+
+  it('rotates the selected text from the top grip', async () => {
+    const project = projectWithCaption();
+    const ops: Op[] = [];
+    render(<Stage store={storeWith(project, ops)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Text: Hello' }));
+
+    const text = screen.getByRole('button', { name: 'Text: Hello' });
+    vi.spyOn(text, 'getBoundingClientRect').mockReturnValue(rect(100, 60, 120, 40));
+    Object.defineProperty(text, 'offsetWidth', { configurable: true, value: 120 });
+    Object.defineProperty(text, 'offsetHeight', { configurable: true, value: 40 });
+
+    const grip = document.querySelector<HTMLElement>('.stage-captions__handle--rotate');
+    if (grip === null) throw new Error('The rotate grip is missing');
+    fireEvent.pointerDown(grip, { pointerId: 22, clientX: 160, clientY: 74, button: 0 });
+    fireEvent.pointerMove(grip, { pointerId: 22, clientX: 186, clientY: 100 });
+    fireEvent.pointerUp(grip, { pointerId: 22, clientX: 186, clientY: 100 });
+
+    await waitFor(() => expect(ops.at(-1)?.op).toBe('clip.update'));
+    const args = ops.at(-1)!.args as { clipId: string; rotation: number };
+    expect(args.clipId).toBe('clp_c');
+    expect(args.rotation).toBeCloseTo(90, 0);
+  });
 });

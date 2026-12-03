@@ -69,7 +69,18 @@
 .stage-captions__text[role='button'] { pointer-events: auto; }
 .stage-captions__text[data-draggable='true'] { cursor: grab; touch-action: none; user-select: none; }
 .stage-captions__text[data-dragging='true'] { cursor: grabbing; }
-.stage-captions__text.is-selected { outline: 1px dashed var(--accent-ink); outline-offset: 5px; }
+.stage-captions__text.is-selected { position: relative; outline: 1px dashed var(--accent-ink); outline-offset: 5px; }
+/* Corner grips resize the selected text; the top grip rotates it, Shift snaps to 15 degrees. */
+.stage-captions__frame { position: absolute; inset: 0; pointer-events: none; }
+.stage-captions__stem { position: absolute; top: -20px; left: 50%; width: 1px; height: 20px; margin-left: -0.5px; background: var(--accent-ink); pointer-events: none; }
+.stage-captions__handle { position: absolute; z-index: 2; width: 10px; height: 10px; border: 1px solid var(--accent-ink); border-radius: 2px; background: var(--surface); box-shadow: 0 0 0 1px rgb(0 0 0 / 22%); pointer-events: auto; touch-action: none; text-decoration: none; text-shadow: none; -webkit-text-stroke: 0; }
+.stage-captions__handle:hover { background: var(--accent-soft); }
+.stage-captions__handle--nw { top: 0; left: 0; margin: -5px 0 0 -5px; cursor: nwse-resize; }
+.stage-captions__handle--ne { top: 0; right: 0; margin: -5px -5px 0 0; cursor: nesw-resize; }
+.stage-captions__handle--sw { bottom: 0; left: 0; margin: 0 0 -5px -5px; cursor: nesw-resize; }
+.stage-captions__handle--se { right: 0; bottom: 0; margin: 0 -5px -5px 0; cursor: nwse-resize; }
+.stage-captions__handle--rotate { top: -27px; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; cursor: grab; }
+.stage-captions__handle--rotate:active { cursor: grabbing; }
 .stage-captions__guide { position: absolute; z-index: 2; pointer-events: none; background: var(--accent-ink); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22); }
 .stage-captions__guide--x { top: 0; bottom: 0; left: 50%; width: 1px; }
 .stage-captions__guide--y { top: 50%; right: 0; left: 0; height: 1px; }

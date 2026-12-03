@@ -1,14 +1,14 @@
 import { Icon } from '../components/Icon.js';
+import { SettingsSection } from './SettingsSection.js';
 
 export function PluginsSettings() {
   return (
-    <section className="settings__section" aria-label="Plugins">
-      <div className="settings__section-head">
-        <div>
-          <h2>Plugins</h2>
-          <p>Browse the official catalog and install tools from public GitHub repositories.</p>
-        </div>
-      </div>
+    <SettingsSection
+      id="plugins"
+      icon="puzzle"
+      title="Plugins"
+      description="Browse the official catalog and install tools from public GitHub repositories."
+    >
       <a className="settings__plugin-link" href="#/plugins">
         <span className="settings__plugin-icon" aria-hidden="true"><Icon name="puzzle" size={18} /></span>
         <span>
@@ -17,6 +17,6 @@ export function PluginsSettings() {
         </span>
         <Icon name="chevron" size={13} />
       </a>
-    </section>
+    </SettingsSection>
   );
 }

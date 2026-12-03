@@ -5,6 +5,7 @@ import {
   textExitFadeSeconds,
   type Project,
 } from '@mintdit/schema';
+import { rotationFrom, scaleFrom, turnOrigin } from './caption-transform.js';
 import type { CaptionCue } from './model.js';
 
 type CaptionDrag = {
@@ -22,6 +23,22 @@ type CaptionDrag = {
 
 type CaptionSettle = { clipId: string; x: number; y: number };
 
+type CaptionAdjust = {
+  clipId: string;
+  mode: 'scale' | 'rotate';
+  originX: number;
+  originY: number;
+  startAngle: number;
+  startDistance: number;
+  startScale: number;
+  startRotation: number;
+  scale: number;
+  rotation: number;
+  moved: boolean;
+};
+
+type CaptionTransform = { clipId: string; scale: number; rotation: number };
+
 /* libass and the browser measure fonts slightly differently; a few pixels are expected. */
 export function CaptionLayer({
   cues,
@@ -31,6 +48,7 @@ export function CaptionLayer({
   selectedClipId = null,
   onSelect,
   onPosition,
+  onTransform,
 }: {
   cues: CaptionCue[];
   project: Project;
@@ -39,11 +57,15 @@ export function CaptionLayer({
   selectedClipId?: string | null;
   onSelect?: (trackId: string, clipId: string) => void;
   onPosition?: (clipId: string, x: number, y: number) => void;
+  onTransform?: (clipId: string, scale: number, rotation: number) => void;
 }) {
   const fit = Math.min(width / project.width, height / project.height);
   const [drag, setDrag] = useState<CaptionDrag | null>(null);
   const [settle, setSettle] = useState<CaptionSettle | null>(null);
+  const [adjust, setAdjust] = useState<CaptionAdjust | null>(null);
+  const [settleTransform, setSettleTransform] = useState<CaptionTransform | null>(null);
   const dragRef = useRef<CaptionDrag | null>(null);
+  const adjustRef = useRef<CaptionAdjust | null>(null);
 
   /* The stage is repainted from the project once the write lands; hold the dropped spot meanwhile. */
   useEffect(() => {
@@ -56,6 +78,21 @@ export function CaptionLayer({
     const timer = setTimeout(() => setSettle(null), 1600);
     return () => clearTimeout(timer);
   }, [cues, settle]);
+
+  /* The store catches up a moment after a resize or rotation; hold the new size until it does. */
+  useEffect(() => {
+    if (settleTransform === null) return;
+    const cue = cues.find((candidate) => candidate.clipId === settleTransform.clipId);
+    if (
+      cue === undefined ||
+      (Math.abs(cue.scale - settleTransform.scale) < 0.005 && Math.abs(cue.rotation - settleTransform.rotation) < 0.05)
+    ) {
+      setSettleTransform(null);
+      return;
+    }
+    const timer = setTimeout(() => setSettleTransform(null), 1600);
+    return () => clearTimeout(timer);
+  }, [cues, settleTransform]);
 
   return (
     <div className="stage-captions" aria-hidden={cues.length === 0 ? true : undefined}>
@@ -77,7 +114,11 @@ export function CaptionLayer({
         const progress = entrance > 0 ? Math.min(1, local / entrance) : 1;
         /* The browser's ease-out curve settles like the final film's timed tags. */
         const eased = 1 - (1 - progress) * (1 - progress) * (1 - progress);
-        const textScale = fit * cue.scale;
+        const adjusting = adjust?.clipId === cue.clipId ? adjust : null;
+        const settled = adjusting === null && settleTransform?.clipId === cue.clipId ? settleTransform : null;
+        const scale = adjusting?.scale ?? settled?.scale ?? cue.scale;
+        const rotation = adjusting?.rotation ?? settled?.rotation ?? cue.rotation;
+        const textScale = fit * scale;
         const em = style.fontSize * textScale;
         let shiftX = 0;
         let shiftY = 0;
@@ -98,6 +139,7 @@ export function CaptionLayer({
         } else if (animation === 'blur') blur = 10 * (1 - eased);
         const track = project.tracks.find((candidate) => candidate.id === cue.trackId);
         const draggable = onPosition !== undefined && track?.locked !== true;
+        const editable = selectedClipId === cue.clipId && onTransform !== undefined && track?.locked !== true;
         const active = drag?.clipId === cue.clipId ? drag : settle?.clipId === cue.clipId ? settle : null;
         const x = active?.x ?? style.x;
         const y = active?.y ?? style.y;
@@ -192,6 +234,85 @@ export function CaptionLayer({
           setDrag(null);
         }
 
+        function beginAdjust(event: PointerEvent<HTMLSpanElement>, mode: 'scale' | 'rotate'): void {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const box = event.currentTarget.closest('.stage-captions__text');
+          if (!(box instanceof HTMLElement)) return;
+          const rect = box.getBoundingClientRect();
+          const centre = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          const origin = turnOrigin(
+            centre,
+            { width: box.offsetWidth || rect.width, height: box.offsetHeight || rect.height },
+            cue.align === 'left' ? 0 : cue.align === 'right' ? 1 : 0.5,
+            free ? 0.5 : style.position === 'top' ? 0 : style.position === 'center' ? 0.5 : 1,
+            rotation,
+          );
+          const dx = event.clientX - origin.x;
+          const dy = event.clientY - origin.y;
+          const start: CaptionAdjust = {
+            clipId: cue.clipId,
+            mode,
+            originX: origin.x,
+            originY: origin.y,
+            startAngle: Math.atan2(dy, dx),
+            startDistance: Math.max(1, Math.hypot(dx, dy)),
+            startScale: scale,
+            startRotation: rotation,
+            scale,
+            rotation,
+            moved: false,
+          };
+          adjustRef.current = start;
+          setAdjust(start);
+          setSettleTransform(null);
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        }
+
+        function moveAdjust(event: PointerEvent<HTMLSpanElement>): void {
+          const current = adjustRef.current;
+          if (current === null || current.clipId !== cue.clipId) return;
+          const dx = event.clientX - current.originX;
+          const dy = event.clientY - current.originY;
+          if (current.mode === 'scale') {
+            const distance = Math.hypot(dx, dy);
+            const next: CaptionAdjust = {
+              ...current,
+              scale: scaleFrom(current.startScale, current.startDistance, distance),
+              moved: current.moved || Math.abs(distance - current.startDistance) > 3,
+            };
+            adjustRef.current = next;
+            setAdjust(next);
+            return;
+          }
+          const angle = Math.atan2(dy, dx);
+          const turned = Math.abs(((angle - current.startAngle) * 180) / Math.PI);
+          const next: CaptionAdjust = {
+            ...current,
+            rotation: rotationFrom(current.startRotation, current.startAngle, angle, event.shiftKey),
+            moved: current.moved || turned > 2,
+          };
+          adjustRef.current = next;
+          setAdjust(next);
+        }
+
+        function upAdjust(): void {
+          const current = adjustRef.current;
+          if (current === null || current.clipId !== cue.clipId) return;
+          adjustRef.current = null;
+          setAdjust(null);
+          if (!current.moved) return;
+          setSettleTransform({ clipId: current.clipId, scale: current.scale, rotation: current.rotation });
+          onTransform?.(current.clipId, current.scale, current.rotation);
+        }
+
+        function cancelAdjust(): void {
+          if (adjustRef.current?.clipId !== cue.clipId) return;
+          adjustRef.current = null;
+          setAdjust(null);
+        }
+
         return (
           <div
             key={cue.clipId}
@@ -262,13 +383,35 @@ export function CaptionLayer({
                   !style.box && style.outlineWidth > 0
                     ? `${style.outlineWidth * textScale}px ${style.outlineColor}`
                     : undefined,
-                transform: cue.rotation !== 0 || turn !== 0 || pop !== 1 ? `rotate(${cue.rotation + turn}deg) scale(${pop})` : undefined,
+                transform: rotation !== 0 || turn !== 0 || pop !== 1 ? `rotate(${rotation + turn}deg) scale(${pop})` : undefined,
                 transformOrigin: `${rotateX} ${rotateY}`,
                 filter: blur > 0.05 ? `blur(${blur * textScale}px)` : undefined,
                 opacity,
               }}
             >
               {cue.text}
+              {editable ? (
+                <span className="stage-captions__frame" aria-hidden="true">
+                  <span className="stage-captions__stem" />
+                  <span
+                    className="stage-captions__handle stage-captions__handle--rotate"
+                    onPointerDown={(event) => beginAdjust(event, 'rotate')}
+                    onPointerMove={moveAdjust}
+                    onPointerUp={upAdjust}
+                    onPointerCancel={cancelAdjust}
+                  />
+                  {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
+                    <span
+                      key={corner}
+                      className={`stage-captions__handle stage-captions__handle--${corner}`}
+                      onPointerDown={(event) => beginAdjust(event, 'scale')}
+                      onPointerMove={moveAdjust}
+                      onPointerUp={upAdjust}
+                      onPointerCancel={cancelAdjust}
+                    />
+                  ))}
+                </span>
+              ) : null}
             </span>
           </div>
         );

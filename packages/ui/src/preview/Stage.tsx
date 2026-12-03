@@ -126,6 +126,10 @@ export function Stage({
     void apply([{ op: 'clip.setText', args: { clipId, value: clip.text.value, x, y } }]);
   }
 
+  function transformCaption(clipId: string, scale: number, rotation: number): void {
+    void apply([{ op: 'clip.update', args: { clipId, scale, rotation } }]);
+  }
+
   function down(event: PointerEvent<HTMLDivElement>, layer: StageLayer): void {
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const track = project!.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
@@ -259,6 +263,7 @@ export function Stage({
           selectedClipId={selection?.clipId ?? null}
           onSelect={(trackId, clipId) => select(trackId, clipId)}
           onPosition={positionCaption}
+          onTransform={transformCaption}
         />
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
