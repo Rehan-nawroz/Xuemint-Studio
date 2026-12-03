@@ -1,21 +1,22 @@
+import { Icon } from '../components/Icon.js';
+import { toolTitle } from './tool-label.js';
 import type { ChatItem } from './useChat.js';
 
 export function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
+  const running = item.status === 'running';
+  const dotted = item.call.name.replaceAll('_', '.');
+  const detail = item.summary !== '' && item.summary !== item.call.name && item.summary !== dotted ? item.summary : '';
+  const state = running ? 'Working' : item.risk === 'read' || item.revision === null ? 'Done' : `rev ${item.revision}`;
   return (
-    <article className={`tool-card tool-card--${item.risk}`} aria-label={`Tool ${item.call.name}`}>
-      <header className="tool-card__header">
-        <strong>{item.summary}</strong>
-        <code>{item.call.name}</code>
-      </header>
-      <footer className="tool-card__footer">
-        {item.status === 'running' ? (
-          <span className="tool-card__running" role="status">
-            <span className="tool-card__spinner" aria-hidden="true" /> Running
-          </span>
-        ) : (
-          <span>{item.revision === null ? 'Finished' : `rev ${item.revision}`}</span>
-        )}
-      </footer>
+    <article className={`chat-tool chat-tool--${item.risk}`} aria-label={`Tool ${item.call.name}`}>
+      <span className={`chat-tool__mark${running ? ' chat-tool__mark--running' : ''}`} aria-hidden="true">
+        {running ? <span className="chat-tool__spinner" /> : <Icon name="check" size={11} />}
+      </span>
+      <span className="chat-tool__body">
+        <strong>{toolTitle(item.call.name, running)}</strong>
+        {detail === '' ? null : <span className="chat-tool__summary">{detail}</span>}
+      </span>
+      <span className="chat-tool__state" role={running ? 'status' : undefined}>{state}</span>
     </article>
   );
 }
