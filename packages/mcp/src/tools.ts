@@ -177,17 +177,41 @@ const APPLY = z
   })
   .strict();
 
+/** Operation ids are dotted; accept the tool-style snake_case spelling as well. */
+function canonicalOp(name: string): string | undefined {
+  if (registry.get(name) !== undefined) return name;
+  const dotted = name.replaceAll('_', '.');
+  return registry.get(dotted) === undefined ? undefined : dotted;
+}
+
+/** A batch owns `project` and `baseRevision`; an op that repeats them is accepted and cleaned. */
+function normalizeOps(ops: Array<{ op: string; args: Record<string, unknown> }>): Array<{ op: string; args: Record<string, unknown> }> {
+  return ops.map((entry) => {
+    const operation = canonicalOp(entry.op);
+    if (operation === undefined) {
+      throw new MintditError('UNKNOWN_OP', `Unknown operation "${entry.op}". Use dotted operation ids such as clip.trim.`, {
+        op: entry.op,
+      });
+    }
+    const args = { ...entry.args };
+    delete args.baseRevision;
+    if (operation !== 'project.replace') delete args.project;
+    return { op: operation, args };
+  });
+}
+
 function applyTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_apply',
     title: 'project.apply',
-    description: 'Apply several editing operations as one revision-checked batch and return the new project.',
+    description:
+      'Apply several editing operations as one revision-checked batch and return the new project. Operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the call, never to an operation\'s args.',
     inputSchema: APPLY,
     annotations: { title: 'project.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
       const parsed = APPLY.parse(args);
       return withStore(deps, parsed.project, async (store) => {
-        const outcome = await store.apply({ ops: parsed.ops, baseRevision: parsed.baseRevision, author: deps.author ?? DEFAULT_AUTHOR });
+        const outcome = await store.apply({ ops: normalizeOps(parsed.ops), baseRevision: parsed.baseRevision, author: deps.author ?? DEFAULT_AUTHOR });
         return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
       });
     },

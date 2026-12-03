@@ -35,15 +35,16 @@ type Pending = {
 };
 
 /** The live part of a turn, kept so a reloaded window can pick the story up mid-flight. */
-export type ChatRunMessage = { kind: 'message'; id: string; role: 'assistant'; content: string };
+export type ChatRunMessage = { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string };
 export type ChatRunTool = {
   kind: 'tool';
   id: string;
   call: Call;
   summary: string;
   risk: 'read' | 'write' | 'destructive';
-  status: 'running' | 'done';
+  status: 'running' | 'done' | 'failed';
   revision: number | null;
+  error?: string;
 };
 export type ChatRunItem = ChatRunMessage | ChatRunTool;
 
@@ -69,6 +70,7 @@ export type ChatState = {
   revision: number;
   pendingApproval?: { id: string; summary: string; call: Call };
   run?: { startedAt: number; items: ChatRunItem[] };
+  items?: ChatRunItem[];
 };
 
 function sendEvent(res: ServerResponse, event: unknown): void {
@@ -123,6 +125,66 @@ function successRevision(content: string): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A stored result is JSON, but older records were capped and may be truncated. */
+function toolResultOf(content: string): { ok: boolean; error?: string; revision?: number } {
+  try {
+    const value = JSON.parse(content) as Record<string, unknown>;
+    const ok = value.ok !== false;
+    const error = ok
+      ? undefined
+      : typeof value.message === 'string'
+        ? value.message
+        : typeof value.code === 'string'
+          ? value.code
+          : 'The step failed.';
+    return {
+      ok,
+      ...(error === undefined ? {} : { error }),
+      ...(typeof value.revision === 'number' ? { revision: value.revision } : {}),
+    };
+  } catch {
+    return { ok: !content.includes('"ok":false') };
+  }
+}
+
+function riskOfTool(name: string): ChatRunTool['risk'] {
+  if (name === 'project_read' || name === 'canvas_read') return 'read';
+  if (name.includes('remove') || name.includes('replace')) return 'destructive';
+  return 'write';
+}
+
+/** A restored step reads like the live card: the operations it named, or its tool name. */
+function summaryOfTool(record: { name: string; arguments: string }): string {
+  try {
+    const args = JSON.parse(record.arguments) as Record<string, unknown>;
+    if (record.name === 'project_apply' && Array.isArray(args.ops)) {
+      return args.ops
+        .flatMap((entry) => {
+          if (typeof entry !== 'object' || entry === null) return [];
+          const operation = (entry as { op?: unknown }).op;
+          return typeof operation === 'string' ? [operation] : [];
+        })
+        .join(', ')
+        .slice(0, 160);
+    }
+    if (record.name === 'canvas_apply' && Array.isArray(args.steps)) {
+      return args.steps
+        .flatMap((entry) => {
+          if (typeof entry !== 'object' || entry === null) return [];
+          const step = entry as { op?: unknown; kind?: unknown };
+          const operation = typeof step.op === 'string' ? step.op : '';
+          const kind = typeof step.kind === 'string' ? ` ${step.kind}` : '';
+          return operation === '' ? [] : [`${operation}${kind}`];
+        })
+        .join(', ')
+        .slice(0, 160);
+    }
+  } catch {
+    // A truncated argument record still gets the tool name.
+  }
+  return record.name;
 }
 
 /** One active turn per project, streamed as SSE; approvals decide whether a destructive batch runs. */
@@ -247,8 +309,10 @@ export class ChatService {
         if (event.type === 'tool-result') {
           const item = active.run.items.find((entry) => entry.kind === 'tool' && entry.id === event.call.id);
           if (item !== undefined && item.kind === 'tool') {
-            item.status = 'done';
+            const result = toolResultOf(event.content);
+            item.status = result.ok ? 'done' : 'failed';
             item.revision = event.revision;
+            if (result.error !== undefined) item.error = result.error;
           }
         }
         if (event.type === 'approval') active.pending = { id: event.id, call: event.call, summary: event.summary };
@@ -297,18 +361,34 @@ export class ChatService {
       /* No turn is running: the transcript still belongs to the project. */
       let revision = 0;
       let messages: ChatState['messages'] = [];
+      let items: ChatRunItem[] = [];
       try {
         const store = await this.deps.openStore(dir);
         revision = store.read().revision;
         const records = await chatLog(join(store.dir, '.mintdit', 'chat.jsonl')).load(HISTORY_RECORDS);
-        messages = records
-          .filter((record): record is Extract<ChatRecord, { role: 'user' | 'assistant' }> => record.role === 'user' || record.role === 'assistant')
-          .map((record) => ({ role: record.role, content: record.content }))
-          .filter((entry) => entry.content.trim() !== '');
+        records.forEach((record, index) => {
+          if (record.role === 'tool') {
+            const result = toolResultOf(record.content);
+            items.push({
+              kind: 'tool',
+              id: `hist_${index}`,
+              call: { id: record.callId, name: record.name, arguments: record.arguments },
+              summary: summaryOfTool(record),
+              risk: riskOfTool(record.name),
+              status: result.ok ? 'done' : 'failed',
+              revision: result.revision ?? null,
+              ...(result.error === undefined ? {} : { error: result.error }),
+            });
+            return;
+          }
+          if (record.content.trim() === '') return;
+          items.push({ kind: 'message', id: `hist_${index}`, role: record.role, content: record.content });
+        });
+        messages = items.flatMap((item) => (item.kind === 'message' ? [{ role: item.role, content: item.content }] : []));
       } catch {
         return { messages: [], revision: 0 };
       }
-      return { messages, revision };
+      return { messages, revision, items };
     }
     const messages = active.messages
       .filter((message): message is Extract<Message, { role: 'user' | 'assistant' }> => message.role === 'user' || message.role === 'assistant')

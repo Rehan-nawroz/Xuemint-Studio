@@ -207,4 +207,35 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     expect(screen.getByText('Earlier answer')).toBeInTheDocument();
     expect(screen.getByText('rev 2')).toBeInTheDocument();
   });
+
+  it('shows failed steps and a warning from a restored transcript', async () => {
+    const client = {
+      get: async () => ({
+        messages: [{ role: 'user', content: 'Do it' }, { role: 'assistant', content: 'Done!' }],
+        revision: 5,
+        history: [
+          { kind: 'message', id: 'h1', role: 'user', content: 'Do it' },
+          {
+            kind: 'tool',
+            id: 'h2',
+            call: { id: 'call_1', name: 'project_apply', arguments: '{}' },
+            summary: 'clip.teleport',
+            risk: 'write',
+            status: 'failed',
+            revision: null,
+            error: 'Unknown operation "clip_teleport".',
+          },
+          { kind: 'message', id: 'h3', role: 'assistant', content: 'Done!' },
+        ],
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="failed-trip" client={client} />);
+
+    expect(await screen.findByText('Do it')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText(/unknown operation/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 step failed/i)).toBeInTheDocument();
+    expect(screen.getByText('Done!')).toBeInTheDocument();
+  });
 });

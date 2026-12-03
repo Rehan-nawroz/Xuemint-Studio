@@ -94,6 +94,7 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
 
   const activeTool = [...chat.items].reverse().find((item) => item.kind === 'tool' && item.status === 'running');
   const sawTool = chat.items.some((item) => item.kind === 'tool');
+  const failedSteps = chat.items.filter((item) => item.kind === 'tool' && item.status === 'failed').length;
   const fromEnd = [...chat.items].reverse();
   const lastText = fromEnd.findIndex((item) => item.kind === 'message' && item.role === 'assistant' && item.content !== '');
   const lastTool = fromEnd.findIndex((item) => item.kind === 'tool');
@@ -131,6 +132,11 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
         onStarter={(prompt) => void chat.send(prompt)}
       />
       {chat.running ? <ChatWorking label={workingLabel} seconds={elapsed} /> : null}
+      {!chat.running && failedSteps > 0 ? (
+        <p className="chat-warning" role="status">
+          {failedSteps === 1 ? '1 step failed' : `${failedSteps} steps failed`} — check the steps above; the film may not match the summary.
+        </p>
+      ) : null}
       {chat.pending === null ? null : (
         <ApprovalCard
           summary={chat.pending.summary}

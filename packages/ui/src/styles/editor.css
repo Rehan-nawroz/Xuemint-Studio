@@ -371,6 +371,9 @@
 .chat-tool__body strong { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tool__summary { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tool__state { flex: 0 0 auto; color: var(--faint); font: 10px/1 var(--font-mono); }
+.chat-tool--failed .chat-tool__mark { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.chat-tool__error { color: var(--danger); font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.chat-warning { margin: 0; padding: 6px 8px; border: 1px solid var(--warning); border-radius: var(--radius); background: var(--warning-soft); color: var(--warning); font-size: 10.5px; line-height: 1.4; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .composer { display: grid; flex: 0 0 auto; gap: 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
 .composer__field { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }

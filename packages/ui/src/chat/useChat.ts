@@ -1,11 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
 import { describeError, StudioError } from '../api/client.js';
-import type { ChatSnapshot } from './state.js';
+import type { ChatSnapshot, ChatSnapshotItem } from './state.js';
 import type { ChatCall, ChatEvent, ChatModelChoice, ChatRisk, ChatTransport } from './transport.js';
 
 export type ChatItem =
   | { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string }
-  | { kind: 'tool'; id: string; call: ChatCall; summary: string; risk: ChatRisk; status: 'running' | 'done'; revision: number | null };
+  | {
+      kind: 'tool';
+      id: string;
+      call: ChatCall;
+      summary: string;
+      risk: ChatRisk;
+      status: 'running' | 'done' | 'failed';
+      revision: number | null;
+      error?: string;
+    };
 
 export type PendingApproval = { id: string; call: ChatCall; summary: string };
 
@@ -17,27 +26,50 @@ function failureOf(error: unknown): { code: string; message: string } {
   return { code: 'TRANSPORT_ERROR', message: describeError(error) };
 }
 
+/** A tool result is JSON; a failure carries the reason the step did not land. */
+function toolFailure(content: string): string | null {
+  try {
+    const value = JSON.parse(content) as { ok?: unknown; message?: unknown; code?: unknown };
+    if (value.ok !== false) return null;
+    return typeof value.message === 'string' ? value.message : typeof value.code === 'string' ? value.code : 'The step failed.';
+  } catch {
+    return content.includes('"ok":false') ? 'The step failed.' : null;
+  }
+}
+
+function toItem(item: ChatSnapshotItem): ChatItem {
+  return item.kind === 'message'
+    ? { kind: 'message', id: item.id, role: item.role, content: item.content }
+    : {
+        kind: 'tool',
+        id: item.id,
+        call: item.call,
+        summary: item.summary,
+        risk: item.risk,
+        status: item.status,
+        revision: item.revision,
+        ...(item.error === undefined ? {} : { error: item.error }),
+      };
+}
+
 function snapshotItems(snapshot: ChatSnapshot): ChatItem[] {
-  const messages: ChatItem[] = snapshot.messages.map((message, index) => ({
-    kind: 'message',
-    id: `hist_${index}`,
-    role: message.role,
-    content: message.content,
-  }));
-  if (snapshot.run === undefined || !Array.isArray(snapshot.run.items)) return messages;
-  return [
-    ...messages,
-    ...snapshot.run.items.map((item): ChatItem =>
-      item.kind === 'message'
-        ? { kind: 'message', id: item.id, role: item.role, content: item.content }
-        : { kind: 'tool', id: item.id, call: item.call, summary: item.summary, risk: item.risk, status: item.status, revision: item.revision },
-    ),
-  ];
+  const history: ChatSnapshotItem[] = Array.isArray(snapshot.history)
+    ? snapshot.history
+    : snapshot.messages.map((message, index) => ({
+        kind: 'message',
+        id: `hist_${index}`,
+        role: message.role,
+        content: message.content,
+      }));
+  const items = history.map(toItem);
+  if (snapshot.run === undefined || !Array.isArray(snapshot.run.items)) return items;
+  return [...items, ...snapshot.run.items.map(toItem)];
 }
 
 /** When a restored turn ends, keep the steps already shown and take the final words. */
 function finishedItems(previous: ChatItem[], snapshot: ChatSnapshot): ChatItem[] {
   const messages = snapshotItems(snapshot);
+  if (Array.isArray(snapshot.history)) return messages;
   const tools = previous.filter((item): item is Extract<ChatItem, { kind: 'tool' }> => item.kind === 'tool');
   if (tools.length === 0) return messages;
   const lastAssistant = [...messages].reverse().findIndex((item) => item.kind === 'message' && item.role === 'assistant');
@@ -95,10 +127,16 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
         { kind: 'tool', id: event.call.id, call: event.call, summary: event.summary, risk: event.risk, status: 'running', revision: null },
       ]);
     } else if (event.type === 'tool-result') {
+      const error = toolFailure(event.content);
       setItems((current) =>
         current.map((item) =>
           item.kind === 'tool' && item.call.id === event.call.id
-            ? { ...item, status: 'done', revision: event.revision }
+            ? {
+                ...item,
+                status: error === null ? 'done' : 'failed',
+                revision: event.revision,
+                ...(error === null ? {} : { error }),
+              }
             : item,
         ),
       );

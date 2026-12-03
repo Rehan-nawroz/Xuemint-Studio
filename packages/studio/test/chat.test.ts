@@ -213,4 +213,20 @@ describe('chat over HTTP', () => {
     expect(after.body.run).toBeUndefined();
     expect(after.body.messages.at(-1)).toEqual({ role: 'assistant', content: 'Let me look.' });
   });
+
+  it('restores failed steps with their reason once the turn is over', async () => {
+    provider = scripted([
+      toolTurn(callEvent('project_apply', { project: film, ops: [{ op: 'clip.update', args: { clipId: 'clp_missing', opacity: 0.5 } }] })),
+      textTurn('That step did not land.'),
+    ]);
+    await collect(await post(target, 'api/projects/trip/chat', { message: 'edit it' }));
+
+    const state = await call(target, 'GET', 'api/projects/trip/chat');
+    const failed = (state.body.items as Array<{ kind: string; status?: string; error?: string }> | undefined)?.find(
+      (item) => item.kind === 'tool',
+    );
+    expect(failed).toMatchObject({ status: 'failed' });
+    expect(failed?.error).toBeTruthy();
+    expect(state.body.messages.at(-1)).toEqual({ role: 'assistant', content: 'That step did not land.' });
+  });
 });

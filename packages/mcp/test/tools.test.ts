@@ -228,4 +228,33 @@ describe('the MCP surface', () => {
     expect(body).toMatchObject({ ok: true, revision: 0, data: { frames: 10 } });
     expect((await stat(body.data.out)).size).toBeGreaterThan(0);
   });
+
+  it('accepts tool-style operation ids and cleans batch keys from op args', async () => {
+    const response = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: {
+        project: dir,
+        baseRevision: 0,
+        ops: [
+          {
+            op: 'clip_add',
+            args: { trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, project: dir, baseRevision: 0 },
+          },
+        ],
+      },
+    });
+    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { project: { tracks: Array<{ clips: unknown[] }> } } };
+    expect(body).toMatchObject({ ok: true, revision: 1 });
+    expect(body.data.project.tracks[0]?.clips).toHaveLength(1);
+  });
+
+  it('names the dotted form when an operation is unknown', async () => {
+    const response = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'clip_teleport', args: {} }] },
+    });
+    const body = JSON.parse(text(response)) as { ok: boolean; code: string; message: string };
+    expect(body).toMatchObject({ ok: false, code: 'UNKNOWN_OP' });
+    expect(body.message).toContain('dotted');
+  });
 });

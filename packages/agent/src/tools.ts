@@ -25,9 +25,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function invocationRisk(name: string): Risk {
-  if (name === 'project.replace') return 'destructive';
-  const definition = registry.get(name);
-  if (definition === undefined) return 'destructive';
+  const dotted = name.replaceAll('_', '.');
+  const canonical = registry.get(name) !== undefined ? name : registry.get(dotted) !== undefined ? dotted : undefined;
+  if (canonical === 'project.replace') return 'destructive';
+  /* An unknown id never executes, so it is a mistake to report, not a reason to ask for approval. */
+  if (canonical === undefined) return 'write';
+  const definition = registry.get(canonical);
+  if (definition === undefined) return 'write';
   if (definition.readOnly) return 'read';
   return definition.destructive ? 'destructive' : 'write';
 }
