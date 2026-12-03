@@ -4,7 +4,16 @@ import type { Message } from './types.js';
 
 export type ChatRecord =
   | { at: string; role: 'user' | 'assistant'; content: string }
-  | { at: string; role: 'tool'; callId: string; name: string; arguments: string; content: string };
+  | {
+      at: string;
+      role: 'tool';
+      callId: string;
+      name: string;
+      arguments: string;
+      content: string;
+      /** Provider metadata the call must be replayed with, such as a signed tool-call signature. */
+      extra?: Record<string, unknown>;
+    };
 
 export type ChatLog = {
   append(record: ChatRecord): Promise<void>;
@@ -20,6 +29,7 @@ function recordOf(value: unknown): ChatRecord | null {
     return { at: entry.at, role: entry.role, content: entry.content };
   }
   if (entry.role === 'tool' && typeof entry.callId === 'string' && typeof entry.name === 'string' && typeof entry.arguments === 'string') {
+    const extra = entry.extra;
     return {
       at: entry.at,
       role: 'tool',
@@ -27,6 +37,9 @@ function recordOf(value: unknown): ChatRecord | null {
       name: entry.name,
       arguments: entry.arguments,
       content: entry.content,
+      ...(typeof extra === 'object' && extra !== null && !Array.isArray(extra)
+        ? { extra: extra as Record<string, unknown> }
+        : {}),
     };
   }
   return null;
