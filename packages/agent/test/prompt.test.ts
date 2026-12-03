@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { parseProject } from '@mintdit/schema';
+import { EDITOR_NAME, systemPrompt } from '../src/prompt.js';
+
+const project = parseProject({
+  schemaVersion: 3,
+  id: 'prj_prompt',
+  name: 'Prompt test',
+  width: 320,
+  height: 180,
+  fps: 25,
+  background: '#0F1F1B',
+  tracks: [{ id: 'trk_v1', kind: 'video', clips: [] }],
+  assets: [],
+  revision: 0,
+  updatedAt: new Date(0).toISOString(),
+});
+
+describe('systemPrompt', () => {
+  it('briefs the editor with a name and a voice, not only the tools', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain(EDITOR_NAME);
+    expect(prompt).toContain('cannot see or hear');
+    expect(prompt).toContain('Keep replies short');
+  });
+
+  it('keeps the film facts and the canvas rule in reach', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 4 });
+    expect(prompt).toContain('Revision: 4');
+    expect(prompt).toContain('canvas_read');
+    expect(prompt).toContain('Mintdit Studio');
+  });
+});
