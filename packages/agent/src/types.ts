@@ -1,4 +1,13 @@
-export type ToolCall = { id: string; name: string; arguments: string };
+export type ToolCall = {
+  id: string;
+  name: string;
+  arguments: string;
+  /**
+   * Provider metadata that must be replayed with the call, verbatim. A signing gateway puts its
+   * signature here; a follow-up request without it is refused.
+   */
+  extra?: Record<string, unknown>;
+};
 
 export type Message =
   | { role: 'system'; content: string }
