@@ -34,7 +34,26 @@ type Pending = {
   resolve?: (approved: boolean) => void;
 };
 
-type Active = { controller: AbortController; messages: Message[]; revision: number; pending?: Pending };
+/** The live part of a turn, kept so a reloaded window can pick the story up mid-flight. */
+export type ChatRunMessage = { kind: 'message'; id: string; role: 'assistant'; content: string };
+export type ChatRunTool = {
+  kind: 'tool';
+  id: string;
+  call: Call;
+  summary: string;
+  risk: 'read' | 'write' | 'destructive';
+  status: 'running' | 'done';
+  revision: number | null;
+};
+export type ChatRunItem = ChatRunMessage | ChatRunTool;
+
+type Active = {
+  controller: AbortController;
+  messages: Message[];
+  revision: number;
+  pending?: Pending;
+  run: { startedAt: number; items: ChatRunItem[] };
+};
 
 export type ChatDeps = {
   root: string;
@@ -47,11 +66,19 @@ export type ChatDeps = {
 
 export type ChatState = {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  revision: number;
   pendingApproval?: { id: string; summary: string; call: Call };
+  run?: { startedAt: number; items: ChatRunItem[] };
 };
 
 function sendEvent(res: ServerResponse, event: unknown): void {
-  res.write(`data: ${JSON.stringify(event)}\n\n`);
+  /* A reload closes the response; the turn keeps running for the next window. */
+  if (res.writableEnded || res.destroyed) return;
+  try {
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  } catch {
+    // A closed socket only means nobody is watching this copy.
+  }
 }
 
 const HISTORY_RECORDS = 200;
@@ -60,18 +87,27 @@ const MAX_TOOL_CHARS = 2_000;
 const at = (): string => new Date().toISOString();
 
 /** Rebuild provider-valid turns; a persisted call keeps its assistant and tool pair. */
-function historyOf(records: ChatRecord[]): Message[] {
+function historyOf(records: ChatRecord[], requireSignatures: boolean): Message[] {
   const messages: Message[] = [];
   records.forEach((record, index) => {
     if (record.role !== 'tool') {
       messages.push({ role: record.role, content: record.content });
       return;
     }
+    /* A transcript written before signatures were kept cannot be replayed to a signing provider. */
+    if (requireSignatures && record.extra === undefined) return;
     const id = `log_${index}_${record.callId}`;
     messages.push({
       role: 'assistant',
       content: '',
-      toolCalls: [{ id, name: record.name, arguments: record.arguments }],
+      toolCalls: [
+        {
+          id,
+          name: record.name,
+          arguments: record.arguments,
+          ...(record.extra === undefined ? {} : { extra: record.extra }),
+        },
+      ],
     });
     messages.push({ role: 'tool', toolCallId: id, name: record.name, content: record.content });
   });
@@ -115,17 +151,25 @@ export class ChatService {
     const project = store.read();
     const log = chatLog(join(store.dir, '.mintdit', 'chat.jsonl'));
     const records = await log.load(HISTORY_RECORDS);
+    const chosenProvider = selection.providerId ?? settings?.defaultProvider ?? settings?.providers[0]?.id;
+    const providerConfig = settings?.providers.find((candidate) => candidate.id === chosenProvider);
+    const requireSignatures = providerConfig?.baseUrl.toLowerCase().includes('generativelanguage.googleapis.com') === true;
     const messages = trimMessages(
       [
         { role: 'system', content: systemPrompt({ project, dir, revision: project.revision }) },
-        ...historyOf(records),
+        ...historyOf(records, requireSignatures),
         { role: 'user', content: message },
       ],
       { maxChars: MAX_CONTEXT_CHARS },
     ).messages;
     await log.append({ at: at(), role: 'user', content: message });
     const controller = new AbortController();
-    const active: Active = { controller, messages, revision: project.revision };
+    const active: Active = {
+      controller,
+      messages,
+      revision: project.revision,
+      run: { startedAt: Date.now(), items: [] },
+    };
     this.active.set(dir, active);
     this.starting.delete(dir);
 
@@ -166,6 +210,7 @@ export class ChatService {
       'x-content-type-options': 'nosniff',
     });
     res.flushHeaders();
+    res.on('error', () => undefined);
 
     const options: TurnOptions = {
       provider,
@@ -183,6 +228,29 @@ export class ChatService {
     };
     try {
       for await (const event of runTurn(options)) {
+        if (event.type === 'text') {
+          const last = active.run.items[active.run.items.length - 1];
+          if (last !== undefined && last.kind === 'message') last.content += event.delta;
+          else active.run.items.push({ kind: 'message', id: `run_${active.run.items.length}`, role: 'assistant', content: event.delta });
+        }
+        if (event.type === 'tool') {
+          active.run.items.push({
+            kind: 'tool',
+            id: event.call.id,
+            call: { id: event.call.id, name: event.call.name, arguments: event.call.arguments },
+            summary: event.summary,
+            risk: event.risk,
+            status: 'running',
+            revision: null,
+          });
+        }
+        if (event.type === 'tool-result') {
+          const item = active.run.items.find((entry) => entry.kind === 'tool' && entry.id === event.call.id);
+          if (item !== undefined && item.kind === 'tool') {
+            item.status = 'done';
+            item.revision = event.revision;
+          }
+        }
         if (event.type === 'approval') active.pending = { id: event.id, call: event.call, summary: event.summary };
         if (event.type === 'tool-result') {
           const revision = successRevision(event.content);
@@ -194,6 +262,7 @@ export class ChatService {
             name: event.call.name,
             arguments: event.call.arguments.slice(0, MAX_TOOL_CHARS),
             content: event.content.slice(0, MAX_TOOL_CHARS),
+            ...(event.call.extra === undefined ? {} : { extra: event.call.extra }),
           });
         }
         if (event.type === 'done') {
@@ -222,16 +291,37 @@ export class ChatService {
     }
   }
 
-  state(dir: string): ChatState {
+  async state(dir: string): Promise<ChatState> {
     const active = this.active.get(dir);
-    if (active === undefined) return { messages: [] };
+    if (active === undefined) {
+      /* No turn is running: the transcript still belongs to the project. */
+      let revision = 0;
+      let messages: ChatState['messages'] = [];
+      try {
+        const store = await this.deps.openStore(dir);
+        revision = store.read().revision;
+        const records = await chatLog(join(store.dir, '.mintdit', 'chat.jsonl')).load(HISTORY_RECORDS);
+        messages = records
+          .filter((record): record is Extract<ChatRecord, { role: 'user' | 'assistant' }> => record.role === 'user' || record.role === 'assistant')
+          .map((record) => ({ role: record.role, content: record.content }))
+          .filter((entry) => entry.content.trim() !== '');
+      } catch {
+        return { messages: [], revision: 0 };
+      }
+      return { messages, revision };
+    }
     const messages = active.messages
       .filter((message): message is Extract<Message, { role: 'user' | 'assistant' }> => message.role === 'user' || message.role === 'assistant')
       .map((message) => ({ role: message.role, content: message.content }))
       .filter((message) => message.content !== '');
-    return active.pending === undefined
-      ? { messages }
-      : { messages, pendingApproval: { id: active.pending.id, summary: active.pending.summary, call: active.pending.call } };
+    return {
+      messages,
+      revision: active.revision,
+      ...(active.pending === undefined
+        ? {}
+        : { pendingApproval: { id: active.pending.id, summary: active.pending.summary, call: active.pending.call } }),
+      run: { startedAt: active.run.startedAt, items: active.run.items },
+    };
   }
 
   decide(dir: string, id: string, approved: boolean): void {
