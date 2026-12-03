@@ -47,6 +47,8 @@ describe('ChatPanel', () => {
       ...fake.transport,
       async start(_dir, _message, onEvent) {
         onEvent({ type: 'approval', id: 'apr_1', call: CALL, summary: 'Replace the film' });
+        /* The real stream stays open while it waits for the answer. */
+        await new Promise<void>(() => undefined);
       },
     };
     render(<ChatPanel dir="trip" transport={transport} />);
@@ -113,5 +115,96 @@ expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /chat model: gpt-4o/i })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/message/i), 'hello{Enter}');
     expect(picked).toEqual({ providerId: 'openai', model: 'gpt-4o' });
+  });
+
+  it('shows what the editor is doing, with a clock, until the turn ends', async () => {
+    let emit: ((event: ChatEvent) => void) | undefined;
+    const transport: ChatTransport = {
+      async start(_dir, _message, onEvent) {
+        emit = onEvent;
+        await new Promise<void>(() => undefined);
+      },
+      async decide() {},
+      async cancel() {},
+    };
+    render(<ChatPanel dir="progress-trip" transport={transport} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/message/i), 'edit it{Enter}');
+    expect(await screen.findByText('Reading your request…')).toBeInTheDocument();
+
+    emit!({ type: 'tool', call: { id: 'call_2', name: 'project_apply', arguments: '{}' }, risk: 'write', summary: 'Trim two clips' });
+    expect(await screen.findByText('Editing the film…')).toBeInTheDocument();
+
+    emit!({ type: 'tool-result', call: { id: 'call_2', name: 'project_apply', arguments: '{}' }, content: '{"ok":true}', revision: 3 });
+    expect(await screen.findByText('Thinking about the next step…')).toBeInTheDocument();
+
+emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
+    await waitFor(() => expect(screen.queryByText('Thinking about the next step…')).not.toBeInTheDocument());
+    expect(screen.queryByText('Reading your request…')).not.toBeInTheDocument();
+  });
+
+  it('starts from the editor card with ready-made prompts', async () => {
+    const fake = fakeChat();
+    render(<ChatPanel dir="start-trip" transport={fake.transport} />);
+
+    expect(screen.getAllByText('Mintdit Editor').length).toBeGreaterThan(0);
+    await userEvent.setup().click(screen.getByRole('button', { name: /tighten the opening/i }));
+    expect(fake.started()).toBe(true);
+  });
+
+  it('opens a fresh reply bubble after a tool step', async () => {
+    const fake = fakeChat();
+    render(<ChatPanel dir="bubble-trip" transport={fake.transport} />);
+    await userEvent.setup().type(screen.getByLabelText(/message/i), 'go{Enter}');
+
+    fake.emit({ type: 'text', delta: 'Before.' });
+    fake.emit({ type: 'tool', call: CALL, risk: 'write', summary: 'Trimmed' });
+    fake.emit({ type: 'tool-result', call: CALL, content: '{"ok":true}', revision: 1 });
+    fake.emit({ type: 'text', delta: 'After.' });
+    fake.emit({ type: 'done', reason: 'stop', messages: [], revision: 1 });
+
+    await waitFor(() => expect(document.querySelectorAll('.chat__message--assistant')).toHaveLength(2));
+    expect(screen.getByText('Before.')).toBeInTheDocument();
+    expect(screen.getByText('After.')).toBeInTheDocument();
+  });
+
+  it('restores a turn that is still running after a reload', async () => {
+    const client = {
+      get: async () => ({
+        messages: [{ role: 'user', content: 'Tighten it' }],
+        revision: 4,
+        run: {
+          startedAt: Date.now() - 2000,
+          items: [
+            { kind: 'message', id: 'run_0', role: 'assistant', content: 'Let me look.' },
+            { kind: 'tool', id: 'call_1', call: { id: 'call_1', name: 'project_read', arguments: '{}' }, summary: 'project.read', risk: 'read', status: 'done', revision: 4 },
+          ],
+        },
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="restore-trip" client={client} />);
+
+    expect(await screen.findByText('Tighten it')).toBeInTheDocument();
+    expect(screen.getByText('Let me look.')).toBeInTheDocument();
+    expect(screen.getByText('Read the film')).toBeInTheDocument();
+    expect(await screen.findByText(/thinking about the next step/i)).toBeInTheDocument();
+    expect(screen.getByText('rev 4')).toBeInTheDocument();
+  });
+
+  it('restores the saved transcript when no turn is running', async () => {
+    const client = {
+      get: async () => ({
+        messages: [{ role: 'user', content: 'Earlier ask' }, { role: 'assistant', content: 'Earlier answer' }],
+        revision: 2,
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="history-trip" client={client} />);
+
+    expect(await screen.findByText('Earlier ask')).toBeInTheDocument();
+    expect(screen.getByText('Earlier answer')).toBeInTheDocument();
+    expect(screen.getByText('rev 2')).toBeInTheDocument();
   });
 });
