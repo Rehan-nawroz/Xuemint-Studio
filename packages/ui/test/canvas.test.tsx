@@ -447,3 +447,43 @@ it('drops a picture from the canvas media panel onto a shot', async () => {
   await waitFor(() => expect(saved.current?.nodes[0]).toMatchObject({ assetId: 'ast_v' }), { timeout: 2500 });
   expect(shot.className).not.toContain('canvas-node--drop');
 });
+
+it('drops a picture onto an image node to replace its picture', async () => {
+  const oldAsset = { id: 'ast_old', kind: 'image', path: 'assets/old.png', duration: 0, width: 1024, height: 1024, hasAudio: false };
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_img', kind: 'image', x: 20, y: 20, w: 280, h: 220, prompt: 'Old frame', size: '1024x1024', assetId: 'ast_old', caption: 'Old frame' });
+  const saved: { current: Board | null } = { current: null };
+  const client = {
+    get: async () => board,
+    put: async (_path: string, body: unknown) => {
+      saved.current = (body as { board: Board }).board;
+      return { ...saved.current, revision: saved.current.revision + 1, updatedAt: new Date().toISOString() };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject({ assets: [...makeProject().assets, oldAsset] }) });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const image = await screen.findByRole('group', { name: /image node/i });
+  expect(image.querySelector('img')?.getAttribute('src')).toContain('ast_old');
+
+  await user.click(screen.getByRole('tab', { name: 'Media' }));
+  await screen.findByRole('button', { name: /^ast_v\.mp4/ });
+  const data = {
+    types: ['application/x-mintdit-asset+video'],
+    getData: (type: string) => type === 'application/x-mintdit-asset+video' ? 'ast_v' : 'mintdit:ast_v',
+    setData: () => undefined,
+    dropEffect: 'none',
+    effectAllowed: 'copy',
+  } as unknown as DataTransfer;
+
+  fireEvent.dragOver(image, { dataTransfer: data });
+  expect(image.className).toContain('canvas-node--drop');
+  fireEvent.drop(image, { dataTransfer: data });
+
+  await waitFor(() => expect(image.querySelector('img')?.getAttribute('src')).toContain('/ast_v/'));
+  await waitFor(() => expect(saved.current?.nodes[0]).toMatchObject({ assetId: 'ast_v', prompt: 'Old frame' }), { timeout: 2500 });
+  expect(image.className).not.toContain('canvas-node--drop');
+});

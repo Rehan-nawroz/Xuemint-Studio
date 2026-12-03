@@ -65,7 +65,7 @@ export function CanvasWorkspace({
   const [pickTarget, setPickTarget] = useState<string | null>(null);
   const [generating, setGenerating] = useState<'image' | 'voice' | null>(null);
   const [generationTarget, setGenerationTarget] = useState<string | null>(null);
-  const [dropShot, setDropShot] = useState<string | null>(null);
+  const [dropNode, setDropNode] = useState<string | null>(null);
   const [panel, setPanel] = useState<'inspector' | 'media'>('inspector');
   const [prompt, setPrompt] = useState('');
   const [imageSize, setImageSize] = useState<'1024x1024' | '1024x1536' | '1536x1024'>('1024x1024');
@@ -263,47 +263,51 @@ export function CanvasWorkspace({
     setBoard(next);
   }
 
-  /** Shots hold a single reference picture, so only the asset id changes. */
-  function attachImageToShot(shotId: string, asset: Asset): void {
+  /** A card holds one reference picture, so only the asset id changes. */
+  function attachPicture(nodeId: string, asset: Asset): void {
     const current = boardRef.current;
     if (current === null) return;
     dirty.current = true;
-    const next = editNode(current, shotId, { assetId: asset.id });
+    const next = editNode(current, nodeId, { assetId: asset.id });
     boardRef.current = next;
     setBoard(next);
-    setSelected({ kind: 'node', id: shotId });
+    setSelected({ kind: 'node', id: nodeId });
     closePicker();
   }
 
   const carriesPicture = (event: ReactDragEvent<HTMLElement>): boolean =>
     draggedAssetKind(Array.from(event.dataTransfer.types)) === 'video';
 
-  function shotDragOver(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+  const dropPictureTarget = (node: BoardNode): boolean => node.kind === 'shot' || node.kind === 'image';
+
+  function pictureDragOver(event: ReactDragEvent<HTMLDivElement>, nodeId: string): void {
     if (!carriesPicture(event)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'copy';
-    if (dropShot !== shotId) setDropShot(shotId);
+    if (dropNode !== nodeId) setDropNode(nodeId);
   }
 
-  function shotDragLeave(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+  function pictureDragLeave(event: ReactDragEvent<HTMLDivElement>, nodeId: string): void {
     const next = event.relatedTarget;
     if (next instanceof Node && event.currentTarget.contains(next)) return;
-    setDropShot((current) => (current === shotId ? null : current));
+    setDropNode((current) => (current === nodeId ? null : current));
   }
 
-  function shotDrop(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+  function pictureDrop(event: ReactDragEvent<HTMLDivElement>, nodeId: string): void {
     if (!carriesPicture(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    setDropShot(null);
+    setDropNode(null);
     const assetId = draggedAssetId(event.dataTransfer);
     const asset = assetId === null ? undefined : project?.assets.find((candidate) => candidate.id === assetId);
     if (asset === undefined) {
       setError('That media is no longer in this project.');
       return;
     }
-    attachImageToShot(shotId, asset);
+    const node = boardRef.current?.nodes.find((candidate) => candidate.id === nodeId);
+    if (node === undefined || (node.kind !== 'shot' && node.kind !== 'image')) return;
+    attachPicture(nodeId, asset);
   }
 
   function generateImage(): void {
@@ -574,7 +578,7 @@ export function CanvasWorkspace({
       if (asset === undefined) {
         setError('The generation finished without an asset.');
       } else if (current.shot) {
-        attachImageToShot(current.nodeId, asset);
+        attachPicture(current.nodeId, asset);
         void store.getState().reload();
       } else {
         const node = boardRef.current?.nodes.find((candidate) => candidate.id === current.nodeId);
@@ -665,12 +669,12 @@ export function CanvasWorkspace({
                     type="button"
                     className="canvas-picker__item"
                     aria-label={pickTarget === null ? `Add ${name} to canvas` : `Attach ${name} to shot`}
-                    onClick={() => pickTarget === null ? addAssetNode(asset) : attachImageToShot(pickTarget, asset)}
+                    onClick={() => pickTarget === null ? addAssetNode(asset) : attachPicture(pickTarget, asset)}
                   >
                     {asset.kind === 'audio' ? (
                       <span className="canvas-picker__icon"><Icon name="volume" size={18} /></span>
                     ) : (
-                      <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" />
+                      <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
                     )}
                     <span>{name}</span>
                     <em>{asset.kind}</em>
@@ -760,13 +764,13 @@ export function CanvasWorkspace({
               return (
                 <div
                   key={node.id}
-                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}${editing?.id === node.id ? ' canvas-node--editing' : ''}${dropShot === node.id ? ' canvas-node--drop' : ''}`}
+                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}${editing?.id === node.id ? ' canvas-node--editing' : ''}${dropNode === node.id ? ' canvas-node--drop' : ''}`}
                   style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   onPointerDown={(event) => startDrag(event, node)}
                   onDoubleClick={(event) => { event.stopPropagation(); startEdit(node); }}
-                  onDragOver={node.kind === 'shot' ? (event) => shotDragOver(event, node.id) : undefined}
-                  onDragLeave={node.kind === 'shot' ? (event) => shotDragLeave(event, node.id) : undefined}
-                  onDrop={node.kind === 'shot' ? (event) => shotDrop(event, node.id) : undefined}
+                  onDragOver={dropPictureTarget(node) ? (event) => pictureDragOver(event, node.id) : undefined}
+                  onDragLeave={dropPictureTarget(node) ? (event) => pictureDragLeave(event, node.id) : undefined}
+                  onDrop={dropPictureTarget(node) ? (event) => pictureDrop(event, node.id) : undefined}
                   role="group"
                   aria-label={`${node.kind} node`}
                 >
@@ -785,8 +789,9 @@ export function CanvasWorkspace({
                   ) : null}
                   {node.kind === 'image' ? (
                     <div className="canvas-node__image">
-                      {asset !== undefined && node.assetId !== null ? <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + node.assetId + '/thumb'} alt="" loading="lazy" /> : null}
+                      {asset !== undefined && node.assetId !== null ? <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + node.assetId + '/thumb'} alt="" loading="lazy" draggable={false} /> : null}
                       {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.prompt}</strong>}
+                      {node.assetId === null ? <span>No picture yet — drop one on this card.</span> : null}
                       <span>{node.size}</span>
                     </div>
                   ) : null}
@@ -808,7 +813,7 @@ export function CanvasWorkspace({
                     <div className="canvas-node__shot">
                       <div className="canvas-node__shot-frame" data-filled={asset !== undefined} title="Drop a picture here to attach it">
                         {asset !== undefined ? (
-                          <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" />
+                          <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
                         ) : (
                           <span className="canvas-node__shot-empty"><Icon name="image" size={14} /> No image yet</span>
                         )}
@@ -960,7 +965,7 @@ export function CanvasWorkspace({
               <div className="canvas-shot">
                 <div className="canvas-shot__frame" data-filled={shotAsset !== undefined}>
                   {shotAsset !== undefined ? (
-                    <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + shotAsset.id + '/thumb'} alt="" loading="lazy" />
+                    <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + shotAsset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
                   ) : (
                     <span><Icon name="image" size={16} /> No image yet</span>
                   )}
@@ -1011,7 +1016,7 @@ export function CanvasWorkspace({
           </div>
           ) : (
           <div className="canvas-inspector canvas-media" role="tabpanel" id="canvas-panel-media" aria-labelledby="canvas-tab-media">
-            <p className="canvas-media__hint">Drag a picture onto a shot card to attach it, or click one to add it to the board.</p>
+            <p className="canvas-media__hint">Drag a picture onto a shot or image card to attach it, or click one to add it to the board.</p>
             {project.assets.length === 0 ? (
               <p className="canvas-media__empty">No media in this project yet. Import files in the Media workspace.</p>
             ) : (

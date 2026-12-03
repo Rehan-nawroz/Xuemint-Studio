@@ -553,6 +553,8 @@
 .canvas-node--target { border-style: dashed; border-color: var(--accent-line); }
 .canvas-node--drop { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 2px 8px rgb(0 0 0 / 18%); }
 .canvas-node--drop .canvas-node__shot-frame { border-style: dashed; border-color: var(--accent); background: var(--accent-soft); }
+.canvas-node--drop .canvas-node__image img { border-color: var(--accent); }
+.canvas-node--drop .canvas-node__image span { color: var(--accent-ink); }
 .canvas-node--note { background: var(--surface-raised); }
 .canvas-node__head { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
 .canvas-node__head span { flex: 1; }
