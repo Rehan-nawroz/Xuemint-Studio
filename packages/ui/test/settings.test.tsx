@@ -54,6 +54,36 @@ describe('Settings', () => {
     expect(saved?.body).toMatchObject({ model: 'gpt-test', imageModel: 'image-test' });
   });
 
+  it('fills a preset service so only the key is needed', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText(/^Service/), 'gemini');
+    expect(screen.getByLabelText(/^Provider id/)).toHaveValue('gemini');
+    await user.type(screen.getByLabelText('New API key'), 'AIza-test');
+    await user.click(screen.getByRole('button', { name: /add provider/i }));
+
+    const added = fake.calls.find((entry) => entry.path === 'api/providers/gemini');
+    expect(added?.body).toMatchObject({
+      label: 'Google Gemini',
+      kind: 'openai',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-2.5-flash',
+      apiKey: 'AIza-test',
+    });
+  });
+
+  it('renames a preset id when that provider already exists', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText(/^Service/), 'openai');
+
+    expect(screen.getByLabelText(/^Provider id/)).toHaveValue('openai-2');
+  });
+
   it('saves the destructive switch and ACP agents', async () => {
     const fake = fakeClient();
     render(<Settings client={fake.client} />);
