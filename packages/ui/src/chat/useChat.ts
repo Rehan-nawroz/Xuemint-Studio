@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { describeError, StudioError } from '../api/client.js';
+import type { ChatSnapshot } from './state.js';
 import type { ChatCall, ChatEvent, ChatModelChoice, ChatRisk, ChatTransport } from './transport.js';
 
 export type ChatItem =
@@ -16,9 +17,43 @@ function failureOf(error: unknown): { code: string; message: string } {
   return { code: 'TRANSPORT_ERROR', message: describeError(error) };
 }
 
+function snapshotItems(snapshot: ChatSnapshot): ChatItem[] {
+  const messages: ChatItem[] = snapshot.messages.map((message, index) => ({
+    kind: 'message',
+    id: `hist_${index}`,
+    role: message.role,
+    content: message.content,
+  }));
+  if (snapshot.run === undefined || !Array.isArray(snapshot.run.items)) return messages;
+  return [
+    ...messages,
+    ...snapshot.run.items.map((item): ChatItem =>
+      item.kind === 'message'
+        ? { kind: 'message', id: item.id, role: item.role, content: item.content }
+        : { kind: 'tool', id: item.id, call: item.call, summary: item.summary, risk: item.risk, status: item.status, revision: item.revision },
+    ),
+  ];
+}
+
+/** When a restored turn ends, keep the steps already shown and take the final words. */
+function finishedItems(previous: ChatItem[], snapshot: ChatSnapshot): ChatItem[] {
+  const messages = snapshotItems(snapshot);
+  const tools = previous.filter((item): item is Extract<ChatItem, { kind: 'tool' }> => item.kind === 'tool');
+  if (tools.length === 0) return messages;
+  const lastAssistant = [...messages].reverse().findIndex((item) => item.kind === 'message' && item.role === 'assistant');
+  if (lastAssistant < 0) return [...messages, ...tools];
+  const at = messages.length - 1 - lastAssistant;
+  return [...messages.slice(0, at), ...tools, ...messages.slice(at)];
+}
+
 export type ChatState = {
   items: ChatItem[];
   running: boolean;
+  stopping: boolean;
+  /** A turn restored from the server is driving the view; poll until it ends. */
+  remote: boolean;
+  /** When the current turn started, for the live working clock. */
+  startedAt: number | null;
   pending: PendingApproval | null;
   error: { code: string; message: string } | null;
   revision: number | null;
@@ -26,6 +61,7 @@ export type ChatState = {
   decide(approved: boolean): Promise<void>;
   stop(): Promise<void>;
   retry(): Promise<void>;
+  restore(snapshot: ChatSnapshot): void;
 };
 
 export function useChat(dir: string, transport: ChatTransport, choice: ChatModelChoice | null = null): ChatState {
@@ -34,21 +70,24 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
   const [pending, setPending] = useState<PendingApproval | null>(null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [remote, setRemote] = useState(false);
+  const remoteRef = useRef(false);
+  const localRef = useRef(false);
   const last = useRef('');
 
   const onEvent = useCallback((event: ChatEvent) => {
     if (event.type === 'text') {
       setItems((current) => {
-        let index = -1;
-        for (let at = current.length - 1; at >= 0; at -= 1) {
-          const item = current[at];
-          if (item !== undefined && item.kind === 'message' && item.role === 'assistant') {
-            index = at;
-            break;
-          }
+        const last = current[current.length - 1];
+        /* A tool step ends the paragraph: the next words open a fresh reply. */
+        if (last !== undefined && last.kind === 'message' && last.role === 'assistant') {
+          return current.map((item, at) =>
+            at === current.length - 1 && item.kind === 'message' ? { ...item, content: item.content + event.delta } : item,
+          );
         }
-        if (index < 0) return [...current, { kind: 'message', id: nextId('msg'), role: 'assistant', content: event.delta }];
-        return current.map((item, at) => (at === index && item.kind === 'message' ? { ...item, content: item.content + event.delta } : item));
+        return [...current, { kind: 'message', id: nextId('msg'), role: 'assistant', content: event.delta }];
       });
     } else if (event.type === 'tool') {
       setItems((current) => [
@@ -71,27 +110,67 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
       setRevision(event.revision);
       setPending(null);
       setRunning(false);
+      setStartedAt(null);
+      setStopping(false);
     } else {
       setError({ code: event.code, message: event.message });
       setPending(null);
       setRunning(false);
+      setStartedAt(null);
+      setStopping(false);
     }
+  }, []);
+
+  /** Rebuild the view from the server: a live turn, or the transcript when nothing is running. */
+  const restore = useCallback((snapshot: ChatSnapshot) => {
+    if (!Array.isArray(snapshot.messages)) return;
+    if (localRef.current && !remoteRef.current) return;
+    if (snapshot.run !== undefined) {
+      remoteRef.current = true;
+      setRemote(true);
+      setItems(snapshotItems(snapshot));
+      setRunning(true);
+      setStartedAt(snapshot.run.startedAt);
+      setStopping(false);
+      setPending(snapshot.pendingApproval ?? null);
+      setRevision(typeof snapshot.revision === 'number' ? snapshot.revision : null);
+      setError(null);
+      return;
+    }
+    if (localRef.current) return;
+    const wasRemote = remoteRef.current;
+    remoteRef.current = false;
+    setRemote(false);
+    setRunning(false);
+    setStartedAt(null);
+    setStopping(false);
+    setPending(null);
+    setRevision(typeof snapshot.revision === 'number' ? snapshot.revision : null);
+    setItems((current) => (wasRemote ? finishedItems(current, snapshot) : snapshotItems(snapshot)));
   }, []);
 
   const send = useCallback(
     async (message: string) => {
       const text = message.trim();
       if (text === '' || running || pending !== null) return;
+      localRef.current = true;
       last.current = text;
       setItems((current) => [...current, { kind: 'message', id: nextId('msg'), role: 'user', content: text }]);
       setError(null);
       setPending(null);
       setRunning(true);
+      setStopping(false);
+      setStartedAt(Date.now());
       try {
         await transport.start(dir, text, onEvent, choice ?? undefined);
       } catch (failure) {
         setError(failureOf(failure));
+      } finally {
+        /* The stream is the turn: when it closes, work has stopped even if no done event arrived. */
+        localRef.current = false;
         setRunning(false);
+        setStartedAt(null);
+        setStopping(false);
       }
     },
     [choice, dir, onEvent, pending, running, transport],
@@ -113,11 +192,14 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
   );
 
   const stop = useCallback(async () => {
+    setStopping(true);
     try {
       await transport.cancel(dir);
     } catch (failure) {
       setError(failureOf(failure));
       setRunning(false);
+      setStartedAt(null);
+      setStopping(false);
     }
   }, [dir, transport]);
 
@@ -126,5 +208,5 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
     await send(last.current);
   }, [send]);
 
-  return { items, running, pending, error, revision, send, decide, stop, retry };
+  return { items, running, stopping, remote, startedAt, pending, error, revision, send, decide, stop, retry, restore };
 }
