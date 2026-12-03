@@ -26,7 +26,7 @@ export function addChatRoutes(router: Router, chat: ChatService): void {
     );
   });
   router.add('GET', '/api/projects/:dir/chat', async ({ res, params }) => {
-    sendJson(res, 200, chat.state(params.dir!));
+    sendJson(res, 200, await chat.state(params.dir!));
   });
   router.add('POST', '/api/projects/:dir/chat/approvals/:id', async ({ res, params, body }) => {
     const input = (await body()) as { approved?: unknown } | undefined;
