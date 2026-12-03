@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   ChangeEvent as ReactChangeEvent,
+  DragEvent as ReactDragEvent,
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -11,6 +12,7 @@ import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { ASSET_DRAG_TEXT, assetDragType, draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';
 import type { EditorState } from '../store/editor.js';
 import { useTask } from '../tasks/useTask.js';
 import { addEdge, addNode, editNode, moveNode, nodeCenter, removeEdge, removeNode, resizeNode } from './board-ops.js';
@@ -60,7 +62,11 @@ export function CanvasWorkspace({
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pickTarget, setPickTarget] = useState<string | null>(null);
   const [generating, setGenerating] = useState<'image' | 'voice' | null>(null);
+  const [generationTarget, setGenerationTarget] = useState<string | null>(null);
+  const [dropShot, setDropShot] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'inspector' | 'media'>('inspector');
   const [prompt, setPrompt] = useState('');
   const [imageSize, setImageSize] = useState<'1024x1024' | '1024x1536' | '1536x1024'>('1024x1024');
   const [speech, setSpeech] = useState('');
@@ -77,7 +83,7 @@ export function CanvasWorkspace({
   const boardRef = useRef<Board | null>(null);
   const editingRef = useRef<{ id: string; value: string } | null>(null);
   const lastSeed = useRef(0);
-  const pendingGeneration = useRef<{ nodeId: string; kind: 'image' | 'voice' } | null>(null);
+  const pendingGeneration = useRef<{ nodeId: string; kind: 'image' | 'voice'; shot: boolean } | null>(null);
 
   useEffect(() => {
     boardRef.current = board;
@@ -201,7 +207,7 @@ export function CanvasWorkspace({
 
   function createShot(): void {
     const at = place();
-    mutate((current) => addNode(current, { id: newId('nod'), kind: 'shot', ...at, w: 260, h: 170, title: 'New shot', description: '', status: 'idea', assetId: null }));
+    mutate((current) => addNode(current, { id: newId('nod'), kind: 'shot', ...at, w: 280, h: 240, title: 'New shot', description: '', status: 'idea', assetId: null }));
   }
 
   function addAssetNode(asset: Asset): void {
@@ -213,10 +219,39 @@ export function CanvasWorkspace({
     setError(null);
   }
 
-  function openGeneration(kind: 'image' | 'voice'): void {
+  function openPicker(target: string | null = null): void {
+    setPickTarget(target);
+    setPicking(true);
+    setGenerating(null);
+    setGenerationTarget(null);
+    setError(null);
+  }
+
+  function closePicker(): void {
+    setPicking(false);
+    setPickTarget(null);
+  }
+
+  function openGeneration(kind: 'image' | 'voice', target: string | null = null): void {
     setGenerating(kind);
+    setGenerationTarget(target);
+    setPicking(false);
+    setPickTarget(null);
     setCostConfirmed(false);
     setError(null);
+  }
+
+  function closeGeneration(): void {
+    setGenerating(null);
+    setGenerationTarget(null);
+  }
+
+  /** Opens the image prompt for a shot, seeded with the idea already written on the card. */
+  function generateForShot(shotId: string): void {
+    if (job !== null) return;
+    const shot = boardRef.current?.nodes.find((node) => node.id === shotId);
+    setPrompt(shot?.kind === 'shot' ? shot.description : '');
+    openGeneration('image', shotId);
   }
 
   function attachAsset(nodeId: string, asset: Asset, caption: string): void {
@@ -228,15 +263,71 @@ export function CanvasWorkspace({
     setBoard(next);
   }
 
+  /** Shots hold a single reference picture, so only the asset id changes. */
+  function attachImageToShot(shotId: string, asset: Asset): void {
+    const current = boardRef.current;
+    if (current === null) return;
+    dirty.current = true;
+    const next = editNode(current, shotId, { assetId: asset.id });
+    boardRef.current = next;
+    setBoard(next);
+    setSelected({ kind: 'node', id: shotId });
+    closePicker();
+  }
+
+  const carriesPicture = (event: ReactDragEvent<HTMLElement>): boolean =>
+    draggedAssetKind(Array.from(event.dataTransfer.types)) === 'video';
+
+  function shotDragOver(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+    if (!carriesPicture(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+    if (dropShot !== shotId) setDropShot(shotId);
+  }
+
+  function shotDragLeave(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    setDropShot((current) => (current === shotId ? null : current));
+  }
+
+  function shotDrop(event: ReactDragEvent<HTMLDivElement>, shotId: string): void {
+    if (!carriesPicture(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropShot(null);
+    const assetId = draggedAssetId(event.dataTransfer);
+    const asset = assetId === null ? undefined : project?.assets.find((candidate) => candidate.id === assetId);
+    if (asset === undefined) {
+      setError('That media is no longer in this project.');
+      return;
+    }
+    attachImageToShot(shotId, asset);
+  }
+
   function generateImage(): void {
     const text = prompt.trim();
     if (text === '' || !costConfirmed) return;
+    if (generationTarget !== null) {
+      pendingGeneration.current = { nodeId: generationTarget, kind: 'image', shot: true };
+      closeGeneration();
+      setJob({ nodeId: generationTarget, kind: 'image', message: 'Starting image generation…' });
+      setError(null);
+      void task.start(`api/projects/${encodeURIComponent(dir)}/generate/image`, {
+        prompt: text,
+        size: imageSize,
+        count: 1,
+        confirm: true,
+      });
+      return;
+    }
     const at = place();
     const nodeId = newId('nod');
     mutate((current) => addNode(current, { id: nodeId, kind: 'image', ...at, w: 280, h: 220, prompt: text, size: imageSize, assetId: null, caption: text.slice(0, 300) }));
     setSelected({ kind: 'node', id: nodeId });
-    pendingGeneration.current = { nodeId, kind: 'image' };
-    setGenerating(null);
+    pendingGeneration.current = { nodeId, kind: 'image', shot: false };
+    closeGeneration();
     setJob({ nodeId, kind: 'image', message: 'Starting image generation…' });
     setError(null);
     void task.start(`api/projects/${encodeURIComponent(dir)}/generate/image`, {
@@ -255,6 +346,7 @@ export function CanvasWorkspace({
     mutate((current) => addNode(current, { id: nodeId, kind: 'voice', ...at, w: 280, h: 170, text, voice: voice.trim() === '' ? 'alloy' : voice.trim(), assetId: null, caption: text.slice(0, 300) }));
     setSelected({ kind: 'node', id: nodeId });
     setGenerating(null);
+    setGenerationTarget(null);
     setJob({ nodeId, kind: 'voice', message: 'Generating voice-over…' });
     setError(null);
     void (async () => {
@@ -481,6 +573,9 @@ export function CanvasWorkspace({
         : (event.result as { asset?: Asset }).asset;
       if (asset === undefined) {
         setError('The generation finished without an asset.');
+      } else if (current.shot) {
+        attachImageToShot(current.nodeId, asset);
+        void store.getState().reload();
       } else {
         const node = boardRef.current?.nodes.find((candidate) => candidate.id === current.nodeId);
         const caption = node?.kind === 'image' ? node.prompt : node?.kind === 'voice' ? node.text : '';
@@ -511,6 +606,7 @@ export function CanvasWorkspace({
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const selectedNode = selected?.kind === 'node' ? board?.nodes.find((node) => node.id === selected.id) ?? null : null;
   const selectedEdge = selected?.kind === 'edge' ? board?.edges.find((edge) => edge.id === selected.id) ?? null : null;
+  const shotAsset = selectedNode?.kind === 'shot' && selectedNode.assetId !== null ? assets.get(selectedNode.assetId) : undefined;
 
   function updateSelected(patch: Record<string, unknown>): void {
     if (selectedNode === null) return;
@@ -549,22 +645,28 @@ export function CanvasWorkspace({
             <p className="canvas-hint" role="status">{wireFrom === null ? 'Pick a source node to connect from.' : 'Pick a target node to connect to.'}</p>
           ) : null}
         </div>
-      {picking ? (
-        <div className="canvas-picker" role="dialog" aria-label="Add media to the canvas">
+{picking ? (
+        <div className="canvas-picker" role="dialog" aria-label={pickTarget === null ? 'Add media to the canvas' : 'Attach media to shot'}>
           <header className="canvas-picker__head">
-            <strong>Add media</strong>
-            <button type="button" className="icon-button" aria-label="Close media picker" onClick={() => setPicking(false)}>
+            <strong>{pickTarget === null ? 'Add media' : 'Attach media to shot'}</strong>
+            <button type="button" className="icon-button" aria-label="Close media picker" onClick={closePicker}>
               <Icon name="close" size={12} />
             </button>
           </header>
-          {project.assets.length === 0 ? (
-            <p className="canvas-picker__empty">Import media into the project first.</p>
+          {(pickTarget === null ? project.assets : project.assets.filter((asset) => asset.kind !== 'audio')).length === 0 ? (
+            <p className="canvas-picker__empty">{pickTarget === null ? 'Import media into the project first.' : 'No pictures in this project yet. Import one in the Media workspace.'}</p>
           ) : (
             <div className="canvas-picker__grid">
-              {project.assets.map((asset) => {
+              {(pickTarget === null ? project.assets : project.assets.filter((asset) => asset.kind !== 'audio')).map((asset) => {
                 const name = asset.path.split('/').at(-1) ?? asset.id;
                 return (
-                  <button key={asset.id} type="button" className="canvas-picker__item" aria-label={`Add ${name} to canvas`} onClick={() => addAssetNode(asset)}>
+                  <button
+                    key={asset.id}
+                    type="button"
+                    className="canvas-picker__item"
+                    aria-label={pickTarget === null ? `Add ${name} to canvas` : `Attach ${name} to shot`}
+                    onClick={() => pickTarget === null ? addAssetNode(asset) : attachImageToShot(pickTarget, asset)}
+                  >
                     {asset.kind === 'audio' ? (
                       <span className="canvas-picker__icon"><Icon name="volume" size={18} /></span>
                     ) : (
@@ -582,8 +684,8 @@ export function CanvasWorkspace({
       {generating === null ? null : (
         <div className="canvas-picker canvas-generate" role="dialog" aria-label={generating === 'image' ? 'Generate an image' : 'Generate a voice-over'}>
           <header className="canvas-picker__head">
-            <strong>{generating === 'image' ? 'Generate an image' : 'Generate a voice-over'}</strong>
-            <button type="button" className="icon-button" aria-label="Close generation" onClick={() => setGenerating(null)}>
+            <strong>{generating === 'image' ? (generationTarget === null ? 'Generate an image' : 'Generate an image for this shot') : 'Generate a voice-over'}</strong>
+            <button type="button" className="icon-button" aria-label="Close generation" onClick={closeGeneration}>
               <Icon name="close" size={12} />
             </button>
           </header>
@@ -595,7 +697,7 @@ export function CanvasWorkspace({
               <label className="canvas-generate__confirm"><input type="checkbox" aria-label="Confirm image cost" checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> I understand this request may cost money.</label>
               <div className="canvas-generate__actions">
                 <Button onClick={generateImage} disabled={!costConfirmed || prompt.trim() === '' || job !== null}>Generate image</Button>
-                <Button onClick={() => setGenerating(null)}>Cancel</Button>
+                <Button onClick={closeGeneration}>Cancel</Button>
               </div>
             </>
           ) : (
@@ -604,9 +706,9 @@ export function CanvasWorkspace({
               <label>Voice<input aria-label="Voice" value={voice} onChange={(event) => setVoice(event.target.value)} placeholder="alloy" /></label>
               <p className="canvas-generate__notice">Your provider may charge for this request.</p>
               <label className="canvas-generate__confirm"><input type="checkbox" aria-label="Confirm voice cost" checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> I understand this request may cost money.</label>
-              <div className="canvas-generate__actions">
+<div className="canvas-generate__actions">
                 <Button onClick={generateVoice} disabled={!costConfirmed || speech.trim() === '' || job !== null}>Generate voice-over</Button>
-                <Button onClick={() => setGenerating(null)}>Cancel</Button>
+                <Button onClick={closeGeneration}>Cancel</Button>
               </div>
             </>
           )}
@@ -651,17 +753,20 @@ export function CanvasWorkspace({
             {board?.nodes.map((node) => {
               const asset = node.kind === 'asset'
                 ? assets.get(node.assetId)
-                : node.kind === 'image' || node.kind === 'voice'
+                : node.kind === 'image' || node.kind === 'voice' || node.kind === 'shot'
                   ? node.assetId === null ? undefined : assets.get(node.assetId)
                   : undefined;
-              const missing = (node.kind === 'asset' || node.kind === 'image' || node.kind === 'voice') && (node.kind === 'asset' || node.assetId !== null) && asset === undefined;
+              const missing = (node.kind === 'asset' || node.kind === 'image' || node.kind === 'voice' || node.kind === 'shot') && (node.kind === 'asset' || node.assetId !== null) && asset === undefined;
               return (
                 <div
                   key={node.id}
-                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}${editing?.id === node.id ? ' canvas-node--editing' : ''}`}
+                  className={`canvas-node canvas-node--${node.kind}${selected?.kind === 'node' && selected.id === node.id ? ' canvas-node--active' : ''}${wiring && wireFrom !== node.id ? ' canvas-node--target' : ''}${editing?.id === node.id ? ' canvas-node--editing' : ''}${dropShot === node.id ? ' canvas-node--drop' : ''}`}
                   style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   onPointerDown={(event) => startDrag(event, node)}
                   onDoubleClick={(event) => { event.stopPropagation(); startEdit(node); }}
+                  onDragOver={node.kind === 'shot' ? (event) => shotDragOver(event, node.id) : undefined}
+                  onDragLeave={node.kind === 'shot' ? (event) => shotDragLeave(event, node.id) : undefined}
+                  onDrop={node.kind === 'shot' ? (event) => shotDrop(event, node.id) : undefined}
                   role="group"
                   aria-label={`${node.kind} node`}
                 >
@@ -701,9 +806,30 @@ export function CanvasWorkspace({
                   ) : null}
                   {node.kind === 'shot' ? (
                     <div className="canvas-node__shot">
-                      {editing?.id === node.id ? editControl(node) : <strong>{node.title}</strong>}
-                      <span className={`canvas-status canvas-status--${node.status}`}>{node.status}</span>
-                      {node.description === '' ? null : <p>{node.description}</p>}
+                      <div className="canvas-node__shot-frame" data-filled={asset !== undefined} title="Drop a picture here to attach it">
+                        {asset !== undefined ? (
+                          <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" />
+                        ) : (
+                          <span className="canvas-node__shot-empty"><Icon name="image" size={14} /> No image yet</span>
+                        )}
+                        <span
+                          className="canvas-node__shot-actions"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onDoubleClick={(event) => event.stopPropagation()}
+                        >
+                          <button type="button" className="canvas-node__shot-button" aria-label="Attach image to shot" onClick={() => openPicker(node.id)}>
+                            {asset === undefined ? 'Attach' : 'Replace'}
+                          </button>
+                          <button type="button" className="canvas-node__shot-button" aria-label="Generate image for shot" disabled={job !== null} onClick={() => generateForShot(node.id)}>
+                            Generate
+                          </button>
+                        </span>
+                      </div>
+                      <div className="canvas-node__shot-copy">
+                        {editing?.id === node.id ? editControl(node) : <strong>{node.title}</strong>}
+                        <span className={`canvas-status canvas-status--${node.status}`}>{node.status}</span>
+                        {node.description === '' ? null : <p>{node.description}</p>}
+                      </div>
                     </div>
                   ) : null}
                   <span className="canvas-node__resize" onPointerDown={(event) => startResize(event, node)} />
@@ -726,7 +852,7 @@ export function CanvasWorkspace({
           <button type="button" className="canvas-rail__button" aria-label="Add note" title="Add note" onClick={createNote}>
             <Icon name="text" size={16} />
           </button>
-          <button type="button" className="canvas-rail__button" aria-label="Add media" title="Add media" aria-expanded={picking} onClick={() => setPicking(true)}>
+          <button type="button" className="canvas-rail__button" aria-label="Add media" title="Add media" aria-expanded={picking} onClick={() => openPicker()}>
             <Icon name="film" size={16} />
           </button>
           <button type="button" className="canvas-rail__button" aria-label="Add link" title="Add link" onClick={createLink}>
@@ -778,8 +904,33 @@ export function CanvasWorkspace({
           </div>
           <span className="canvas-dock__status">{conflict ? 'Out of date' : saving ? 'Saving…' : 'Saved'}</span>
         </div>
-        <aside className="canvas-inspector" aria-label="Canvas inspector">
-          <h3>Inspector</h3>
+        <aside className="canvas-panel" aria-label="Canvas side panel">
+          <div className="canvas-panel__tabs" role="tablist" aria-label="Canvas panels">
+            <button
+              type="button"
+              role="tab"
+              id="canvas-tab-inspector"
+              aria-controls="canvas-panel-inspector"
+              aria-selected={panel === 'inspector'}
+              className="canvas-panel__tab"
+              onClick={() => setPanel('inspector')}
+            >
+              Inspector
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="canvas-tab-media"
+              aria-controls="canvas-panel-media"
+              aria-selected={panel === 'media'}
+              className="canvas-panel__tab"
+              onClick={() => setPanel('media')}
+            >
+              Media
+            </button>
+          </div>
+          {panel === 'inspector' ? (
+          <div className="canvas-inspector" role="tabpanel" id="canvas-panel-inspector" aria-labelledby="canvas-tab-inspector">
           {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">Select a node or wire. Double-click a card to edit its text in place.</p> : null}
           {selectedNode?.kind === 'note' ? (
             <>
@@ -806,6 +957,30 @@ export function CanvasWorkspace({
               <label>Title<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
               <label>Status<select value={selectedNode.status} onChange={(event) => updateSelected({ status: event.target.value })}>{['idea', 'ready', 'shot', 'done'].map((status) => <option key={status}>{status}</option>)}</select></label>
               <label>Description<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
+              <div className="canvas-shot">
+                <div className="canvas-shot__frame" data-filled={shotAsset !== undefined}>
+                  {shotAsset !== undefined ? (
+                    <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + shotAsset.id + '/thumb'} alt="" loading="lazy" />
+                  ) : (
+                    <span><Icon name="image" size={16} /> No image yet</span>
+                  )}
+                </div>
+                <p className="canvas-inspector__meta">
+                  {selectedNode.assetId === null
+                    ? 'Attach a picture, or generate one from the description.'
+                    : shotAsset?.path ?? 'That picture is no longer in this project.'}
+                </p>
+                <div className="canvas-inspector__row">
+                  <Button onClick={() => openPicker(selectedNode.id)}>{selectedNode.assetId === null ? 'Attach image' : 'Replace image'}</Button>
+                  <Button onClick={() => generateForShot(selectedNode.id)} disabled={job !== null}>Generate image</Button>
+                </div>
+                {selectedNode.assetId === null ? null : (
+                  <div className="canvas-inspector__row">
+                    <Button onClick={() => { if (shotAsset !== undefined) onInsertAsset(shotAsset); }} disabled={shotAsset === undefined}>Add to timeline</Button>
+                    <Button onClick={() => updateSelected({ assetId: null })}>Clear image</Button>
+                  </div>
+                )}
+              </div>
             </>
           ) : null}
           {selectedNode?.kind === 'image' ? (
@@ -833,6 +1008,50 @@ export function CanvasWorkspace({
             </>
           )}
           {selected === null ? null : <Button variant="danger" onClick={removeSelected}>Delete selection</Button>}
+          </div>
+          ) : (
+          <div className="canvas-inspector canvas-media" role="tabpanel" id="canvas-panel-media" aria-labelledby="canvas-tab-media">
+            <p className="canvas-media__hint">Drag a picture onto a shot card to attach it, or click one to add it to the board.</p>
+            {project.assets.length === 0 ? (
+              <p className="canvas-media__empty">No media in this project yet. Import files in the Media workspace.</p>
+            ) : (
+              <div className="canvas-media__grid">
+                {project.assets.map((asset) => {
+                  const name = asset.path.split('/').at(-1) ?? asset.id;
+                  return (
+                    <div
+                      key={asset.id}
+                      className="canvas-media__item"
+                      draggable
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${name}. Drag onto the board, or press Enter to add it.`}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
+                        event.dataTransfer.setData(ASSET_DRAG_TEXT, `mintdit:${asset.id}`);
+                        event.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => addAssetNode(asset)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        addAssetNode(asset);
+                      }}
+                    >
+                      {asset.kind === 'audio' ? (
+                        <span className="canvas-media__icon"><Icon name="volume" size={18} /></span>
+                      ) : (
+                        <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
+                      )}
+                      <span className="canvas-media__name">{name}</span>
+                      <em>{asset.kind}</em>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          )}
         </aside>
       </div>
     </div>

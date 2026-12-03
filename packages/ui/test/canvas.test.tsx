@@ -3,7 +3,7 @@ import './setup.js';
 import { expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createBoard } from '@mintdit/schema';
+import { createBoard, type Board } from '@mintdit/schema';
 import { createEditorStore } from '../src/store/editor.js';
 import { CanvasWorkspace } from '../src/canvas/CanvasWorkspace.js';
 import { StudioError, type StudioApi } from '../src/api/client.js';
@@ -339,4 +339,111 @@ it('leaves the note untouched when an in-place edit is escaped', async () => {
   await user.type(editor, 'Discarded{Escape}');
   expect(screen.queryByRole('textbox', { name: 'Edit note text' })).not.toBeInTheDocument();
   expect(within(node).getByText('Keep me')).toBeInTheDocument();
+});
+it('attaches project media to a shot from the card', async () => {
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_shot', kind: 'shot', x: 20, y: 20, w: 280, h: 240, title: 'Opening', description: '', status: 'idea', assetId: null });
+  const saved: { current: Board | null } = { current: null };
+  const client = {
+    get: async () => board,
+    put: async (_path: string, body: unknown) => {
+      saved.current = (body as { board: Board }).board;
+      return { ...saved.current, revision: saved.current.revision + 1, updatedAt: new Date().toISOString() };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const shot = await screen.findByRole('group', { name: /shot node/i });
+  expect(within(shot).getByText('No image yet')).toBeInTheDocument();
+
+  await user.click(within(shot).getByRole('button', { name: 'Attach image to shot' }));
+  const picker = await screen.findByRole('dialog', { name: 'Attach media to shot' });
+  await user.click(within(picker).getByRole('button', { name: /attach ast_v\.mp4 to shot/i }));
+
+  await waitFor(() => expect(shot.querySelector('img')?.getAttribute('src')).toContain('ast_v'));
+  await waitFor(() => expect(saved.current?.nodes[0]).toMatchObject({ assetId: 'ast_v' }), { timeout: 2500 });
+  expect(screen.queryByRole('dialog', { name: 'Attach media to shot' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Clear image' })).toBeInTheDocument();
+});
+
+it('generates an image straight onto a shot', async () => {
+  let board = createBoard();
+  board.nodes.push({ id: 'nod_shot', kind: 'shot', x: 20, y: 20, w: 280, h: 240, title: 'Harbour', description: 'Harbour at dawn', status: 'idea', assetId: null });
+  let onTask: ((event: unknown) => void) | null = null;
+  let posted: { path: string; body: unknown } | null = null;
+  const generated = { id: 'ast_shot_img', kind: 'image', path: 'assets/shot.png', duration: 0, width: 1024, height: 1024, hasAudio: false };
+  const project = makeProject();
+  const client = {
+    get: async (path: string) => path.endsWith('/board') ? board : { project: { ...project, assets: [...project.assets, generated] }, history: [] },
+    put: async (_path: string, body: unknown) => {
+      const document = (body as { board: typeof board }).board;
+      board = { ...document, revision: document.revision + 1, updatedAt: new Date().toISOString() };
+      return board;
+    },
+    post: async (path: string, body: unknown) => { posted = { path, body }; return { taskId: 'tsk_shot' }; },
+    del: async () => undefined,
+    sse: (_path: string, callback: (event: unknown) => void) => { onTask = callback; return () => {}; },
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const shot = await screen.findByRole('group', { name: /shot node/i });
+
+  await user.click(within(shot).getByRole('button', { name: 'Generate image for shot' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Generate an image' });
+  expect(within(dialog).getByLabelText('Image prompt')).toHaveValue('Harbour at dawn');
+  await user.click(within(dialog).getByLabelText('Confirm image cost'));
+  await user.click(within(dialog).getByRole('button', { name: 'Generate image' }));
+  expect(posted).toMatchObject({ path: 'api/projects/trip/generate/image', body: { prompt: 'Harbour at dawn' } });
+
+  await act(async () => { onTask!({ type: 'done', taskId: 'tsk_shot', result: { assets: [generated] } }); });
+  await waitFor(() => expect(shot.querySelector('img')?.getAttribute('src')).toContain('ast_shot_img'));
+  expect(screen.queryByRole('group', { name: /image node/i })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add to timeline' })).toBeEnabled();
+});
+
+it('drops a picture from the canvas media panel onto a shot', async () => {
+  const board = createBoard();
+  board.nodes.push({ id: 'nod_shot', kind: 'shot', x: 20, y: 20, w: 280, h: 240, title: 'Opening', description: '', status: 'idea', assetId: null });
+  const saved: { current: Board | null } = { current: null };
+  const client = {
+    get: async () => board,
+    put: async (_path: string, body: unknown) => {
+      saved.current = (body as { board: Board }).board;
+      return { ...saved.current, revision: saved.current.revision + 1, updatedAt: new Date().toISOString() };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as unknown as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  const user = userEvent.setup();
+  const shot = await screen.findByRole('group', { name: /shot node/i });
+
+  await user.click(screen.getByRole('tab', { name: 'Media' }));
+  const item = await screen.findByRole('button', { name: /^ast_v\.mp4/ });
+  expect(item).toHaveAttribute('draggable', 'true');
+
+  const data = {
+    types: ['application/x-mintdit-asset+video'],
+    getData: (type: string) => type === 'application/x-mintdit-asset+video' ? 'ast_v' : 'mintdit:ast_v',
+    setData: () => undefined,
+    dropEffect: 'none',
+    effectAllowed: 'copy',
+  } as unknown as DataTransfer;
+
+  fireEvent.dragOver(shot, { dataTransfer: data });
+  expect(shot.className).toContain('canvas-node--drop');
+
+  fireEvent.drop(shot, { dataTransfer: data });
+
+  await waitFor(() => expect(shot.querySelector('img')?.getAttribute('src')).toContain('ast_v'));
+  await waitFor(() => expect(saved.current?.nodes[0]).toMatchObject({ assetId: 'ast_v' }), { timeout: 2500 });
+  expect(shot.className).not.toContain('canvas-node--drop');
 });

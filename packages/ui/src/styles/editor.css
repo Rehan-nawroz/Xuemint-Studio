@@ -467,14 +467,31 @@
 .canvas-edge__hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
 .canvas-edge--active line { stroke: var(--accent); stroke-width: 2.5; }
 
-/* Floating inspector card on the left, like a chat panel over the board. */
-.canvas-inspector { position: absolute; top: 12px; bottom: 12px; left: 12px; z-index: 5; display: flex; flex-direction: column; gap: 10px; width: 300px; padding: 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
-.canvas-inspector h3 { font-size: 13px; letter-spacing: -0.01em; }
+/* Floating panel on the left: the inspector or the project media pool. */
+.canvas-panel { position: absolute; top: 12px; bottom: 12px; left: 12px; z-index: 5; display: flex; flex-direction: column; width: 300px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.canvas-panel__tabs { display: flex; flex: 0 0 auto; gap: 4px; padding: 8px 8px 0; }
+.canvas-panel__tab { flex: 1 1 0; height: 28px; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted); font-size: 11.5px; }
+.canvas-panel__tab:hover { color: var(--text); }
+.canvas-panel__tab[aria-selected='true'] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.canvas-panel__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.canvas-inspector { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; padding: 12px; overflow-y: auto; }
 .canvas-inspector label { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
 .canvas-inspector textarea { min-height: 64px; resize: vertical; }
 .canvas-inspector__empty { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .canvas-inspector__meta { color: var(--faint); font: 10.5px/1.5 var(--font-mono); overflow-wrap: anywhere; }
 .canvas-inspector .button--danger { margin-top: auto; }
+
+/* Media pool inside the canvas: drag a picture onto a shot, or click to add it. */
+.canvas-media__hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.canvas-media__empty { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.canvas-media__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px; }
+.canvas-media__item { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 5px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); color: var(--text-soft); font-size: 10.5px; text-align: left; cursor: grab; }
+.canvas-media__item:hover, .canvas-media__item:focus-visible { border-color: var(--accent-line); outline: none; }
+.canvas-media__item:active { cursor: grabbing; }
+.canvas-media__item img, .canvas-media__icon { width: 100%; height: 56px; border: 1px solid var(--line); border-radius: 4px; object-fit: cover; }
+.canvas-media__icon { display: grid; place-items: center; color: var(--muted); }
+.canvas-media__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-media__item em { color: var(--faint); font-size: 9px; font-style: normal; letter-spacing: 0.05em; text-transform: uppercase; }
 
 /* Vertical tool rail floating on the right edge. */
 .canvas-rail { position: absolute; top: 50%; right: 12px; z-index: 6; display: flex; flex-direction: column; gap: 2px; padding: 6px; transform: translateY(-50%); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
@@ -534,6 +551,8 @@
 .canvas-node:active { cursor: grabbing; }
 .canvas-node--active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 2px 8px rgb(0 0 0 / 18%); }
 .canvas-node--target { border-style: dashed; border-color: var(--accent-line); }
+.canvas-node--drop { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 2px 8px rgb(0 0 0 / 18%); }
+.canvas-node--drop .canvas-node__shot-frame { border-style: dashed; border-color: var(--accent); background: var(--accent-soft); }
 .canvas-node--note { background: var(--surface-raised); }
 .canvas-node__head { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
 .canvas-node__head span { flex: 1; }
@@ -547,6 +566,25 @@
 .canvas-node__image img { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); object-fit: cover; }
 .canvas-node__voice svg { color: var(--accent-ink); }
 .canvas-node__link p, .canvas-node__shot p { color: var(--muted); font-size: 11px; }
+
+/* A shot keeps its own reference picture on the card. */
+.canvas-node__shot { flex: 1; gap: 6px; }
+.canvas-node__shot-frame { position: relative; display: flex; flex: 1 1 auto; align-items: flex-start; min-height: 46px; overflow: hidden; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-sunken); }
+.canvas-node__shot-frame[data-filled='true'] { border-style: solid; border-color: var(--line); }
+.canvas-node__shot-frame img { width: 100%; height: 100%; object-fit: cover; }
+.canvas-node__shot-empty { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; color: var(--faint); font-size: 10px; }
+.canvas-node__shot-actions { position: absolute; right: 5px; bottom: 5px; display: flex; gap: 4px; }
+.canvas-node__shot-button { height: 21px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text-soft); font-size: 9.5px; letter-spacing: 0.02em; }
+.canvas-node__shot-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink); }
+.canvas-node__shot-copy { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 0; }
+.canvas-node__shot-copy p { overflow: hidden; max-height: 2.9em; }
+.canvas-shot { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.canvas-shot__frame { display: grid; place-items: center; height: 112px; overflow: hidden; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-sunken); color: var(--faint); font-size: 10.5px; }
+.canvas-shot__frame[data-filled='true'] { border-style: solid; border-color: var(--line); }
+.canvas-shot__frame img { width: 100%; height: 100%; object-fit: cover; }
+.canvas-shot__frame span { display: inline-flex; align-items: center; gap: 6px; }
+.canvas-inspector__row { display: flex; gap: 6px; }
+.canvas-inspector__row .button { flex: 1 1 0; min-width: 0; min-height: 27px; padding: 0 7px; font-size: 11px; }
 .canvas-status { align-self: flex-start; padding: 1px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .canvas-status--idea { background: var(--surface-raised); color: var(--muted); }
 .canvas-status--ready { background: var(--accent-soft); color: var(--accent-ink); }
@@ -560,12 +598,12 @@
 .canvas-node__edit--area { flex: 1; min-height: 60px; resize: none; }
 
 @media (max-width: 900px) {
-  .canvas-inspector { width: 250px; }
+  .canvas-panel { width: 250px; }
   .canvas-empty { padding-left: 280px; }
   .canvas-notices { width: min(420px, calc(100% - 280px)); }
 }
 @media (max-width: 640px) {
-  .canvas-inspector { width: min(220px, 60%); }
+  .canvas-panel { width: min(220px, 60%); }
   .canvas-picker { right: 60px; }
   .canvas-dock__status { display: none; }
   .canvas-notices { width: calc(100% - 24px); }
