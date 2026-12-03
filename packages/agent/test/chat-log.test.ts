@@ -39,6 +39,32 @@ describe('chatLog', () => {
     expect(await log.load(10)).toEqual([]);
     expect(await readFile(join(dir, 'chat.jsonl'), 'utf8')).toBe('');
   });
+
+  it('keeps the provider metadata a signed tool call must be replayed with', async () => {
+    const dir = await tempDir();
+    const log = chatLog(join(dir, 'chat.jsonl'));
+    await log.append({
+      at: AT,
+      role: 'tool',
+      callId: 'call_1',
+      name: 'project_read',
+      arguments: '{}',
+      content: '{"ok":true}',
+      extra: { google: { thought_signature: 'SIG' } },
+    });
+    await log.append({
+      at: AT,
+      role: 'tool',
+      callId: 'call_2',
+      name: 'project_read',
+      arguments: '{}',
+      content: '{"ok":true}',
+      extra: ['not', 'an', 'object'] as unknown as Record<string, unknown>,
+    });
+    const records = await log.load(10);
+    expect(records[0]).toMatchObject({ extra: { google: { thought_signature: 'SIG' } } });
+    expect(records[1]).not.toHaveProperty('extra');
+  });
 });
 
 function longConversation(turns: number): Message[] {
