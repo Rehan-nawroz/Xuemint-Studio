@@ -24,6 +24,8 @@ import type { TaskQueue } from '../tasks.js';
 export type SpeechSynthesizer = (config: SpeechConfig, request: SpeechRequest) => Promise<SpeechAudio>;
 export type ImageGenerator = (config: ImageConfig, request: ImageRequest) => Promise<GeneratedImage[]>;
 
+export { imageProvider, voiceProvider };
+
 const VOICE_BODY = z
   .object({
     text: z.string().trim().min(1).max(4096),
@@ -55,7 +57,10 @@ function invalid(error: z.ZodError): MintditError {
   return new MintditError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
 }
 
-async function voiceProvider(options: GenerateOptions, dir: string): Promise<{ provider: Awaited<ReturnType<typeof loadSettings>>['providers'][number]; apiKey: string }> {
+async function voiceProvider(
+  options: Pick<GenerateOptions, 'settingsPath' | 'secretsPath'>,
+  dir: string,
+): Promise<{ provider: Awaited<ReturnType<typeof loadSettings>>['providers'][number]; apiKey: string }> {
   const settings = await loadSettings(options.settingsPath);
   const provider = settings.providers.find((candidate) => candidate.id === settings.defaultProvider && candidate.kind === 'openai')
     ?? settings.providers.find((candidate) => candidate.kind === 'openai');
@@ -69,7 +74,10 @@ async function voiceProvider(options: GenerateOptions, dir: string): Promise<{ p
   return { provider, apiKey };
 }
 
-async function imageProvider(options: GenerateOptions, dir: string): Promise<{ provider: Awaited<ReturnType<typeof loadSettings>>['providers'][number]; apiKey: string }> {
+async function imageProvider(
+  options: Pick<GenerateOptions, 'settingsPath' | 'secretsPath'>,
+  dir: string,
+): Promise<{ provider: Awaited<ReturnType<typeof loadSettings>>['providers'][number]; apiKey: string }> {
   const settings = await loadSettings(options.settingsPath);
   const compatible = settings.providers.filter((candidate) => candidate.kind === 'openai');
   const provider =

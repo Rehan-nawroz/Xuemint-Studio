@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseSse, type Message, type ModelProvider, type ProviderEvent } from '@mintdit/agent';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
+import { makeClip } from './media-fixtures.js';
 
 function callEvent(name: string, args: Record<string, unknown>, id = 'call_1'): ProviderEvent {
   return { type: 'tool-call', call: { id, name, arguments: JSON.stringify(args) } };
@@ -55,11 +57,26 @@ async function approval(target: Boot, path: string, id: string, approved: boolea
 let target: Boot;
 let film: string;
 let provider: ModelProvider;
+let speechCalls: number;
+let speechBytes: Uint8Array | null;
 
 beforeEach(async () => {
   provider = scripted([]);
   film = '';
-  target = await boot({ providerFactory: async () => provider });
+  speechCalls = 0;
+  speechBytes = null;
+  target = await boot({
+    providerFactory: async () => provider,
+    speech: async () => {
+      speechCalls += 1;
+      if (speechBytes === null) {
+        const path = join(tmpdir(), `mintdit chat speech ${process.pid}.mp3`);
+        await makeClip(path, 'audio');
+        speechBytes = new Uint8Array(await readFile(path));
+      }
+      return { bytes: speechBytes, mime: 'audio/mpeg' };
+    },
+  });
   const created = await createProject(target);
   film = join(target.root, created.body.project.dir);
 });
@@ -121,6 +138,57 @@ describe('chat over HTTP', () => {
     await deleteTurn(target, 'api/projects/trip/chat');
     const events = await collect(response);
     expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'cancelled' });
+  });
+
+  it('keeps a retried question from piling up in the transcript', async () => {
+    provider = {
+      id: 'down',
+      async *complete(): AsyncGenerator<ProviderEvent> {
+        throw new Error('the provider is down');
+      },
+    };
+    const failed = await collect(await post(target, 'api/projects/trip/chat', { message: 'trim it' }));
+    expect(failed.at(-1)).toMatchObject({ type: 'error' });
+
+    provider = scripted([textTurn('Done.')]);
+    const retried = await collect(await post(target, 'api/projects/trip/chat', { message: 'trim it' }));
+    expect(retried.at(-1)).toMatchObject({ type: 'done' });
+
+    const raw = await readFile(join(film, '.mintdit', 'chat.jsonl'), 'utf8');
+    const questions = raw
+      .split('\n')
+      .filter((line) => line.includes('"role":"user"') && line.includes('trim it'));
+    expect(questions).toHaveLength(1);
+    expect(raw).toContain('Done.');
+  });
+
+  it('records a voice-over and places it after an approval', async () => {
+    await call(target, 'PUT', 'api/providers/openai', {
+      label: 'OpenAI',
+      kind: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-test',
+      apiKey: 'sk-secret',
+    });
+    provider = scripted([
+      toolTurn(callEvent('voice_over', { project: film, text: 'Welcome to Kyoto', voice: 'alloy', start: 0 })),
+      textTurn('The voice-over now plays from the start.'),
+    ]);
+    const response = await post(target, 'api/projects/trip/chat', { message: 'say a welcome out loud' });
+    const events: any[] = [];
+    for await (const event of parseSse(response.body as unknown as AsyncIterable<Uint8Array>)) {
+      const parsed = JSON.parse(event.data);
+      events.push(parsed);
+      /* The tool spends provider credit, so the person is asked first. */
+      if (parsed.type === 'approval') await approval(target, 'api/projects/trip/chat', parsed.id, true);
+    }
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'stop' });
+    expect(speechCalls).toBe(1);
+    const result = events.find((event) => event.type === 'tool-result');
+    expect(result.revision).toBeGreaterThan(0);
+    const project = await call(target, 'GET', 'api/projects/trip');
+    const clips = project.body.project.tracks.flatMap((track: any) => track.clips);
+    expect(clips.some((clip: any) => typeof clip.assetId === 'string')).toBe(true);
   });
 
   it('remembers the conversation and tool calls across turns', async () => {

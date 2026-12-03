@@ -1,4 +1,4 @@
-export { buildTools, toolName } from './tools.js';
+export { buildTools, timelineOf, toolName } from './tools.js';
 export type { ToolDefinition, ToolDeps, ToolResult } from './tools.js';
 export { applyCanvasSteps, canvasTools } from './canvas.js';
 export type { CanvasStep } from './canvas.js';

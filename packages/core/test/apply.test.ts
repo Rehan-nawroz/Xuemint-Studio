@@ -94,3 +94,17 @@ it('records who made the change and what it contained', () => {
     revisionAfter: 1,
   });
 });
+
+it('names the arguments an operation takes when one is unrecognised', () => {
+  let message = '';
+  try {
+    applyBatch(fixture(), {
+      author: A,
+      ops: [{ op: 'clip.trim', args: { clipId: 'clp_a', start: 1, baseChanges: 3 } }],
+    });
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  expect(message).toContain('unknown argument "baseChanges"');
+  expect(message).toContain('clipId, start, duration');
+});

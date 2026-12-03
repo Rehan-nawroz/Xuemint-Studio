@@ -18,6 +18,8 @@ import type { ProjectStore } from '@mintdit/core';
 import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import { renderProject } from '@mintdit/render';
 import type { PluginHost } from '@mintdit/plugins';
+import { generateTools } from './generate-tools.js';
+import type { ImageGenerator, SpeechSynthesizer } from '../routes/generate.js';
 
 export type ProviderFactory = (id?: string, model?: string) => Promise<ModelProvider>;
 
@@ -63,6 +65,10 @@ export type ChatDeps = {
   openStore(dir: string): Promise<ProjectStore>;
   pluginHost?: PluginHost;
   providerFactory: ProviderFactory;
+  /** Tests inject a scripted voice; the Studio otherwise calls the configured provider. */
+  speak?: SpeechSynthesizer;
+  /** Tests inject a scripted picture maker; the Studio otherwise calls the configured provider. */
+  imagine?: ImageGenerator;
 };
 
 export type ChatState = {
@@ -125,6 +131,20 @@ function successRevision(content: string): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A retry of a turn that never answered must not pile the same question up in the log: the
+ * question is written again only once the one before it has been answered.
+ */
+function awaitsAnswer(records: ChatRecord[], message: string): boolean {
+  for (let at = records.length - 1; at >= 0; at -= 1) {
+    const record = records[at];
+    if (record === undefined) continue;
+    if (record.role === 'assistant') return false;
+    if (record.role === 'user') return record.content === message;
+  }
+  return false;
 }
 
 /** A stored result is JSON, but older records were capped and may be truncated. */
@@ -224,7 +244,7 @@ export class ChatService {
       ],
       { maxChars: MAX_CONTEXT_CHARS },
     ).messages;
-    await log.append({ at: at(), role: 'user', content: message });
+    if (!awaitsAnswer(records, message)) await log.append({ at: at(), role: 'user', content: message });
     const controller = new AbortController();
     const active: Active = {
       controller,
@@ -235,22 +255,33 @@ export class ChatService {
     this.active.set(dir, active);
     this.starting.delete(dir);
 
+    const storeFor = async (given: string): Promise<ProjectStore> => {
+      const wanted = resolve(this.deps.root, given);
+      const actual = resolve(store.dir);
+      const same = process.platform === 'win32' ? wanted.toLowerCase() === actual.toLowerCase() : wanted === actual;
+      if (!same || !wanted.startsWith(resolve(this.deps.root) + sep)) {
+        throw new MintditError('PROJECT_NOT_FOUND', `The chat can only edit ${dir}.`, { dir });
+      }
+      return store;
+    };
+
     const tools = await buildTools({
-      storeFor: async (given) => {
-        const wanted = resolve(this.deps.root, given);
-        const actual = resolve(store.dir);
-        const same = process.platform === 'win32' ? wanted.toLowerCase() === actual.toLowerCase() : wanted === actual;
-        if (!same || !wanted.startsWith(resolve(this.deps.root) + sep)) {
-          throw new MintditError('PROJECT_NOT_FOUND', `The chat can only edit ${dir}.`, { dir });
-        }
-        return store;
-      },
+      storeFor,
       render: renderProject,
       author: { kind: 'chat', name: 'studio' },
       cwd: this.deps.root,
       keepOpen: true,
       ...(this.deps.pluginHost === undefined ? {} : { pluginHost: this.deps.pluginHost }),
     });
+    tools.push(
+      ...generateTools({
+        settingsPath: this.deps.settingsPath,
+        secretsPath: this.deps.secretsPath,
+        storeFor,
+        ...(this.deps.speak === undefined ? {} : { speak: this.deps.speak }),
+        ...(this.deps.imagine === undefined ? {} : { imagine: this.deps.imagine }),
+      }),
+    );
 
     const approve = (request: { id: string; call: Call; summary: string }): Promise<boolean> => {
       const pending = active.pending ?? { ...request };

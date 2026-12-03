@@ -212,6 +212,8 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     openStore,
     pluginHost: plugins,
     providerFactory: options.providerFactory ?? studioProviderFactory(root),
+    ...(options.speech === undefined ? {} : { speak: options.speech }),
+    ...(options.image === undefined ? {} : { imagine: options.image }),
   });
 
   const router = new Router();

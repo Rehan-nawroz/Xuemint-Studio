@@ -28,9 +28,9 @@ function sorted(clips: Clip[]): Clip[] {
 
 export const clipMoveArgs = z
   .object({
-    clipId: z.string().min(1),
-    start: z.number().finite().nonnegative(),
-    toTrackId: z.string().min(1).optional(),
+    clipId: z.string().min(1).describe('The clip to move.'),
+    start: z.number().finite().nonnegative().describe('Where the clip begins on the timeline, in seconds.'),
+    toTrackId: z.string().min(1).optional().describe('Another track to move the clip onto; omit to keep its track.'),
   })
   .strict();
 
@@ -71,9 +71,19 @@ export const clipMove = defineOp<ClipMoveArgs>({
 
 export const clipTrimArgs = z
   .object({
-    clipId: z.string().min(1),
-    start: z.number().finite().nonnegative().optional(),
-    duration: z.number().finite().nonnegative().optional(),
+    clipId: z.string().min(1).describe('The clip to trim.'),
+    start: z
+      .number()
+      .finite()
+      .nonnegative()
+      .optional()
+      .describe('Where the clip begins on the timeline, in seconds. Moving it later trims the head; the source in point follows automatically.'),
+    duration: z
+      .number()
+      .finite()
+      .nonnegative()
+      .optional()
+      .describe('How long the clip runs, in seconds. Shortening it trims the tail. Omit to keep the tail where it is.'),
   })
   .strict()
   .refine((args) => args.start !== undefined || args.duration !== undefined, {
@@ -126,7 +136,9 @@ export const clipTrim = defineOp<ClipTrimArgs>({
   },
 });
 
-export const clipSplitArgs = z.object({ clipId: z.string().min(1), at: z.number().finite() }).strict();
+export const clipSplitArgs = z
+  .object({ clipId: z.string().min(1).describe('The clip to cut.'), at: z.number().finite().describe('The timeline time, in seconds, to cut at. It must sit strictly inside the clip.') })
+  .strict();
 
 export type ClipSplitArgs = z.infer<typeof clipSplitArgs>;
 

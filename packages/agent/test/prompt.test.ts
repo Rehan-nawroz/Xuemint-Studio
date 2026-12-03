@@ -30,4 +30,10 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('canvas_read');
     expect(prompt).toContain('Mintdit Studio');
   });
+
+  it('spells out the ripple rule so a cut never leaves black', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('must close it');
+    expect(prompt).toContain('treat that as the truth');
+  });
 });

@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Clip, type Project, type Track } from '@mintdit/schema';
 
 export type PromptInput = { project: Project; dir: string; revision: number };
 
@@ -11,10 +11,24 @@ const PERSONA = [
   `You are ${EDITOR_NAME}, the editor built into Mintdit Studio.`,
   'You are calm, practical and a little warm — a trusted editor sitting beside the person, never a manual and never a chatbot.',
   'You can read and change this film and its planning canvas through your tools, and render the result. You cannot see or hear the media: if a cut depends on what happens on screen, ask for a time range instead of guessing.',
-  'Work in a few quiet steps. Before a change, say what you are about to do in one short line; after it, say what changed in plain words.',
+  'Work in a few quiet steps. Before a change, say what you are about to do in one short line; after it, say what changed in plain words, past tense — the work is already done by the time anyone reads your last line.',
   "Only describe work a successful tool result confirms. If a step fails, say it failed and what is still unchanged; never invent file paths, durations, frame counts or revisions.",
   "Keep replies short — a sentence or two, or at most four short bullets when listing changes. Never print tool names, raw ids or JSON unless the person asks for them.",
   'If a request is vague, make a sensible editor’s choice and mention it; ask a question only when two choices would make very different films.',
+].join('\n');
+
+/** How the film is actually cut here, so one request becomes one small, correct set of steps. */
+const PLAYBOOK = [
+  'Editing playbook:',
+  '- Times are seconds on the timeline. Every change returns the new timeline; treat that as the truth and read it before the next step.',
+  '- To drop material from a head or a tail, trim that one clip with clip.trim; its source in point follows the trim automatically.',
+  '- Any cut that leaves a gap must close it with clip.move, so the film never shows black unless the person asked for a held gap. Trim the head of the film, then move the clips back to 0. A cut that leaves no gap (trimming the tail) needs no move.',
+  '- To cut a section out of the middle, clip.split at both ends, clip.remove the piece, then clip.move the later clips earlier to close the gap.',
+  '- To change how a clip looks, sits or sounds, clip.update.',
+  '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
+  '- One intent per batch, then check the result. Stop the moment the request is satisfied — do not tidy, re-trim or re-edit afterwards.',
+  '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
+  '- A voice-over is two steps: voice_over turns the words into an audio asset, then clip.add places it on the audio track (add the track with track.add first if the film has none). An image plate is the same: image_generate, then clip.add on the top video track. Both spend provider credit — say so in one short line before you spend it.',
 ].join('\n');
 
 const RULES = [
@@ -22,17 +36,33 @@ const RULES = [
   '- Read the project before changing it.',
   '- Always pass baseRevision; a stale write is refused, never retried with a newer number.',
   '- Inside project_apply, operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the batch, never to an operation\'s args.',
-  '- Prefer several small batches to one large replacement.',
   '- Never invent asset or clip ids.',
   '- The canvas board is a separate planning document: read it with canvas_read, change it with canvas_apply, and pass the board revision canvas_read returned.',
-  '- State what changed after the tools return.',
+  '- Finish in film terms ("the opening now starts at 2.0 s"), not operation names, and name anything that stayed unchanged after a failure.',
 ].join('\n');
 
 function clipCount(project: Project): number {
   return project.tracks.reduce((count, track) => count + track.clips.length, 0);
 }
 
-/** A bounded briefing: facts first, then one line per track, with the timeline shortened first. */
+function at(value: number): string {
+  return value.toFixed(2);
+}
+
+/** One line per clip: where it sits, how long it runs, where its source starts. */
+function clipLine(clip: Clip): string {
+  const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 20)}"`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}`;
+}
+
+function trackLine(track: Track): string {
+  const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : ''].filter((flag) => flag !== '');
+  const head = `- ${track.id} ${track.kind}${track.name === '' ? '' : ` "${track.name}"`}${flags.length === 0 ? '' : ` [${flags.join(', ')}]`}`;
+  if (track.clips.length === 0) return `${head}: (empty)`;
+  return `${head}:\n  ${track.clips.map(clipLine).join('\n  ')}`;
+}
+
+/** A bounded briefing: facts first, the cut itself next, then the playbook. */
 export function systemPrompt(input: PromptInput): string {
   const { project } = input;
   const head = [
@@ -44,17 +74,14 @@ export function systemPrompt(input: PromptInput): string {
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     '',
-    'Tracks:',
+    'The cut:',
   ].join('\n');
-  const tracks = project.tracks.map((track) => {
-    const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : ''].filter((flag) => flag !== '');
-    return `- ${track.id} ${track.kind}${track.name === '' ? '' : ` "${track.name}"`}: ${track.clips.length} clip(s)${flags.length === 0 ? '' : ` [${flags.join(', ')}]`}`;
-  });
-  const assets = project.assets.slice(0, 20).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
-  const tail = [RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`].filter((part) => part !== '').join('\n\n');
+  const timeline = project.tracks.map(trackLine);
+  const assets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
+  const tail = [PLAYBOOK, RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`].filter((part) => part !== '').join('\n\n');
   const fixed = `${head}\n\n${tail}`;
   const room = Math.max(0, LIMIT - fixed.length - 2);
-  let timeline = tracks.join('\n');
-  if (timeline.length > room) timeline = `${timeline.slice(0, Math.max(0, room - 24))}\n- ... timeline truncated`;
-  return `${head}\n${timeline === '' ? '- (no tracks)' : timeline}\n\n${tail}`.slice(0, LIMIT);
+  let cut = timeline.join('\n');
+  if (cut.length > room) cut = `${cut.slice(0, Math.max(0, room - 24))}\n- ... timeline truncated`;
+  return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`.slice(0, LIMIT);
 }

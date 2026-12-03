@@ -10,11 +10,11 @@ const TextBlockArgs = ClipTextSchema.extend({ value: z.string() }).strict();
 export const clipAddArgs = z
   .object({
     id: z.string().min(1).optional(),
-    trackId: z.string().min(1),
-    assetId: z.string().min(1).nullable().optional(),
-    start: z.number().finite().nonnegative(),
-    duration: z.number().finite().positive(),
-    in: z.number().finite().nonnegative().optional(),
+    trackId: z.string().min(1).describe('The track the clip lands on.'),
+    assetId: z.string().min(1).nullable().optional().describe('The media to play; omit for a text-only title.'),
+    start: z.number().finite().nonnegative().describe('Where the clip begins on the timeline, in seconds.'),
+    duration: z.number().finite().positive().describe('How long the clip runs, in seconds.'),
+    in: z.number().finite().nonnegative().optional().describe('Where in the source media the clip starts, in seconds. Defaults to 0.'),
     speed: z.number().finite().positive().max(100).optional(),
     volume: z.number().finite().min(0).max(1).optional(),
     text: TextBlockArgs.optional(),

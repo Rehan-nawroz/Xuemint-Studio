@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { opNames, registry, type Author, type ProjectStore } from '@mintdit/core';
 import type { PluginHost } from '@mintdit/plugins';
-import { MintditError } from '@mintdit/schema';
+import { MintditError, durationOf, type Project } from '@mintdit/schema';
 import { PRESETS, type PresetName, type renderProject } from '@mintdit/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
@@ -42,6 +42,34 @@ export type ToolDefinition = {
 };
 
 const DEFAULT_AUTHOR: Author = { kind: 'agent', name: 'mcp' };
+
+const seconds = (value: number): string => value.toFixed(2).replace(/\.00$/, '');
+
+/**
+ * A compact timeline a caller can read back cheaply: ids, times and in points per track.
+ * Write tools carry it next to the full document so a long turn never has to re-read the
+ * project just to see where a clip landed.
+ */
+export function timelineOf(project: Project): string {
+  const lines = [
+    `${project.name}: ${seconds(durationOf(project))}s at ${project.fps} fps · revision ${project.revision}`,
+  ];
+  for (const track of project.tracks) {
+    const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
+      .filter((flag) => flag !== '')
+      .join(', ');
+    const clips = track.clips.map((clip) => {
+      const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 24)}"`;
+      return `${clip.id} ${seconds(clip.start)}→${seconds(clip.start + clip.duration)} in ${seconds(clip.in)}${label}`;
+    });
+    lines.push(`${track.id} ${track.kind}${flags === '' ? '' : ` [${flags}]`}: ${clips.length === 0 ? '(empty)' : clips.join(' · ')}`);
+  }
+  return lines.join('\n');
+}
+
+function changed(project: Project): { project: Project; timeline: string } {
+  return { project, timeline: timelineOf(project) };
+}
 
 const PROJECT = z
   .string()
@@ -127,7 +155,7 @@ function opTool(definition: ReturnType<typeof getDefinition>, deps: ToolDeps): T
           baseRevision: baseRevision as number | undefined,
           author: deps.author ?? DEFAULT_AUTHOR,
         });
-        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+        return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
       });
     },
   };
@@ -161,7 +189,7 @@ function undoTool(deps: ToolDeps): ToolDefinition {
       const { project: given } = PROJECT_ONLY.parse(args);
       return withStore(deps, given, async (store) => {
         const outcome = await store.undo();
-        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+        return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
       });
     },
   };
@@ -184,7 +212,7 @@ function canonicalOp(name: string): string | undefined {
   return registry.get(dotted) === undefined ? undefined : dotted;
 }
 
-/** A batch owns `project` and `baseRevision`; an op that repeats them is accepted and cleaned. */
+/** A batch owns `project`, `baseRevision` and the timing fields; an op that repeats them is accepted and cleaned. */
 function normalizeOps(ops: Array<{ op: string; args: Record<string, unknown> }>): Array<{ op: string; args: Record<string, unknown> }> {
   return ops.map((entry) => {
     const operation = canonicalOp(entry.op);
@@ -194,7 +222,8 @@ function normalizeOps(ops: Array<{ op: string; args: Record<string, unknown> }>)
       });
     }
     const args = { ...entry.args };
-    delete args.baseRevision;
+    /* Batch-level fields the model sometimes repeats inside an operation. */
+    for (const stray of ['baseRevision', 'baseChanges', 'revision']) delete args[stray];
     if (operation !== 'project.replace') delete args.project;
     return { op: operation, args };
   });
@@ -212,7 +241,7 @@ function applyTool(deps: ToolDeps): ToolDefinition {
       const parsed = APPLY.parse(args);
       return withStore(deps, parsed.project, async (store) => {
         const outcome = await store.apply({ ops: normalizeOps(parsed.ops), baseRevision: parsed.baseRevision, author: deps.author ?? DEFAULT_AUTHOR });
-        return { ok: true, revision: outcome.project.revision, data: { project: outcome.project } };
+        return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
       });
     },
   };

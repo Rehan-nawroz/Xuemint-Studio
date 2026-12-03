@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { assertTrackEditable, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
-export const clipRemoveArgs = z.object({ clipId: z.string().min(1) }).strict();
+export const clipRemoveArgs = z.object({ clipId: z.string().min(1).describe('The clip to delete from the timeline.') }).strict();
 
 export type ClipRemoveArgs = z.infer<typeof clipRemoveArgs>;
 
