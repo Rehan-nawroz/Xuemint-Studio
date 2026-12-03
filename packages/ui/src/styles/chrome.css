@@ -215,6 +215,7 @@
 .settings__group-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .settings__group-actions--start { justify-content: flex-start; }
 .settings__add { display: grid; gap: 12px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-sunken); }
+.field__hint a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
 .settings__add-head { display: flex; align-items: flex-start; gap: 10px; }
 .settings__add-icon { display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--accent-ink); }
 .settings__add-head h3 { font-size: 12.5px; }
