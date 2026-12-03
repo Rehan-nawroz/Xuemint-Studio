@@ -109,7 +109,12 @@ export async function* runTurn(options: TurnOptions): AsyncGenerator<AgentEvent>
       if (definition !== undefined && definition.name === 'project_apply' && args !== undefined && args.baseRevision === undefined) {
         args.baseRevision = revision;
       }
-      const call: ToolCall = { id: original.id, name: original.name, arguments: args === undefined ? original.arguments : JSON.stringify(args) };
+      const call: ToolCall = {
+        id: original.id,
+        name: original.name,
+        arguments: args === undefined ? original.arguments : JSON.stringify(args),
+        ...(original.extra === undefined ? {} : { extra: original.extra }),
+      };
       const risk = definition === undefined ? 'destructive' : riskOfCall(definition, args);
       const summary = definition === undefined ? `Unknown tool ${original.name}` : summarizeCall(definition, args);
       yield { type: 'tool', call, risk, summary };
