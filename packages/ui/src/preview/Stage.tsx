@@ -173,7 +173,12 @@ export function Stage({
       <div
         ref={setBox}
         className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
-        style={{ aspectRatio: `${project.width} / ${project.height}`, background: project.background }}
+        style={{
+          aspectRatio: `${project.width} / ${project.height}`,
+          background: project.background,
+          '--stage-w': project.width,
+          '--stage-h': project.height,
+        } as React.CSSProperties}
       >
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
         {model.layers.map((layer) => {

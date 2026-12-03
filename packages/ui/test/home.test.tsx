@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { ProjectSummary } from '@mintdit/schema';
 import type { StudioApi } from '../src/api/client.js';
 import { Home } from '../src/pages/Home.js';
+import { FILM_FORMATS } from '../src/app/film-formats.js';
 
 function summary(dir = 'trip', name = 'Trip'): ProjectSummary {
   return {
@@ -48,7 +49,8 @@ describe('project home', () => {
     render(<Home client={fakeClient({ post })} />);
     const start = screen.getByRole('region', { name: /start a film/i });
 
-    await user.selectOptions(within(start).getByLabelText(/aspect ratio/i), '4:5');
+    await user.click(within(start).getByRole('button', { name: /aspect ratio/i }));
+    await user.click(screen.getByRole('option', { name: /^4:5/ }));
     await user.click(within(start).getByRole('button', { name: /^new film$/i }));
 
     expect(post).toHaveBeenCalledWith('api/projects', {
@@ -59,6 +61,25 @@ describe('project home', () => {
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/p/trip');
+  });
+
+  it('lists every aspect ratio in a themed list and closes on Escape', async () => {
+    const user = userEvent.setup();
+    render(<Home client={fakeClient()} />);
+    const start = screen.getByRole('region', { name: /start a film/i });
+    const trigger = within(start).getByRole('button', { name: /aspect ratio/i });
+
+    await user.click(trigger);
+
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(FILM_FORMATS.length);
+    expect(screen.getByRole('option', { name: /^16:9/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', { name: /^21:9/ })).toHaveTextContent('2560×1080');
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent('16:9 · Widescreen');
   });
 
   it('lists the projects and shows the empty state', async () => {

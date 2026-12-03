@@ -303,6 +303,27 @@ it('edits a note in place on double click and saves on Enter', async () => {
   await waitFor(() => expect(saved?.board.nodes[0]?.text).toBe('New words'), { timeout: 2500 });
 });
 
+it('lets the empty-state buttons keep their click instead of panning the board', async () => {
+  const client = { get: async () => createBoard(), put: async () => createBoard(), del: async () => undefined, sse: () => () => {} } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: makeProject() });
+  render(<CanvasWorkspace store={store} dir="trip" onInsertAsset={() => {}} />);
+  await screen.findByText('Start with a thought');
+  const stage = document.querySelector<HTMLElement>('.canvas-stage');
+  expect(stage).not.toBeNull();
+  const capture = vi.fn();
+  stage!.setPointerCapture = capture;
+
+  // A press on the overlay button must not hand the pointer to the stage,
+  // because that retargets pointerup and swallows the button's click.
+  fireEvent.pointerDown(screen.getAllByRole('button', { name: 'Add shot' })[0]!, { button: 0, pointerId: 1 });
+  expect(capture).not.toHaveBeenCalled();
+
+  // The open board still pans when the background itself is pressed.
+  fireEvent.pointerDown(stage!, { button: 0, pointerId: 2 });
+  expect(capture).toHaveBeenCalledWith(2);
+});
+
 it('leaves the note untouched when an in-place edit is escaped', async () => {
   const board = createBoard();
   board.nodes.push({ id: 'nod_note', kind: 'note', x: 30, y: 30, w: 240, h: 160, text: 'Keep me', color: 'neutral' });

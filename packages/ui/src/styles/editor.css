@@ -54,8 +54,8 @@
 .asset-card__thumb, .asset-card__icon { grid-column: 1; grid-row: 1; }
 .asset-card__body { grid-column: 2; grid-row: 1; }
 
-.stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 14px; overflow: hidden; background: var(--bg-deep); }
-.stage__canvas { position: relative; width: auto; height: 100%; max-width: 100%; overflow: hidden; border: 1px solid #000; background: var(--monitor); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36); }
+.stage { container-type: size; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 14px; overflow: hidden; background: var(--bg-deep); }
+.stage__canvas { position: relative; width: min(100%, calc(100cqh * var(--stage-w) / var(--stage-h))); height: auto; max-height: 100%; aspect-ratio: var(--stage-w) / var(--stage-h); overflow: hidden; border: 1px solid #000; background: var(--monitor); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36); }
 .stage__layer { position: absolute; overflow: hidden; transform-origin: center center; touch-action: none; user-select: none; }
 /* The fitted frame is clipped to the kept area, so the preview crops exactly what the film crops. */
 .stage__visual { position: absolute; overflow: hidden; }
@@ -422,9 +422,7 @@
   .timeline-head__title span { display: none; }
 }
 
-@media (max-width: 420px) {
-  .stage__canvas--wide { width: 100%; height: auto; }
-}
+
 
 .stage__grid {
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
@@ -525,7 +523,7 @@
 .canvas-generate__actions { display: flex; gap: 6px; }
 
 /* Empty state sits in the open space between inspector and rail. */
-.canvas-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px 64px 24px 312px; text-align: center; pointer-events: none; }
+.canvas-empty { position: absolute; inset: 0; z-index: 3; display: grid; place-content: safe center; justify-items: center; gap: 8px; padding: 24px 64px 24px 312px; text-align: center; pointer-events: none; }
 .canvas-empty > * { pointer-events: auto; }
 .canvas-empty h2 { font-size: 20px; letter-spacing: -0.02em; }
 .canvas-empty p { max-width: 340px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
@@ -563,7 +561,7 @@
 
 @media (max-width: 900px) {
   .canvas-inspector { width: 250px; }
-  .canvas-empty { padding-left: 24px; }
+  .canvas-empty { padding-left: 280px; }
   .canvas-notices { width: min(420px, calc(100% - 280px)); }
 }
 @media (max-width: 640px) {

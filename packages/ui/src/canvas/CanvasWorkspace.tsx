@@ -403,7 +403,9 @@ export function CanvasWorkspace({
   function startPan(event: ReactPointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest('.canvas-node') !== null || target.closest('.canvas-edge') !== null) return;
+    // Controls layered over the board must keep their own clicks; capturing the pointer
+    // on the stage would retarget pointerup and swallow the button's click.
+    if (target.closest('.canvas-node, .canvas-edge, .canvas-empty, button, a, input, textarea, select, label') !== null) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     pan.current = { startX: event.clientX, startY: event.clientY, x: viewport.x, y: viewport.y };
     setSelected(null);

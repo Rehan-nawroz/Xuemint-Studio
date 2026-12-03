@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ProjectSummary } from '@mintdit/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
@@ -23,6 +23,12 @@ function openProject(dir: string): void {
   window.location.hash = `#/p/${encodeURIComponent(dir)}`;
 }
 
+/** The little frame preview shown beside each format, drawn inside an 18px box. */
+function frameMark(width: number, height: number): { width: number; height: number } {
+  const ratio = width / height;
+  return ratio >= 1 ? { width: 18, height: 18 / ratio } : { width: 18 * ratio, height: 18 };
+}
+
 export function Home({ client }: { client: StudioApi }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +36,25 @@ export function Home({ client }: { client: StudioApi }) {
   const [formatId, setFormatId] = useState<FilmFormatId>(DEFAULT_FILM_FORMAT.id);
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const formatRoot = useRef<HTMLDivElement | null>(null);
+  const formatTrigger = useRef<HTMLButtonElement | null>(null);
+  const formatList = useRef<HTMLDivElement | null>(null);
   const { theme, toggle } = useTheme();
+
+  useEffect(() => {
+    if (!formatOpen) return;
+    const selected = formatList.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]');
+    selected?.focus();
+    const outside = (event: PointerEvent): void => {
+      if (event.target instanceof Node && formatRoot.current?.contains(event.target) === true) return;
+      setFormatOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [formatOpen]);
 
   useEffect(() => {
     let live = true;
@@ -79,6 +103,28 @@ export function Home({ client }: { client: StudioApi }) {
     }
   }
 
+  function chooseFormat(id: FilmFormatId): void {
+    setFormatId(id);
+    setFormatOpen(false);
+    formatTrigger.current?.focus();
+  }
+
+  function formatKeys(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setFormatOpen(false);
+      formatTrigger.current?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const options = Array.from(formatList.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
+    if (options.length === 0) return;
+    const at = options.indexOf(document.activeElement as HTMLButtonElement);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    options[(at + step + options.length) % options.length]?.focus();
+  }
+
   const menus: Menu[] = [
     {
       id: 'file',
@@ -111,8 +157,6 @@ export function Home({ client }: { client: StudioApi }) {
 
   const count = projects?.length ?? 0;
   const format = filmFormatById(formatId);
-  const ratio = format.width / format.height;
-  const mark = ratio >= 1 ? { width: 18, height: 18 / ratio } : { width: 18 * ratio, height: 18 };
 
   return (
     <div className="studio studio--home">
@@ -140,27 +184,51 @@ export function Home({ client }: { client: StudioApi }) {
           <p className="start__lede">
             A quiet, local editing room for films, cuts and captions. Everything stays on this machine.
           </p>
-          <label className="start__format" htmlFor="film-format">
-            <span className="start__format-label">Aspect ratio</span>
-            <span className="start__format-control">
+          <div className="start__format" ref={formatRoot}>
+            <span className="start__format-label" id="film-format-label">Aspect ratio</span>
+            <button
+              type="button"
+              className="start__format-control"
+              aria-haspopup="listbox"
+              aria-expanded={formatOpen}
+              aria-labelledby="film-format-label film-format-value"
+              disabled={creating}
+              ref={formatTrigger}
+              onClick={() => setFormatOpen((open) => !open)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowDown' || formatOpen) return;
+                event.preventDefault();
+                setFormatOpen(true);
+              }}
+            >
               <span className="start__format-mark" aria-hidden="true">
-                <span style={mark} />
+                <span style={frameMark(format.width, format.height)} />
               </span>
-              <select
-                id="film-format"
-                value={formatId}
-                disabled={creating}
-                onChange={(event) => setFormatId(filmFormatById(event.target.value).id)}
-              >
-                {FILM_FORMATS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.id} · {option.label}
-                  </option>
-                ))}
-              </select>
+              <span className="start__format-value" id="film-format-value">{format.id} · {format.label}</span>
               <Icon className="start__format-chevron" name="chevron" size={13} />
-            </span>
-          </label>
+            </button>
+            {formatOpen ? (
+              <div className="start__format-menu" role="listbox" aria-labelledby="film-format-label" ref={formatList} onKeyDown={formatKeys}>
+                {FILM_FORMATS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={option.id === format.id}
+                    className="start__format-option"
+                    onClick={() => chooseFormat(option.id)}
+                  >
+                    <span className="start__format-mark" aria-hidden="true">
+                      <span style={frameMark(option.width, option.height)} />
+                    </span>
+                    <span className="start__format-option-name">{option.id} · {option.label}</span>
+                    <span className="start__format-option-size">{option.width}×{option.height}</span>
+                    {option.id === format.id ? <Icon name="check" size={12} /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <div className="start__actions">
             <button
               type="button"
