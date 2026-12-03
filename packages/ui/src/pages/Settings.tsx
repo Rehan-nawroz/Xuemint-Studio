@@ -9,6 +9,7 @@ import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
+import { hashForRoute, settingsReturnRoute, type Route } from '../app/useHashRoute.js';
 import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
 import { PluginsSettings } from './PluginsSettings.js';
 import { SettingsSection } from './SettingsSection.js';
@@ -49,6 +50,13 @@ function providerInitials(draft: ProviderDraft): string {
   return source.slice(0, 2).toUpperCase() || '—';
 }
 
+/** The close control names the screen it goes back to, because that changes with the journey. */
+function closeSettingsTitle(route: Route): string {
+  if (route.name === 'project') return 'Close settings and return to the film';
+  if (route.name === 'plugins') return 'Close settings and return to plugins';
+  return 'Close settings and return to the project library';
+}
+
 export function Settings({ client }: { client: StudioApi }) {
   const [settings, setSettings] = useState<SettingsBody | null>(null);
   const [drafts, setDrafts] = useState<ProviderDraft[]>([]);
@@ -57,6 +65,7 @@ export function Settings({ client }: { client: StudioApi }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>('appearance');
+  const [returnRoute] = useState<Route>(settingsReturnRoute);
   const { theme, setTheme } = useTheme();
   const scroller = useRef<HTMLElement>(null);
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
@@ -215,7 +224,14 @@ export function Settings({ client }: { client: StudioApi }) {
             <h1>Settings</h1>
             <p>Choose providers, approval, and how the Studio looks.</p>
           </div>
-          <a className="settings__back" href="#/"><Icon name="arrowLeft" size={13} /> Project library</a>
+          <a
+            className="settings__close"
+            href={hashForRoute(returnRoute)}
+            aria-label="Close settings"
+            title={closeSettingsTitle(returnRoute)}
+          >
+            <Icon name="close" size={15} />
+          </a>
         </header>
 
         <div className="settings__layout">

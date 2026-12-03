@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SCHEMA_VERSION, parseProject } from '@mintdit/schema';
 import { App, parseHash } from '../src/app/App.js';
@@ -40,9 +40,22 @@ function client(): StudioApi {
   } as StudioApi;
 }
 
+function appClient(): StudioApi {
+  const base = client();
+  return {
+    ...base,
+    get: (async (path: string) => {
+      if (path === 'api/providers') return { providers: [], defaultProvider: undefined, approveDestructive: false, acp: [] };
+      if (path === 'api/projects') return { projects: [] };
+      return base.get(path);
+    }) as StudioApi['get'],
+  };
+}
+
 beforeEach(() => {
   window.location.hash = '#/';
   window.localStorage.removeItem('mintdit.studio.workspace');
+  window.sessionStorage.clear();
 });
 
 describe('App routes', () => {
@@ -117,5 +130,39 @@ describe('App routes', () => {
     render(<App client={api} />);
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByText(/no provider is configured/i)).toBeInTheDocument();
+  });
+
+  it('closes settings back to the film it was opened from', async () => {
+    window.location.hash = '#/p/trip';
+    const user = userEvent.setup();
+    render(<App client={appClient()} />);
+    await screen.findAllByText('Trip');
+    await user.click(screen.getByRole('button', { name: 'Preferences' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Close settings' }));
+    expect(await screen.findByLabelText('Media pool')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/p/trip');
+  });
+
+  it('closes settings back to the plugin library it was opened from', async () => {
+    window.location.hash = '#/plugins';
+    const user = userEvent.setup();
+    render(<App client={appClient()} />);
+    await screen.findByRole('heading', { name: 'Plugins' });
+    const toolbar = screen.getByRole('toolbar', { name: 'Plugin actions' });
+    await user.click(within(toolbar).getByRole('link', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Close settings' }));
+    expect(await screen.findByLabelText('Search plugins')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/plugins');
+  });
+
+  it('falls back to the project library when settings is opened directly', async () => {
+    window.location.hash = '#/settings';
+    render(<App client={appClient()} />);
+    await screen.findByRole('heading', { name: 'Settings' });
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Close settings' }));
+    expect(await screen.findByRole('heading', { name: /your next cut/i })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/');
   });
 });
