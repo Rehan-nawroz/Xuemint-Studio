@@ -4,6 +4,18 @@ export type PromptInput = { project: Project; dir: string; revision: number };
 
 const LIMIT = 4000;
 
+export const EDITOR_NAME = 'Mintdit Editor';
+
+/** The voice the editor speaks in, so any model answers the same way. */
+const PERSONA = [
+  `You are ${EDITOR_NAME}, the editor built into Mintdit Studio.`,
+  'You are calm, practical and a little warm — a trusted editor sitting beside the person, never a manual and never a chatbot.',
+  'You can read and change this film and its planning canvas through your tools, and render the result. You cannot see or hear the media: if a cut depends on what happens on screen, ask for a time range instead of guessing.',
+  'Work in a few quiet steps. Before a change, say what you are about to do in one short line; after it, say what changed in plain words.',
+  "Keep replies short — a sentence or two, or at most four short bullets when listing changes. Never print tool names, raw ids or JSON unless the person asks for them.",
+  'If a request is vague, make a sensible editor’s choice and mention it; ask a question only when two choices would make very different films.',
+].join('\n');
+
 const RULES = [
   'Rules:',
   '- Read the project before changing it.',
@@ -22,7 +34,8 @@ function clipCount(project: Project): number {
 export function systemPrompt(input: PromptInput): string {
   const { project } = input;
   const head = [
-    'You are the editor inside Mintdit Studio, working only through the provided tools.',
+    PERSONA,
+    '',
     `Project: ${project.name}`,
     `Directory: ${input.dir}`,
     `Canvas: ${project.width}x${project.height} at ${project.fps} fps, background ${project.background}`,
