@@ -9,6 +9,7 @@ import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
+import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
 import { PluginsSettings } from './PluginsSettings.js';
 import { SettingsSection } from './SettingsSection.js';
 
@@ -59,6 +60,8 @@ export function Settings({ client }: { client: StudioApi }) {
   const { theme, setTheme } = useTheme();
   const scroller = useRef<HTMLElement>(null);
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
+  const [service, setService] = useState('custom');
+  const preset = presetById(service);
 
   useEffect(() => {
     let live = true;
@@ -115,10 +118,31 @@ export function Settings({ client }: { client: StudioApi }) {
       setDrafts((current) => [...current, added]);
       setSettings((current) => current === null ? current : { ...current, defaultProvider: current.defaultProvider ?? fresh.id });
       setFresh({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
+      setService('custom');
       setSaved(`Added ${added.label}.`);
     } catch (failure) {
       setError(describeError(failure));
     }
+  }
+
+  /** Selecting a service fills the form; a custom endpoint leaves it blank for hand entry. */
+  function chooseService(id: string): void {
+    setService(id);
+    const preset = presetById(id);
+    if (preset === undefined) {
+      setFresh({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: fresh.apiKey });
+      return;
+    }
+    setFresh({
+      id: uniqueProviderId(preset.id, drafts),
+      label: preset.label,
+      kind: preset.kind,
+      baseUrl: preset.baseUrl,
+      model: preset.model,
+      imageModel: preset.imageModel ?? '',
+      hasSecret: false,
+      apiKey: fresh.apiKey,
+    });
   }
 
   async function saveSettings(): Promise<void> {
@@ -340,11 +364,23 @@ export function Settings({ client }: { client: StudioApi }) {
                       <span className="settings__add-icon" aria-hidden="true"><Icon name="plus" size={14} /></span>
                       <div>
                         <h3>Add provider</h3>
-                        <p>Register another hosted model or a local OpenAI-compatible endpoint.</p>
+                        <p>Pick a service, paste its key, and the endpoint is filled in. Custom takes any OpenAI-compatible or Anthropic URL.</p>
                       </div>
                     </div>
 
                     <div className="settings__fields">
+                      <div className="field field--wide">
+                        <span>Service</span>
+                        <select aria-label="Service" value={service} onChange={(event) => chooseService(event.target.value)}>
+                          {PROVIDER_PRESETS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                          <option value="custom">Custom / local endpoint</option>
+                        </select>
+                        <span className="field__hint">
+                          {preset === undefined
+                            ? 'Any OpenAI-compatible or Anthropic endpoint.'
+                            : <>{preset.note} <a href={preset.keyUrl} target="_blank" rel="noreferrer">Get a key</a></>}
+                        </span>
+                      </div>
                       <label className="field">
                         <span>Provider id</span>
                         <input value={fresh.id} onChange={(event) => setFresh({ ...fresh, id: event.target.value })} />
@@ -358,7 +394,11 @@ export function Settings({ client }: { client: StudioApi }) {
                           <option value="anthropic">Anthropic</option>
                         </select>
                       </label>
-                      <label className="field"><span>Model</span><input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} /></label>
+                      <label className="field">
+                        <span>Model</span>
+                        <input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} />
+                        <span className="field__hint">Starting model; pick another in the chat model menu.</span>
+                      </label>
                       <label className="field"><span>Image model</span><input placeholder="Optional" value={fresh.imageModel ?? ''} onChange={(event) => setFresh({ ...fresh, imageModel: event.target.value })} /></label>
                       <label className="field field--wide"><span>Base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
                       <label className="field field--wide"><span>New API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
