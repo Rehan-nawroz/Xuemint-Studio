@@ -176,4 +176,41 @@ describe('chat over HTTP', () => {
     release?.();
     await collect(first);
   });
+
+  it('keeps a running turn visible so a reloaded window can rejoin it', async () => {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = () => resolve();
+    });
+    provider = {
+      id: 'live',
+      async *complete() {
+        yield { type: 'text', delta: 'Let me look.' };
+        await gate;
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+
+    const response = await post(target, 'api/projects/trip/chat', { message: 'look' });
+    expect(response.status).toBe(200);
+
+    let live = await call(target, 'GET', 'api/projects/trip/chat');
+    for (let attempt = 0; attempt < 20 && live.body.run === undefined; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      live = await call(target, 'GET', 'api/projects/trip/chat');
+    }
+
+    expect(live.body.messages).toEqual([{ role: 'user', content: 'look' }]);
+    expect(live.body.run).toMatchObject({
+      items: [expect.objectContaining({ kind: 'message', content: 'Let me look.' })],
+    });
+
+    release();
+    const events = await collect(response);
+    expect(events.at(-1)).toMatchObject({ type: 'done' });
+
+    const after = await call(target, 'GET', 'api/projects/trip/chat');
+    expect(after.body.run).toBeUndefined();
+    expect(after.body.messages.at(-1)).toEqual({ role: 'assistant', content: 'Let me look.' });
+  });
 });
