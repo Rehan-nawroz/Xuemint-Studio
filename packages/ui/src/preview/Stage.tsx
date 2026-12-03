@@ -12,6 +12,20 @@ function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/* How far a playing element may drift before it is corrected. */
+const DRIFT = 0.1;
+
+/**
+ * Point an element at its target time. A seek already in flight must be allowed to land:
+ * retargeting it every frame keeps the element seeking forever, so the picture stays black
+ * while the clock keeps running. Scrubbing still retargets freely — the playhead is the intent.
+ */
+function syncTo(element: HTMLMediaElement, target: number, retarget: boolean, playing: boolean): void {
+  if (!retarget) return;
+  if (playing && element.seeking) return;
+  element.currentTime = target;
+}
+
 /* The crop viewport is a fraction of the full frame, so it is an inset of the fitted picture. */
 function cropPath(crop: StageLayer['crop']): string | undefined {
   if (crop.left === 0 && crop.top === 0 && crop.right === 0 && crop.bottom === 0) return undefined;
@@ -81,7 +95,7 @@ export function Stage({
       video.muted = !playing || layer.frozen;
       video.volume = Math.min(1, Math.max(0, layer.volume));
       try {
-        if (layer.frozen || !playing || Math.abs(video.currentTime - target) > 0.1) video.currentTime = target;
+        syncTo(video, target, layer.frozen || !playing || Math.abs(video.currentTime - target) > DRIFT, playing);
         if (playing && !layer.frozen) void Promise.resolve(video.play()).catch(() => undefined);
         else if (!video.paused) video.pause();
       } catch {
@@ -102,7 +116,7 @@ export function Stage({
       element.volume = Math.min(1, Math.max(0, sound.volume));
       element.playbackRate = Math.min(16, Math.max(0.0625, sound.speed));
       if ('preservesPitch' in element) element.preservesPitch = true;
-      if (!playing || Math.abs(element.currentTime - target) > 0.15) element.currentTime = target;
+      syncTo(element, target, !playing || Math.abs(element.currentTime - target) > 0.15, playing);
       if (playing) void element.play().catch(() => undefined);
       else if (!element.paused) element.pause();
     }

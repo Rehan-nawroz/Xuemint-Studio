@@ -36,7 +36,16 @@ function parseObject(raw: string): Record<string, unknown> | undefined {
   }
 }
 
-function resultContent(result: unknown): string {
+/**
+ * The transcript a model reads back. A write reports its new timeline, not the whole document:
+ * `project_read` alone returns the full project, so a long turn cannot blow the context on
+ * repeated copies of the same film.
+ */
+function resultContent(result: unknown, tool?: string): string {
+  if (tool !== 'project_read' && isRecord(result) && isRecord(result.data) && typeof result.data.timeline === 'string') {
+    const { project: _document, ...rest } = result.data;
+    return JSON.stringify({ ...result, data: rest });
+  }
   return JSON.stringify(result);
 }
 
@@ -156,7 +165,7 @@ export async function* runTurn(options: TurnOptions): AsyncGenerator<AgentEvent>
             if (result.ok) {
               nextRevision = result.revision;
               revision = result.revision;
-              content = resultContent(result);
+              content = resultContent(result, definition.name);
             } else {
               const message =
                 result.code === 'STALE_REVISION'

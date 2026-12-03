@@ -94,7 +94,11 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
 
   const activeTool = [...chat.items].reverse().find((item) => item.kind === 'tool' && item.status === 'running');
   const sawTool = chat.items.some((item) => item.kind === 'tool');
-  const failedSteps = chat.items.filter((item) => item.kind === 'tool' && item.status === 'failed').length;
+  /* The warning belongs to the turn just finished; an old failure must not haunt every later reply. */
+  const lastUser = chat.items.map((item) => item.kind === 'message' && item.role === 'user').lastIndexOf(true);
+  const failedSteps = chat.items
+    .slice(lastUser + 1)
+    .filter((item) => item.kind === 'tool' && item.status === 'failed').length;
   const fromEnd = [...chat.items].reverse();
   const lastText = fromEnd.findIndex((item) => item.kind === 'message' && item.role === 'assistant' && item.content !== '');
   const lastTool = fromEnd.findIndex((item) => item.kind === 'tool');
