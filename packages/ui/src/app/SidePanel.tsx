@@ -74,7 +74,7 @@ export function SidePanel({
           <BrowserPanel dir={dir} client={client} active={tab === 'browser' && !overlayOpen} />
         </div>
         <div className="side-panel__pane" hidden={tab !== 'chat'}>
-          <ChatPanel dir={dir} />
+          <ChatPanel dir={dir} client={client} />
         </div>
         <div className="side-panel__pane" hidden={tab !== 'export'}>
           <ExportPanel store={store} dir={dir} />

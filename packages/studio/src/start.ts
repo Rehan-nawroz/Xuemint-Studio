@@ -42,7 +42,7 @@ import { serveUi } from './routes/static.js';
 import { CONTENT_SECURITY_POLICY, isLoopbackHost, isLoopbackOrigin, newToken, tokenEquals } from './security.js';
 import { ChatService, studioProviderFactory, type ProviderFactory } from './chat/service.js';
 import { addChatRoutes } from './routes/chat.js';
-import { deleteProvider, listProviders, putProvider, putSettings } from './routes/providers.js';
+import { deleteProvider, listProviderModels, listProviders, putProvider, putSettings } from './routes/providers.js';
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type ImageGenerator, type SpeechSynthesizer } from './routes/generate.js';
 import { addPluginRoutes } from './routes/plugins.js';
@@ -484,6 +484,9 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('GET', '/api/providers', async ({ res }) => {
     await listProviders(root, res);
+  });
+  router.add('GET', '/api/providers/:id/models', async ({ res, params }) => {
+    await listProviderModels(root, params.id!, res);
   });
   router.add('PUT', '/api/providers/:id', async ({ res, params, body }) => {
     await putProvider(root, params.id!, await body(), res);

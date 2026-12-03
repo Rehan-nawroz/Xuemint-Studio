@@ -3,9 +3,9 @@ import './setup.js';
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StudioError } from '../src/api/client.js';
+import { StudioError, type StudioApi } from '../src/api/client.js';
 import { ChatPanel } from '../src/chat/ChatPanel.js';
-import type { ChatEvent, ChatTransport } from '../src/chat/transport.js';
+import type { ChatEvent, ChatModelChoice, ChatTransport } from '../src/chat/transport.js';
 
 const CALL = { id: 'call_1', name: 'project_apply', arguments: '{}' };
 
@@ -84,6 +84,34 @@ describe('ChatPanel', () => {
     render(<ChatPanel dir="trip" transport={transport} />);
     await userEvent.setup().type(screen.getByLabelText(/message/i), 'hello{Enter}');
     expect(await screen.findByText(/PROVIDER_ERROR/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it('fetches the provider model list and sends the chosen model with the turn', async () => {
+    let picked: ChatModelChoice | undefined;
+    const transport: ChatTransport = {
+      async start(_dir, _message, _onEvent, choice) {
+        picked = choice;
+      },
+      async decide() {},
+      async cancel() {},
+    };
+    const client = {
+      get: async (path: string) =>
+        path === 'api/providers'
+          ? { providers: [{ id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-test', hasSecret: true }] }
+          : { models: [{ id: 'gpt-4o', label: 'GPT-4o' }] },
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="model-trip" transport={transport} client={client} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: /chat model/i }));
+    const dialog = await screen.findByRole('dialog', { name: /choose chat model/i });
+    await user.click(within(dialog).getByRole('button', { name: /gpt-4o/i }));
+
+    expect(screen.getByRole('button', { name: /chat model: gpt-4o/i })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/message/i), 'hello{Enter}');
+    expect(picked).toEqual({ providerId: 'openai', model: 'gpt-4o' });
   });
 });

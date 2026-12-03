@@ -10,6 +10,7 @@ const RULES = [
   '- Always pass baseRevision; a stale write is refused, never retried with a newer number.',
   '- Prefer several small batches to one large replacement.',
   '- Never invent asset or clip ids.',
+  '- The canvas board is a separate planning document: read it with canvas_read, change it with canvas_apply, and pass the board revision canvas_read returned.',
   '- State what changed after the tools return.',
 ].join('\n');
 

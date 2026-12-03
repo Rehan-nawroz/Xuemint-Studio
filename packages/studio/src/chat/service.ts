@@ -19,7 +19,10 @@ import { MintditError, type MintditErrorCode } from '@mintdit/schema';
 import { renderProject } from '@mintdit/render';
 import type { PluginHost } from '@mintdit/plugins';
 
-export type ProviderFactory = (id?: string) => Promise<ModelProvider>;
+export type ProviderFactory = (id?: string, model?: string) => Promise<ModelProvider>;
+
+/** The model the person picked for this turn; both parts are optional. */
+export type ChatModelSelection = { providerId?: string; model?: string };
 
 type Call = { id: string; name: string; arguments: string };
 
@@ -93,7 +96,7 @@ export class ChatService {
 
   constructor(private readonly deps: ChatDeps) {}
 
-  async start(dir: string, message: string, res: ServerResponse): Promise<void> {
+  async start(dir: string, message: string, res: ServerResponse, selection: ChatModelSelection = {}): Promise<void> {
     if (this.active.has(dir) || this.starting.has(dir)) {
       throw new MintditError('TURN_IN_PROGRESS', 'This project already has a turn running.', { dir });
     }
@@ -104,7 +107,7 @@ export class ChatService {
     try {
       store = await this.deps.openStore(dir);
       settings = await loadSettings(this.deps.settingsPath).catch(() => undefined);
-      provider = await this.deps.providerFactory();
+      provider = await this.deps.providerFactory(selection.providerId, selection.model);
     } catch (error) {
       this.starting.delete(dir);
       throw error;
@@ -262,5 +265,5 @@ export class ChatService {
 export function studioProviderFactory(root: string): ProviderFactory {
   const settingsPath = join(root, '.mintdit', 'settings.json');
   const secretsPath = join(root, '.mintdit', 'secrets.json');
-  return async (id) => createProvider(await loadSettings(settingsPath), fileSecrets(secretsPath), id);
+  return async (id, model) => createProvider(await loadSettings(settingsPath), fileSecrets(secretsPath), id, model);
 }

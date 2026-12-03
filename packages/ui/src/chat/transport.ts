@@ -2,6 +2,8 @@ import { StudioError } from '../api/client.js';
 
 export type ChatCall = { id: string; name: string; arguments: string };
 export type ChatRisk = 'read' | 'write' | 'destructive';
+/** The model a turn runs on; both parts are optional so a missing pick falls back to Settings. */
+export type ChatModelChoice = { providerId: string; model: string };
 
 export type ChatEvent =
   | { type: 'text'; delta: string }
@@ -12,7 +14,7 @@ export type ChatEvent =
   | { type: 'error'; code: string; message: string };
 
 export interface ChatTransport {
-  start(dir: string, message: string, onEvent: (event: ChatEvent) => void): Promise<void>;
+  start(dir: string, message: string, onEvent: (event: ChatEvent) => void, choice?: ChatModelChoice): Promise<void>;
   decide(dir: string, id: string, approved: boolean): Promise<void>;
   cancel(dir: string): Promise<void>;
 }
@@ -72,12 +74,12 @@ async function failure(response: Response): Promise<StudioError> {
 export function httpChatTransport(base = '', fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)): ChatTransport {
   const headers = { 'x-mintdit-studio': '1', 'content-type': 'application/json' };
   return {
-    async start(dir, message, onEvent) {
+    async start(dir, message, onEvent, choice) {
       const response = await fetcher(`${base}api/projects/${encodeURIComponent(dir)}/chat`, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ message, ...(choice === undefined ? {} : { providerId: choice.providerId, model: choice.model }) }),
       });
       if (!response.ok) throw await failure(response);
       if (response.body === null) throw new StudioError('IO_FAILED', 'The chat stream was empty.', 500);

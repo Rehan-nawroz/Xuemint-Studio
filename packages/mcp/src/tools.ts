@@ -6,6 +6,7 @@ import type { PluginHost } from '@mintdit/plugins';
 import { MintditError } from '@mintdit/schema';
 import { PRESETS, type PresetName, type renderProject } from '@mintdit/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import { canvasTools } from './canvas.js';
 
 /** `clip.setText` becomes `clip_set_text`: the tool list stays lower_snake_case. */
 export function toolName(op: string): string {
@@ -255,7 +256,7 @@ function getDefinition(name: string) {
 /** One editing tool per registered operation, then the batch, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
-  const tools = [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps)];
+  const tools = [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps), ...canvasTools(deps)];
   if (deps.pluginHost !== undefined) {
     const { pluginTools } = await import('./plugins.js');
     tools.push(...(await pluginTools(deps.pluginHost, deps, new Set(tools.map((tool) => tool.name)))));

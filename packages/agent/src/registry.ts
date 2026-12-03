@@ -6,7 +6,12 @@ import type { Settings } from './settings.js';
 import type { ModelProvider } from './types.js';
 
 /** Build the configured adapter, reading the key only for the turn that needs it. */
-export async function createProvider(settings: Settings, secrets: SecretStore, id?: string): Promise<ModelProvider> {
+export async function createProvider(
+  settings: Settings,
+  secrets: SecretStore,
+  id?: string,
+  model?: string,
+): Promise<ModelProvider> {
   const wanted = id ?? settings.defaultProvider ?? settings.providers[0]?.id;
   if (wanted === undefined) {
     throw new MintditError('PROVIDER_MISSING', 'No model provider is configured. Add one in Settings.', {});
@@ -23,8 +28,9 @@ export async function createProvider(settings: Settings, secrets: SecretStore, i
       { providerId: config.id },
     );
   }
+  const chosen = model === undefined || model.trim() === '' ? config.model : model.trim();
   if (config.kind === 'anthropic') {
-    return anthropic({ id: config.id, baseUrl: config.baseUrl, apiKey, model: config.model });
+    return anthropic({ id: config.id, baseUrl: config.baseUrl, apiKey, model: chosen });
   }
-  return openAiCompatible({ id: config.id, baseUrl: config.baseUrl, apiKey, model: config.model });
+  return openAiCompatible({ id: config.id, baseUrl: config.baseUrl, apiKey, model: chosen });
 }

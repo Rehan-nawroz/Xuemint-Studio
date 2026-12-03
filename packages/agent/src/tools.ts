@@ -70,6 +70,17 @@ export function summarizeCall(definition: ToolDefinition, args: unknown): string
     const parts = [names.join(', '), ids.length === 0 ? '' : `(${ids.slice(0, 6).join(', ')})`].filter((part) => part !== '');
     return parts.join(' ').slice(0, 160);
   }
+  if (definition.name === 'canvas_apply' && isRecord(args) && Array.isArray(args.steps)) {
+    const names: string[] = [];
+    const ids: string[] = [];
+    for (const step of args.steps) {
+      if (!isRecord(step)) continue;
+      if (typeof step.op === 'string') names.push(typeof step.kind === 'string' ? `${step.op} ${step.kind}` : step.op);
+      ids.push(...idsOf(step));
+    }
+    const parts = [names.join(', '), ids.length === 0 ? '' : `(${ids.slice(0, 6).join(', ')})`].filter((part) => part !== '');
+    return parts.join(' ').slice(0, 160);
+  }
   const ids = idsOf(args);
   return (ids.length === 0 ? definition.title : `${definition.title} (${ids.slice(0, 4).join(', ')})`).slice(0, 160);
 }

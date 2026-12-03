@@ -5,6 +5,7 @@ import {
   AcpAgentConfigSchema,
   ProviderConfigSchema,
   fileSecrets,
+  listModels,
   loadSettings,
   saveSettings,
   type ProviderConfig,
@@ -98,6 +99,24 @@ export async function putProvider(root: string, id: string, input: unknown, res:
   const next: Settings = { ...settings, providers, ...(settings.defaultProvider === undefined ? { defaultProvider: id } : {}) };
   await saveSettings(settingsPath, next);
   sendJson(res, 200, { provider: mask(candidate, (await fileSecrets(secretsPath).get(candidate.secretRef)) !== undefined) });
+}
+
+/** Reads a provider's key and asks it which models the key can use. */
+export async function listProviderModels(root: string, id: string, res: ServerResponse): Promise<void> {
+  const { settings: settingsPath, secrets: secretsPath } = paths(root);
+  const settings = await loadSettings(settingsPath);
+  const provider = settings.providers.find((candidate) => candidate.id === id);
+  if (provider === undefined) {
+    throw new MintditError('PROVIDER_MISSING', `No provider is configured as ${id}.`, { providerId: id });
+  }
+  const apiKey = await fileSecrets(secretsPath).get(provider.secretRef);
+  if (apiKey === undefined || apiKey === '') {
+    throw new MintditError('PROVIDER_ERROR', `The key for ${provider.label} is missing. Add it in Settings.`, {
+      providerId: provider.id,
+    });
+  }
+  const models = await listModels(provider, apiKey);
+  sendJson(res, 200, { providerId: provider.id, models });
 }
 
 export async function deleteProvider(root: string, id: string, res: ServerResponse): Promise<void> {

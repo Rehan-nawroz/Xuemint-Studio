@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { describeError, StudioError } from '../api/client.js';
-import type { ChatCall, ChatEvent, ChatRisk, ChatTransport } from './transport.js';
+import type { ChatCall, ChatEvent, ChatModelChoice, ChatRisk, ChatTransport } from './transport.js';
 
 export type ChatItem =
   | { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string }
@@ -28,7 +28,7 @@ export type ChatState = {
   retry(): Promise<void>;
 };
 
-export function useChat(dir: string, transport: ChatTransport): ChatState {
+export function useChat(dir: string, transport: ChatTransport, choice: ChatModelChoice | null = null): ChatState {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [running, setRunning] = useState(false);
   const [pending, setPending] = useState<PendingApproval | null>(null);
@@ -88,13 +88,13 @@ export function useChat(dir: string, transport: ChatTransport): ChatState {
       setPending(null);
       setRunning(true);
       try {
-        await transport.start(dir, text, onEvent);
+        await transport.start(dir, text, onEvent, choice ?? undefined);
       } catch (failure) {
         setError(failureOf(failure));
         setRunning(false);
       }
     },
-    [dir, onEvent, pending, running, transport],
+    [choice, dir, onEvent, pending, running, transport],
   );
 
   const decide = useCallback(

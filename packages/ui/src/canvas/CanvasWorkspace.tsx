@@ -112,6 +112,27 @@ export function CanvasWorkspace({
     return () => window.clearTimeout(timer);
   }, [board]);
 
+  /* An agent can change the board from chat or MCP; pick that up while nobody is editing here. */
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.hidden || dirty.current || editingRef.current !== null) return;
+      if (drag.current !== null || resize.current !== null || pan.current !== null) return;
+      void store.getState().client
+        .get<Board>(`api/projects/${encodeURIComponent(dir)}/board`)
+        .then((next) => {
+          const current = boardRef.current;
+          if (current === null || next.revision <= current.revision || dirty.current) return;
+          boardRef.current = next;
+          setBoard(next);
+          setPast([]);
+          setFuture([]);
+          setSelected(null);
+        })
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [store, dir]);
+
   async function save(next: Board): Promise<void> {
     if (savingRef.current) return;
     savingRef.current = true;

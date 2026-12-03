@@ -7,6 +7,7 @@ export * from './prompt.js';
 export * from './turn.js';
 export * from './secrets.js';
 export * from './settings.js';
+export * from './models.js';
 export * from './registry.js';
 export * from './chat-log.js';
 export * from './speech.js';

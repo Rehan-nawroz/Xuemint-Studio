@@ -6,11 +6,24 @@ import type { ChatService } from '../chat/service.js';
 /** The chat transport: a POST starts one SSE turn; approvals resolve by id. */
 export function addChatRoutes(router: Router, chat: ChatService): void {
   router.add('POST', '/api/projects/:dir/chat', async ({ res, params, body }) => {
-    const input = (await body()) as { message?: unknown } | undefined;
+    const input = (await body()) as { message?: unknown; providerId?: unknown; model?: unknown } | undefined;
     if (typeof input?.message !== 'string' || input.message.trim() === '' || input.message.length > 20000) {
       throw new MintditError('INVALID_ARGS', 'A chat turn needs a message string up to 20,000 characters.', {});
     }
-    await chat.start(params.dir!, input.message.trim(), res);
+    const providerId = typeof input.providerId === 'string' && input.providerId !== '' ? input.providerId : undefined;
+    const model = typeof input.model === 'string' && input.model !== '' ? input.model : undefined;
+    if (providerId !== undefined && providerId.length > 80) {
+      throw new MintditError('INVALID_ARGS', 'A provider id must be 80 characters or fewer.', {});
+    }
+    if (model !== undefined && model.length > 200) {
+      throw new MintditError('INVALID_ARGS', 'A model name must be 200 characters or fewer.', {});
+    }
+    await chat.start(
+      params.dir!,
+      input.message.trim(),
+      res,
+      { ...(providerId === undefined ? {} : { providerId }), ...(model === undefined ? {} : { model }) },
+    );
   });
   router.add('GET', '/api/projects/:dir/chat', async ({ res, params }) => {
     sendJson(res, 200, chat.state(params.dir!));
