@@ -285,6 +285,27 @@ it('refuses text longer than the 1500 character limit', () => {
   ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
 });
 
+it('moves picture clips and refuses motion on text layers', () => {
+  const out = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', motion: 'zoom-in', motionStrength: 1.4, audioFadeIn: 0.4 } }],
+  });
+  expect(out.project.tracks[0]!.clips[0]).toMatchObject({ motion: 'zoom-in', motionStrength: 1.4, audioFadeIn: 0.4 });
+
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [
+        { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+        {
+          op: 'clip.add',
+          args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hi' }, motion: 'shake' },
+        },
+      ],
+    }),
+  ).toThrowError(/Text layers move through their animation/);
+});
+
 it('updates placement and fades in one batch', () => {
   const out = applyBatch(fixture(), {
     author: A,
