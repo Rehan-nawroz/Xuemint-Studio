@@ -99,6 +99,27 @@ describe('the MCP surface', () => {
     expect(body.data.project.tracks[0]!.clips).toHaveLength(1);
   });
 
+  it('takes tool-style operation names and a repeated project inside a batch', async () => {
+    await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_x' },
+    });
+    const response = await harness.client.callTool({
+      name: 'project_apply',
+      /* The tool list spells it clip_set_text, and the directory rides along inside the args. */
+      arguments: {
+        ops: [
+          { op: 'clip_add', args: { id: 'clp_t', trackId: 'trk_v1', start: 3, duration: 2, text: { value: 'Hi' }, project: dir } },
+          { op: 'clip_set_text', args: { clipId: 'clp_t', value: 'Go', project: dir, baseRevision: 1 } },
+        ],
+      },
+    });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { project: { tracks: Array<{ clips: Array<{ text: { value: string } | null }> }> } } };
+    expect(body).toMatchObject({ ok: true, revision: 2 });
+    expect(body.data.project.tracks[0]!.clips.find((clip) => clip.text !== null)?.text?.value).toBe('Go');
+  });
+
   it('returns STALE_REVISION as a tool error with the current revision', async () => {
     await harness.client.callTool({
       name: 'clip_add',
