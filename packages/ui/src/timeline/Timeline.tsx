@@ -88,7 +88,6 @@ export function Timeline({
   const layout = timelineLayout(project, view);
   const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
   const moving = drag.drag?.mode === 'move' ? drag.drag : null;
-  const targetIndex = moving?.toTrackId === undefined ? -1 : project.tracks.findIndex((track) => track.id === moving.toTrackId);
 
   return (
     <>
@@ -155,7 +154,6 @@ export function Timeline({
                       track={track}
                       store={store}
                       drag={drag.drag}
-                      lift={moving?.clipId === box.clipId && targetIndex >= 0 ? (targetIndex - index) * trackHeight : 0}
                       down={drag.down}
                       move={drag.move}
                       up={drag.up}

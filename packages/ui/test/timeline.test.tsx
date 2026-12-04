@@ -83,10 +83,22 @@ describe('Timeline', () => {
     fireEvent.pointerDown(clip, { clientX: 200, clientY: 20, pointerId: 1 });
     fireEvent.pointerMove(clip, { clientX: 200, clientY: 80, pointerId: 1 });
     expect(clip).toHaveClass('clip--lifted');
-    expect(clip.style.transform).toBe('translateY(56px)');
+    expect(clip.style.transform).toBe('translate3d(0px, 60px, 0px)');
     expect(rows[1]).toHaveClass('timeline__row--drag-target');
     fireEvent.pointerUp(clip, { clientX: 200, clientY: 80, pointerId: 1 });
     expect(client.ops).toEqual([{ op: 'clip.move', args: { clipId: 'clp_a', start: 1, toTrackId: 'trk_a2' } }]);
+  });
+
+  it('follows the pointer continuously in both directions while dragging', () => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1 })] })] });
+    renderTimeline(project);
+    const clip = screen.getByTestId('clip-clp_a');
+    fireEvent.pointerDown(clip, { clientX: 200, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(clip, { clientX: 236, clientY: 38, pointerId: 1 });
+    expect(clip).toHaveClass('clip--dragging');
+    expect(clip.style.transform).toBe('translate3d(36px, 18px, 0px)');
+    fireEvent.pointerMove(clip, { clientX: 210, clientY: 26, pointerId: 1 });
+    expect(clip.style.transform).toBe('translate3d(10px, 6px, 0px)');
   });
 
   it('moves a video clip to another video track with a straight vertical drag', () => {
