@@ -166,9 +166,20 @@ export const clipSplit = defineOp<ClipSplitArgs>({
     }
     const head = args.at - clip.start;
     const tail = clip.duration - head;
-    const first = clampTransition(clampFades({ ...clip, duration: head }, head), head);
+    /* Fades stay anchored to the clip's own edges: the new seam is a clean cut, and a black
+       screen only comes back when someone fades that seam on purpose. */
+    const first = clampTransition(clampFades({ ...clip, duration: head, fadeOut: 0, audioFadeOut: 0 }, head), head);
     const second = clampFades(
-      { ...clip, id: newId('clp'), start: args.at, in: clip.in + head * clip.speed, duration: tail, transition: null },
+      {
+        ...clip,
+        id: newId('clp'),
+        start: args.at,
+        in: clip.in + head * clip.speed,
+        duration: tail,
+        fadeIn: 0,
+        audioFadeIn: 0,
+        transition: null,
+      },
       tail,
     );
     const clips = sorted(track.clips.flatMap((candidate) => (candidate.id === clip.id ? [first, second] : [candidate])));
