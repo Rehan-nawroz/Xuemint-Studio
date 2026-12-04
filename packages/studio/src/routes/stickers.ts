@@ -5,7 +5,7 @@ import { MintditError } from '@mintdit/schema';
 import type { ProjectStore } from '@mintdit/core';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
-import { STICKER_IDS, stickerPng } from '../sticker-art.js';
+import { STICKER_IDS, stickerPng } from '@mintdit/render';
 
 /** The two pieces of the project service the sticker routes touch. */
 export type StickerOptions = {

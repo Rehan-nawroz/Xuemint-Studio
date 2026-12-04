@@ -23,6 +23,13 @@ export function acceptedKeys(schema: z.ZodTypeAny): string[] {
   return current instanceof z.ZodObject ? Object.keys(current.shape) : [];
 }
 
+/* Style fields that only exist inside a text block; a model that lifts one out gets pointed back. */
+const TEXT_STYLE_KEYS = new Set([
+  'value', 'bold', 'italic', 'underline', 'uppercase', 'animation', 'fontFamily', 'fontSize',
+  'color', 'letterSpacing', 'outlineColor', 'outlineWidth', 'shadow', 'shadowColor',
+  'box', 'boxColor', 'boxOpacity', 'boxPadding', 'align',
+]);
+
 /**
  * Every validation failure a model sees names the argument at fault in plain words: a missing
  * required field says which one, and an unknown name lists the ones the call does take.
@@ -30,10 +37,12 @@ export function acceptedKeys(schema: z.ZodTypeAny): string[] {
 export function describeIssues(issues: ZodIssue[], accepted: string[]): string {
   const parts: string[] = [];
   let namesAField = false;
+  let misplacedText = false;
   for (const issue of issues) {
     const where = issue.path.join('.');
     if (issue.code === 'unrecognized_keys') {
       namesAField = true;
+      if (issue.keys.some((key) => TEXT_STYLE_KEYS.has(key))) misplacedText = true;
       parts.push(`unknown argument ${issue.keys.map((key) => `"${key}"`).join(', ')}`);
     } else if (issue.code === 'invalid_type' && issue.received === 'undefined') {
       namesAField = true;
@@ -43,6 +52,7 @@ export function describeIssues(issues: ZodIssue[], accepted: string[]): string {
     }
   }
   if (namesAField && accepted.length > 0) parts.push(`it takes ${accepted.join(', ')}`);
+  if (misplacedText) parts.push('word styling (value, bold, animation, fontSize, …) belongs inside the text block, not on the operation');
   return parts.join('; ');
 }
 

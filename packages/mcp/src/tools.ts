@@ -1,10 +1,24 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { opNames, registry, type Author, type ProjectStore } from '@mintdit/core';
+import {
+  CAPTION_PRESETS,
+  EFFECT_PRESETS,
+  FILTER_PRESETS,
+  STICKER_PRESETS,
+  TEMPLATE_PRESETS,
+  TEXT_PRESETS,
+  opNames,
+  presetKind,
+  presetOps,
+  registry,
+  type Author,
+  type ProjectStore,
+} from '@mintdit/core';
 import type { PluginHost } from '@mintdit/plugins';
-import { MintditError, durationOf, type Project } from '@mintdit/schema';
-import { PRESETS, type PresetName, type renderProject } from '@mintdit/render';
+import { MintditError, durationOf, newId, type Project } from '@mintdit/schema';
+import { PRESETS, stickerPng, type PresetName, type renderProject } from '@mintdit/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
 
@@ -71,7 +85,15 @@ export function timelineOf(project: Project): string {
       .join(', ');
     const clips = track.clips.map((clip) => {
       const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 24)}"`;
-      return `${clip.id} ${seconds(clip.start)}→${seconds(clip.start + clip.duration)} in ${seconds(clip.in)}${label}`;
+      /* Non-default looks and fades travel with the line, so a step can be checked, not remembered. */
+      const notes: string[] = [];
+      if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
+      if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
+      if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
+      if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
+      if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
+      if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
+      return `${clip.id} ${seconds(clip.start)}→${seconds(clip.start + clip.duration)} in ${seconds(clip.in)}${label}${notes.length === 0 ? '' : ` [${notes.join(' ')}]`}`;
     });
     lines.push(`${track.id} ${track.kind}${flags === '' ? '' : ` [${flags}]`}: ${clips.length === 0 ? '(empty)' : clips.join(' · ')}`);
   }
@@ -333,7 +355,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
       const parsed = RENDER.parse(args);
       return withStore(deps, parsed.project, async (store) => {
         const outPath =
-          parsed.out === undefined ? join(store.dir, 'out', 'film.mp4') : resolve(deps.cwd ?? process.cwd(), parsed.out);
+          parsed.out === undefined ? join(store.dir, 'out', 'film.mp4') : join(store.dir, parsed.out);
         await mkdir(dirname(outPath), { recursive: true });
         const project = store.read();
         const rendered = await deps.render(project, {
@@ -360,10 +382,111 @@ function getDefinition(name: string) {
   return definition;
 }
 
-/** One editing tool per registered operation, then the batch, project and plugin tools. */
+/* The creative catalog, shared with the panel: the tool cannot offer an id the panel lacks. */
+const PRESET_IDS = [
+  ...TEXT_PRESETS,
+  ...STICKER_PRESETS,
+  ...EFFECT_PRESETS,
+  ...FILTER_PRESETS,
+  ...CAPTION_PRESETS,
+  ...TEMPLATE_PRESETS,
+].map((preset) => preset.id) as [string, ...string[]];
+
+const PRESET_APPLY = z
+  .object({
+    project: PROJECT.optional(),
+    baseRevision: BASE_REVISION,
+    preset: z.enum(PRESET_IDS).describe('The named preset to apply.'),
+    at: z
+      .number()
+      .finite()
+      .nonnegative()
+      .optional()
+      .describe('Where a title, sticker or template starts, in seconds. Defaults to 0.'),
+    value: z.string().max(1500).optional().describe('The words a text preset carries. Defaults to the preset name.'),
+    clipId: z.string().min(1).optional().describe('Aim a grade or effect at one clip. Omit for every picture clip.'),
+  })
+  .strict();
+
+/**
+ * One named creative preset in one call: text looks, stickers, picture effects, grades,
+ * caption looks and whole-film templates. The same catalogue the panel browses, so the film
+ * gets the exact look the interface would have produced.
+ */
+function presetTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'preset_apply',
+    title: 'preset.apply',
+    description:
+      'Apply one named creative preset. text-* dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
+    inputSchema: PRESET_APPLY,
+    annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = PRESET_APPLY.parse(args);
+      if (parsed.project === undefined) {
+        return failure(
+          new MintditError('INVALID_ARGS', 'missing required argument "project": pass the project directory.', {}),
+        );
+      }
+      return withStore(deps, parsed.project, async (store) => {
+        const author = deps.author ?? DEFAULT_AUTHOR;
+        const kind = presetKind(parsed.preset);
+        if (kind === 'sticker') {
+          /* The art is drawn on demand and imported like any other image asset. */
+          const png = stickerPng(parsed.preset);
+          if (png === null) throw new MintditError('INVALID_ARGS', `No sticker named ${parsed.preset}.`, {});
+          const assets = join(store.dir, 'assets');
+          await mkdir(assets, { recursive: true });
+          const temporary = join(assets, `sticker-${parsed.preset}-${randomUUID()}.png`);
+          await writeFile(temporary, png, { flag: 'wx', mode: 0o600 });
+          let asset;
+          try {
+            asset = await store.importAsset(temporary, { kind: 'user', name: parsed.preset.replace(/^sticker-/, '') } as Author);
+          } finally {
+            await rm(temporary, { force: true });
+          }
+          const project = store.read();
+          const track = project.tracks.find((candidate) => candidate.kind === 'video' && !candidate.locked);
+          const trackId = track?.id ?? newId('trk');
+          const ops = [
+            ...(track === undefined ? [{ op: 'track.add', args: { id: trackId, kind: 'video' } }] : []),
+            {
+              op: 'clip.add',
+              args: {
+                trackId,
+                assetId: asset.id,
+                start: parsed.at ?? 0,
+                duration: asset.duration !== null && asset.duration > 0 ? asset.duration : 5,
+                scale: 0.35,
+              },
+            },
+          ];
+          const outcome = await store.apply({ ops, baseRevision: parsed.baseRevision, author });
+          return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
+        }
+        const project = store.read();
+        const ops = presetOps(project, {
+          preset: parsed.preset,
+          ...(parsed.at === undefined ? {} : { at: parsed.at }),
+          ...(parsed.value === undefined ? {} : { value: parsed.value }),
+          ...(parsed.clipId === undefined ? {} : { clipId: parsed.clipId }),
+        });
+        if (ops.length === 0) {
+          return failure(
+            new MintditError('INVALID_ARGS', `Preset ${parsed.preset} found no clip to dress.`, { preset: parsed.preset }),
+          );
+        }
+        const outcome = await store.apply({ ops, baseRevision: parsed.baseRevision, author });
+        return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
+      });
+    },
+  };
+}
+
+/** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
-  const tools = [...editing, applyTool(deps), readTool(deps), undoTool(deps), renderTool(deps), ...canvasTools(deps)];
+  const tools = [...editing, applyTool(deps), presetTool(deps), readTool(deps), undoTool(deps), renderTool(deps), ...canvasTools(deps)];
   if (deps.pluginHost !== undefined) {
     const { pluginTools } = await import('./plugins.js');
     tools.push(...(await pluginTools(deps.pluginHost, deps, new Set(tools.map((tool) => tool.name)))));

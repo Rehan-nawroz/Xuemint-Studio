@@ -176,6 +176,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@mintdit/core':
+        specifier: workspace:*
+        version: link:../core
       '@mintdit/schema':
         specifier: workspace:*
         version: link:../schema

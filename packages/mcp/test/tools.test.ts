@@ -84,7 +84,7 @@ describe('the MCP surface', () => {
 
   it('lists a tool per operation plus the batch and project tools', async () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
-    const expected = [...opNames().map(toolName), 'canvas_apply', 'canvas_read', 'project_apply', 'project_read', 'project_render', 'project_undo'];
+    const expected = [...opNames().map(toolName), 'canvas_apply', 'canvas_read', 'preset_apply', 'project_apply', 'project_read', 'project_render', 'project_undo'];
     expect(names.sort()).toEqual(expected.sort());
   });
 
@@ -165,6 +165,25 @@ describe('the MCP surface', () => {
     const again = await harness.client.callTool({ name: 'project_undo', arguments: { project: dir } });
     expect(again.isError).toBe(true);
     expect(JSON.parse(text(again))).toMatchObject({ ok: false, code: 'NOTHING_TO_UNDO' });
+  });
+
+  it('places a named text preset and a sticker through one call each', async () => {
+    const title = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'text-punch', at: 1, value: 'THE WORLD IS YOURS' },
+    });
+    expect(title.isError).toBeFalsy();
+    const titled = JSON.parse(text(title)) as { ok: boolean; data: { project: { tracks: Array<{ kind: string; clips: Array<{ text: { value: string } | null }> }> } } };
+    const caption = titled.data.project.tracks.find((track) => track.kind === 'caption');
+    expect(caption?.clips[0]?.text?.value).toBe('THE WORLD IS YOURS');
+
+    const sticker = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'sticker-star', at: 0 },
+    });
+    expect(sticker.isError).toBeFalsy();
+    const placed = JSON.parse(text(sticker)) as { ok: boolean; data: { project: { tracks: Array<{ clips: Array<{ assetId: string | null }> }> } } };
+    expect(placed.data.project.tracks.some((track) => track.clips.some((clip) => clip.assetId !== null && clip.assetId !== 'ast_a'))).toBe(true);
   });
 
   it('renders at a preset', async () => {

@@ -256,6 +256,22 @@ function readTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+/** Step ops arrive bare (`add`) or dotted (`card.add`); both mean the same step. */
+export function normalizeSteps(args: Record<string, unknown>): Record<string, unknown> {
+  const steps = args.steps;
+  if (!Array.isArray(steps)) return args;
+  return {
+    ...args,
+    steps: steps.map((step) => {
+      if (typeof step !== 'object' || step === null) return step;
+      const record = step as Record<string, unknown>;
+      const op = record.op;
+      if (typeof op !== 'string') return step;
+      return { ...record, op: op.includes('.') ? op.slice(op.indexOf('.') + 1) : op };
+    }),
+  };
+}
+
 function applyTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'canvas_apply',
@@ -264,8 +280,9 @@ function applyTool(deps: ToolDeps): ToolDefinition {
       'Change the planning board as one revision-checked batch: add, update or remove cards, and wire cards together. New cards default to a column below the last one.',
     inputSchema: APPLY,
     annotations: { title: 'canvas.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    normalizeArgs: normalizeSteps,
     async run(args) {
-      const parsed = APPLY.parse(args);
+      const parsed = APPLY.parse(normalizeSteps(args));
       const result = await withStore(deps, parsed.project, async (store) => {
         const board = await store.readBoard();
         const next = applyCanvasSteps(board, parsed.steps);
