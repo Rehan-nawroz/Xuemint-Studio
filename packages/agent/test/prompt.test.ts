@@ -36,4 +36,23 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('must close it');
     expect(prompt).toContain('treat that as the truth');
   });
+
+  it('keeps the rules even when the cut list has to shrink', () => {
+    /* Three hundred clips: the timeline yields to the tail, never the other way round. */
+    const clips = Array.from({ length: 300 }, (_unused, index) => ({
+      id: `clp_${String(index).padStart(3, '0')}`,
+      assetId: 'ast_a',
+      start: index * 4,
+      duration: 4,
+      in: 0,
+    }));
+    const crowded = parseProject({
+      ...project,
+      tracks: [{ id: 'trk_v1', kind: 'video', clips }],
+    });
+    const prompt = systemPrompt({ project: crowded, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('timeline truncated');
+    expect(prompt).toContain('canvas_read');
+    expect(prompt).toContain('Finish in film terms');
+  });
 });
