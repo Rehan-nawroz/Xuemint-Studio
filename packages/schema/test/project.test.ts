@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  ClipTextSchema,
   MintditError,
   SCHEMA_VERSION,
   durationOf,
@@ -47,6 +48,19 @@ it('fills defaults for speed, volume, text, placement and fades', () => {
     fadeOut: 0,
   });
   expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
+});
+
+it('centres a title on a video track and keeps a caption at its row', () => {
+  const project = parseProject(doc);
+  const title = ClipTextSchema.parse({ value: 'Go' });
+  expect(resolveTextStyle(project.tracks[0]!, { text: title }).position).toBe('center');
+  const captioned = parseProject({ ...doc, tracks: [{ id: 'trk_c1', kind: 'caption', clips: [] }] });
+  expect(resolveTextStyle(captioned.tracks[0]!, { text: title }).position).toBe('bottom');
+  const styled = parseProject({
+    ...doc,
+    tracks: [{ id: 'trk_c2', kind: 'caption', caption: { position: 'top' }, clips: [] }],
+  });
+  expect(resolveTextStyle(styled.tracks[0]!, { text: title }).position).toBe('top');
 });
 
 it('accepts cloud provenance on an imported asset', () => {
