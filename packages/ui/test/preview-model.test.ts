@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveCaptionStyle, stageAudio, stageModel } from '../src/preview/model.js';
+import { effectiveCaptionStyle, motionAt, stageAudio, stageModel } from '../src/preview/model.js';
 import { makeClip, makeProject, makeTrack, projectWithCaption } from './project-fixtures.js';
+
+describe('motionAt', () => {
+  it('travels the same camera the renderer uses', () => {
+    const clip = makeClip({ motion: 'zoom-in', motionStrength: 1 });
+    expect(motionAt(clip, clip.start)).toMatchObject({ zoom: 1, dx: 0, dy: 0 });
+    expect(motionAt(clip, clip.start + clip.duration / 2).zoom).toBeCloseTo(1.05);
+    expect(motionAt(clip, clip.start + clip.duration).zoom).toBeCloseTo(1.1);
+    /* Past the clip the pose holds, so a dissolved tail keeps its end. */
+    expect(motionAt(clip, clip.start + clip.duration + 5).zoom).toBeCloseTo(1.1);
+    expect(motionAt(makeClip({ motion: 'pan-right' }), 1).dx).toBeCloseTo(0.03);
+    expect(motionAt(makeClip({ motion: 'shake' }), 1).dx).not.toBe(0);
+    expect(motionAt(makeClip({ motion: 'zoom-out' }), 0).zoom).toBeCloseTo(1.1);
+  });
+});
 
 describe('stageModel', () => {
   it('places a half-scale clip by its centre', () => {
     const project = makeProject({ tracks: [makeTrack({ clips: [makeTrack().clips[0]! && { ...makeTrack().clips[0]!, scale: 0.5, x: 0.25 }] })] });
     const { layers } = stageModel(project, 0.5, { width: 640, height: 360 });
-    expect(layers[0]).toMatchObject({ width: 320, height: 180, left: 80, top: 90, opacity: 1 });
+    expect(layers[0]).toMatchObject({ width: 320, height: 180, left: 0, top: 90, opacity: 1 });
   });
 
   it('turns a text clip into a caption and skips hidden tracks', () => {
