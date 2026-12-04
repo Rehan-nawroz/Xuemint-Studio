@@ -45,6 +45,37 @@ describe('Stage', () => {
     expect(screen.getByText('Hello')).toBeInTheDocument();
   });
 
+  it('keeps every clip mounted across a cut so playback never waits on a cold video', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [makeClip({ id: 'clp_a', start: 0, duration: 2 }), makeClip({ id: 'clp_b', start: 2, duration: 2, in: 2 })],
+        }),
+      ],
+    });
+    const store = storeWith(project);
+    render(<Stage store={store} />);
+    const [first, second] = screen.getAllByTestId('stage-video');
+    expect(first).toBeVisible();
+    expect(second).not.toBeVisible();
+
+    act(() => store.setState({ playhead: 3 }));
+    const [stillFirst, stillSecond] = screen.getAllByTestId('stage-video');
+    /* The very same elements: crossing the cut mounts nothing. */
+    expect(stillFirst).toBe(first);
+    expect(stillSecond).toBe(second);
+    expect(stillFirst).not.toBeVisible();
+    expect(stillSecond).toBeVisible();
+  });
+
+  it('shows the film\u2019s last frame when stopped at the very end', () => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 0, duration: 4 })] })] });
+    const store = storeWith(project);
+    render(<Stage store={store} />);
+    act(() => store.setState({ playhead: 4 }));
+    expect(screen.getByTestId('stage-video')).toBeVisible();
+  });
+
 
   it('plays every active sound-only clip together', async () => {
     const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
