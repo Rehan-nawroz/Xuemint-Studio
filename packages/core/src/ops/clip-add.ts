@@ -1,4 +1,4 @@
-import { ClipSchema, ClipTextSchema, MintditError, newId, type ClipText, type Project } from '@mintdit/schema';
+import { ClipSchema, ClipTextSchema, MintditError, MotionSchema, TransitionSchema, newId, type ClipText, type Project } from '@mintdit/schema';
 import { z } from 'zod';
 import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -23,8 +23,16 @@ export const clipAddArgs = z
     scale: z.number().finite().min(0.05).max(10).optional(),
     rotation: z.number().finite().min(-360).max(360).optional(),
     opacity: z.number().finite().min(0).max(1).optional(),
-    fadeIn: z.number().finite().min(0).max(600).optional(),
-    fadeOut: z.number().finite().min(0).max(600).optional(),
+    fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
+    fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
+    transition: TransitionSchema.nullable()
+      .optional()
+      .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration in seconds}.'),
+    audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
+    audioFadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade out. Omit to follow fadeOut.'),
+    motion: MotionSchema.optional()
+      .describe('How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.'),
+    motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
   })
   .strict();
 
@@ -51,6 +59,14 @@ export const clipAdd = defineOp<ClipAddArgs>({
     assertTrackEditable(track);
     const id = args.id ?? newId('clp');
 
+    if (args.text && args.motion !== undefined && args.motion !== 'none') {
+      throw new MintditError(
+        'INVALID_ARGS',
+        'Text layers move through their animation (rise, pop, zoom, …); motion is for picture clips.',
+        { motion: args.motion },
+      );
+    }
+
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
     if (taken) throw new MintditError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
 
@@ -70,6 +86,11 @@ export const clipAdd = defineOp<ClipAddArgs>({
       opacity: args.opacity,
       fadeIn: args.fadeIn,
       fadeOut: args.fadeOut,
+      audioFadeIn: args.audioFadeIn,
+      audioFadeOut: args.audioFadeOut,
+      motion: args.motion,
+      motionStrength: args.motionStrength,
+      transition: args.transition ?? null,
     });
     if (!parsed.success) {
       throw new MintditError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
