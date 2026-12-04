@@ -89,7 +89,7 @@ export type Crop = z.infer<typeof CropSchema>;
 export const CROP_NONE: Crop = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /** A transition belongs to the incoming clip and runs from its first frame. */
-export const TransitionKindSchema = z.enum(['dissolve', 'fade', 'slide']);
+export const TransitionKindSchema = z.enum(['dissolve', 'fade', 'slide', 'flash']);
 
 export const TransitionSchema = z
   .object({
@@ -100,6 +100,23 @@ export const TransitionSchema = z
 
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
 export type Transition = z.infer<typeof TransitionSchema>;
+
+/**
+ * The way a picture clip moves while it plays: the camera the edit pretends to have.
+ * Text layers move through their own animation instead, so what the stage shows is what renders.
+ */
+export const MotionSchema = z.enum([
+  'none',
+  'zoom-in',
+  'zoom-out',
+  'pan-left',
+  'pan-right',
+  'pan-up',
+  'pan-down',
+  'shake',
+]);
+
+export type Motion = z.infer<typeof MotionSchema>;
 
 /**
  * One clip on a track. `start`/`duration` are timeline seconds; `in` is the offset into the
@@ -124,6 +141,12 @@ export const ClipSchema = z
     opacity: z.number().finite().min(0).max(1).default(1),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
+    /** Sound fades on their own clock: 0 keeps them on the picture's fades. */
+    audioFadeIn: z.number().finite().min(0).max(600).default(0),
+    audioFadeOut: z.number().finite().min(0).max(600).default(0),
+    motion: MotionSchema.default('none'),
+    /** How far the motion moves the picture; 1 is the built-in travel. */
+    motionStrength: z.number().finite().min(0).max(2).default(1),
     look: LookSchema.default('none'),
     lookStrength: z.number().finite().min(0).max(1).default(1),
     brightness: z.number().finite().min(-1).max(1).default(0),
@@ -234,10 +257,21 @@ export function textExitFadeSeconds(animation: TextAnimation, fadeOut: number): 
 }
 
 const CAPTION_DEFAULTS = CaptionStyleSchema.parse({});
+/* A text clip over footage is a title and sits centred; only a caption track draws at a row. */
+const TITLE_DEFAULTS = CaptionStyleSchema.parse({ position: 'center' });
+
+/** The look a text clip falls back to: its track's own style, or the default for its kind. */
+export function baseStyleFor(track: Pick<Track, 'caption'> & { kind?: Track['kind'] }): CaptionStyle {
+  if (track.caption !== null) return track.caption;
+  return track.kind === 'video' ? TITLE_DEFAULTS : CAPTION_DEFAULTS;
+}
 
 /** Fold one text clip over its track base; the preview and the renderer both read this. */
-export function resolveTextStyle(track: Pick<Track, 'caption'>, clip: Pick<Clip, 'text'>): ResolvedTextStyle {
-  const base = track.caption ?? CAPTION_DEFAULTS;
+export function resolveTextStyle(
+  track: Pick<Track, 'caption'> & { kind?: Track['kind'] },
+  clip: Pick<Clip, 'text'>,
+): ResolvedTextStyle {
+  const base = baseStyleFor(track);
   const text = clip.text;
   if (text === null) return { ...base, x: null, y: null, animation: 'none' };
   return {
