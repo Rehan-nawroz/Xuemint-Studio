@@ -86,6 +86,21 @@ function failure(status: number, body: string): MintditError {
 }
 
 /** OpenAI-compatible chat completions over fetch, with tool calls assembled from deltas. */
+
+/* A busy gateway answers 429 or 503 for a while; a long editing turn outlives that spike. */
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const MAX_TRIES = 3;
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+}
+
 export function openAiCompatible(config: OpenAiConfig): ModelProvider {
   const transport = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const endpoint = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
@@ -95,22 +110,38 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
   return {
     id: config.id,
     async *complete(request): AsyncGenerator<ProviderEvent> {
-      const response = await transport(endpoint, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${config.apiKey}`,
-          'content-type': 'application/json',
-          accept: 'text/event-stream',
-        },
-        body: JSON.stringify({
-          model: config.model,
-          messages: wireMessages(request.messages, requireSignatures),
-          tools: wireTools(request.tools),
-          stream: true,
-        }),
-        ...(request.signal === undefined ? {} : { signal: request.signal }),
-      });
-      if (!response.ok) throw failure(response.status, await response.text());
+      let response: Response | undefined;
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          response = await transport(endpoint, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${config.apiKey}`,
+              'content-type': 'application/json',
+              accept: 'text/event-stream',
+            },
+            body: JSON.stringify({
+              model: config.model,
+              messages: wireMessages(request.messages, requireSignatures),
+              tools: wireTools(request.tools),
+              stream: true,
+            }),
+            ...(request.signal === undefined ? {} : { signal: request.signal }),
+          });
+        } catch (error) {
+          /* A dropped connection is worth one more try; an abort is the person's own. */
+          if (attempt >= MAX_TRIES || request.signal?.aborted === true) throw error;
+          await sleep(1500 * attempt, request.signal);
+          continue;
+        }
+        if (response.ok) break;
+        const body = await response.text();
+        if (!RETRYABLE_STATUS.has(response.status) || attempt >= MAX_TRIES) throw failure(response.status, body);
+        await sleep(1500 * attempt, request.signal);
+      }
+      if (response === undefined) {
+        throw new MintditError('PROVIDER_ERROR', 'The provider never answered.', {});
+      }
       if (response.body === null) {
         throw new MintditError('PROVIDER_ERROR', 'The provider returned an empty stream.', { status: response.status });
       }
