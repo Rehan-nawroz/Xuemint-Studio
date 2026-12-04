@@ -133,6 +133,39 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
         </div>
       </section>
 
+      <section className="inspector__section" aria-label="Motion">
+        <h3>Motion</h3>
+        <label className="field">
+          <span className="field__label">Camera</span>
+          <select
+            className="field__input"
+            aria-label="Motion"
+            value={clip.motion}
+            disabled={locked}
+            onChange={(event) => update({ motion: event.target.value })}
+          >
+            <option value="none">Still</option>
+            <option value="zoom-in">Zoom in</option>
+            <option value="zoom-out">Zoom out</option>
+            <option value="pan-left">Pan left</option>
+            <option value="pan-right">Pan right</option>
+            <option value="pan-up">Pan up</option>
+            <option value="pan-down">Pan down</option>
+            <option value="shake">Shake</option>
+          </select>
+        </label>
+        <Field
+          label="Motion strength"
+          type="number"
+          min={0}
+          max={2}
+          step={0.1}
+          value={clip.motionStrength}
+          disabled={locked || clip.motion === 'none'}
+          onCommit={(value) => update({ motionStrength: value })}
+        />
+      </section>
+
       {canTransition ? (
         <section className="inspector__section" aria-label="Transition in">
           <h3>Transition in</h3>
@@ -149,6 +182,7 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
               <option value="dissolve">Dissolve</option>
               <option value="fade">Fade from background</option>
               <option value="slide">Slide</option>
+              <option value="flash">Flash</option>
             </select>
           </label>
           <Field
@@ -168,7 +202,9 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
                 ? 'The incoming clip rises from the background.'
                 : transition.kind === 'slide'
                   ? 'The incoming clip slides in over the held last frame.'
-                  : 'The previous last frame is held while this clip appears.'}
+                  : transition.kind === 'flash'
+                    ? 'A white flash clears into the picture.'
+                    : 'The previous last frame is held while this clip appears.'}
           </p>
         </section>
       ) : null}
