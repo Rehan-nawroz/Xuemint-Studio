@@ -11,6 +11,7 @@ import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
 import { Stage } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
+import { LibraryPanel, isLibrarySection } from '../library/LibraryPanel.js';
 import { MediaMismatchDialog, type MediaFitChoice } from '../media/MediaMismatchDialog.js';
 import {
   buildMediaBatchInsert,
@@ -710,16 +711,26 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   >
                     <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
                     <div className="dock__workspace">
-                      <MediaPool
-                        store={store}
-                        dir={dir}
-                        client={client}
-                        onInsert={(asset) => requestMedia(asset, {})}
-                        onCanvas={(asset) => {
-                          setCanvasSeed({ assetId: asset.id, token: Date.now() });
-                          showWorkspace('canvas');
-                        }}
-                      />
+                      {workspace === 'media' ? (
+                        <MediaPool
+                          store={store}
+                          dir={dir}
+                          client={client}
+                          onInsert={(asset) => requestMedia(asset, {})}
+                          onCanvas={(asset) => {
+                            setCanvasSeed({ assetId: asset.id, token: Date.now() });
+                            showWorkspace('canvas');
+                          }}
+                        />
+                      ) : isLibrarySection(workspace) ? (
+                        <LibraryPanel
+                          store={store}
+                          dir={dir}
+                          client={client}
+                          section={workspace}
+                          onInsert={(asset) => placeMedia(asset, {}, false)}
+                        />
+                      ) : null}
                     </div>
                   </aside>
                   <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
