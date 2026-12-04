@@ -174,10 +174,9 @@ export function Stage({
       setDrag(null);
       return;
     }
-    const spareX = canvas.width - layer.width;
-    const spareY = canvas.height - layer.height;
-    let x = spareX <= 0 ? 0.5 : clamp((layer.left + drag.dx) / spareX, 0, 1);
-    let y = spareY <= 0 ? 0.5 : clamp((layer.top + drag.dy) / spareY, 0, 1);
+    /* x/y place the clip's centre on the canvas, so the drop point is where the centre lands. */
+    let x = clamp((layer.left + layer.width / 2 + drag.dx) / canvas.width, 0, 1);
+    let y = clamp((layer.top + layer.height / 2 + drag.dy) / canvas.height, 0, 1);
     if (!event.altKey) {
       if (Math.abs(x - 0.5) * canvas.width < 8) x = 0.5;
       if (Math.abs(y - 0.5) * canvas.height < 8) y = 0.5;
