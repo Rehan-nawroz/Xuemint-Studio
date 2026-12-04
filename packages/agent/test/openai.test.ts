@@ -50,6 +50,18 @@ describe('openAiCompatible', () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ model: 'gpt-test', stream: true });
   });
 
+  it('tries again when the provider is briefly unavailable', async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls += 1;
+      return calls === 1 ? response('{"error":"busy"}', 503) : response(RECORDED);
+    }) as typeof fetch;
+    const provider = openAiCompatible({ id: 'test', baseUrl: 'https://models.test/v1', apiKey: 'sk', model: 'gpt-test', fetch: fake });
+    const events = await collect(provider.complete({ messages: [], tools: [] }));
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'tool-calls' });
+    expect(calls).toBe(2);
+  });
+
   it('reports an HTTP failure as PROVIDER_ERROR with the status', async () => {
     const { provider } = configWith('{"error":"nope"}', 401);
     await expect(collect(provider.complete({ messages: [], tools: [] }))).rejects.toMatchObject({
