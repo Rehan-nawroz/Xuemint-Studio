@@ -45,6 +45,7 @@ import { addChatRoutes } from './routes/chat.js';
 import { deleteProvider, listProviderModels, listProviders, putProvider, putSettings } from './routes/providers.js';
 import { addAcpRoutes, type AcpRoutes } from './routes/acp.js';
 import { addGenerateRoutes, type ImageGenerator, type SpeechSynthesizer } from './routes/generate.js';
+import { addStickerRoutes } from './routes/stickers.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { addStockRoutes } from './routes/stock.js';
 import { CloudService } from './cloud/service.js';
@@ -483,6 +484,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     tasks,
     ...(options.speech === undefined ? {} : { speak: options.speech }),
     ...(options.image === undefined ? {} : { imagine: options.image }),
+  });
+  addStickerRoutes(router, {
+    openStore,
+    projectDir: (dir) => projectDirPath(root, dir),
   });
   router.add('GET', '/api/providers', async ({ res }) => {
     await listProviders(root, res);
