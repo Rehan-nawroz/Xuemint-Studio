@@ -2,6 +2,8 @@ export type ClockOptions = {
   duration: number;
   fps: number;
   onFrame: (at: number, frame: number) => void;
+  /** The film ran out on its own: a clock that stops itself must hand the playing state back. */
+  onEnd?: () => void;
   now?: () => number;
   /** Injected in tests, so a clock never depends on a real animation frame. */
   schedule?: (callback: () => void) => () => void;
@@ -44,6 +46,7 @@ export function createClock(options: ClockOptions): Clock {
     }
     if (seconds >= options.duration) {
       stop();
+      options.onEnd?.();
       return;
     }
     cancel = schedule(tick);
