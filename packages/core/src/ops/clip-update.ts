@@ -1,30 +1,38 @@
-import { ClipSchema, CropSchema, LookSchema, MintditError, TransitionSchema, type Clip } from '@mintdit/schema';
+import { ClipSchema, CropSchema, LookSchema, MintditError, MotionSchema, TransitionSchema, type Clip } from '@mintdit/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
   .object({
-    clipId: z.string().min(1),
-    x: z.number().finite().min(0).max(1).optional(),
-    y: z.number().finite().min(0).max(1).optional(),
-    scale: z.number().finite().min(0.05).max(10).optional(),
-    rotation: z.number().finite().min(-360).max(360).optional(),
-    opacity: z.number().finite().min(0).max(1).optional(),
-    fadeIn: z.number().finite().min(0).max(600).optional(),
-    fadeOut: z.number().finite().min(0).max(600).optional(),
-    speed: z.number().finite().positive().optional(),
-    volume: z.number().finite().min(0).max(1).optional(),
-    look: LookSchema.optional(),
-    lookStrength: z.number().finite().min(0).max(1).optional(),
+    clipId: z.string().min(1).describe('The clip to change.'),
+    x: z.number().finite().min(0).max(1).optional().describe('Where the clip centre sits across the canvas, 0 to 1.'),
+    y: z.number().finite().min(0).max(1).optional().describe('Where the clip centre sits down the canvas, 0 to 1.'),
+    scale: z.number().finite().min(0.05).max(10).optional().describe('Size multiplier over the fitted picture.'),
+    rotation: z.number().finite().min(-360).max(360).optional().describe('Turn the picture, in degrees.'),
+    opacity: z.number().finite().min(0).max(1).optional().describe('How solid the picture is; 0 is invisible.'),
+    fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
+    fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
+    audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
+    audioFadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade out. Omit to follow fadeOut.'),
+    motion: MotionSchema.optional().describe(
+      'How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.',
+    ),
+    motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    speed: z.number().finite().positive().optional().describe('Playback rate; 2 is double speed, 0.5 is half.'),
+    volume: z.number().finite().min(0).max(1).optional().describe('Sound level of the clip.'),
+    look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
+    lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
     contrast: z.number().finite().min(-0.9).max(2).optional(),
     saturation: z.number().finite().min(-1).max(2).optional(),
-    temperature: z.number().finite().min(-1).max(1).optional(),
+    temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
     crop: CropSchema.optional(),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
-    transition: TransitionSchema.nullable().optional(),
+    transition: TransitionSchema.nullable()
+      .optional()
+      .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration} in seconds. Null clears it.'),
   })
   .strict()
   .refine((args) => Object.entries(args).some(([key, value]) => key !== 'clipId' && value !== undefined), {
@@ -40,13 +48,23 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
  */
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
-  description: 'Change a clip\'s placement, opacity, fades, speed, volume, colour, crop, flips or transition.',
+  description:
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, crop, flips or transition. Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
+
+    const motion = args.motion ?? args.motionStrength;
+    if (motion !== undefined && clip.text !== null) {
+      throw new MintditError(
+        'INVALID_ARGS',
+        'Text layers move through their animation (rise, pop, zoom, …); motion is for picture clips.',
+        { clipId: clip.id },
+      );
+    }
 
     const merged: Clip = { ...clip };
     if (args.x !== undefined) merged.x = args.x;
@@ -56,6 +74,10 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.opacity !== undefined) merged.opacity = args.opacity;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
+    if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;
+    if (args.audioFadeOut !== undefined) merged.audioFadeOut = args.audioFadeOut;
+    if (args.motion !== undefined) merged.motion = args.motion;
+    if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
     if (args.look !== undefined) merged.look = args.look;
