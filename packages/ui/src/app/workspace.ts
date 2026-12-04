@@ -1,6 +1,29 @@
-export type WorkspaceSection = 'media' | 'canvas' | 'plugins';
+export type WorkspaceSection =
+  | 'media'
+  | 'audio'
+  | 'text'
+  | 'stickers'
+  | 'effects'
+  | 'filters'
+  | 'captions'
+  | 'templates'
+  | 'adjustments'
+  | 'canvas'
+  | 'plugins';
 
-const SECTIONS: WorkspaceSection[] = ['media', 'canvas', 'plugins'];
+const SECTIONS: WorkspaceSection[] = [
+  'media',
+  'audio',
+  'text',
+  'stickers',
+  'effects',
+  'filters',
+  'captions',
+  'templates',
+  'adjustments',
+  'canvas',
+  'plugins',
+];
 
 const STORAGE_KEY = 'mintdit.studio.workspace';
 
