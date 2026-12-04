@@ -62,6 +62,15 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
         <Field label="Fade in" type="number" min={0} max={600} step={0.1} value={fades.fadeIn} disabled={locked} onCommit={(value) => fade('fadeIn', value as number)} />
         <Field label="Fade out" type="number" min={0} max={600} step={0.1} value={fades.fadeOut} disabled={locked} onCommit={(value) => fade('fadeOut', value as number)} />
       </div>
+      {clip.assetId !== null ? (
+        <>
+          <div className="field-row">
+            <Field label="Sound fade in" type="number" min={0} max={600} step={0.1} value={clip.audioFadeIn} disabled={locked} onCommit={(value) => update({ audioFadeIn: value })} />
+            <Field label="Sound fade out" type="number" min={0} max={600} step={0.1} value={clip.audioFadeOut} disabled={locked} onCommit={(value) => update({ audioFadeOut: value })} />
+          </div>
+          <p className="inspector__meta">Sound fades of 0 follow the picture fades.</p>
+        </>
+      ) : null}
       {fadeError === null ? null : <p role="alert" className="inspector__error">{fadeError}</p>}
       <Field
         label="Speed"
