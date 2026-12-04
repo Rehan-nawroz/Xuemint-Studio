@@ -337,15 +337,16 @@ it('clamps both fades when a trim shortens the clip', () => {
   expect(short.tracks[0]!.clips[0]).toMatchObject({ duration: 2, fadeIn: 2, fadeOut: 0 });
 });
 
-it('clamps both fades when a split cuts through them', () => {
+it('keeps fades on the clip edges when a split cuts through them', () => {
   const long = applyBatch(fixture(), {
     author: A,
     ops: [{ op: 'clip.update', args: { clipId: 'clp_a', fadeIn: 2, fadeOut: 2 } }],
   }).project;
   const split = applyBatch(long, { author: A, ops: [{ op: 'clip.split', args: { clipId: 'clp_a', at: 1 } }] }).project;
   const [first, second] = split.tracks[0]!.clips;
+  /* The fade-in stays where the clip began, the fade-out where it ends: the seam is a clean cut. */
   expect(first).toMatchObject({ duration: 1, fadeIn: 1, fadeOut: 0 });
-  expect(second).toMatchObject({ duration: 3, fadeIn: 2, fadeOut: 1 });
+  expect(second).toMatchObject({ duration: 3, fadeIn: 0, fadeOut: 2 });
 });
 
 it('duplicates a clip after itself under a new id', () => {
