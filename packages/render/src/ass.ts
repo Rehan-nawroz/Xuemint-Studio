@@ -1,4 +1,5 @@
 import {
+  baseStyleFor,
   resolveTextStyle,
   textEntranceFadeSeconds,
   textEntranceSeconds,
@@ -129,7 +130,7 @@ function cuesOf(project: Project): Cue[] {
   const cues: Cue[] = [];
   project.tracks.forEach((track, trackIndex) => {
     if (track.hidden) return;
-    const base = track.caption ?? resolveTextStyle({ caption: null }, { text: null });
+    const base = baseStyleFor(track);
     for (const clip of track.clips) {
       if (clip.text === null) continue;
       cues.push({
@@ -148,21 +149,43 @@ function cuesOf(project: Project): Cue[] {
 
 type Point = { x: number; y: number };
 
-/** Where this line would sit on the canvas with no entrance motion. */
+/**
+ * Where this line would sit with no entrance motion. Each axis is its own: a set `x` or `y`
+ * places that axis, and the missing one falls back to the align column or the track's row.
+ */
 function pointOf(cue: Cue, opts: AssOptions): Point {
   const text = cue.clip.text;
   const style = cue.resolved;
-  if (text.x !== undefined && text.y !== undefined) {
-    return { x: text.x * opts.width, y: text.y * opts.height };
-  }
-  const margin = style.margin;
-  const x = text.align === 'left' ? margin : text.align === 'right' ? opts.width - margin : opts.width / 2;
-  const y = style.position === 'top' ? margin : style.position === 'center' ? opts.height / 2 : opts.height - margin;
+  const x =
+    text.x !== undefined
+      ? text.x * opts.width
+      : text.align === 'left'
+        ? style.margin
+        : text.align === 'right'
+          ? opts.width - style.margin
+          : opts.width / 2;
+  const y =
+    text.y !== undefined
+      ? text.y * opts.height
+      : style.position === 'top'
+        ? style.margin
+        : style.position === 'center'
+          ? opts.height / 2
+          : opts.height - style.margin;
   return { x, y };
 }
 
+/** A line turns on its centre when it is placed by `y`; a running row turns on its top or bottom edge. */
+function rowOf(text: ClipText, style: CaptionStyle): number {
+  return text.y !== undefined ? 1 : ROW[style.position];
+}
+
+function alignmentOf(text: ClipText, style: CaptionStyle): number {
+  return rowOf(text, style) * 3 + COLUMN[text.align] + 1;
+}
+
 function freePosition(text: ClipText): boolean {
-  return text.x !== undefined && text.y !== undefined;
+  return text.x !== undefined || text.y !== undefined;
 }
 
 /** A line overrides only the parts of its own style that it changed. */
@@ -170,7 +193,7 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
   const { clip, name } = cue;
   const text = clip.text;
   const overrides: string[] = [];
-  const lineAlignment = freePosition(text) ? 3 + COLUMN[text.align] + 1 : alignment(style, text.align);
+  const lineAlignment = alignmentOf(text, style);
   if (lineAlignment !== alignment(style, 'center')) overrides.push(`\\an${lineAlignment}`);
   if (!cue.advanced) {
     if (cue.resolved.fontSize !== style.fontSize) overrides.push(`\\fs${cue.resolved.fontSize}`);
