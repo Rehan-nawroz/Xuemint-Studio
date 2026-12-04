@@ -19,6 +19,7 @@ export function Transport({
   const playing = useStore(store, (state) => state.playing);
   const seek = useStore(store, (state) => state.seek);
   const toggle = useStore(store, (state) => state.toggle);
+  const stop = useStore(store, (state) => state.stop);
   const duration = project === null ? 0 : durationOf(project);
   const fps = project?.fps ?? 30;
   const progress = duration <= 0 ? 0 : Math.min(100, Math.max(0, (playhead / duration) * 100));
@@ -26,11 +27,12 @@ export function Transport({
 
   useEffect(() => {
     if (!playing || duration <= 0) return;
-    const clock = createClock({ duration, fps, onFrame: (at) => seek(at) });
+    /* The clock stops itself at the end; without stop() the button would stay on pause forever. */
+    const clock = createClock({ duration, fps, onFrame: (at) => seek(at), onEnd: () => stop() });
     clock.seek(store.getState().playhead);
     clock.start();
     return () => clock.stop();
-  }, [playing, duration, fps, seek, store]);
+  }, [playing, duration, fps, seek, stop, store]);
 
   function jump(delta: number): void {
     seek(Math.min(duration, Math.max(0, playhead + delta)));
