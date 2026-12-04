@@ -1,0 +1,480 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from 'zustand';
+import type { StoreApi } from 'zustand';
+import type { Asset } from '@mintdit/schema';
+import type { EditorState, Op, Selection } from '../store/editor.js';
+import type { StudioApi } from '../api/client.js';
+import { Icon } from '../components/Icon.js';
+import {
+  CAPTION_PRESETS,
+  CATEGORY_ORDER,
+  EFFECT_PRESETS,
+  FILTER_PRESETS,
+  STICKER_PRESETS,
+  TEMPLATE_PRESETS,
+  TEXT_PRESETS,
+  type CaptionPreset,
+  type EffectPreset,
+  type FilterPreset,
+  type TemplatePreset,
+  type TextPreset,
+  type TextStyleFields,
+} from './catalog.js';
+import {
+  adjustmentOps,
+  captionStyleOps,
+  effectOps,
+  filterOps,
+  readFavorites,
+  templateOps,
+  textPresetOps,
+  toggleFavorite,
+} from './apply.js';
+
+/** The creative sections the rail offers; Media and the workspaces live outside this panel. */
+export type LibrarySection = 'audio' | 'text' | 'stickers' | 'effects' | 'filters' | 'captions' | 'templates' | 'adjustments';
+
+export const LIBRARY_SECTIONS: Array<{ id: LibrarySection; label: string }> = [
+  { id: 'audio', label: 'Audio' },
+  { id: 'text', label: 'Text' },
+  { id: 'stickers', label: 'Stickers' },
+  { id: 'effects', label: 'Effects' },
+  { id: 'filters', label: 'Filters' },
+  { id: 'captions', label: 'Captions' },
+  { id: 'templates', label: 'Templates' },
+  { id: 'adjustments', label: 'Adjustments' },
+];
+
+/** Narrowing for the rail: workspace ids that the creative panel serves. */
+export function isLibrarySection(id: string): id is LibrarySection {
+  return LIBRARY_SECTIONS.some((section) => section.id === id);
+}
+
+type CatalogItem = {
+  id: string;
+  name: string;
+  category: string;
+  thumb: React.ReactNode;
+  apply: () => void | Promise<void>;
+};
+
+const TITLES: Record<LibrarySection, { heading: string; hint: string }> = {
+  audio: { heading: 'Audio', hint: 'Sound in this film' },
+  text: { heading: 'Text', hint: 'Titles and subtitles' },
+  stickers: { heading: 'Stickers', hint: 'Place art on the canvas' },
+  effects: { heading: 'Effects', hint: 'How the picture moves' },
+  filters: { heading: 'Filters', hint: 'Grades and tones' },
+  captions: { heading: 'Captions', hint: 'How captions read' },
+  templates: { heading: 'Templates', hint: 'Dress the whole film' },
+  adjustments: { heading: 'Adjustments', hint: 'Fine tune the picture' },
+};
+
+/* ---- small thumb renderers: previews are drawn, never downloaded ---- */
+
+function outlineShadow(style: TextStyleFields, scale: number): string {
+  const parts: string[] = [];
+  const w = style.outlineWidth * scale;
+  if (w > 0) parts.push(`${w}px 0 0 ${style.outlineColor}`, `-${w}px 0 0 ${style.outlineColor}`, `0 ${w}px 0 ${style.outlineColor}`, `0 -${w}px 0 ${style.outlineColor}`);
+  if (style.shadow > 0) parts.push(`${style.shadow * scale}px ${style.shadow * scale}px 0 ${style.shadowColor}`);
+  return parts.join(', ');
+}
+
+function textThumb(preset: TextPreset): React.ReactNode {
+  const style = preset.style;
+  return (
+    <span
+      className="creative__glyph"
+      style={{
+        fontFamily: style.fontFamily,
+        color: style.color,
+        fontWeight: style.bold ? 800 : 400,
+        fontStyle: style.italic ? 'italic' : 'normal',
+        letterSpacing: `${(style.letterSpacing ?? 0) / 16}em`,
+        textTransform: style.uppercase ? 'uppercase' : 'none',
+        textShadow: outlineShadow(style, 0.32),
+        background: style.box ? `rgba(20, 22, 24, ${style.boxOpacity ?? 1})` : undefined,
+        padding: style.box ? '4px 12px' : undefined,
+        borderRadius: style.box ? 'var(--radius)' : undefined,
+      }}
+    >
+      Aa
+    </span>
+  );
+}
+
+const LOOK_HUE: Record<FilterPreset['look'], number> = {
+  none: 0,
+  warm: 32,
+  cool: 210,
+  mono: 0,
+  vintage: 38,
+  cinematic: 222,
+  vivid: 338,
+};
+
+function filterGradient(preset: FilterPreset): string {
+  const hue = LOOK_HUE[preset.look];
+  const sat = preset.look === 'mono' ? 8 : Math.round(46 + (preset.tone.saturation ?? 0) * 30);
+  const light = Math.round(56 + (preset.tone.brightness ?? 0) * 60);
+  return `linear-gradient(135deg, hsl(${hue}, ${sat}%, ${light}%), hsl(${hue + 16}, ${sat}%, ${Math.max(18, light - 24)}%))`;
+}
+
+function stickerThumb(id: string, name: string): React.ReactNode {
+  return <img className="creative__sticker" src={`/api/stickers/${id}.png`} alt={name} width={52} height={52} />;
+}
+
+function captionThumb(preset: CaptionPreset): React.ReactNode {
+  return (
+    <span className={`creative__caption creative__caption--${preset.position}`}>
+      <span
+        className="creative__glyph creative__glyph--small"
+        style={{
+          fontFamily: preset.style.fontFamily,
+          color: preset.style.color,
+          fontWeight: preset.style.bold ? 800 : 400,
+          textShadow: outlineShadow(preset.style, 0.28),
+          background: preset.style.box ? `rgba(20, 22, 24, ${preset.style.boxOpacity ?? 1})` : undefined,
+          padding: preset.style.box ? '2px 8px' : undefined,
+          borderRadius: preset.style.box ? 'calc(var(--radius) / 2)' : undefined,
+        }}
+      >
+        Caption
+      </span>
+    </span>
+  );
+}
+
+function templateThumb(preset: TemplatePreset, filter?: FilterPreset, text?: TextPreset): React.ReactNode {
+  return (
+    <span className="creative__template" style={{ background: filter !== undefined ? filterGradient(filter) : 'var(--surface-sunken)' }}>
+      <span className="creative__template-chip" style={{ fontFamily: text?.style.fontFamily }}>
+        {preset.name}
+      </span>
+    </span>
+  );
+}
+
+/* ---- the panel ---- */
+
+export function LibraryPanel({
+  store,
+  dir,
+  client,
+  section,
+  onInsert,
+}: {
+  store: StoreApi<EditorState>;
+  dir: string;
+  client?: StudioApi;
+  section: LibrarySection;
+  /** The editor guards insertion so mismatched media can ask how to fit the project. */
+  onInsert?: (asset: Asset) => void;
+}) {
+  const project = useStore(store, (state) => state.project);
+  const selection = useStore(store, (state) => state.selection);
+  const playhead = useStore(store, (state) => state.playhead);
+  const [category, setCategory] = useState('all');
+  const [query, setQuery] = useState('');
+  const [favorites, setFavorites] = useState<string[]>(() => readFavorites(section));
+  const [pending, setPending] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCategory('all');
+    setQuery('');
+    setFavorites(readFavorites(section));
+    setPending(null);
+  }, [section]);
+
+  if (project === null) return null;
+
+  const title = TITLES[section];
+  const categories = CATEGORY_ORDER[section] ?? [];
+
+  function run(ops: Op[]): void {
+    if (ops.length === 0) return;
+    void store.getState().apply(ops);
+  }
+
+  function insertAsset(asset: Asset): void {
+    if (onInsert !== undefined) {
+      onInsert(asset);
+      return;
+    }
+    const current = store.getState().project;
+    if (current === null) return;
+    const kind = asset.kind === 'audio' ? 'audio' : 'video';
+    const track = current.tracks.find((candidate) => candidate.kind === kind);
+    const trackId = track?.id ?? `trk-${kind}-main`;
+    const ops: Op[] = [];
+    if (track === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind } });
+    const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
+    ops.push({ op: 'clip.add', args: { trackId, assetId: asset.id, start: playhead, duration } });
+    run(ops);
+  }
+
+  async function addSticker(id: string): Promise<void> {
+    if (client === undefined) return;
+    setPending(id);
+    try {
+      const { asset } = await client.post<{ asset: Asset }>(`/api/projects/${encodeURIComponent(dir)}/stickers/${id}`);
+      insertAsset(asset);
+    } catch {
+      store.getState().notify('error', 'That sticker could not be added.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const items: CatalogItem[] = useMemo(() => {
+    const targets: Selection | null = selection;
+    if (section === 'text') {
+      return TEXT_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        thumb: textThumb(preset),
+        apply: () => run(textPresetOps(project, preset, playhead)),
+      }));
+    }
+    if (section === 'stickers') {
+      return STICKER_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        thumb: stickerThumb(preset.id, preset.name),
+        apply: () => addSticker(preset.id),
+      }));
+    }
+    if (section === 'effects') {
+      return EFFECT_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        thumb: (
+          <span className="creative__fx">
+            <Icon name="spark" size={22} />
+          </span>
+        ),
+        apply: () => run(effectOps(project, preset, targets)),
+      }));
+    }
+    if (section === 'filters') {
+      return FILTER_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        thumb: <span className="creative__swatch" style={{ background: filterGradient(preset) }} />,
+        apply: () => run(filterOps(project, preset, targets)),
+      }));
+    }
+    if (section === 'captions') {
+      return CAPTION_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        thumb: captionThumb(preset),
+        apply: () => run(captionStyleOps(project, preset)),
+      }));
+    }
+    return TEMPLATE_PRESETS.map((preset) => ({
+      id: preset.id,
+      name: preset.name,
+      category: preset.category,
+      thumb: templateThumb(
+        preset,
+        FILTER_PRESETS.find((entry) => entry.id === preset.filter),
+        TEXT_PRESETS.find((entry) => entry.id === preset.text),
+      ),
+      apply: () => run(templateOps(project, preset, playhead)),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, project, selection, playhead, pending]);
+
+  const visible = items.filter((item) => {
+    if (query.trim() !== '' && !item.name.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    if (category === 'all') return true;
+    if (category === 'favorites') return favorites.includes(item.id);
+    return item.category === category;
+  });
+
+  return (
+    <div className="creative" data-testid="library-panel" data-section={section}>
+      <header className="dock__head">
+        <span className="dock__title">{title.heading}</span>
+        <span className="dock__meta">{title.hint}</span>
+      </header>
+      <div className="creative__search">
+        <Icon name="search" size={14} />
+        <input
+          type="search"
+          value={query}
+          placeholder={`Search ${title.heading.toLowerCase()}`}
+          aria-label={`Search ${title.heading.toLowerCase()}`}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+
+      {section === 'audio' ? (
+        <AudioSection project={project} onInsert={insertAsset} />
+      ) : section === 'adjustments' ? (
+        <AdjustSection store={store} selection={selection} />
+      ) : (
+        <>
+          <nav className="creative__categories" aria-label={`${title.heading} categories`}>
+            <button type="button" className="creative__category" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>
+              All
+            </button>
+            <button
+              type="button"
+              className="creative__category"
+              aria-pressed={category === 'favorites'}
+              onClick={() => setCategory('favorites')}
+            >
+              <Icon name="star" size={12} />
+              Favorites
+            </button>
+            {categories.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                className="creative__category"
+                aria-pressed={category === entry}
+                onClick={() => setCategory(entry)}
+              >
+                {entry.charAt(0).toUpperCase() + entry.slice(1)}
+              </button>
+            ))}
+          </nav>
+          <div className="creative__grid" data-testid="library-grid">
+            {visible.map((item) => (
+              <div key={item.id} className="creative__card" data-testid={`library-item-${item.id}`}>
+                <button
+                  type="button"
+                  className="creative__thumb"
+                  title={`Add ${item.name}`}
+                  aria-label={`Add ${item.name}`}
+                  disabled={pending === item.id}
+                  onClick={() => void item.apply()}
+                >
+                  {item.thumb}
+                </button>
+                <div className="creative__row">
+                  <span className="creative__name">{item.name}</span>
+                  <button
+                    type="button"
+                    className="creative__fav"
+                    aria-label={`Favorite ${item.name}`}
+                    aria-pressed={favorites.includes(item.id)}
+                    onClick={() => setFavorites(toggleFavorite(section, item.id))}
+                  >
+                    <Icon name="star" size={12} />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {visible.length === 0 ? <p className="creative__empty">Nothing matches that search.</p> : null}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---- audio: the film's sound, one click to place ---- */
+
+function AudioSection({ project, onInsert }: { project: EditorState['project']; onInsert: (asset: Asset) => void }) {
+  const audio = (project?.assets ?? []).filter((asset) => asset.kind === 'audio');
+  if (audio.length === 0) {
+    return (
+      <div className="creative__empty">
+        <p>No audio in this film yet.</p>
+        <p className="creative__hint">Import sound from Media, or ask chat for a voice-over.</p>
+      </div>
+    );
+  }
+  return (
+    <ul className="creative__audio" data-testid="library-audio">
+      {audio.map((asset) => (
+        <li key={asset.id} className="creative__audio-row">
+          <button type="button" className="creative__audio-add" onClick={() => onInsert(asset)}>
+            <Icon name="music" size={14} />
+            <span className="creative__name">{asset.path.split(/[\\/]/).pop() ?? asset.path}</span>
+            <span className="dock__meta">{asset.duration !== null && asset.duration > 0 ? `${asset.duration.toFixed(1)}s` : ''}</span>
+            <Icon name="plus" size={13} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ---- adjustments: the fine dials, sent as ordinary clip updates ---- */
+
+const SLIDERS: Array<{ key: 'brightness' | 'contrast' | 'saturation' | 'temperature' | 'opacity'; label: string; min: number; max: number; fallback: number }> = [
+  { key: 'brightness', label: 'Brightness', min: -1, max: 1, fallback: 0 },
+  { key: 'contrast', label: 'Contrast', min: -0.9, max: 1, fallback: 0 },
+  { key: 'saturation', label: 'Saturation', min: -1, max: 1, fallback: 0 },
+  { key: 'temperature', label: 'Temperature', min: -1, max: 1, fallback: 0 },
+  { key: 'opacity', label: 'Opacity', min: 0, max: 1, fallback: 1 },
+];
+
+function AdjustSection({ store, selection }: { store: StoreApi<EditorState>; selection: Selection | null }) {
+  const project = useStore(store, (state) => state.project);
+  const clip =
+    selection === null
+      ? null
+      : (project?.tracks.find((track) => track.id === selection.trackId)?.clips.find((entry) => entry.id === selection.clipId) ?? null);
+  const [values, setValues] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    setValues({});
+  }, [selection?.clipId, selection?.trackId]);
+
+  function current(key: string, fallback: number): number {
+    const stored = values[key];
+    if (stored !== undefined) return stored;
+    if (clip !== null && key in clip) return (clip as unknown as Record<string, number>)[key] ?? fallback;
+    return fallback;
+  }
+
+  function commit(key: string, value: number): void {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    const current2 = store.getState().project;
+    if (current2 === null) return;
+    void store.getState().apply(adjustmentOps(current2, { [key]: value }, selection));
+  }
+
+  function reset(): void {
+    setValues({ brightness: 0, contrast: 0, saturation: 0, temperature: 0, opacity: 1 });
+    const current2 = store.getState().project;
+    if (current2 === null) return;
+    void store
+      .getState()
+      .apply(adjustmentOps(current2, { brightness: 0, contrast: 0, saturation: 0, temperature: 0, opacity: 1 }, selection));
+  }
+
+  return (
+    <div className="creative__adjust" data-testid="library-adjust">
+      <p className="creative__hint">{clip === null ? 'Applies to every picture clip.' : `Adjusting ${clip.id}`}</p>
+      {SLIDERS.map((slider) => (
+        <label key={slider.key} className="creative__slider">
+          <span className="creative__slider-label">
+            {slider.label}
+            <span className="dock__meta">{current(slider.key, slider.fallback).toFixed(2)}</span>
+          </span>
+          <input
+            type="range"
+            min={slider.min}
+            max={slider.max}
+            step={0.01}
+            value={current(slider.key, slider.fallback)}
+            onChange={(event) => commit(slider.key, Number(event.target.value))}
+          />
+        </label>
+      ))}
+      <button type="button" className="button button--ghost" onClick={reset}>
+        Reset
+      </button>
+    </div>
+  );
+}
