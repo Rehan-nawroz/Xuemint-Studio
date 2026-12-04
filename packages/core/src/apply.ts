@@ -17,22 +17,38 @@ export type ApplyOutcome = { project: Project; entry: HistoryEntry };
 type Prepared = { definition: AnyOpDefinition; args: unknown };
 
 /** The argument names an operation accepts, so a mistake can be named instead of diagnosed. */
-function acceptedKeys(schema: z.ZodTypeAny): string[] {
+export function acceptedKeys(schema: z.ZodTypeAny): string[] {
   let current: z.ZodTypeAny = schema;
   while (current instanceof z.ZodEffects) current = current.innerType();
   return current instanceof z.ZodObject ? Object.keys(current.shape) : [];
 }
 
-function describeIssues(issues: ZodIssue[], accepted: string[]): string {
-  return issues
-    .map((issue) => {
-      if (issue.code === 'unrecognized_keys') {
-        const names = issue.keys.map((key) => `"${key}"`).join(', ');
-        return `unknown argument ${names}${accepted.length === 0 ? '' : `; it takes ${accepted.join(', ')}`}`;
-      }
-      return `${issue.path.join('.') || '(root)'} ${issue.message}`;
-    })
-    .join('; ');
+/**
+ * Every validation failure a model sees names the argument at fault in plain words: a missing
+ * required field says which one, and an unknown name lists the ones the call does take.
+ */
+export function describeIssues(issues: ZodIssue[], accepted: string[]): string {
+  const parts: string[] = [];
+  let namesAField = false;
+  for (const issue of issues) {
+    const where = issue.path.join('.');
+    if (issue.code === 'unrecognized_keys') {
+      namesAField = true;
+      parts.push(`unknown argument ${issue.keys.map((key) => `"${key}"`).join(', ')}`);
+    } else if (issue.code === 'invalid_type' && issue.received === 'undefined') {
+      namesAField = true;
+      parts.push(`missing required argument "${where}"`);
+    } else {
+      parts.push(`"${where || '(root)'}" ${issue.message}`);
+    }
+  }
+  if (namesAField && accepted.length > 0) parts.push(`it takes ${accepted.join(', ')}`);
+  return parts.join('; ');
+}
+
+/** Parse failures as a model reads them: the schema's own accepted names in the hint. */
+export function describeSchemaIssues(issues: ZodIssue[], schema: z.ZodTypeAny): string {
+  return describeIssues(issues, acceptedKeys(schema));
 }
 
 /* Every failure leaving applyBatch names the operation and its place in the batch. */
