@@ -31,4 +31,29 @@ describe('createClock', () => {
     clock.seek(-4);
     expect(clock.at).toBe(0);
   });
+
+  it('reports the end once when the film runs out', () => {
+    let now = 0;
+    let pending: (() => void) | null = null;
+    const ends: number[] = [];
+    const clock = createClock({
+      duration: 0.05,
+      fps: 30,
+      onFrame: () => {},
+      onEnd: () => ends.push(now),
+      now: () => now,
+      schedule: (callback) => {
+        pending = callback;
+        return () => {
+          pending = null;
+        };
+      },
+    });
+    clock.start();
+    now = 100;
+    pending!();
+    expect(ends).toEqual([100]);
+    /* The clock is done, so nothing ticks afterwards and the end is reported exactly once. */
+    expect(pending).toBeNull();
+  });
 });
