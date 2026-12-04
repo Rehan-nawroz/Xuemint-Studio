@@ -106,6 +106,34 @@ describe('runTurn', () => {
     expect((await readProject(dir)).revision).toBe(2);
   });
 
+  it('takes the project from inside the operations when the call omits it', async () => {
+    const provider = scripted([
+      toolTurn(
+        call(
+          'project_apply',
+          /* The directory repeated inside every operation is the batch's own. */
+          { ops: [{ op: 'clip.remove', args: { clipId: 'clp_a', project: dir, baseRevision: 1 } }] },
+          'write_2',
+        ),
+      ),
+      textTurn('Removed the clip.'),
+    ]);
+    const events = await collect(runTurn({ provider, tools, messages: [], revision: 1, approve: async () => true }));
+    expect(events.filter((event) => event.type === 'tool-result').at(-1)!.revision).toBe(2);
+    expect((await readProject(dir)).revision).toBe(2);
+  });
+
+  it('names a missing argument instead of saying only Required', async () => {
+    const provider = scripted([
+      toolTurn(call('clip_add', { project: dir, trackId: 'trk_v1', assetId: 'ast_a' }, 'write_3')),
+      textTurn('Missing start and duration.'),
+    ]);
+    const events = await collect(runTurn({ provider, tools, messages: [], revision: 1, approve: async () => true }));
+    const result = JSON.parse(events.find((event) => event.type === 'tool-result')!.content);
+    expect(result.message).toContain('missing required argument "start"');
+    expect(result.message).toContain('missing required argument "duration"');
+  });
+
   it('asks before a destructive batch and applies nothing when refused', async () => {
     const provider = scripted([
       toolTurn(
