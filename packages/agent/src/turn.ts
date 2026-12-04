@@ -1,4 +1,5 @@
 import type { ToolDefinition } from '@mintdit/mcp';
+import { describeSchemaIssues } from '@mintdit/core';
 import { providerTools, riskOfCall, summarizeCall, type Risk } from './tools.js';
 import type { Message, ModelProvider, ToolCall } from './types.js';
 
@@ -21,7 +22,7 @@ export type TurnOptions = {
   approveDestructive?: boolean;
 };
 
-const MAX_STEPS = 12;
+const MAX_STEPS = 30;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -152,12 +153,15 @@ export async function* runTurn(options: TurnOptions): AsyncGenerator<AgentEvent>
         if (!approved) {
           content = resultContent({ ok: false, code: 'REFUSED', message: 'The person declined this change.' });
         } else {
-          const checked = definition.inputSchema.safeParse(args);
+          /* A tool may tidy its own arguments first: a batch that repeats `project` inside its
+             operations is still the batch that was meant. */
+          const tidied = definition.normalizeArgs === undefined ? args : definition.normalizeArgs(args);
+          const checked = definition.inputSchema.safeParse(tidied);
           if (!checked.success) {
             content = resultContent({
               ok: false,
               code: 'INVALID_ARGS',
-              message: checked.error.issues.map((issue) => issue.message).join('; '),
+              message: describeSchemaIssues(checked.error.issues, definition.inputSchema),
             });
           } else {
             const result = await definition.run(checked.data as Record<string, unknown>);
