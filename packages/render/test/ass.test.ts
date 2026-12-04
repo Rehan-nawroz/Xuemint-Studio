@@ -109,6 +109,34 @@ describe('captionsToAss', () => {
     expect(ass).toContain('{\\an4\\pos(80,135)}Where');
   });
 
+  it('centres a title on a video track', () => {
+    const title = makeProject({
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_t', assetId: null, start: 0, duration: 2, text: { value: 'Title', align: 'center', fontSize: 48, color: '#FFFFFF' } },
+          ],
+        },
+      ],
+    });
+    const ass = captionsToAss(title, { width: 320, height: 180 });
+    /* Row 5 is the centre row: the line sits mid-frame unless it says where it wants to be. */
+    expect(ass).toMatch(/Style: T0,Arial,48,.*,5,10,10,10,1/);
+    expect(ass).toContain('0:00:00.00,0:00:02.00,T0,,0,0,0,,Title');
+  });
+
+  it('takes a vertical placement alone and keeps the align column', () => {
+    const ass = captionsToAss(withText('Near', { y: 0.85 }), { width: 320, height: 180 });
+    expect(ass).toContain('{\\an5\\pos(160,153)}Near');
+  });
+
+  it('takes a horizontal placement alone and keeps the caption row', () => {
+    const ass = captionsToAss(withText('Leftish', { align: 'left', x: 0.25 }), { width: 320, height: 180 });
+    expect(ass).toContain('{\\an1\\pos(80,170)}Leftish');
+  });
+
   it('turns a rise into a timed move and a pop into a timed scale', () => {
     const rise = captionsToAss(withText('Up', { animation: 'rise' }), { width: 320, height: 180 });
     expect(rise).toContain('{\\fad(400,0)\\move(160,182,160,170,0,450)}Up');
