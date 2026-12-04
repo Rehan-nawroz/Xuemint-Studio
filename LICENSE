@@ -1,0 +1,201 @@
+MINTDIT STUDIO — END USER LICENSE AGREEMENT (EULA)
+===================================================
+
+Copyright (c) 2026 Mintdit Studio. All rights reserved.
+
+This End User License Agreement ("Agreement") is a legal agreement between you
+("You" or "Licensee") and the Mintdit Studio project ("Licensor") covering the
+Mintdit Studio software, including its source code, object code, build scripts,
+documentation, brand assets, and any updates or supplements provided with it
+(collectively, the "Software").
+
+The Software is licensed, not sold. By downloading, viewing, copying,
+installing, or using the Software or any part of it, You accept the terms of
+this Agreement. If You do not agree, do not download, install, copy, or use
+the Software.
+
+IMPORTANT — THIS IS NOT AN OPEN-SOURCE LICENSE.
+The source code is published so that it can be read, studied, and evaluated.
+Publication of the source code does not grant the rights that an open-source
+license would grant. Except for the limited rights expressly granted in
+Section 2, no rights are transferred to You.
+
+
+1. DEFINITIONS
+--------------
+
+1.1 "Source Code" means the human-readable form of the Software, including
+    the files published in this repository.
+
+1.2 "Personal Use" means use by You as an individual, or by Your household,
+    for personal, educational, academic, or non-commercial evaluation
+    purposes, and not for or on behalf of any business, organization, or
+    commercial activity.
+
+1.3 "Commercial Use" means any use of the Software, its Source Code, or its
+    output that is intended for or directed toward commercial advantage,
+    monetary compensation, or business operations, including but not limited
+    to: offering the Software or a derivative of it as a product or service
+    (whether paid or free), using it to produce content for a business,
+    integrating it into a commercial product, or distributing it to third
+    parties.
+
+1.4 "Derivative Work" means any work based on or derived from the Software or
+    its Source Code, in whole or in part, including modified versions,
+    translations, adaptations, forks, and works that incorporate any portion
+    of the Source Code.
+
+
+2. LICENSE GRANT
+----------------
+
+Subject to the terms and restrictions of this Agreement, Licensor grants You
+a limited, non-exclusive, non-transferable, non-sublicensable, revocable
+license to:
+
+2.1 View, read, and study the Source Code for personal, educational, and
+    evaluation purposes.
+
+2.2 Download, install, and run the Software on devices You own or control,
+    solely for Personal Use.
+
+2.3 Make a reasonable number of copies of the Software for backup and
+    Personal Use, provided each copy retains all copyright and license
+    notices.
+
+2.4 Create Derivative Works solely for Personal Use, provided that such
+    Derivative Works remain private, are not distributed or published, and
+    are not used for any Commercial Use.
+
+No other rights are granted. All rights not expressly granted are reserved
+by Licensor.
+
+
+3. RESTRICTIONS
+---------------
+
+You may NOT, without prior written permission from Licensor:
+
+3.1 Distribute, publish, sublicense, sell, rent, lease, lend, host, or
+    otherwise make the Software, its Source Code, or any Derivative Work
+    available to any third party, in source or binary form, including by
+    uploading it to any public or private repository, package registry, or
+    file-sharing service.
+
+3.2 Use the Software, its Source Code, or any Derivative Work for any
+    Commercial Use.
+
+3.3 Remove, alter, or obscure any copyright, trademark, license, or
+    attribution notices in the Software or its documentation.
+
+3.4 Use the name "Mintdit", "Mintdit Studio", the Mintdit logo, or any
+    confusingly similar name or mark to endorse, promote, or identify any
+    product or service other than the Software itself.
+
+3.5 Use the Software or its Source Code to develop a competing product or
+    service, or to train, fine-tune, or evaluate machine-learning models for
+    any purpose other than Personal Use.
+
+3.6 Circumvent any license, security, or access mechanism in the Software.
+
+Any use of the Software outside the scope of Section 2 is unauthorized and
+terminates the license granted here automatically.
+
+
+4. OWNERSHIP
+------------
+
+The Software, including its Source Code, design, brand assets, and
+documentation, is and remains the exclusive property of Licensor. This
+Agreement does not convey any ownership interest in the Software. The
+Mintdit name and logo are trademarks of Licensor; no trademark rights are
+granted by this Agreement.
+
+
+5. THIRD-PARTY COMPONENTS
+-------------------------
+
+The Software incorporates and depends on third-party components that are
+licensed under their own terms (for example Electron, React, FFmpeg, and the
+Lucide icon set). Those components are NOT covered by this Agreement; they
+remain governed by their respective licenses, which are included with the
+Software or available from their upstream sources. Nothing in this Agreement
+limits Your rights under those third-party licenses with respect to the
+third-party components themselves.
+
+
+6. FEEDBACK AND CONTRIBUTIONS
+-----------------------------
+
+If You voluntarily provide suggestions, ideas, bug reports, or other
+feedback about the Software ("Feedback"), You grant Licensor a perpetual,
+irrevocable, worldwide, royalty-free license to use and exploit that
+Feedback for any purpose, without obligation to You. Feedback does not
+grant You any right to contribute Source Code to, or receive any license
+beyond, this Agreement. Any contribution of code or other material is
+accepted only under a separate written agreement with Licensor.
+
+
+7. TERMINATION
+--------------
+
+This Agreement is effective until terminated. It terminates automatically,
+without notice, if You breach any of its terms. Upon termination You must
+stop all use of the Software and destroy or permanently delete all copies
+in Your possession or control. Sections 4, 5, 6, 8, 9, and 10 survive
+termination.
+
+
+8. DISCLAIMER OF WARRANTY
+-------------------------
+
+THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND
+NON-INFRINGEMENT. LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL BE
+UNINTERRUPTED, ERROR-FREE, OR FREE OF HARMFUL COMPONENTS, OR THAT ANY
+DEFECTS WILL BE CORRECTED. YOU BEAR THE ENTIRE RISK AS TO THE QUALITY AND
+PERFORMANCE OF THE SOFTWARE. SOME JURISDICTIONS DO NOT ALLOW THE EXCLUSION
+OF IMPLIED WARRANTIES, SO SOME OF THE ABOVE EXCLUSIONS MAY NOT APPLY TO
+YOU.
+
+
+9. LIMITATION OF LIABILITY
+--------------------------
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL
+LICENSOR BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL,
+EXEMPLARY, OR PUNITIVE DAMAGES, OR ANY LOSS OF DATA, PROFITS, REVENUE, OR
+GOODWILL, ARISING OUT OF OR RELATED TO THIS AGREEMENT OR THE USE OF (OR
+INABILITY TO USE) THE SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGES. IN NO EVENT SHALL LICENSOR'S TOTAL AGGREGATE LIABILITY ARISING OUT
+OF OR RELATED TO THIS AGREEMENT EXCEED THE AMOUNT YOU PAID FOR THE
+SOFTWARE (WHICH, FOR THE LICENSE GRANTED HERE, IS ZERO).
+
+
+10. GENERAL
+-----------
+
+10.1 Governing law. This Agreement is governed by the laws of the
+     jurisdiction in which Licensor is established, without regard to its
+     conflict-of-laws rules.
+
+10.2 Entire agreement. This Agreement is the entire agreement between You
+     and Licensor concerning the Software and supersedes any prior or
+     contemporaneous understandings on that subject.
+
+10.3 Severability. If any provision of this Agreement is held unenforceable,
+     the remaining provisions remain in full force and effect.
+
+10.4 No waiver. Failure to enforce any provision is not a waiver of the
+     right to enforce it later.
+
+10.5 Assignment. You may not assign or transfer this Agreement or any rights
+     under it. Licensor may assign this Agreement without restriction.
+
+10.6 Contact. For licensing questions, commercial licensing, or written
+     permission requests, open an issue or contact the maintainers through
+     the repository at https://github.com/Rehan-nawroz/mintdit.
+
+
+END OF TERMS AND CONDITIONS
