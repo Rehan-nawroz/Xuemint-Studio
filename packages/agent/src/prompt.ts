@@ -2,7 +2,8 @@ import { durationOf, type Clip, type Project, type Track } from '@mintdit/schema
 
 export type PromptInput = { project: Project; dir: string; revision: number };
 
-const LIMIT = 4000;
+/* Persona and rules are the floor; the cut list is what yields when a turn has to fit somewhere. */
+const LIMIT = 8000;
 
 export const EDITOR_NAME = 'Mintdit Editor';
 
@@ -24,11 +25,17 @@ const PLAYBOOK = [
   '- To drop material from a head or a tail, trim that one clip with clip.trim; its source in point follows the trim automatically.',
   '- Any cut that leaves a gap must close it with clip.move, so the film never shows black unless the person asked for a held gap. Trim the head of the film, then move the clips back to 0. A cut that leaves no gap (trimming the tail) needs no move.',
   '- To cut a section out of the middle, clip.split at both ends, clip.remove the piece, then clip.move the later clips earlier to close the gap.',
-  '- To change how a clip looks, sits or sounds, clip.update.',
+  '- To change how a clip looks, sits or sounds, clip.update. clip.add only places the clip: no look, lookStrength, contrast, saturation, brightness or temperature arguments ride along — they are clip.update work.',
+  '- Words ride on the text block of clip.add (with no assetId) and on clip.setText: value, bold, uppercase, box, align, animation (rise, pop, zoom, fade, …). A title is a text clip on its own track over the footage; captions go on a caption track.',
+  '- Every title and caption must sit inside the film\'s real length. A film runs exactly as long as the material that fills it: a twenty-second ask on seven seconds of source makes a seven-second film, and the beats, captions and fades scale inside it. Never loop or repeat a stretch of source to fill time unless the person asks for a loop.',
+  '- A transition rides on the clip that arrives: clip.update with transition {kind: dissolve|fade|slide|flash, duration in seconds}. Rhythm cuts often want a dissolve on every second cut and hard cuts elsewhere; a flash lands a beat hard.',
+  '- Motion is the camera the edit pretends to have: clip.update motion (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake), with motionStrength to scale the travel. Picture clips only — a text layer moves through its animation.',
+  '- fadeIn/fadeOut move picture and sound together. When the person gives the sound its own fade lengths (a 0.4s audio fade against a 0.3s picture fade), put them on audioFadeIn/audioFadeOut — 0 keeps the picture\'s fades. Volume rides on the clip; a clip whose source has no sound still carries the level for when it does.',
   '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
   '- One intent per batch, then check the result. Stop the moment the request is satisfied — do not tidy, re-trim or re-edit afterwards.',
   '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
-  '- A voice-over is two steps: voice_over turns the words into an audio asset, then clip.add places it on the audio track (add the track with track.add first if the film has none). An image plate is the same: image_generate, then clip.add on the top video track. Both spend provider credit — say so in one short line before you spend it.',
+  '- Plan a creative cut on the canvas first when the person asks for beats or a storyboard: one card per beat in a single column, its time range written as seconds like 2.5s-5.0s, plus a card for each on-screen line, wired in order.',
+  '- A voice-over is two steps: voice_over turns the words into an audio asset, then clip.add places it on the audio track (add the track with track.add first if the film has none). An image plate is the same: image_generate, then clip.add on the top video track. Both spend provider credit — say so in one short line before you spend it. If either fails, say so the moment it fails and again in the final report, so the person knows what is missing from the film.',
 ].join('\n');
 
 const RULES = [
@@ -37,6 +44,7 @@ const RULES = [
   '- Always pass baseRevision; a stale write is refused, never retried with a newer number.',
   '- Inside project_apply, operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the batch, never to an operation\'s args.',
   '- Never invent asset or clip ids.',
+  '- Numbers in your replies come from tool results and nowhere else: the source\'s real duration from the read, the film\'s length and frame count from the render. If no result carried a number, do not state it.',
   '- The canvas board is a separate planning document: read it with canvas_read, change it with canvas_apply, and pass the board revision canvas_read returned.',
   '- Finish in film terms ("the opening now starts at 2.0 s"), not operation names, and name anything that stayed unchanged after a failure.',
 ].join('\n');
@@ -83,5 +91,5 @@ export function systemPrompt(input: PromptInput): string {
   const room = Math.max(0, LIMIT - fixed.length - 2);
   let cut = timeline.join('\n');
   if (cut.length > room) cut = `${cut.slice(0, Math.max(0, room - 24))}\n- ... timeline truncated`;
-  return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`.slice(0, LIMIT);
+  return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`;
 }
