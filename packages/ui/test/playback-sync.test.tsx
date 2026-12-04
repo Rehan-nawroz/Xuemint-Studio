@@ -119,4 +119,40 @@ describe('playback sync', () => {
     expect(fake.sets).toEqual([1, 2.5, 3]);
     expect(fake.play).toBe(0);
   });
+
+  it('warms the clip waiting at a cut to its entrance frame', () => {
+    const fake = installMedia();
+    /* The picture before the cut is a still, so only the waiting clip touches the media fake. */
+    const project = makeProject({
+      assets: [
+        { id: 'ast_i', kind: 'image', path: 'assets/ast_i.png', duration: 0, width: 320, height: 180, hasAudio: false },
+        { id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 6, width: 1080, height: 1920, hasAudio: true },
+      ],
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({ id: 'clp_i', assetId: 'ast_i', start: 0, duration: 2 }),
+            makeClip({ id: 'clp_v', assetId: 'ast_v', start: 2, duration: 2, in: 2 }),
+          ],
+        }),
+      ],
+    });
+    const client = {
+      get: async () => ({}),
+      post: async () => ({ project, history: [] }),
+      del: async () => undefined,
+      sse: () => () => {},
+    } as unknown as StudioApi;
+    const store = createEditorStore(client);
+    store.setState({ status: 'ready', project, playhead: 0, playing: true });
+    render(<Stage store={store} />);
+
+    /* Held at its entrance, the waiting clip crosses the cut already on its first frame. */
+    expect(fake.sets).toEqual([2]);
+
+    land(fake);
+    act(() => store.getState().seek(3));
+    expect(fake.sets).toEqual([2, 3]);
+    expect(fake.play).toBe(1);
+  });
 });
