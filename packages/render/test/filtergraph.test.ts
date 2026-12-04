@@ -11,7 +11,7 @@ describe('compile', () => {
 
   it('gives every visual clip an overlay window of its own length', () => {
     expect(compile(twoClipProject, { projectDir: 'C:/p' }).filterComplex).toContain(
-      "overlay=x=main_w*0.5-overlay_w/2:y=main_h*0.5-overlay_h/2:enable='between(t,0,2)':eof_action=pass",
+      "overlay=x='main_w*0.5-overlay_w/2':y='main_h*0.5-overlay_h/2':enable='between(t,0,2)':eof_action=pass",
     );
   });
 
@@ -30,8 +30,8 @@ describe('compile', () => {
     });
     const graph = compile(placed, { projectDir: 'C:/p' }).filterComplex;
     expect(graph).toContain('pad=160:90:');
-    expect(graph).toContain('overlay=x=main_w*0.25-overlay_w/2');
-    expect(graph).toContain('y=main_h*0.25-overlay_h/2');
+    expect(graph).toContain("overlay=x='main_w*0.25-overlay_w/2'");
+    expect(graph).toContain("y='main_h*0.25-overlay_h/2'");
     expect(graph).toContain('colorchannelmixer=aa=0.5');
   });
 
@@ -86,6 +86,93 @@ describe('compile', () => {
     const graph = compile(faded, { projectDir: 'C:/p' }).filterComplex;
     expect(graph).toContain('fade=t=in:st=3:d=0.5:alpha=1');
     expect(graph).toContain('fade=t=out:st=4.5:d=0.5:alpha=1');
+  });
+
+  it('moves the picture through a zoom, a pan and a shake', () => {
+    const moved = (motion: string) =>
+      compile(
+        makeProject({
+          assets: [videoAsset],
+          tracks: [
+            {
+              id: 'trk_v1',
+              kind: 'video',
+              clips: [{ id: 'clp_m', assetId: 'ast_a', start: 1, duration: 2, in: 0, motion }],
+            },
+          ],
+        }),
+        { projectDir: 'C:/p' },
+      ).filterComplex;
+    const zoom = moved('zoom-in');
+    expect(zoom).toContain("scale=eval=frame:w='floor(iw*(1+0.1*min(max((t-1)/2,0),1)))'");
+    const pan = moved('pan-right');
+    expect(pan).toContain("overlay=x='main_w*0.5-overlay_w/2+0.06*min(max((t-1)/2,0),1)'");
+    const shake = moved('shake');
+    expect(shake).toContain('sin(t*7.3)');
+    /* Zoom travels on the clip's own clock, so a sped-up clip does not lag. */
+    const fast = compile(
+      makeProject({
+        assets: [videoAsset],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            clips: [{ id: 'clp_f', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 2, motion: 'zoom-in' }],
+          },
+        ],
+      }),
+      { projectDir: 'C:/p' },
+    ).filterComplex;
+    expect(fast).toContain('(t-0)/4');
+  });
+
+  it('flashes white into the cut without holding the frame underneath', () => {
+    const flash = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_1', assetId: 'ast_a', start: 0, duration: 2, in: 0 },
+            { id: 'clp_2', assetId: 'ast_a', start: 2, duration: 2, in: 0, transition: { kind: 'flash', duration: 0.2 } },
+          ],
+        },
+      ],
+    });
+    const graph = compile(flash, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('fade=t=in:st=2:d=0.2:alpha=1:color=white');
+    expect(graph).not.toContain('tpad=stop_mode=clone');
+  });
+
+  it('fades sound on its own clock when the clip asks for one', () => {
+    const quiet = makeProject({
+      assets: [{ ...videoAsset, hasAudio: true }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_a',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              fadeIn: 0.3,
+              fadeOut: 0.5,
+              audioFadeIn: 0.4,
+              audioFadeOut: 0.8,
+            },
+          ],
+        },
+      ],
+    });
+    const graph = compile(quiet, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('afade=t=in:st=0:d=0.4');
+    expect(graph).toContain('afade=t=out:st=3.2:d=0.8');
+    /* The picture keeps its own fades. */
+    expect(graph).toContain('fade=t=in:st=0:d=0.3:alpha=1');
   });
 
   it('plays a clip faster by trimming more source into a shorter timeline span', () => {
