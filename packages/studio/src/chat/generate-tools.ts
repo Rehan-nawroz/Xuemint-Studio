@@ -73,10 +73,11 @@ export function generateTools(deps: GenerateToolDeps): ToolDefinition[] {
         const store = await deps.storeFor(parsed.project);
         const { provider, apiKey } = await voiceProvider({ settingsPath: deps.settingsPath, secretsPath: deps.secretsPath }, parsed.project);
         const speak = deps.speak ?? synthesizeSpeech;
-        const audio = await speak({ baseUrl: provider.baseUrl, apiKey }, { text: parsed.text, voice: parsed.voice });
+        const audio = await speak({ baseUrl: provider.baseUrl, apiKey, model: provider.speechModel }, { text: parsed.text, voice: parsed.voice });
         const assets = join(store.dir, 'assets');
         await mkdir(assets, { recursive: true });
-        const temporary = join(assets, `voice-${randomUUID()}.mp3`);
+        const extension = audio.mime === 'audio/wav' || audio.mime === 'audio/x-wav' ? '.wav' : '.mp3';
+        const temporary = join(assets, `voice-${randomUUID()}${extension}`);
         await writeFile(temporary, audio.bytes, { flag: 'wx', mode: 0o600 });
         let asset;
         try {
