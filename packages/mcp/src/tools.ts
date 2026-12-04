@@ -38,6 +38,9 @@ export type ToolDefinition = {
   description: string;
   inputSchema: z.ZodTypeAny;
   annotations: ToolAnnotations;
+  /** Last chance to tidy arguments before validation: a batch that repeats `project` inside its
+   * operations is still the batch that was meant. */
+  normalizeArgs?: (args: Record<string, unknown>) => Record<string, unknown>;
   run(args: Record<string, unknown>): Promise<ToolResult>;
 };
 
@@ -54,6 +57,14 @@ export function timelineOf(project: Project): string {
   const lines = [
     `${project.name}: ${seconds(durationOf(project))}s at ${project.fps} fps · revision ${project.revision}`,
   ];
+  /* The real source lengths travel with every write, so no step works from a remembered number. */
+  if (project.assets.length > 0) {
+    lines.push(
+      `sources: ${project.assets
+        .map((asset) => `${asset.id} ${asset.kind} ${asset.duration === null ? 'still' : `${seconds(asset.duration)}s`}`)
+        .join(' · ')}`,
+    );
+  }
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
       .filter((flag) => flag !== '')
@@ -197,7 +208,8 @@ function undoTool(deps: ToolDeps): ToolDefinition {
 
 const APPLY = z
   .object({
-    project: PROJECT,
+    /* Optional here because it may ride inside each operation's args; run() hoists it. */
+    project: PROJECT.optional(),
     baseRevision: BASE_REVISION,
     ops: z
       .array(z.object({ op: z.string().min(1), args: z.record(z.unknown()).default({}) }))
@@ -205,11 +217,27 @@ const APPLY = z
   })
   .strict();
 
-/** Operation ids are dotted; accept the tool-style snake_case spelling as well. */
+/** Operation ids are dotted; the tool-style snake_case spelling resolves to the same operation. */
 function canonicalOp(name: string): string | undefined {
   if (registry.get(name) !== undefined) return name;
   const dotted = name.replaceAll('_', '.');
-  return registry.get(dotted) === undefined ? undefined : dotted;
+  if (registry.get(dotted) !== undefined) return dotted;
+  /* `clip_set_text` is what the tool list calls `clip.setText`; a batch may use either. */
+  return opNames().find((op) => toolName(op) === name.toLowerCase());
+}
+
+/** An operation the model made up is answered with the names it can use instead. */
+function unknownOpError(name: string): MintditError {
+  const family = name.split(/[._]/)[0] ?? '';
+  const all = opNames();
+  const near = all.filter((op) => op.split('.')[0] === family);
+  const list = near.length > 0 ? near : all;
+  const textNote = /text|title|caption/i.test(name) ? ' Words and their look ride on the text block of clip.add and on clip.setText.' : '';
+  return new MintditError(
+    'UNKNOWN_OP',
+    `Unknown operation "${name}". Use one of the dotted ids: ${list.join(', ')}.${textNote}`,
+    { op: name, operations: all },
+  );
 }
 
 /** A batch owns `project`, `baseRevision` and the timing fields; an op that repeats them is accepted and cleaned. */
@@ -217,9 +245,7 @@ function normalizeOps(ops: Array<{ op: string; args: Record<string, unknown> }>)
   return ops.map((entry) => {
     const operation = canonicalOp(entry.op);
     if (operation === undefined) {
-      throw new MintditError('UNKNOWN_OP', `Unknown operation "${entry.op}". Use dotted operation ids such as clip.trim.`, {
-        op: entry.op,
-      });
+      throw unknownOpError(entry.op);
     }
     const args = { ...entry.args };
     /* Batch-level fields the model sometimes repeats inside an operation. */
@@ -229,16 +255,44 @@ function normalizeOps(ops: Array<{ op: string; args: Record<string, unknown> }>)
   });
 }
 
+/**
+ * Models naturally repeat `project` inside every operation they list. When the call itself is
+ * missing it, the repeated one is the directory they meant (a `project.replace` document is an
+ * object, never the directory string, so it cannot be mistaken for it).
+ */
+function hoistBatchFields(args: Record<string, unknown>): Record<string, unknown> {
+  let project = typeof args.project === 'string' ? args.project : undefined;
+  let baseRevision = typeof args.baseRevision === 'number' ? args.baseRevision : undefined;
+  const ops = Array.isArray(args.ops) ? args.ops : [];
+  for (const entry of ops) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const candidate = entry as { op?: unknown; args?: unknown };
+    if (candidate.op === 'project.replace') continue;
+    const inner = candidate.args;
+    if (typeof inner !== 'object' || inner === null) continue;
+    const record = inner as Record<string, unknown>;
+    if (project === undefined && typeof record.project === 'string') project = record.project;
+    if (baseRevision === undefined && typeof record.baseRevision === 'number') baseRevision = record.baseRevision;
+  }
+  return { ...args, ...(project === undefined ? {} : { project }), ...(baseRevision === undefined ? {} : { baseRevision }) };
+}
+
 function applyTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_apply',
     title: 'project.apply',
     description:
-      'Apply several editing operations as one revision-checked batch and return the new project. Operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the call, never to an operation\'s args.',
+      'Apply several editing operations as one revision-checked batch and return the new project. Operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the call, next to ops, never to an operation\'s args.',
     inputSchema: APPLY,
     annotations: { title: 'project.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    normalizeArgs: hoistBatchFields,
     run: async (args) => {
-      const parsed = APPLY.parse(args);
+      const parsed = APPLY.parse(hoistBatchFields(args));
+      if (parsed.project === undefined) {
+        return failure(
+          new MintditError('INVALID_ARGS', 'missing required argument "project": pass the project directory next to ops.', {}),
+        );
+      }
       return withStore(deps, parsed.project, async (store) => {
         const outcome = await store.apply({ ops: normalizeOps(parsed.ops), baseRevision: parsed.baseRevision, author: deps.author ?? DEFAULT_AUTHOR });
         return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
