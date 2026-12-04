@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
+import { durationOf } from '@mintdit/schema';
 import type { EditorState } from '../store/editor.js';
 import { stageAudio, stageModel, type StageLayer } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
@@ -14,6 +15,9 @@ function clamp(value: number, low: number, high: number): number {
 
 /* How far a playing element may drift before it is corrected. */
 const DRIFT = 0.1;
+
+/* How long before its entrance a clip is warmed to its first frame, so a cut lands on a decoded picture. */
+const WARM = 2;
 
 /**
  * Point an element at its target time. A seek already in flight must be allowed to land:
@@ -80,18 +84,60 @@ export function Stage({
         ? measured
         : { width: project.width, height: project.height };
 
+  const fps = project?.fps ?? 30;
+  const duration = project === null ? 0 : durationOf(project);
+  /* Stopped on the film's last frame at the very end; the black beyond it helps nobody. */
+  const at = project === null ? 0 : Math.min(playhead, Math.max(0, duration - 0.25 / fps));
+  const model = useMemo(
+    () => (project === null ? { layers: [], captions: [] } : stageModel(project, at, canvas)),
+    [project, at, canvas.width, canvas.height],
+  );
+  /* Every picture clip keeps its element for the whole film: a cut must never mount a cold video,
+     and a scrub back into an old clip must not pay for a new media pipeline either. */
+  const visuals = useMemo(() => {
+    if (project === null) return [];
+    const list: { clipId: string; assetId: string; kind: 'video' | 'image' }[] = [];
+    for (const track of project.tracks) {
+      if (track.kind !== 'video') continue;
+      for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
+        if (clip.text !== null) continue;
+        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+        if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) continue;
+        list.push({ clipId: clip.id, assetId: asset.id, kind: asset.kind });
+      }
+    }
+    return list;
+  }, [project]);
+  const lastLayer = useRef(new Map<string, StageLayer>());
+
   useEffect(() => {
     if (project === null) return;
-    const frame = stageModel(project, playhead, canvas);
-    for (const layer of frame.layers) {
-      const video = videos.current.get(layer.clipId);
-      if (video === undefined) continue;
-      const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === layer.clipId);
+    for (const layer of model.layers) lastLayer.current.set(layer.clipId, layer);
+    const clips = new Map(project.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]));
+    const onStage = new Map(model.layers.map((layer) => [layer.clipId, layer]));
+    for (const [clipId, video] of videos.current) {
+      const clip = clips.get(clipId);
       if (clip === undefined) continue;
+      const layer = onStage.get(clipId);
+      if (layer === undefined) {
+        /* Off screen: hold it warm at its entrance, so crossing a cut never waits on a decoder. */
+        video.muted = true;
+        if (!video.paused) video.pause();
+        const entrance = Math.max(0, clip.in);
+        const soon = clip.start + clip.duration > at && clip.start - at <= WARM;
+        if (soon && !video.seeking && Math.abs(video.currentTime - entrance) > 0.04) {
+          try {
+            video.currentTime = entrance;
+          } catch {
+            // jsdom has no media pipeline; a missing seek is not a UI failure.
+          }
+        }
+        continue;
+      }
       /* A freeze layer holds the outgoing clip's last frame for the length of the cut. */
       const target = layer.frozen
         ? Math.max(clip.in, clip.in + clip.duration * clip.speed - 0.04)
-        : Math.max(0, clip.in + (playhead - clip.start) * clip.speed);
+        : Math.max(0, clip.in + (at - clip.start) * clip.speed);
       video.muted = !playing || layer.frozen;
       video.volume = Math.min(1, Math.max(0, layer.volume));
       try {
@@ -102,7 +148,7 @@ export function Stage({
         // jsdom has no media pipeline; a missing play() is not a UI failure.
       }
     }
-  }, [canvas.height, canvas.width, playhead, playing, project]);
+  }, [model, playing, project, at]);
 
   useEffect(() => {
     if (project === null) return;
@@ -110,9 +156,21 @@ export function Stage({
     for (const sound of stageAudio(project)) {
       const element = audios.current.get(sound.clipId);
       if (element === undefined) continue;
-      if (playhead < sound.start || playhead >= sound.start + sound.duration) continue;
+      if (at < sound.start || at >= sound.start + sound.duration) {
+        /* The same warm hand-off for the ear. */
+        const entrance = Math.max(0, sound.in);
+        const soon = sound.start + sound.duration > at && sound.start - at <= WARM;
+        if (soon && !element.seeking && Math.abs(element.currentTime - entrance) > 0.04) {
+          try {
+            element.currentTime = entrance;
+          } catch {
+            // jsdom has no media pipeline; a missing seek is not a UI failure.
+          }
+        }
+        continue;
+      }
       active.add(sound.clipId);
-      const target = Math.max(0, sound.in + (playhead - sound.start) * sound.speed);
+      const target = Math.max(0, sound.in + (at - sound.start) * sound.speed);
       element.volume = Math.min(1, Math.max(0, sound.volume));
       element.playbackRate = Math.min(16, Math.max(0.0625, sound.speed));
       if ('preservesPitch' in element) element.preservesPitch = true;
@@ -123,10 +181,9 @@ export function Stage({
     for (const [clipId, element] of audios.current) {
       if (!active.has(clipId) && !element.paused) element.pause();
     }
-  }, [playhead, playing, project]);
+  }, [at, playing, project]);
 
   if (project === null) return null;
-  const model = stageModel(project, playhead, canvas);
   const sounds = stageAudio(project);
 
   function source(assetId: string): string {
@@ -198,66 +255,80 @@ export function Stage({
         } as React.CSSProperties}
       >
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
-        {model.layers.map((layer) => {
-          const offset = drag?.layer.clipId === layer.clipId ? drag : null;
-          const left = layer.left + (offset?.dx ?? 0);
-          const top = layer.top + (offset?.dy ?? 0);
+        {visuals.map(({ clipId, assetId, kind }) => {
+          const shown = model.layers.find((candidate) => candidate.clipId === clipId);
+          const layer = shown ?? lastLayer.current.get(clipId);
+          const offset = drag?.layer.clipId === clipId ? drag : null;
+          const hidden = shown === undefined ? { visibility: 'hidden' as const } : null;
           return (
             <div
-              key={layer.clipId}
+              key={clipId}
               className="stage__layer"
-              data-clip-id={layer.clipId}
-              data-frozen={layer.frozen || undefined}
-              style={{
-                left,
-                top,
-                width: layer.width,
-                height: layer.height,
-                opacity: layer.opacity,
-                transform: `translateX(${layer.transition?.slide ?? 0}px) rotate(${layer.rotation}deg)`,
-                cursor: 'grab',
-              }}
-              onPointerDown={(event) => down(event, layer)}
-              onPointerMove={move}
-              onPointerUp={up}
-              onPointerCancel={() => setDrag(null)}
+              data-clip-id={clipId}
+              data-frozen={layer?.frozen || undefined}
+              style={
+                layer === undefined
+                  ? { visibility: 'hidden' }
+                  : {
+                      left: layer.left + (offset?.dx ?? 0),
+                      top: layer.top + (offset?.dy ?? 0),
+                      width: layer.width,
+                      height: layer.height,
+                      opacity: layer.opacity,
+                      transform: `translateX(${layer.transition?.slide ?? 0}px) rotate(${layer.rotation}deg)`,
+                      cursor: 'grab',
+                      ...hidden,
+                    }
+              }
+              {...(shown === undefined
+                ? {}
+                : {
+                    onPointerDown: (event: PointerEvent<HTMLDivElement>) => down(event, shown),
+                    onPointerMove: move,
+                    onPointerUp: up,
+                    onPointerCancel: () => setDrag(null),
+                  })}
             >
               <div
                 className="stage__visual"
-                style={{
-                  left: layer.visual.left,
-                  top: layer.visual.top,
-                  width: layer.visual.width,
-                  height: layer.visual.height,
-                  clipPath: cropPath(layer.crop),
-                }}
+                style={
+                  layer === undefined
+                    ? undefined
+                    : {
+                        left: layer.visual.left,
+                        top: layer.visual.top,
+                        width: layer.visual.width,
+                        height: layer.visual.height,
+                        clipPath: cropPath(layer.crop),
+                      }
+                }
               >
-                {layer.kind === 'video' ? (
+                {kind === 'video' ? (
                   <video
                     data-testid="stage-video"
                     ref={(element) => {
-                      if (element === null) videos.current.delete(layer.clipId);
-                      else videos.current.set(layer.clipId, element);
+                      if (element === null) videos.current.delete(clipId);
+                      else videos.current.set(clipId, element);
                     }}
-                    src={source(layer.assetId)}
+                    src={source(assetId)}
                     preload="auto"
                     playsInline
                     muted
                     draggable={false}
                     className="stage__media"
-                    style={flipStyle(layer)}
+                    style={layer === undefined ? undefined : flipStyle(layer)}
                   />
                 ) : (
                   <img
                     data-testid="stage-image"
-                    src={source(layer.assetId)}
+                    src={source(assetId)}
                     alt=""
                     draggable={false}
                     className="stage__media"
-                    style={flipStyle(layer)}
+                    style={layer === undefined ? undefined : flipStyle(layer)}
                   />
                 )}
-                {layer.tint !== null ? (
+                {layer !== undefined && layer.tint !== null ? (
                   <span
                     className="stage__tint"
                     aria-hidden="true"
