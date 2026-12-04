@@ -8,6 +8,7 @@ import { createEditorStore } from '../src/store/editor.js';
 import { LibraryPanel, type LibrarySection } from '../src/library/LibraryPanel.js';
 import type { StudioApi } from '../src/api/client.js';
 import { makeProject, projectWithCaption } from './project-fixtures.js';
+import { filterGradeStyle } from '../src/library/previews.js';
 
 const stickerAsset: Asset = {
   id: 'ast_st',
@@ -84,6 +85,31 @@ describe('LibraryPanel', () => {
     const { fake } = setup('effects');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add Push In' }));
     expect(fake.ops[0]).toMatchObject({ op: 'clip.update', args: { motion: 'zoom-in', motionStrength: 0.8 } });
+  });
+
+  it('previews each effect on a still wearing its camera', () => {
+    setup('effects');
+    const card = screen.getByTestId('library-item-fx-push-in');
+    const preview = card.querySelector('.creative__preview');
+    const img = card.querySelector('.creative__preview-img');
+    expect(preview?.getAttribute('data-motion')).toBe('zoom-in');
+    expect(preview?.getAttribute('style')).toContain('--fx-strength');
+    expect(img?.getAttribute('src')).toBe('/previews/desert-caravan.jpg');
+  });
+
+  it('previews each filter on a still wearing the grade and temperature wash', () => {
+    setup('filters');
+    const noir = screen.getByTestId('library-item-filter-noir');
+    const noirImg = noir.querySelector('.creative__preview-img');
+    // mono collapses saturation to zero, spelled the way the stage spells it
+    expect(noirImg?.getAttribute('style') ?? '').toContain('saturate(0)');
+    expect(noir.querySelector('.creative__preview-tint')).toBeNull();
+
+    // a cool grade paints a blue wash; a warm one paints orange
+    const night = screen.getByTestId('library-item-filter-night');
+    expect(night.querySelector('.creative__preview-tint')).not.toBeNull();
+    expect(filterGradeStyle({ id: 'x', name: 'x', category: 'mood', look: 'cool', lookStrength: 1, tone: {} }).tint).toBe('#4AA3FF');
+    expect(filterGradeStyle({ id: 'x', name: 'x', category: 'mood', look: 'warm', lookStrength: 1, tone: {} }).tint).toBe('#FF9A3C');
   });
 
   it('styles captions through the track', async () => {

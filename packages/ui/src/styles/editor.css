@@ -836,6 +836,44 @@
 .creative__sticker { object-fit: contain; }
 .creative__swatch { width: 100%; height: 100%; }
 .creative__fx { display: grid; place-items: center; width: 100%; height: 100%; color: var(--accent-ink); background: var(--accent-soft); }
+/* Effect and filter previews: a real still wearing the preset. The still is static until the
+   card is hovered (or focused), then its camera plays so the move is seen, not guessed. */
+.creative__preview { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--surface-sunken); }
+.creative__preview-img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.02); will-change: transform; }
+.creative__preview-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.creative__card:hover .creative__thumb { border-color: var(--accent-line); }
+
+@keyframes fx-zoom-in { from { transform: scale(1); } to { transform: scale(calc(1 + var(--fx-strength, 1) * 0.14)); } }
+@keyframes fx-zoom-out { from { transform: scale(calc(1 + var(--fx-strength, 1) * 0.14)); } to { transform: scale(1); } }
+@keyframes fx-pan-left { from { transform: scale(1.12) translateX(0); } to { transform: scale(1.12) translateX(calc(var(--fx-strength, 1) * -5%)); } }
+@keyframes fx-pan-right { from { transform: scale(1.12) translateX(0); } to { transform: scale(1.12) translateX(calc(var(--fx-strength, 1) * 5%)); } }
+@keyframes fx-pan-up { from { transform: scale(1.12) translateY(0); } to { transform: scale(1.12) translateY(calc(var(--fx-strength, 1) * -5%)); } }
+@keyframes fx-pan-down { from { transform: scale(1.12) translateY(0); } to { transform: scale(1.12) translateY(calc(var(--fx-strength, 1) * 5%)); } }
+@keyframes fx-shake {
+  0% { transform: scale(1.08) translate(0, 0); }
+  25% { transform: scale(1.08) translate(calc(var(--fx-strength, 1) * -2%), calc(var(--fx-strength, 1) * 1%)); }
+  50% { transform: scale(1.08) translate(calc(var(--fx-strength, 1) * 1.5%), calc(var(--fx-strength, 1) * -1.5%)); }
+  75% { transform: scale(1.08) translate(calc(var(--fx-strength, 1) * -1%), calc(var(--fx-strength, 1) * 2%)); }
+  100% { transform: scale(1.08) translate(0, 0); }
+}
+@keyframes fx-breathe { from { transform: scale(1.02); } to { transform: scale(1.08); } }
+
+.creative__card:hover [data-motion='zoom-in'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='zoom-in'] .creative__preview-img { animation: fx-zoom-in 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='zoom-out'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='zoom-out'] .creative__preview-img { animation: fx-zoom-out 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='pan-left'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='pan-left'] .creative__preview-img { animation: fx-pan-left 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='pan-right'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='pan-right'] .creative__preview-img { animation: fx-pan-right 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='pan-up'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='pan-up'] .creative__preview-img { animation: fx-pan-up 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='pan-down'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='pan-down'] .creative__preview-img { animation: fx-pan-down 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='shake'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='shake'] .creative__preview-img { animation: fx-shake 0.5s ease-in-out infinite; }
+.creative__card:hover [data-motion='breathe'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='breathe'] .creative__preview-img { animation: fx-breathe 1.8s ease-in-out infinite alternate; }
 .creative__caption { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100%; padding: 5px; background: var(--surface); }
 .creative__caption--top { align-items: flex-start; }
 .creative__caption--center { align-items: center; }

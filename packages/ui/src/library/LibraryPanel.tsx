@@ -30,6 +30,7 @@ import {
   textPresetOps,
   toggleFavorite,
 } from './apply.js';
+import { effectMotion, filterGradeStyle, previewSrc } from './previews.js';
 
 /** The creative sections the rail offers; Media and the workspaces live outside this panel. */
 export type LibrarySection = 'audio' | 'text' | 'stickers' | 'effects' | 'filters' | 'captions' | 'templates' | 'adjustments';
@@ -121,6 +122,38 @@ function filterGradient(preset: FilterPreset): string {
 
 function stickerThumb(id: string, name: string): React.ReactNode {
   return <img className="creative__sticker" src={`/api/stickers/${id}.png`} alt={name} width={52} height={52} />;
+}
+
+/* ---- effect and filter previews: a real still with the preset painted on it ---- */
+
+/** A picture effect: the still carries its camera, which plays while the card is hovered. */
+function motionThumb(preset: EffectPreset): React.ReactNode {
+  const motion = effectMotion(preset);
+  return (
+    <span className="creative__preview" data-motion={motion.key} style={{ '--fx-strength': motion.strength } as React.CSSProperties}>
+      <img className="creative__preview-img" src={previewSrc(preset.id)} alt="" loading="lazy" draggable={false} />
+    </span>
+  );
+}
+
+/** A grade: the still already wears the tone, with a warm/cool wash for the temperature. */
+function gradeThumb(preset: FilterPreset): React.ReactNode {
+  const grade = filterGradeStyle(preset);
+  return (
+    <span className="creative__preview" data-motion="breathe" style={{ '--fx-strength': 1 } as React.CSSProperties}>
+      <img
+        className="creative__preview-img"
+        src={previewSrc(preset.id)}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        style={{ filter: grade.filter ?? undefined }}
+      />
+      {grade.tint !== null ? (
+        <span className="creative__preview-tint" style={{ background: grade.tint, opacity: grade.tintOpacity }} />
+      ) : null}
+    </span>
+  );
 }
 
 function captionThumb(preset: CaptionPreset): React.ReactNode {
@@ -250,11 +283,7 @@ export function LibraryPanel({
         id: preset.id,
         name: preset.name,
         category: preset.category,
-        thumb: (
-          <span className="creative__fx">
-            <Icon name="spark" size={22} />
-          </span>
-        ),
+        thumb: motionThumb(preset),
         apply: () => run(effectOps(project, preset, targets)),
       }));
     }
@@ -263,7 +292,7 @@ export function LibraryPanel({
         id: preset.id,
         name: preset.name,
         category: preset.category,
-        thumb: <span className="creative__swatch" style={{ background: filterGradient(preset) }} />,
+        thumb: gradeThumb(preset),
         apply: () => run(filterOps(project, preset, targets)),
       }));
     }
