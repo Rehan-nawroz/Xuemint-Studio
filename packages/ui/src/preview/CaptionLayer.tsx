@@ -143,13 +143,27 @@ export function CaptionLayer({
         const active = drag?.clipId === cue.clipId ? drag : settle?.clipId === cue.clipId ? settle : null;
         const x = active?.x ?? style.x;
         const y = active?.y ?? style.y;
-        const free = x !== null && y !== null;
+        const free = x !== null || y !== null;
+        const placedY = y !== null;
         const anchor = cue.align === 'left' ? '0%' : cue.align === 'right' ? '-100%' : '-50%';
+        const verticalAnchor = placedY
+          ? '-50%'
+          : style.position === 'top'
+            ? '0%'
+            : style.position === 'center'
+              ? '-50%'
+              : '-100%';
         const transform = free
-          ? `translate(${anchor}, -50%) translate(${shiftX}px, ${shiftY}px)`
+          ? `translate(${anchor}, ${verticalAnchor}) translate(${shiftX}px, ${shiftY}px)`
           : `translate(${shiftX}px, ${shiftY}px)`;
         const rotateX = cue.align === 'left' ? '0%' : cue.align === 'right' ? '100%' : '50%';
-        const rotateY = free ? '50%' : style.position === 'top' ? '0%' : style.position === 'center' ? '50%' : '100%';
+        const rotateY = placedY
+          ? '50%'
+          : style.position === 'top'
+            ? '0%'
+            : style.position === 'center'
+              ? '50%'
+              : '100%';
 
         function down(event: PointerEvent<HTMLSpanElement>): void {
           if (event.button !== 0) return;
@@ -246,7 +260,7 @@ export function CaptionLayer({
             centre,
             { width: box.offsetWidth || rect.width, height: box.offsetHeight || rect.height },
             cue.align === 'left' ? 0 : cue.align === 'right' ? 1 : 0.5,
-            free ? 0.5 : style.position === 'top' ? 0 : style.position === 'center' ? 0.5 : 1,
+            placedY ? 0.5 : style.position === 'top' ? 0 : style.position === 'center' ? 0.5 : 1,
             rotation,
           );
           const dx = event.clientX - origin.x;
@@ -321,7 +335,7 @@ export function CaptionLayer({
               free
                 ? {
                     left: `${(x ?? 0.5) * 100}%`,
-                    top: `${(y ?? 0.5) * 100}%`,
+                    top: `${(y ?? (style.position === 'top' ? 0.08 : style.position === 'center' ? 0.5 : 0.92)) * 100}%`,
                     justifyContent: cue.align === 'left' ? 'flex-start' : cue.align === 'right' ? 'flex-end' : 'center',
                     transform,
                   }
