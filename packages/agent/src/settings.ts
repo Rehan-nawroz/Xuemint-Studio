@@ -12,6 +12,8 @@ export const ProviderConfigSchema = z
     model: z.string().min(1).max(200),
     /** Optional model used by image generation; the chat model is the fallback. */
     imageModel: z.string().min(1).max(200).optional(),
+    /** Optional voice model; the provider's speech default is the fallback. */
+    speechModel: z.string().min(1).max(200).optional(),
     secretRef: z.string().min(1).max(200),
   })
   .strict();
