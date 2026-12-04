@@ -104,11 +104,11 @@ async function voiceOver(options: GenerateOptions, dir: string, input: unknown, 
   const { provider, apiKey } = await voiceProvider(options, dir);
 
   const speak = options.speak ?? synthesizeSpeech;
-  const audio = await speak({ baseUrl: provider.baseUrl, apiKey }, { text: parsed.data.text, voice: parsed.data.voice });
+  const audio = await speak({ baseUrl: provider.baseUrl, apiKey, model: provider.speechModel }, { text: parsed.data.text, voice: parsed.data.voice });
   const assets = join(projectDir, 'assets');
   await mkdir(assets, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const temporary = join(assets, `voice-${stamp}.mp3`);
+  const temporary = join(assets, `voice-${stamp}${audioExtension(audio.mime)}`);
   await writeFile(temporary, audio.bytes, { flag: 'wx', mode: 0o600 });
   try {
     const asset = await store.importAsset(temporary, { kind: 'user', name: 'voice-over' });
@@ -116,6 +116,11 @@ async function voiceOver(options: GenerateOptions, dir: string, input: unknown, 
   } finally {
     await rm(temporary, { force: true });
   }
+}
+
+/** The bytes say what they are; the file name just has to agree. */
+function audioExtension(mime: string): string {
+  return mime === 'audio/wav' || mime === 'audio/x-wav' ? '.wav' : '.mp3';
 }
 
 function imageExtension(mime: string): string {
