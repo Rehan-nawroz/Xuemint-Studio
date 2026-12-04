@@ -170,6 +170,39 @@ function transitionAt(
   return { kind: clip.transition.kind, progress, duration, previous };
 }
 
+/**
+ * How far the picture has travelled at this moment: the same camera the renderer pretends to
+ * have, so the stage and the export stay frame-for-frame. `zoom` multiplies the clip's own
+ * scale and `dx`/`dy` shift its centre as a fraction of the canvas.
+ */
+export function motionAt(clip: Clip, at: number): { zoom: number; dx: number; dy: number } {
+  const span = Math.max(clip.duration * clip.speed, 0.01);
+  const progress = Math.min(1, Math.max(0, (at - clip.start) / span));
+  const strength = clip.motionStrength;
+  switch (clip.motion) {
+    case 'zoom-in':
+      return { zoom: 1 + 0.1 * strength * progress, dx: 0, dy: 0 };
+    case 'zoom-out':
+      return { zoom: 1 + 0.1 * strength * (1 - progress), dx: 0, dy: 0 };
+    case 'pan-left':
+      return { zoom: 1, dx: -0.06 * strength * progress, dy: 0 };
+    case 'pan-right':
+      return { zoom: 1, dx: 0.06 * strength * progress, dy: 0 };
+    case 'pan-up':
+      return { zoom: 1, dx: 0, dy: -0.06 * strength * progress };
+    case 'pan-down':
+      return { zoom: 1, dx: 0, dy: 0.06 * strength * progress };
+    case 'shake':
+      return {
+        zoom: 1,
+        dx: 0.008 * strength * (Math.sin(at * 7.3) + 0.6 * Math.sin(at * 13.7)),
+        dy: 0.008 * strength * (Math.cos(at * 8.1) + 0.6 * Math.sin(at * 11.3)),
+      };
+    default:
+      return { zoom: 1, dx: 0, dy: 0 };
+  }
+}
+
 function makeLayer(
   project: Project,
   canvas: StageCanvas,
@@ -180,15 +213,17 @@ function makeLayer(
 ): StageLayer | null {
   const asset = assetOf(project, clip.assetId);
   if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
-  const width = project.width * clip.scale * fit;
-  const height = project.height * clip.scale * fit;
+  const motion = frozen ? { zoom: 1, dx: 0, dy: 0 } : motionAt(clip, at);
+  const width = project.width * clip.scale * motion.zoom * fit;
+  const height = project.height * clip.scale * motion.zoom * fit;
   const tint = tintFor(clip);
   return {
     clipId: clip.id,
     assetId: asset.id,
     kind: asset.kind,
-    left: (canvas.width - width) * clip.x,
-    top: (canvas.height - height) * clip.y,
+    /* The renderer centres the box on x/y of the canvas; the stage does the same. */
+    left: canvas.width * clip.x - width / 2 + motion.dx * canvas.width,
+    top: canvas.height * clip.y - height / 2 + motion.dy * canvas.height,
     width,
     height,
     rotation: clip.rotation,
@@ -244,6 +279,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
       if (
         incoming !== null &&
         incoming.kind !== 'fade' &&
+        incoming.kind !== 'flash' &&
         incoming.progress < 1 &&
         !layers.some((layer) => layer.clipId === incoming.previous.id)
       ) {
@@ -265,7 +301,13 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
           progress: incoming.progress,
           slide: incoming.kind === 'slide' ? (canvas.width - layer.left + 24) * (1 - incoming.progress) : 0,
         };
-        if (incoming.kind !== 'slide') layer.opacity *= incoming.progress;
+        if (incoming.kind === 'flash') {
+          /* A flash covers the cut in white and clears to the picture, as the renderer fades it. */
+          layer.tint = '#FFFFFF';
+          layer.tintOpacity = 1 - incoming.progress;
+        } else if (incoming.kind !== 'slide') {
+          layer.opacity *= incoming.progress;
+        }
         layer.volume *= incoming.progress;
       }
       layers.push(layer);
