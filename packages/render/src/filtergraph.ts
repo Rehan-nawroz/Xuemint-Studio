@@ -82,6 +82,49 @@ function outgoingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition 
   return duration >= 0.1 ? { kind: next.transition.kind, duration } : null;
 }
 
+/**
+ * How far the picture travels while it plays, as ffmpeg expressions in film time. A held last
+ * frame (a dissolve tail) keeps its end pose because the progress is clamped to the clip.
+ */
+function motionProgress(clip: Clip): string {
+  /* At the sped-up rate the clip lasts duration*speed on the timeline. */
+  const span = Math.max(clip.duration * clip.speed, 0.01);
+  return `min(max((t-${num(clip.start)})/${num(span)},0),1)`;
+}
+
+/** The zoom a motion carries: 1 is the clip's own scale, and the travel rides on top of it. */
+function motionZoom(clip: Clip): string | null {
+  if (clip.motion !== 'zoom-in' && clip.motion !== 'zoom-out') return null;
+  const travel = num(0.1 * clip.motionStrength);
+  const progress = motionProgress(clip);
+  return clip.motion === 'zoom-in' ? `${travel}*${progress}` : `${travel}*(1-${progress})`;
+}
+
+/** The drift a motion adds to the clip's centre, in fractions of the canvas. */
+function motionOffset(clip: Clip): { x: string; y: string } {
+  const progress = motionProgress(clip);
+  const travel = num(0.06 * clip.motionStrength);
+  switch (clip.motion) {
+    case 'pan-left':
+      return { x: `-${travel}*${progress}`, y: '0' };
+    case 'pan-right':
+      return { x: `${travel}*${progress}`, y: '0' };
+    case 'pan-up':
+      return { x: '0', y: `-${travel}*${progress}` };
+    case 'pan-down':
+      return { x: '0', y: `${travel}*${progress}` };
+    case 'shake': {
+      const amp = num(0.008 * clip.motionStrength);
+      return {
+        x: `${amp}*(sin(t*7.3)+0.6*sin(t*13.7))`,
+        y: `${amp}*(cos(t*8.1)+0.6*sin(t*11.3))`,
+      };
+    }
+    default:
+      return { x: '0', y: '0' };
+  }
+}
+
 /** The same grade the monitor draws, expressed as ffmpeg's colour operators. */
 function gradeChain(clip: Clip): string | null {
   const grade = resolveGrade(clip);
@@ -196,13 +239,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
     /* A dissolve or slide holds the outgoing last frame under the incoming one. */
-    const freeze = outgoing !== null && outgoing.kind !== 'fade' ? outgoing.duration : 0;
+    const freeze = outgoing !== null && outgoing.kind !== 'fade' && outgoing.kind !== 'flash' ? outgoing.duration : 0;
     const input = ensureInput(clip.assetId!);
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
     const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
     const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
     const radians = (clip.rotation * Math.PI) / 180;
     const span = clip.duration * clip.speed;
+    const zoom = motionZoom(clip);
     /* Fit the picture into the clip's box, then crop the box and fit the kept picture again.
        The stage draws the same two fits, so a crop zooms exactly as much as the export does. */
     const fit = [
@@ -227,6 +271,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.speed === 1
         ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
         : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
+      zoom !== null
+        ? `scale=eval=frame:w='floor(iw*(1+${zoom}))':h='floor(ih*(1+${zoom}))'`
+        : null,
       gradeChain(clip),
       clip.opacity !== 1 ? `colorchannelmixer=aa=${num(clip.opacity)}` : null,
       clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
@@ -234,19 +281,25 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
         : null,
       incoming !== null && incoming.kind !== 'slide'
-        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1`
+        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1${incoming.kind === 'flash' ? ':color=white' : ''}`
         : null,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
     segments.push(`[${input}:v]${chain}[ov${index}]`);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
+    const offset = motionOffset(clip);
+    let xExpr = `main_w*${num(clip.x)}-overlay_w/2`;
+    let yExpr = `main_h*${num(clip.y)}-overlay_h/2`;
+    if (offset.x !== '0') xExpr += `+${offset.x}`;
+    if (offset.y !== '0') yExpr += `+${offset.y}`;
     const slide =
       incoming?.kind === 'slide'
         ? `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`
         : '';
+    xExpr += slide;
     segments.push(
-      `${base}[ov${index}]overlay=x=main_w*${num(clip.x)}-overlay_w/2${slide}:y=main_h*${num(clip.y)}-overlay_h/2:enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
+      `${base}[ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
     );
     base = `[b${index}]`;
   });
@@ -272,8 +325,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
-    const fadeIn = Math.max(clip.fadeIn, incoming?.duration ?? 0);
- const fadeOut = Math.max(clip.fadeOut, outgoing?.duration ?? 0);
+    const audioFadeIn = clip.audioFadeIn > 0 ? clip.audioFadeIn : clip.fadeIn;
+    const audioFadeOut = clip.audioFadeOut > 0 ? clip.audioFadeOut : clip.fadeOut;
+    const fadeIn = Math.max(audioFadeIn, incoming?.duration ?? 0);
+    const fadeOut = Math.max(audioFadeOut, outgoing?.duration ?? 0);
  const delay = Math.round(clip.start * 1000);
     const span = clip.duration * clip.speed;
     const tempo = atempoChain(clip.speed);
