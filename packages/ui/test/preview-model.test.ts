@@ -35,6 +35,23 @@ describe('stageModel', () => {
     expect(stageModel(makeProject(), 0, { width: 320, height: 180 }).layers).toHaveLength(1);
   });
 
+  it('cuts from one clip to the next with no dip to the background', () => {
+    const canvas = { width: 320, height: 180 };
+    const seam = (extra: Partial<ReturnType<typeof makeClip>> = {}) =>
+      makeProject({
+        tracks: [
+          makeTrack({
+            clips: [makeClip({ id: 'clp_a', start: 0, duration: 2 }), makeClip({ id: 'clp_b', start: 2, duration: 2, in: 2, ...extra })],
+          }),
+        ],
+      });
+    /* Both sides of a plain cut stand at full strength; only a fade the clip asked for darkens it. */
+    expect(stageModel(seam(), 1.99, canvas).layers).toMatchObject([{ opacity: 1 }]);
+    expect(stageModel(seam(), 2, canvas).layers).toMatchObject([{ clipId: 'clp_b', opacity: 1 }]);
+    expect(stageModel(seam({ fadeIn: 0.5 }), 2, canvas).layers).toMatchObject([{ clipId: 'clp_b', opacity: 0 }]);
+    expect(stageModel(seam({ fadeIn: 0.5 }), 2.25, canvas).layers).toMatchObject([{ clipId: 'clp_b', opacity: 0.5 }]);
+  });
+
   it('lets a clip text block override the track style', () => {
     const track = projectWithCaption().tracks[1]!;
     const style = effectiveCaptionStyle(track, track.clips[0]!);
