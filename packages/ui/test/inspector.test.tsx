@@ -56,7 +56,7 @@ describe('Inspector', () => {
 
   it('rejects fades longer than the clip without sending them', async () => {
     const fake = renderInspector(projectWithClip({ fadeIn: 1, fadeOut: 1 }));
-    const fadeIn = screen.getByLabelText(/fade in/i);
+    const fadeIn = screen.getByLabelText(/^fade in$/i);
     await userEvent.setup().clear(fadeIn);
     await userEvent.setup().type(fadeIn, '1.5{Enter}');
     expect(fake.ops).toHaveLength(0);
