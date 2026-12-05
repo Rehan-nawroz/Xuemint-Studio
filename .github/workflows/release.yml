@@ -40,6 +40,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Fetch the pinned FFmpeg bundle
+        run: pnpm --filter @mintdit/desktop fetch:ffmpeg
+
+      - name: Put FFmpeg on PATH
+        shell: pwsh
+        run: echo "$PWD/packages/desktop/resources/ffmpeg/win32-x64/bin" >> $env:GITHUB_PATH
+
       - run: pnpm typecheck
 
       - run: pnpm test
