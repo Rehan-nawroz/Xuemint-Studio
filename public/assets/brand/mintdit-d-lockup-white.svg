@@ -1,0 +1,18 @@
+<svg fill="#ffffff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 256" width="780" height="256"><title>Mintdit</title>
+  
+  <path fill="#ffffff" fill-rule="evenodd" d="M128 24A104 104 0 1 0 128 232A104 104 0 1 0 128 24Z M214 121A7 7 0 1 0 214 135A7 7 0 1 0 214 121Z M188.811 181.811A7 7 0 1 0 188.811 195.811A7 7 0 1 0 188.811 181.811Z M128 207A7 7 0 1 0 128 221A7 7 0 1 0 128 207Z M67.1888 181.811A7 7 0 1 0 67.1888 195.811A7 7 0 1 0 67.1888 181.811Z M42 121A7 7 0 1 0 42 135A7 7 0 1 0 42 121Z M67.1888 60.1888A7 7 0 1 0 67.1888 74.1888A7 7 0 1 0 67.1888 60.1888Z M128 35A7 7 0 1 0 128 49A7 7 0 1 0 128 35Z M188.811 60.1888A7 7 0 1 0 188.811 74.1888A7 7 0 1 0 188.811 60.1888Z M128 102A26 26 0 1 0 128 154A26 26 0 1 0 128 102Z"/>
+  <g transform="translate(-20 -36)" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 200V150C300 120 345 120 345 150V200M345 150C345 120 390 120 390 150V200"/>
+    <path d="M430 127.5V200"/>
+    <path d="M455 200V150C455 120 500 120 500 150V200"/>
+    <path d="M545 80V180Q545 200 567 200M527 130H563"/>
+    <path d="M661 78V200"/>
+    <circle cx="625" cy="160" r="36"/>
+    <path d="M697 127.5V200"/>
+    <path d="M745 80V180Q745 200 767 200M727 130H763"/>
+  </g>
+  <g transform="translate(-20 -36)" fill="#ffffff">
+    <circle cx="430" cy="96" r="12"/>
+    <circle cx="697" cy="96" r="12"/>
+  </g>
+</svg>

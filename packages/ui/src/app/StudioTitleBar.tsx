@@ -17,7 +17,7 @@ export function StudioTitleBar({
       <a className="brand" href="#/" aria-label="Mintdit Studio project library">
         <img
           className="brand__mark"
-          src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg"
+          src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg"
           alt=""
           width="18"
           height="18"

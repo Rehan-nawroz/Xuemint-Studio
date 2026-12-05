@@ -19,6 +19,7 @@ import { BrowserController } from './browser/controller.js';
 import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
 import { studioRoot, studioUiDir } from './paths.js';
+import { initUpdater } from './updater.js';
 import { clampBounds, readBounds, writeBounds, type Bounds } from './window-state.js';
 
 const BACKGROUND = '#17191b';
@@ -95,6 +96,12 @@ function activeBrowser(): BrowserController {
 
 function windowStateFile(): string {
   return join(app.getPath('userData'), WINDOW_STATE);
+}
+
+function appIconPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'icon.png')
+    : join(app.getAppPath(), 'build', 'icon.png');
 }
 
 function defaultBounds(): Bounds {
@@ -233,6 +240,7 @@ async function createWindow(): Promise<void> {
     minHeight: 640,
     show: false,
     title: 'Mintdit Studio',
+    icon: appIconPath(),
     backgroundColor: BACKGROUND,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
@@ -300,6 +308,7 @@ async function start(): Promise<void> {
   session.defaultSession.setPermissionCheckHandler(() => false);
   installMenu(root);
   await createWindow();
+  initUpdater();
 }
 
 const locked = app.requestSingleInstanceLock();

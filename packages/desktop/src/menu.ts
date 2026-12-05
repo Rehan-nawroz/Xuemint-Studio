@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, Menu, shell, type MenuItemConstructorOptions, type MessageBoxOptions } from 'electron';
+import { checkForUpdates } from './updater.js';
 
 function about(): void {
   const window = BrowserWindow.getFocusedWindow();
@@ -51,6 +52,10 @@ export function installMenu(studioDir: string): void {
     view.push({ type: 'separator' }, { role: 'toggleDevTools' });
   }
 
+  const help: MenuItemConstructorOptions[] = [];
+  if (app.isPackaged) help.push({ label: 'Check for updates…', click: () => checkForUpdates() });
+  help.push({ label: 'About Mintdit Studio', click: about });
+
   template.push(
     { label: 'File', submenu: file },
     {
@@ -63,7 +68,7 @@ export function installMenu(studioDir: string): void {
       ],
     },
     { label: 'View', submenu: view },
-    { label: 'Help', submenu: [{ label: 'About Mintdit Studio', click: about }] },
+    { label: 'Help', submenu: help },
   );
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

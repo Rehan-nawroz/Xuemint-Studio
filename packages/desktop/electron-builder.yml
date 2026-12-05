@@ -1,6 +1,7 @@
 appId: studio.mintdit.app
 productName: Mintdit Studio
 copyright: Copyright © 2026 Mintdit
+artifactName: Mintdit-Studio-Setup-${version}-${arch}.${ext}
 directories:
   output: release
   buildResources: build
@@ -16,7 +17,12 @@ extraResources:
     to: ffmpeg.lock.json
   - from: THIRD_PARTY_NOTICES.txt
     to: THIRD_PARTY_NOTICES.txt
+  - from: ../../LICENSE
+    to: LICENSE.txt
+  - from: build/icon.png
+    to: icon.png
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
@@ -30,6 +36,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Mintdit Studio
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
 mac:
   target:
     - target: dmg
@@ -46,7 +55,13 @@ linux:
     - target: AppImage
       arch:
         - x64
+  icon: build/icon.png
   category: AudioVideo
   extraResources:
     - from: resources/ffmpeg/linux-x64
       to: ffmpeg
+publish:
+  provider: github
+  owner: Rehan-nawroz
+  repo: mintdit
+  releaseType: release

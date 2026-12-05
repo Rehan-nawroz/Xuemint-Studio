@@ -1,6 +1,6 @@
 {
   "name": "@mintdit/desktop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./dist/main.js",
@@ -11,7 +11,9 @@
     "build:assets": "node scripts/copy-ui.mjs",
     "build:app": "pnpm run build:ui && pnpm run build:main && pnpm run build:preload && pnpm run build:assets",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
-    "build": "pnpm run build:app && pnpm run fetch:ffmpeg && electron-builder",
+    "build": "pnpm run build:win",
+    "build:win": "pnpm run build:app && pnpm run fetch:ffmpeg && electron-builder --win nsis --publish never",
+    "publish:win": "pnpm run build:app && pnpm run fetch:ffmpeg && electron-builder --win nsis --publish always",
     "dev": "pnpm run build:app && electron .",
     "start": "pnpm run build:app && electron ."
   },
@@ -19,7 +21,8 @@
     "@mintdit/agent": "workspace:*",
     "@mintdit/render": "workspace:*",
     "@mintdit/schema": "workspace:*",
-    "@mintdit/studio": "workspace:*"
+    "@mintdit/studio": "workspace:*",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
     "electron": "44.9.3",

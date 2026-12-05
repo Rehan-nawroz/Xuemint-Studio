@@ -177,7 +177,7 @@ export function Home({ client }: { client: StudioApi }) {
       <main className="home" id="main" tabIndex={-1}>
         <section className="start" aria-label="Start a film">
           <div className="start__wordmark">
-            <img src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
+            <img src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
             <span>mintdit</span>
           </div>
           <h1 className="start__headline">Your next cut starts here.</h1>
@@ -268,7 +268,7 @@ export function Home({ client }: { client: StudioApi }) {
             <p className="panel-hint">Loading projects…</p>
           ) : projects.length === 0 ? (
             <div className="recent__empty">
-              <img src="/brand/identity/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+              <img src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
               <p>No films yet. Start one from the left.</p>
             </div>
           ) : (
