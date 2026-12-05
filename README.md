@@ -9,6 +9,7 @@
 Type a sentence. Watch the timeline build itself. Stay the director.</p>
 
 <p align="center">
+  <a href="https://github.com/Rehan-nawroz/mintdit/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/mintdit?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
   <img src="https://img.shields.io/badge/tests-812_passing-brightgreen" alt="Tests: 812 passing" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
@@ -202,6 +203,12 @@ public/      Preview media and brand identity sources
 ```
 
 ## Getting started
+
+### Install the Windows build
+
+Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/mintdit/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
+
+Windows may show a SmartScreen warning because the current build is not code-signed yet. Choose **More info → Run anyway** if you trust the download.
 
 **Prerequisites:** Node.js ≥ 22 and pnpm 9. Windows is the shipped desktop target; the studio and UI also run in a browser for development.
 

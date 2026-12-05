@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - name: Check tag matches the desktop version
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG.TrimStart("v")
+          $version = (Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $version) {
+            throw "Tag $tag does not match packages/desktop/package.json version $version."
+          }
+
+      - name: Build and publish the Windows installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm --filter @mintdit/desktop publish:win
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version
+          $files = Get-ChildItem "packages/desktop/release/Mintdit-Studio-Setup-$version-x64.exe*" |
+            Where-Object { $_.Name -notlike "*.blockmap" }
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLower()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -Encoding ascii packages/desktop/release/SHA256SUMS.txt
+
+      - name: Attach checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload $env:RELEASE_TAG "packages/desktop/release/SHA256SUMS.txt" --clobber
