@@ -41,7 +41,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Fetch the pinned FFmpeg bundle
-        run: pnpm --filter @mintdit/desktop fetch:ffmpeg
+        run: pnpm --filter @xuemint/desktop fetch:ffmpeg
 
       - name: Put FFmpeg on PATH
         shell: pwsh
@@ -63,13 +63,13 @@ jobs:
       - name: Build and publish the Windows installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm --filter @mintdit/desktop publish:win
+        run: pnpm --filter @xuemint/desktop publish:win
 
       - name: Write checksums
         shell: pwsh
         run: |
           $version = (Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version
-          $files = Get-ChildItem "packages/desktop/release/Mintdit-Studio-Setup-$version-x64.exe*" |
+          $files = Get-ChildItem "packages/desktop/release/Xuemint-Studio-Setup-$version-x64.exe*" |
             Where-Object { $_.Name -notlike "*.blockmap" }
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLower()
