@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { isOfficialRepository, parsePluginCatalog } from '../src/index.js';
 
 const entry = {
@@ -73,8 +73,8 @@ describe('the plugin catalog', () => {
   });
 
   it('recognizes only the official repository', () => {
-    expect(isOfficialRepository('Rehan-nawroz/mintdit-plugins')).toBe(true);
-    expect(isOfficialRepository('rehan-nawroz/MINTDIT-PLUGINS')).toBe(true);
-    expect(isOfficialRepository('someone/mintdit-plugins')).toBe(false);
+    expect(isOfficialRepository('Rehan-nawroz/xuemint-plugins')).toBe(true);
+    expect(isOfficialRepository('rehan-nawroz/XUEMINT-PLUGINS')).toBe(true);
+    expect(isOfficialRepository('someone/xuemint-plugins')).toBe(false);
   });
 });

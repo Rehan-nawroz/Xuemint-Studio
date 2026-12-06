@@ -1,5 +1,5 @@
 import { extname } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export type ByteRange = { start: number; end: number };
 
@@ -48,6 +48,6 @@ export function parseRange(size: number, header: string | undefined): ByteRange 
   return { start, end: Math.min(end, size - 1) };
 }
 
-function unsatisfiable(size: number): MintditError {
-  return new MintditError('RANGE_NOT_SATISFIABLE', `The requested range is outside the ${size}-byte file.`, { size });
+function unsatisfiable(size: number): XuemintError {
+  return new XuemintError('RANGE_NOT_SATISFIABLE', `The requested range is outside the ${size}-byte file.`, { size });
 }

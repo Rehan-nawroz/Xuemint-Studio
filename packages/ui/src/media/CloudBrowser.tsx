@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
@@ -75,7 +75,7 @@ export function CloudBrowser({
   }, [loadProviders]);
 
   async function openUrl(url: string): Promise<boolean> {
-    const bridge = window.mintdit;
+    const bridge = window.xuemint;
     if (bridge?.openExternal === undefined) {
       setError('Open this Studio in the desktop app to sign in to a drive.');
       return false;

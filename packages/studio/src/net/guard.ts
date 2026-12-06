@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export const MAX_MEDIA_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_REDIRECTS = 3;
@@ -16,15 +16,15 @@ export function parseHttpUrl(raw: string): URL {
   try {
     url = new URL(raw);
   } catch {
-    throw new MintditError('INVALID_ARGS', 'Enter a valid web address.');
+    throw new XuemintError('INVALID_ARGS', 'Enter a valid web address.');
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new MintditError('INVALID_ARGS', 'Only http and https addresses can be imported.');
+    throw new XuemintError('INVALID_ARGS', 'Only http and https addresses can be imported.');
   }
   if (url.username !== '' || url.password !== '') {
-    throw new MintditError('INVALID_ARGS', 'Addresses with embedded credentials are not allowed.');
+    throw new XuemintError('INVALID_ARGS', 'Addresses with embedded credentials are not allowed.');
   }
-  if (url.hostname === '') throw new MintditError('INVALID_ARGS', 'The address has no host.');
+  if (url.hostname === '') throw new XuemintError('INVALID_ARGS', 'The address has no host.');
   return url;
 }
 
@@ -77,16 +77,16 @@ export async function assertPublicHttpUrl(raw: string, resolver: HostResolver = 
   const url = parseHttpUrl(raw);
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (isPrivateHostname(host)) {
-    throw new MintditError('INVALID_ARGS', 'Private and local network addresses cannot be imported.');
+    throw new XuemintError('INVALID_ARGS', 'Private and local network addresses cannot be imported.');
   }
   let addresses: string[];
   try {
     addresses = await resolver(host);
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The address could not be resolved.');
+    throw new XuemintError('INVALID_ARGS', 'The address could not be resolved.');
   }
   if (addresses.length === 0 || addresses.some((address) => isPrivateAddress(address))) {
-    throw new MintditError('INVALID_ARGS', 'The address resolves to a private or local network.');
+    throw new XuemintError('INVALID_ARGS', 'The address resolves to a private or local network.');
   }
   return url;
 }
@@ -97,7 +97,7 @@ export function assertContainedPath(root: string, candidate: string): string {
   const target = resolve(base, candidate);
   const rel = relative(base, target);
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new MintditError('INVALID_ARGS', 'The path must point inside the project.');
+    throw new XuemintError('INVALID_ARGS', 'The path must point inside the project.');
   }
   return target;
 }

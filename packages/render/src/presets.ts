@@ -1,4 +1,4 @@
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 
 /** The canvases a render can target; aspect ratios are compared, never assumed. */
 export const PRESETS = {

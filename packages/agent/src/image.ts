@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export const IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'] as const;
 
@@ -23,7 +23,7 @@ export type ImageDeps = { fetch?: typeof fetch };
 /** One generated image. The bytes are decoded so callers can store them without another request. */
 export type GeneratedImage = { bytes: Uint8Array; mime: string };
 
-function failure(status: number, body: string): MintditError {
+function failure(status: number, body: string): XuemintError {
   let detail = body.slice(0, 4096).trim();
   try {
     const parsed = JSON.parse(detail) as { error?: { message?: unknown } | string };
@@ -35,7 +35,7 @@ function failure(status: number, body: string): MintditError {
   } catch {
     // Plain text is already the useful part of the message.
   }
-  return new MintditError(
+  return new XuemintError(
     'PROVIDER_ERROR',
     `The image provider answered ${status}${detail === '' ? '' : `: ${detail}`}`,
     { status },
@@ -77,9 +77,9 @@ export async function generateImages(
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
   } catch (error) {
-    if (error instanceof MintditError) throw error;
+    if (error instanceof XuemintError) throw error;
     if (request.signal?.aborted === true) throw error;
-    throw new MintditError(
+    throw new XuemintError(
       'PROVIDER_ERROR',
       `The image provider could not be reached: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -89,20 +89,20 @@ export async function generateImages(
   try {
     payload = await response.json();
   } catch {
-    throw new MintditError('PROVIDER_ERROR', 'The image provider returned something that is not JSON.', { status: response.status });
+    throw new XuemintError('PROVIDER_ERROR', 'The image provider returned something that is not JSON.', { status: response.status });
   }
   const data = (payload as { data?: unknown }).data;
   if (!Array.isArray(data) || data.length === 0) {
-    throw new MintditError('PROVIDER_ERROR', 'The image provider returned no images.', { status: response.status });
+    throw new XuemintError('PROVIDER_ERROR', 'The image provider returned no images.', { status: response.status });
   }
   return data.map((item) => {
     const encoded = (item as { b64_json?: unknown }).b64_json;
     if (typeof encoded !== 'string' || encoded.trim() === '') {
-      throw new MintditError('PROVIDER_ERROR', 'The image provider returned a result without image bytes.', { status: response.status });
+      throw new XuemintError('PROVIDER_ERROR', 'The image provider returned a result without image bytes.', { status: response.status });
     }
     const bytes = new Uint8Array(Buffer.from(encoded, 'base64'));
     if (bytes.byteLength === 0) {
-      throw new MintditError('PROVIDER_ERROR', 'The image provider returned an empty image.', { status: response.status });
+      throw new XuemintError('PROVIDER_ERROR', 'The image provider returned an empty image.', { status: response.status });
     }
     return { bytes, mime: sniff(bytes) };
   });

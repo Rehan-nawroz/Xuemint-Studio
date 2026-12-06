@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseProject, type Project, type Transition } from '@mintdit/schema';
+import { parseProject, type Project, type Transition } from '@xuemint/schema';
 import { applyBatch, type Author, type OpInvocation } from '../src/index.js';
 
 const A: Author = { kind: 'agent', name: 'test' };

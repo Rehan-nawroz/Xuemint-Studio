@@ -36,7 +36,7 @@ const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
  */
 export function parseArgv(argv: string[]): ParsedArgs {
   const [head, ...tail] = argv;
-  /* `mintdit --help` names no verb, so a leading flag is parsed, not read as one. */
+  /* `xuemint --help` names no verb, so a leading flag is parsed, not read as one. */
   const leading = head !== undefined && head.startsWith('-');
   const verb = leading ? undefined : head;
   const rest = leading ? argv : tail;

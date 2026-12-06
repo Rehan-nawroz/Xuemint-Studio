@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { anthropic } from './anthropic.js';
 import { openAiCompatible } from './openai.js';
 import type { SecretStore } from './secrets.js';
@@ -14,15 +14,15 @@ export async function createProvider(
 ): Promise<ModelProvider> {
   const wanted = id ?? settings.defaultProvider ?? settings.providers[0]?.id;
   if (wanted === undefined) {
-    throw new MintditError('PROVIDER_MISSING', 'No model provider is configured. Add one in Settings.', {});
+    throw new XuemintError('PROVIDER_MISSING', 'No model provider is configured. Add one in Settings.', {});
   }
   const config = settings.providers.find((provider) => provider.id === wanted);
   if (config === undefined) {
-    throw new MintditError('PROVIDER_MISSING', `No provider is configured as ${wanted}.`, { providerId: wanted });
+    throw new XuemintError('PROVIDER_MISSING', `No provider is configured as ${wanted}.`, { providerId: wanted });
   }
   const apiKey = await secrets.get(config.secretRef);
   if (apiKey === undefined || apiKey === '') {
-    throw new MintditError(
+    throw new XuemintError(
       'PROVIDER_ERROR',
       `The key for ${config.label} is missing. Add it in Settings.`,
       { providerId: config.id },

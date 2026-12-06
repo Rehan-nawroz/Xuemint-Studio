@@ -10,7 +10,7 @@ import {
   type Project,
   type ResolvedTextStyle,
   type Track,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 
 export type AssOptions = { width: number; height: number };
 

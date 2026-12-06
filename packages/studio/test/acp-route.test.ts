@@ -9,8 +9,8 @@ const fakeAgent = fileURLToPath(new URL('../../desktop/test/fixtures/fake-agent.
 type SseEvent = Record<string, unknown>;
 
 async function configure(target: Boot): Promise<void> {
-  const settings = join(target.root, '.mintdit', 'settings.json');
-  await mkdir(join(target.root, '.mintdit'), { recursive: true });
+  const settings = join(target.root, '.xuemint', 'settings.json');
+  await mkdir(join(target.root, '.xuemint'), { recursive: true });
   await writeFile(settings, JSON.stringify({
     providers: [],
     acp: [{ name: 'fake', command: process.execPath, args: [fakeAgent] }],
@@ -51,7 +51,7 @@ describe('ACP Studio routes', () => {
       method: 'POST',
       headers: {
         cookie: target.cookie,
-        'x-mintdit-studio': '1',
+        'x-xuemint-studio': '1',
         'content-type': 'application/json',
       },
       body: JSON.stringify({ text: 'Add a title' }),

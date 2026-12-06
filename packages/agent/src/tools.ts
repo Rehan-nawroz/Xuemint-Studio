@@ -1,5 +1,5 @@
-import { registry } from '@mintdit/core';
-import type { ToolDefinition } from '@mintdit/mcp';
+import { registry } from '@xuemint/core';
+import type { ToolDefinition } from '@xuemint/mcp';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { ToolSpec } from './types.js';
 

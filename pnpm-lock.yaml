@@ -20,13 +20,13 @@ importers:
 
   packages/agent:
     dependencies:
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/mcp':
+      '@xuemint/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       zod:
@@ -38,22 +38,22 @@ importers:
 
   packages/cli:
     dependencies:
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/plugins':
+      '@xuemint/plugins':
         specifier: workspace:*
         version: link:../plugins
-      '@mintdit/render':
+      '@xuemint/render':
         specifier: workspace:*
         version: link:../render
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/core:
     dependencies:
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       zod:
@@ -62,16 +62,16 @@ importers:
 
   packages/desktop:
     dependencies:
-      '@mintdit/agent':
+      '@xuemint/agent':
         specifier: workspace:*
         version: link:../agent
-      '@mintdit/render':
+      '@xuemint/render':
         specifier: workspace:*
         version: link:../render
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
-      '@mintdit/studio':
+      '@xuemint/studio':
         specifier: workspace:*
         version: link:../studio
       electron-updater:
@@ -90,16 +90,16 @@ importers:
 
   packages/mcp:
     dependencies:
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/plugins':
+      '@xuemint/plugins':
         specifier: workspace:*
         version: link:../plugins
-      '@mintdit/render':
+      '@xuemint/render':
         specifier: workspace:*
         version: link:../render
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       '@modelcontextprotocol/sdk':
@@ -111,10 +111,10 @@ importers:
 
   packages/plugins:
     dependencies:
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       yauzl:
@@ -136,7 +136,7 @@ importers:
 
   packages/render:
     dependencies:
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
 
@@ -148,22 +148,22 @@ importers:
 
   packages/studio:
     dependencies:
-      '@mintdit/agent':
+      '@xuemint/agent':
         specifier: workspace:*
         version: link:../agent
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/mcp':
+      '@xuemint/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@mintdit/plugins':
+      '@xuemint/plugins':
         specifier: workspace:*
         version: link:../plugins
-      '@mintdit/render':
+      '@xuemint/render':
         specifier: workspace:*
         version: link:../render
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       zod:
@@ -179,10 +179,10 @@ importers:
 
   packages/ui:
     dependencies:
-      '@mintdit/core':
+      '@xuemint/core':
         specifier: workspace:*
         version: link:../core
-      '@mintdit/schema':
+      '@xuemint/schema':
         specifier: workspace:*
         version: link:../schema
       react:

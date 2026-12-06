@@ -1,5 +1,5 @@
 {
-  "name": "@mintdit/plugins",
+  "name": "@xuemint/plugins",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,8 +15,8 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@mintdit/core": "workspace:*",
-    "@mintdit/schema": "workspace:*",
+    "@xuemint/core": "workspace:*",
+    "@xuemint/schema": "workspace:*",
     "yauzl": "^3.4.0",
     "zod": "3.25.76"
   },

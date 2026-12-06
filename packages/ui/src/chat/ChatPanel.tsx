@@ -11,7 +11,7 @@ import { toolTitle } from './tool-label.js';
 import { httpChatTransport, type ChatModelChoice, type ChatTransport } from './transport.js';
 import { useChat } from './useChat.js';
 
-const choiceKey = (dir: string): string => `mintdit.chat.model.${dir}`;
+const choiceKey = (dir: string): string => `xuemint.chat.model.${dir}`;
 
 function storedChoice(dir: string): ChatModelChoice | null {
   try {

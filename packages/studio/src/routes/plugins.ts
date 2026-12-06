@@ -1,12 +1,12 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError } from '@mintdit/schema';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError } from '@xuemint/schema';
 import {
   PLUGIN_PERMISSIONS,
   PluginHost,
   type PluginPermission,
   type PluginProjectBridge,
-} from '@mintdit/plugins';
+} from '@xuemint/plugins';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
 
@@ -20,7 +20,7 @@ type PluginRoutes = {
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new MintditError('INVALID_ARGS', `${label} must be a JSON object.`, {});
+    throw new XuemintError('INVALID_ARGS', `${label} must be a JSON object.`, {});
   }
   return value as Record<string, unknown>;
 }
@@ -28,12 +28,12 @@ function record(value: unknown, label: string): Record<string, unknown> {
 function permissions(value: unknown, label: string): PluginPermission[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
-    throw new MintditError('INVALID_ARGS', `${label} must be an array of permission names.`, {});
+    throw new XuemintError('INVALID_ARGS', `${label} must be an array of permission names.`, {});
   }
   const allowed = new Set<string>(PLUGIN_PERMISSIONS);
   return value.map((entry) => {
     if (typeof entry !== 'string' || !allowed.has(entry)) {
-      throw new MintditError('INVALID_ARGS', `"${String(entry)}" is not a plugin permission.`, { allowed: PLUGIN_PERMISSIONS });
+      throw new XuemintError('INVALID_ARGS', `"${String(entry)}" is not a plugin permission.`, { allowed: PLUGIN_PERMISSIONS });
     }
     return entry as PluginPermission;
   });
@@ -42,7 +42,7 @@ function permissions(value: unknown, label: string): PluginPermission[] {
 function optionalBoolean(value: unknown, label: string): boolean | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'boolean') {
-    throw new MintditError('INVALID_ARGS', `${label} must be true or false.`, {});
+    throw new XuemintError('INVALID_ARGS', `${label} must be true or false.`, {});
   }
   return value;
 }
@@ -57,7 +57,7 @@ export function addPluginRoutes(router: Router, routes: PluginRoutes): void {
   router.add('POST', '/api/plugins', async ({ res, body }) => {
     const payload = record(await body(), 'The install request');
     if (typeof payload.path !== 'string' || payload.path.trim() === '') {
-      throw new MintditError('INVALID_ARGS', 'A plugin folder path is required.', {});
+      throw new XuemintError('INVALID_ARGS', 'A plugin folder path is required.', {});
     }
     const source = isAbsolute(payload.path) ? payload.path : resolve(routes.root, payload.path);
     const enable = optionalBoolean(payload.enable, 'enable') ?? false;
@@ -110,7 +110,7 @@ export function addPluginRoutes(router: Router, routes: PluginRoutes): void {
     const enabled = optionalBoolean(payload.enabled, 'enabled');
     const granted = payload.granted === undefined ? undefined : permissions(payload.granted, 'granted');
     if (enabled === undefined && granted === undefined) {
-      throw new MintditError('INVALID_ARGS', 'Pass enabled or granted to update a plugin.', {});
+      throw new XuemintError('INVALID_ARGS', 'Pass enabled or granted to update a plugin.', {});
     }
     const entry = await host.update(params.id!, {
       ...(enabled === undefined ? {} : { enabled }),

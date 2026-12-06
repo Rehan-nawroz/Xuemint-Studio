@@ -12,12 +12,12 @@ import {
   type Message,
   type ModelProvider,
   type TurnOptions,
-} from '@mintdit/agent';
-import { buildTools } from '@mintdit/mcp';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError, type MintditErrorCode } from '@mintdit/schema';
-import { renderProject } from '@mintdit/render';
-import type { PluginHost } from '@mintdit/plugins';
+} from '@xuemint/agent';
+import { buildTools } from '@xuemint/mcp';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError, type XuemintErrorCode } from '@xuemint/schema';
+import { renderProject } from '@xuemint/render';
+import type { PluginHost } from '@xuemint/plugins';
 import { generateTools } from './generate-tools.js';
 import type { ImageGenerator, SpeechSynthesizer } from '../routes/generate.js';
 
@@ -216,7 +216,7 @@ export class ChatService {
 
   async start(dir: string, message: string, res: ServerResponse, selection: ChatModelSelection = {}): Promise<void> {
     if (this.active.has(dir) || this.starting.has(dir)) {
-      throw new MintditError('TURN_IN_PROGRESS', 'This project already has a turn running.', { dir });
+      throw new XuemintError('TURN_IN_PROGRESS', 'This project already has a turn running.', { dir });
     }
     this.starting.add(dir);
     let store: ProjectStore;
@@ -231,7 +231,7 @@ export class ChatService {
       throw error;
     }
     const project = store.read();
-    const log = chatLog(join(store.dir, '.mintdit', 'chat.jsonl'));
+    const log = chatLog(join(store.dir, '.xuemint', 'chat.jsonl'));
     const records = await log.load(HISTORY_RECORDS);
     const chosenProvider = selection.providerId ?? settings?.defaultProvider ?? settings?.providers[0]?.id;
     const providerConfig = settings?.providers.find((candidate) => candidate.id === chosenProvider);
@@ -260,7 +260,7 @@ export class ChatService {
       const actual = resolve(store.dir);
       const same = process.platform === 'win32' ? wanted.toLowerCase() === actual.toLowerCase() : wanted === actual;
       if (!same || !wanted.startsWith(resolve(this.deps.root) + sep)) {
-        throw new MintditError('PROJECT_NOT_FOUND', `The chat can only edit ${dir}.`, { dir });
+        throw new XuemintError('PROJECT_NOT_FOUND', `The chat can only edit ${dir}.`, { dir });
       }
       return store;
     };
@@ -375,9 +375,9 @@ export class ChatService {
       }
     } catch (error) {
       const failure =
-        error instanceof MintditError
-          ? { code: error.code as MintditErrorCode, message: error.message }
-          : { code: 'PROVIDER_ERROR' as MintditErrorCode, message: error instanceof Error ? error.message : 'The provider failed.' };
+        error instanceof XuemintError
+          ? { code: error.code as XuemintErrorCode, message: error.message }
+          : { code: 'PROVIDER_ERROR' as XuemintErrorCode, message: error instanceof Error ? error.message : 'The provider failed.' };
       sendEvent(res, { type: 'error', ...failure });
     } finally {
       this.active.delete(dir);
@@ -396,7 +396,7 @@ export class ChatService {
       try {
         const store = await this.deps.openStore(dir);
         revision = store.read().revision;
-        const records = await chatLog(join(store.dir, '.mintdit', 'chat.jsonl')).load(HISTORY_RECORDS);
+        const records = await chatLog(join(store.dir, '.xuemint', 'chat.jsonl')).load(HISTORY_RECORDS);
         records.forEach((record, index) => {
           if (record.role === 'tool') {
             const result = toolResultOf(record.content);
@@ -438,7 +438,7 @@ export class ChatService {
   decide(dir: string, id: string, approved: boolean): void {
     const pending = this.active.get(dir)?.pending;
     if (pending === undefined || pending.id !== id) {
-      throw new MintditError('APPROVAL_NOT_FOUND', 'That approval is no longer waiting.', { id });
+      throw new XuemintError('APPROVAL_NOT_FOUND', 'That approval is no longer waiting.', { id });
     }
     pending.decision = approved;
     pending.resolve?.(approved);
@@ -464,7 +464,7 @@ export class ChatService {
 }
 
 export function studioProviderFactory(root: string): ProviderFactory {
-  const settingsPath = join(root, '.mintdit', 'settings.json');
-  const secretsPath = join(root, '.mintdit', 'secrets.json');
+  const settingsPath = join(root, '.xuemint', 'settings.json');
+  const secretsPath = join(root, '.xuemint', 'secrets.json');
   return async (id, model) => createProvider(await loadSettings(settingsPath), fileSecrets(secretsPath), id, model);
 }

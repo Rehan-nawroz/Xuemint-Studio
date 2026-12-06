@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export interface SecretStore {
   get(ref: string): Promise<string | undefined>;
@@ -20,7 +20,7 @@ async function readFileStore(path: string): Promise<File> {
     text = await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return empty();
-    throw new MintditError('IO_FAILED', `Could not read ${path}: ${(error as Error).message}`, { path });
+    throw new XuemintError('IO_FAILED', `Could not read ${path}: ${(error as Error).message}`, { path });
   }
   try {
     const parsed: unknown = JSON.parse(text);
@@ -40,7 +40,7 @@ async function readFileStore(path: string): Promise<File> {
     }
     return { version: 1, values: values as Record<string, string> };
   } catch (error) {
-    throw new MintditError('IO_FAILED', `The secrets file ${path} is not valid: ${(error as Error).message}`, { path });
+    throw new XuemintError('IO_FAILED', `The secrets file ${path} is not valid: ${(error as Error).message}`, { path });
   }
 }
 

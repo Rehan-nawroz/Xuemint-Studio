@@ -7,7 +7,7 @@ import { fileSecrets } from '../src/secrets.js';
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'mintdit secrets '));
+  dir = await mkdtemp(join(tmpdir(), 'xuemint secrets '));
 });
 
 afterEach(async () => {

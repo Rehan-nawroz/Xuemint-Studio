@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Icon } from '../components/Icon.js';

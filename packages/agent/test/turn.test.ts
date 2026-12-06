@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ProjectStore } from '@mintdit/core';
-import { buildTools, type ToolDefinition } from '@mintdit/mcp';
-import { parseProject, serializeProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { buildTools, type ToolDefinition } from '@xuemint/mcp';
+import { parseProject, serializeProject } from '@xuemint/schema';
 import { runTurn } from '../src/turn.js';
 import type { AgentEvent } from '../src/turn.js';
 import type { ModelProvider, ProviderEvent } from '../src/types.js';
@@ -75,7 +75,7 @@ let dir: string;
 let tools: ToolDefinition[];
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit turn '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint turn '));
   dir = join(root, 'film');
   await mkdir(join(dir, 'assets'), { recursive: true });
   await writeFile(join(dir, 'assets', 'ast_a.mp4'), 'not real media');

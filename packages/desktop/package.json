@@ -1,11 +1,11 @@
 {
-  "name": "@mintdit/desktop",
+  "name": "@xuemint/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./dist/main.js",
   "scripts": {
-    "build:ui": "pnpm --filter @mintdit/ui build",
+    "build:ui": "pnpm --filter @xuemint/ui build",
     "build:main": "tsc -b",
     "build:preload": "esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.cjs",
     "build:assets": "node scripts/copy-ui.mjs",
@@ -18,10 +18,10 @@
     "start": "pnpm run build:app && electron ."
   },
   "dependencies": {
-    "@mintdit/agent": "workspace:*",
-    "@mintdit/render": "workspace:*",
-    "@mintdit/schema": "workspace:*",
-    "@mintdit/studio": "workspace:*",
+    "@xuemint/agent": "workspace:*",
+    "@xuemint/render": "workspace:*",
+    "@xuemint/schema": "workspace:*",
+    "@xuemint/studio": "workspace:*",
     "electron-updater": "6.8.11"
   },
   "devDependencies": {

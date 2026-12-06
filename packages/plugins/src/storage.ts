@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import type { PluginSecrets, PluginStorage } from './api.js';
 import { pluginDataDirectory, writePluginJson } from './config.js';
 
@@ -13,7 +13,7 @@ const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 
 function assertKey(key: string, what: 'key' | 'secret name'): void {
   if (!KEY.test(key) || RESERVED.has(key)) {
-    throw new MintditError('INVALID_ARGS', `A plugin ${what} must be 1-80 letters, digits, dots, dashes, underscores or colons.`, { key });
+    throw new XuemintError('INVALID_ARGS', `A plugin ${what} must be 1-80 letters, digits, dots, dashes, underscores or colons.`, { key });
   }
 }
 
@@ -29,7 +29,7 @@ async function readFileShape(path: string): Promise<FileShape> {
     return { schemaVersion: 1, values: parsed.values };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: 1, values: {} };
-    throw new MintditError('IO_FAILED', 'The plugin data file could not be read.', { path, reason: error instanceof Error ? error.message : String(error) });
+    throw new XuemintError('IO_FAILED', 'The plugin data file could not be read.', { path, reason: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -60,15 +60,15 @@ export function createPluginStorage(root: string, id: string): PluginStorage {
         try {
           encoded = JSON.stringify(value);
         } catch {
-          throw new MintditError('INVALID_ARGS', 'A plugin storage value must be JSON.', { key });
+          throw new XuemintError('INVALID_ARGS', 'A plugin storage value must be JSON.', { key });
         }
-        if (encoded === undefined) throw new MintditError('INVALID_ARGS', 'A plugin storage value must be JSON.', { key });
+        if (encoded === undefined) throw new XuemintError('INVALID_ARGS', 'A plugin storage value must be JSON.', { key });
         if (Buffer.byteLength(encoded, 'utf8') > MAX_VALUE) {
-          throw new MintditError('PLUGIN_LIMIT', `A plugin storage value may be at most ${MAX_VALUE} bytes.`, { key });
+          throw new XuemintError('PLUGIN_LIMIT', `A plugin storage value may be at most ${MAX_VALUE} bytes.`, { key });
         }
         const file = await readFileShape(path);
         if (!(key in file.values) && Object.keys(file.values).length >= MAX_KEYS) {
-          throw new MintditError('PLUGIN_LIMIT', `A plugin may keep at most ${MAX_KEYS} keys.`, { key });
+          throw new XuemintError('PLUGIN_LIMIT', `A plugin may keep at most ${MAX_KEYS} keys.`, { key });
         }
         file.values[key] = JSON.parse(encoded) as unknown;
         await writePluginJson(path, file);
@@ -110,12 +110,12 @@ export function createPluginSecrets(root: string, id: string): PluginSecrets {
     async set(key: string, value: string): Promise<void> {
       assertKey(key, 'secret name');
       if (typeof value !== 'string' || value.length === 0 || Buffer.byteLength(value, 'utf8') > MAX_SECRET) {
-        throw new MintditError('INVALID_ARGS', `A secret must be a non-empty string under ${MAX_SECRET} bytes.`, { key });
+        throw new XuemintError('INVALID_ARGS', `A secret must be a non-empty string under ${MAX_SECRET} bytes.`, { key });
       }
       return exclusive(async () => {
         const file = await readFileShape(path);
         if (!(key in file.values) && Object.keys(file.values).length >= MAX_SECRETS) {
-          throw new MintditError('PLUGIN_LIMIT', `A plugin may keep at most ${MAX_SECRETS} secrets.`, { key });
+          throw new XuemintError('PLUGIN_LIMIT', `A plugin may keep at most ${MAX_SECRETS} secrets.`, { key });
         }
         file.values[key] = value;
         await writePluginJson(path, file);

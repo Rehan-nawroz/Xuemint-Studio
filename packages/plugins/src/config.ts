@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { PluginPermissionSchema } from './manifest.js';
 
@@ -45,15 +45,15 @@ export type InstalledPlugin = z.infer<typeof InstalledPluginSchema>;
 export type PluginRegistry = z.infer<typeof PluginRegistrySchema>;
 
 export function pluginRoot(root: string): string {
-  return join(root, '.mintdit', 'plugins');
+  return join(root, '.xuemint', 'plugins');
 }
 
 export function pluginDataRoot(root: string): string {
-  return join(root, '.mintdit', 'plugin-data');
+  return join(root, '.xuemint', 'plugin-data');
 }
 
 export function pluginRegistryPath(root: string): string {
-  return join(root, '.mintdit', 'plugins.json');
+  return join(root, '.xuemint', 'plugins.json');
 }
 
 export function pluginDirectory(root: string, id: string): string {
@@ -75,17 +75,17 @@ export async function readRegistry(root: string): Promise<PluginRegistry> {
     raw = await readFile(pluginRegistryPath(root), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return emptyRegistry();
-    throw new MintditError('IO_FAILED', 'The plugin registry could not be read.', { path: pluginRegistryPath(root) });
+    throw new XuemintError('IO_FAILED', 'The plugin registry could not be read.', { path: pluginRegistryPath(root) });
   }
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new MintditError('PLUGIN_INVALID', 'The plugin registry is not valid JSON.', { path: pluginRegistryPath(root) });
+    throw new XuemintError('PLUGIN_INVALID', 'The plugin registry is not valid JSON.', { path: pluginRegistryPath(root) });
   }
   const parsed = PluginRegistrySchema.safeParse(value);
   if (!parsed.success) {
-    throw new MintditError('PLUGIN_INVALID', 'The plugin registry has an unexpected shape.', {
+    throw new XuemintError('PLUGIN_INVALID', 'The plugin registry has an unexpected shape.', {
       path: pluginRegistryPath(root),
       issues: parsed.error.issues,
     });

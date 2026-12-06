@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { MintditError, type Project } from '@mintdit/schema';
+import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 
@@ -25,13 +25,13 @@ function run(bin: string, args: string[]): Promise<void> {
       stderr.push(...lines.filter((line) => line.trim() !== ''));
     });
     child.on('error', (error) =>
-      reject(new MintditError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) })),
+      reject(new XuemintError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) })),
     );
     child.on('close', (code) => {
       if (rest.trim() !== '') stderr.push(rest);
       if (code === 0) resolve();
       else
-        reject(new MintditError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, { exitCode: code, stderr: stderr.join('\n') }));
+        reject(new XuemintError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, { exitCode: code, stderr: stderr.join('\n') }));
     });
   });
 }
@@ -42,7 +42,7 @@ function run(bin: string, args: string[]): Promise<void> {
  */
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
   const graph = compile(project, { projectDir: opts.projectDir, includeAudio: false });
-  const captionsPath = join(opts.projectDir, '.mintdit', 'captions.ass');
+  const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   if (graph.ass !== null) {
     await mkdir(dirname(captionsPath), { recursive: true });
     await writeFile(captionsPath, graph.ass, 'utf8');

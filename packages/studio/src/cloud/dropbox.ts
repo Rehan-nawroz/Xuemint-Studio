@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { CloudAuthError, requestOAuthToken, type OAuthTokens } from './oauth.js';
 import { cloudExtension, cloudKindFromName } from './media.js';
@@ -101,7 +101,7 @@ async function call(
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The drive could not be reached. Try again.');
+    throw new XuemintError('INVALID_ARGS', 'The drive could not be reached. Try again.');
   }
   if (response.status === 401) throw new CloudAuthError();
   return response;
@@ -157,7 +157,7 @@ export const dropboxProvider: CloudProvider = {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok && response.status !== 401) {
-      throw new MintditError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
+      throw new XuemintError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
     }
   },
 
@@ -174,12 +174,12 @@ export const dropboxProvider: CloudProvider = {
       const response = await call(path, input.accessToken, body, fetchImpl);
       if (!response.ok) {
         if (response.status === 409) {
-          throw new MintditError('INVALID_ARGS', 'That folder listing expired. Load the cloud drive again.');
+          throw new XuemintError('INVALID_ARGS', 'That folder listing expired. Load the cloud drive again.');
         }
-        throw new MintditError('INVALID_ARGS', `The drive listing failed with status ${response.status}.`);
+        throw new XuemintError('INVALID_ARGS', `The drive listing failed with status ${response.status}.`);
       }
       const parsed = ListSchema.safeParse(await response.json());
-      if (!parsed.success) throw new MintditError('INVALID_ARGS', 'The drive returned a listing the Studio could not read.');
+      if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'The drive returned a listing the Studio could not read.');
       items.push(...mediaFiles(parsed.data.entries));
       next = parsed.data.has_more ? parsed.data.cursor : null;
       if (next === null || items.length >= 100) break;
@@ -202,20 +202,20 @@ export const dropboxProvider: CloudProvider = {
         signal: AbortSignal.timeout(10 * 60_000),
       });
     } catch {
-      throw new MintditError('INVALID_ARGS', 'The drive could not be reached. Try again.');
+      throw new XuemintError('INVALID_ARGS', 'The drive could not be reached. Try again.');
     }
     if (response.status === 401) throw new CloudAuthError();
     if (response.status === 409 || response.status === 404) {
-      throw new MintditError('INVALID_ARGS', 'That file is no longer in the drive.');
+      throw new XuemintError('INVALID_ARGS', 'That file is no longer in the drive.');
     }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
-      if (location === null) throw new MintditError('INVALID_ARGS', 'The drive did not return the file.');
+      if (location === null) throw new XuemintError('INVALID_ARGS', 'The drive did not return the file.');
       let target: URL;
       try {
         target = new URL(location);
       } catch {
-        throw new MintditError('INVALID_ARGS', 'The drive did not return a usable file address.');
+        throw new XuemintError('INVALID_ARGS', 'The drive did not return a usable file address.');
       }
       const host = target.hostname.toLowerCase();
       if (
@@ -224,7 +224,7 @@ export const dropboxProvider: CloudProvider = {
         target.password !== '' ||
         !(host.endsWith('.dropboxusercontent.com') || host.endsWith('.dropbox.com'))
       ) {
-        throw new MintditError('INVALID_ARGS', 'The drive redirected the file somewhere the Studio will not follow.');
+        throw new XuemintError('INVALID_ARGS', 'The drive redirected the file somewhere the Studio will not follow.');
       }
       try {
         response = await fetchImpl(target, {
@@ -232,11 +232,11 @@ export const dropboxProvider: CloudProvider = {
           signal: AbortSignal.timeout(10 * 60_000),
         });
       } catch {
-        throw new MintditError('INVALID_ARGS', 'The drive could not be reached. Try again.');
+        throw new XuemintError('INVALID_ARGS', 'The drive could not be reached. Try again.');
       }
       if (response.status === 401 || response.status === 403) throw new CloudAuthError();
     }
-    if (!response.ok) throw new MintditError('INVALID_ARGS', `The file could not be downloaded (status ${response.status}).`);
+    if (!response.ok) throw new XuemintError('INVALID_ARGS', `The file could not be downloaded (status ${response.status}).`);
     return response;
   },
 };

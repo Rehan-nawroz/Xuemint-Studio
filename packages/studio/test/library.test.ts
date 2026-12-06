@@ -36,7 +36,7 @@ describe('the free library', () => {
     await createProject(studio, 'Trip');
     const first = await call(studio, 'POST', 'api/projects/trip/library/morning-dune');
     expect(first.status).toBe(201);
-    expect(first.body.asset).toMatchObject({ origin: 'library', license: 'CC0-1.0', credit: 'Mintdit Studio seed pack' });
+    expect(first.body.asset).toMatchObject({ origin: 'library', license: 'CC0-1.0', credit: 'Xuemint Studio seed pack' });
     const again = await call(studio, 'POST', 'api/projects/trip/library/morning-dune');
     expect(again.body.asset.id).toBe(first.body.asset.id);
     const project = await call(studio, 'GET', 'api/projects/trip');

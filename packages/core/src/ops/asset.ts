@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { findAsset } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -23,7 +23,7 @@ export const assetRemove = defineOp<AssetRemoveArgs>({
       track.clips.filter((clip) => clip.assetId === asset.id).map((clip) => clip.id),
     );
     if (clipIds.length > 0 && !args.force) {
-      throw new MintditError(
+      throw new XuemintError(
         'ASSET_IN_USE',
         `Asset ${asset.id} is used by ${clipIds.length} clip(s); remove them or pass force.`,
         { assetId: asset.id, clipIds },

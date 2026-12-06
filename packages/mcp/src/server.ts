@@ -8,7 +8,7 @@ export type ServerDeps = ToolDeps & { version: string };
  * construction, so a new operation shows up here without touching this file.
  */
 export async function createServer(deps: ServerDeps): Promise<McpServer> {
-  const server = new McpServer({ name: 'mintdit', version: deps.version });
+  const server = new McpServer({ name: 'xuemint', version: deps.version });
 
   for (const tool of await buildTools(deps)) {
     server.registerTool(

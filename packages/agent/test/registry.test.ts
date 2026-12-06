@@ -19,7 +19,7 @@ const settings: Settings = {
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'mintdit registry '));
+  dir = await mkdtemp(join(tmpdir(), 'xuemint registry '));
 });
 
 afterEach(async () => {

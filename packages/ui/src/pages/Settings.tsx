@@ -207,7 +207,7 @@ export function Settings({ client }: { client: StudioApi }) {
       label: 'Help',
       items: [
         { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
       ],
     },
   ];
@@ -522,7 +522,7 @@ export function Settings({ client }: { client: StudioApi }) {
 
       <StatusBar
         left={<><span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Local settings</span><span>API keys stay on this machine</span></>}
-        right={<span>Mintdit Studio</span>}
+        right={<span>Xuemint Studio</span>}
       />
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
     </div>

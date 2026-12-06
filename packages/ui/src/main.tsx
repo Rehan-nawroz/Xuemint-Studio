@@ -10,7 +10,7 @@ import './styles/plugins.css';
 import './styles/media-fit.css';
 
 // The desktop shell draws its own window controls inside the title bar.
-if (window.mintdit?.platform !== undefined) document.documentElement.dataset.shell = 'desktop';
+if (window.xuemint?.platform !== undefined) document.documentElement.dataset.shell = 'desktop';
 
 initTheme();
 

@@ -1,10 +1,10 @@
-import { resolveGrade, type Look, type Motion } from '@mintdit/schema';
+import { resolveGrade, type Look, type Motion } from '@xuemint/schema';
 import type { EffectPreset, FilterPreset, FilterTone } from './catalog.js';
 
 /**
  * Preview photos for the creative catalog. The panel draws each effect and filter on a real
  * still so the person sees what the preset does before dropping it on a clip. The grade and the
- * camera come from the same numbers the renderer uses (@mintdit/schema resolveGrade and the
+ * camera come from the same numbers the renderer uses (@xuemint/schema resolveGrade and the
  * motion table), so the thumbnail is the film in miniature rather than an invented decoration.
  *
  * Photos live in /public/previews and are served at /previews/<name>.jpg.

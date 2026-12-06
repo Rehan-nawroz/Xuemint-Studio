@@ -148,7 +148,7 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     const fake = fakeChat();
     render(<ChatPanel dir="start-trip" transport={fake.transport} />);
 
-    expect(screen.getAllByText('Mintdit Editor').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Xuemint Editor').length).toBeGreaterThan(0);
     await userEvent.setup().click(screen.getByRole('button', { name: /tighten the opening/i }));
     expect(fake.started()).toBe(true);
   });

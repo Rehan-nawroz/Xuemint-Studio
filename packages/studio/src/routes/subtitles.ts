@@ -1,5 +1,5 @@
-import { MintditError, newId, type ProjectPayload } from '@mintdit/schema';
-import type { ProjectStore } from '@mintdit/core';
+import { XuemintError, newId, type ProjectPayload } from '@xuemint/schema';
+import type { ProjectStore } from '@xuemint/core';
 import { applyOps, payloadOf } from './ops.js';
 import { parseSrt } from '../media/srt.js';
 
@@ -14,7 +14,7 @@ export async function replaceCaptions(store: ProjectStore, text: string): Promis
   else for (const clip of caption.clips) ops.push({ op: 'clip.remove', args: { clipId: clip.id } });
   for (const [index, cue] of cues.entries()) {
     if (cue.end <= cue.start) {
-      throw new MintditError('INVALID_ARGS', `Cue ${index + 1} must end after it starts.`, { cue: index + 1 });
+      throw new XuemintError('INVALID_ARGS', `Cue ${index + 1} must end after it starts.`, { cue: index + 1 });
     }
     ops.push({
       op: 'clip.add',

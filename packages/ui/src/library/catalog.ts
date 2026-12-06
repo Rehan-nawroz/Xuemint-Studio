@@ -1,5 +1,5 @@
 /**
- * The creative catalog lives in @mintdit/core so the panel and the agent always share one
+ * The creative catalog lives in @xuemint/core so the panel and the agent always share one
  * vocabulary; this module keeps the panel's import surface stable.
  */
 export {
@@ -16,7 +16,7 @@ export {
   findSticker,
   findTemplate,
   findText,
-} from '@mintdit/core';
+} from '@xuemint/core';
 export type {
   CaptionCategory,
   CaptionPreset,
@@ -32,4 +32,4 @@ export type {
   TextPreset,
   TextPresetCategory,
   TextStyleFields,
-} from '@mintdit/core';
+} from '@xuemint/core';

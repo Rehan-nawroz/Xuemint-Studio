@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export type TaskStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled';
 
@@ -141,7 +141,7 @@ export class TaskQueue {
         this.emit(task, { type: 'cancelled', taskId: task.id });
       } else {
         task.status = 'error';
-        const code = error instanceof MintditError ? error.code : 'IO_FAILED';
+        const code = error instanceof XuemintError ? error.code : 'IO_FAILED';
         const message = error instanceof Error ? error.message : 'The task failed.';
         this.emit(task, { type: 'error', taskId: task.id, code, message });
       }

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { CONTENT_SECURITY_POLICY } from '../security.js';
 import type { TaskEvent, TaskQueue } from '../tasks.js';
 
@@ -10,7 +10,7 @@ function terminal(event: TaskEvent): boolean {
 export function sendTaskEvents(queue: TaskQueue, id: string, req: IncomingMessage, res: ServerResponse): void {
   const task = queue.get(id);
   if (task === undefined) {
-    throw new MintditError('JOB_NOT_FOUND', 'No task has that id.', { taskId: id });
+    throw new XuemintError('JOB_NOT_FOUND', 'No task has that id.', { taskId: id });
   }
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',

@@ -246,7 +246,7 @@ export class AcpClient {
   private async answerRequest(id: JsonRpcId, method: string, params: Record<string, unknown>): Promise<void> {
     const handler = this.requests.get(method);
     if (handler === undefined) {
-      this.send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Mintdit does not implement ${method}.` } });
+      this.send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Xuemint does not implement ${method}.` } });
       return;
     }
     try {

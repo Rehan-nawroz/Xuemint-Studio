@@ -129,7 +129,7 @@ export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
       {still === null ? null : (
         <div className="film-panel__result">
           <span>Still saved.</span>
-          <Button variant="ghost" onClick={() => window.mintdit?.reveal(still)}>Reveal</Button>
+          <Button variant="ghost" onClick={() => window.xuemint?.reveal(still)}>Reveal</Button>
         </div>
       )}
       {sheet === null ? null : (
@@ -137,7 +137,7 @@ export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
           <img src={`api/projects/${encodeURIComponent(dir)}/film/cache/${encodeURIComponent(sheet)}`} alt="Contact sheet" />
           <figcaption>
             <span>Contact sheet</span>
-            <Button variant="ghost" onClick={() => window.mintdit?.reveal(`${dir}/.mintdit/cache/film/${sheet}`)}>Reveal</Button>
+            <Button variant="ghost" onClick={() => window.xuemint?.reveal(`${dir}/.xuemint/cache/film/${sheet}`)}>Reveal</Button>
           </figcaption>
         </figure>
       )}

@@ -1,4 +1,4 @@
-import type { ClipText, Project } from '@mintdit/schema';
+import type { ClipText, Project } from '@xuemint/schema';
 
 export type SubtitleFormat = 'srt' | 'vtt';
 export type SubtitleOptions = { format: SubtitleFormat };

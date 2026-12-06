@@ -1,4 +1,4 @@
-import { parseProject, type Asset, type Project, type Track } from '@mintdit/schema';
+import { parseProject, type Asset, type Project, type Track } from '@xuemint/schema';
 
 export const videoAsset: Asset = { id: 'ast_a', kind: 'video', path: 'assets/ast_a.mp4', duration: 4, width: 320, height: 180 };
 

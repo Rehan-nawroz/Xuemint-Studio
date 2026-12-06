@@ -4,7 +4,7 @@ import {
   textEntranceSeconds,
   textExitFadeSeconds,
   type Project,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 import { rotationFrom, scaleFrom, turnOrigin } from './caption-transform.js';
 import type { CaptionCue } from './model.js';
 

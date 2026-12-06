@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { startStudio } from '../../studio/dist/index.js';
 import { pluginCatalogFetch } from './plugin-catalog.mjs';
 
-const root = await mkdtemp(join(tmpdir(), 'mintdit e2e '));
+const root = await mkdtemp(join(tmpdir(), 'xuemint e2e '));
 const uiDir = fileURLToPath(new URL('../dist', import.meta.url));
 const studio = await startStudio({
   root,

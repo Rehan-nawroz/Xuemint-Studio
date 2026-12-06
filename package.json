@@ -1,17 +1,17 @@
 {
-  "name": "mintdit",
+  "name": "xuemint",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.9",
   "engines": { "node": ">=22" },
   "scripts": {
     "typecheck": "tsc -b",
-    "build": "tsc -b && pnpm --filter @mintdit/ui build",
-    "dev:ui": "pnpm --filter @mintdit/ui dev",
-    "dev:app": "pnpm --filter @mintdit/desktop dev",
+    "build": "tsc -b && pnpm --filter @xuemint/ui build",
+    "dev:ui": "pnpm --filter @xuemint/ui dev",
+    "dev:app": "pnpm --filter @xuemint/desktop dev",
     "test": "vitest run",
     "test:render": "node scripts/test-render.mjs",
-    "test:e2e": "pnpm --filter @mintdit/ui test:e2e"
+    "test:e2e": "pnpm --filter @xuemint/ui test:e2e"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

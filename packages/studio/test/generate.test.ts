@@ -72,7 +72,7 @@ async function taskEvents(taskId: string): Promise<any[]> {
 }
 
 async function incomingFiles(): Promise<string[]> {
-  return readdir(join(target.root, 'trip', '.mintdit', 'incoming')).catch(() => []);
+  return readdir(join(target.root, 'trip', '.xuemint', 'incoming')).catch(() => []);
 }
 
 describe('generated voice-over', () => {

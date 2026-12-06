@@ -3,8 +3,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError, type Asset } from '@mintdit/schema';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError, type Asset } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertContainedPath } from './net/guard.js';
 import { contentType, parseRange } from './media/serve.js';
@@ -46,7 +46,7 @@ export async function readLibrary(filter: LibraryFilter = {}): Promise<LibraryIt
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new MintditError('IO_FAILED', 'The free library catalog is not valid JSON.');
+    throw new XuemintError('IO_FAILED', 'The free library catalog is not valid JSON.');
   }
   const catalog = LibraryCatalogSchema.parse(parsed);
   const q = filter.q?.trim().toLowerCase() ?? '';
@@ -61,7 +61,7 @@ export async function readLibrary(filter: LibraryFilter = {}): Promise<LibraryIt
 export async function findLibraryItem(id: string): Promise<LibraryItem> {
   const items = await readLibrary();
   const item = items.find((candidate) => candidate.id === id);
-  if (item === undefined) throw new MintditError('INVALID_ARGS', 'No free-library item has that id.', { id });
+  if (item === undefined) throw new XuemintError('INVALID_ARGS', 'No free-library item has that id.', { id });
   return item;
 }
 

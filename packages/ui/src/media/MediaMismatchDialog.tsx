@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Asset, Project } from '@mintdit/schema';
+import type { Asset, Project } from '@xuemint/schema';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
 import { mediaFitLabel, mismatchCopy, projectFitLabel } from './media-fit.js';
@@ -32,7 +32,7 @@ export function MediaMismatchDialog({
     <div className="scrim">
       <div className="dialog media-fit" role="dialog" aria-modal="true" aria-labelledby="media-fit-title" aria-describedby="media-fit-copy">
         <header className="media-fit__head">
-          <h2 className="media-fit__title" id="media-fit-title">Mintdit Studio</h2>
+          <h2 className="media-fit__title" id="media-fit-title">Xuemint Studio</h2>
           <button
             type="button"
             className="icon-button media-fit__close"

@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ProjectStore } from '@mintdit/core';
-import { MintditError, serializeProject, parseProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { XuemintError, serializeProject, parseProject } from '@xuemint/schema';
 import { PluginHost, type PluginProjectBridge } from '../src/index.js';
 
 const stubProbe = async () => ({ kind: 'video' as const, duration: 1, width: 320, height: 180 });
@@ -84,8 +84,8 @@ let bridge: PluginProjectBridge;
 let markStarted: (() => void) | undefined;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit plugins '));
-  sourceDir = await mkdtemp(join(tmpdir(), 'mintdit plugin source '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint plugins '));
+  sourceDir = await mkdtemp(join(tmpdir(), 'xuemint plugin source '));
   projectDir = join(root, 'film');
   await mkdir(join(projectDir, 'assets'), { recursive: true });
   await writeFile(
@@ -214,12 +214,12 @@ describe('the plugin host', () => {
     await host.install(sourceDir);
     await host.remove('demo.tools');
     expect(await host.list()).toEqual([]);
-    await expect(readFile(join(root, '.mintdit', 'plugins', 'demo.tools', 'plugin.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(join(root, '.xuemint', 'plugins', 'demo.tools', 'plugin.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('surfaces a broken installed plugin without hiding the others', async () => {
     await host.install(sourceDir, { enable: true, granted: ['project.read', 'project.write', 'network', 'notifications'] });
-    await writeFile(join(root, '.mintdit', 'plugins', 'demo.tools', 'plugin.json'), '{ not json');
+    await writeFile(join(root, '.xuemint', 'plugins', 'demo.tools', 'plugin.json'), '{ not json');
     const [listing] = await host.list();
     expect(listing?.status).toBe('broken');
     expect(listing?.name).toBe('demo.tools');
@@ -227,6 +227,6 @@ describe('the plugin host', () => {
 
   it('rejects a manifest that points outside its folder', async () => {
     await writePlugin(sourceDir, { ...manifest, main: '../escape.mjs' });
-    await expect(host.install(sourceDir)).rejects.toBeInstanceOf(MintditError);
+    await expect(host.install(sourceDir)).rejects.toBeInstanceOf(XuemintError);
   });
 });

@@ -1,6 +1,6 @@
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 
-const BASE = 'application/x-mintdit-asset';
+const BASE = 'application/x-xuemint-asset';
 export const ASSET_DRAG_VIDEO = `${BASE}+video`;
 export const ASSET_DRAG_AUDIO = `${BASE}+audio`;
 export const ASSET_DRAG_TEXT = 'text/plain';
@@ -20,5 +20,5 @@ export function draggedAssetId(data: Pick<DataTransfer, 'getData'>): string | nu
   const custom = data.getData(ASSET_DRAG_VIDEO) || data.getData(ASSET_DRAG_AUDIO);
   if (custom !== '') return custom;
   const text = data.getData(ASSET_DRAG_TEXT);
-  return text.startsWith('mintdit:') ? text.slice('mintdit:'.length) : null;
+  return text.startsWith('xuemint:') ? text.slice('xuemint:'.length) : null;
 }

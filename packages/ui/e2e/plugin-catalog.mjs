@@ -1,11 +1,11 @@
 import { Buffer } from 'node:buffer';
 
 export const COMMIT = '1f0c5eaa6b7d48f19a2c3d4e5f60718293a4b5c6';
-export const REPOSITORY = 'Rehan-nawroz/mintdit-plugins';
-export const PLUGIN_ID = 'mintdit.title-case';
+export const REPOSITORY = 'Rehan-nawroz/xuemint-plugins';
+export const PLUGIN_ID = 'xuemint.title-case';
 export const PLUGIN_NAME = 'Title Case';
 
-const ROOT = `mintdit-plugins-${COMMIT}`;
+const ROOT = `xuemint-plugins-${COMMIT}`;
 
 const CATALOG = {
   schemaVersion: 1,
@@ -15,7 +15,7 @@ const CATALOG = {
       name: PLUGIN_NAME,
       version: '1.0.0',
       description: 'Suggests a consistent title for the open film.',
-      publisher: { name: 'Mintdit', github: 'Rehan-nawroz' },
+      publisher: { name: 'Xuemint', github: 'Rehan-nawroz' },
       license: 'MIT',
       licensePath: `plugins/${PLUGIN_ID}/LICENSE`,
       category: 'text',
@@ -33,7 +33,7 @@ const MANIFEST = {
   name: PLUGIN_NAME,
   version: '1.0.0',
   description: 'Suggests a consistent title for the open film.',
-  author: { name: 'Mintdit' },
+  author: { name: 'Xuemint' },
   license: 'MIT',
   category: 'text',
   main: 'index.mjs',
@@ -95,7 +95,7 @@ const README = [
 const LICENSE = [
   'MIT License',
   '',
-  'Copyright (c) 2026 Mintdit',
+  'Copyright (c) 2026 Xuemint',
   '',
   'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software.',
   '',
@@ -194,7 +194,7 @@ export function pluginCatalogFetch(input) {
       return Promise.resolve(json({
         default_branch: 'main',
         html_url: `https://github.com/${REPOSITORY}`,
-        description: 'Official plugins for Mintdit Studio.',
+        description: 'Official plugins for Xuemint Studio.',
         license: { spdx_id: 'MIT' },
       }));
     }

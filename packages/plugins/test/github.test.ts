@@ -10,7 +10,7 @@ function json(value: unknown, status = 200, headers: Record<string, string> = {}
 function repositoryJson(): Record<string, unknown> {
   return {
     default_branch: 'main',
-    html_url: 'https://github.com/Rehan-nawroz/mintdit-plugins',
+    html_url: 'https://github.com/Rehan-nawroz/xuemint-plugins',
     description: 'Official plugins',
     license: { spdx_id: 'MIT' },
   };
@@ -57,19 +57,19 @@ describe('the GitHub client', () => {
         return calls.length === 1 ? json(repositoryJson()) : json(commitJson());
       },
     });
-    await expect(client.repository({ owner: 'Rehan-nawroz', repo: 'mintdit-plugins' })).resolves.toEqual({
+    await expect(client.repository({ owner: 'Rehan-nawroz', repo: 'xuemint-plugins' })).resolves.toEqual({
       owner: 'Rehan-nawroz',
-      repo: 'mintdit-plugins',
+      repo: 'xuemint-plugins',
       defaultBranch: 'main',
       commit,
       commitDate: '2026-01-02T03:04:05Z',
-      htmlUrl: 'https://github.com/Rehan-nawroz/mintdit-plugins',
+      htmlUrl: 'https://github.com/Rehan-nawroz/xuemint-plugins',
       description: 'Official plugins',
       license: 'MIT',
     });
     expect(calls).toEqual([
-      'https://api.github.com/repos/Rehan-nawroz/mintdit-plugins',
-      'https://api.github.com/repos/Rehan-nawroz/mintdit-plugins/commits/main',
+      'https://api.github.com/repos/Rehan-nawroz/xuemint-plugins',
+      'https://api.github.com/repos/Rehan-nawroz/xuemint-plugins/commits/main',
     ]);
   });
 

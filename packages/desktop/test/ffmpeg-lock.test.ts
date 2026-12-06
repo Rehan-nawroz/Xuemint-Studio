@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { bundleFor, verifyBundle, type FfmpegLockDocument } from '@mintdit/render';
+import { bundleFor, verifyBundle, type FfmpegLockDocument } from '@xuemint/render';
 import { prepareBundledFfmpeg } from '../src/ffmpeg.js';
 
 const lockFile = fileURLToPath(new URL('../ffmpeg.lock.json', import.meta.url));
@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 async function temp(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'mintdit-lock-'));
+  const dir = await mkdtemp(join(tmpdir(), 'xuemint-lock-'));
   dirs.push(dir);
   return dir;
 }
@@ -77,8 +77,8 @@ describe('prepareBundledFfmpeg', () => {
     const env: NodeJS.ProcessEnv = {};
     const prepared = await prepareBundledFfmpeg(resources, 'linux', 'x64', env);
     expect(prepared.ffmpeg).toBe(join(resources, 'ffmpeg', 'bin', 'ffmpeg'));
-    expect(env.MINTDIT_FFMPEG).toBe(prepared.ffmpeg);
-    expect(env.MINTDIT_FFPROBE).toBe(prepared.ffprobe);
+    expect(env.XUEMINT_FFMPEG).toBe(prepared.ffmpeg);
+    expect(env.XUEMINT_FFPROBE).toBe(prepared.ffprobe);
   });
 
   it('refuses a packaged app without a lock', async () => {

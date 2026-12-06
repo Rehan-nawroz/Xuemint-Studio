@@ -59,7 +59,7 @@ function fake(snapshot: BrowserSnapshot): Fake {
 }
 
 afterEach(() => {
-  delete window.mintdit;
+  delete window.xuemint;
 });
 
 const oneTab: BrowserSnapshot = {
@@ -91,7 +91,7 @@ const oneTab: BrowserSnapshot = {
 
 it('restores tabs, navigates and switches between them', async () => {
   const fakeBridge = fake(oneTab);
-  window.mintdit = { browser: fakeBridge.bridge, openExternal: vi.fn() };
+  window.xuemint = { browser: fakeBridge.bridge, openExternal: vi.fn() };
   const client = { post: vi.fn(async () => undefined) } as unknown as StudioApi;
   render(<BrowserPanel dir="trip" client={client} />);
 
@@ -122,7 +122,7 @@ it('restores tabs, navigates and switches between them', async () => {
 
 it('opens a blank tab when the desktop has none', async () => {
   const fakeBridge = fake({ tabs: [], activeTabId: null, visible: false });
-  window.mintdit = { browser: fakeBridge.bridge, openExternal: vi.fn() };
+  window.xuemint = { browser: fakeBridge.bridge, openExternal: vi.fn() };
   render(<BrowserPanel dir="trip" client={{ post: vi.fn() } as unknown as StudioApi} />);
   await waitFor(() => expect(fakeBridge.calls.create).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('Start a reference tab')).toBeInTheDocument();
@@ -130,7 +130,7 @@ it('opens a blank tab when the desktop has none', async () => {
 
 it('saves a page and its screenshot to Canvas', async () => {
   const fakeBridge = fake(oneTab);
-  window.mintdit = { browser: fakeBridge.bridge, openExternal: vi.fn() };
+  window.xuemint = { browser: fakeBridge.bridge, openExternal: vi.fn() };
   const post = vi.fn(async () => undefined);
   render(<BrowserPanel dir="trip" client={{ post } as unknown as StudioApi} />);
 
@@ -151,7 +151,7 @@ it('saves a page and its screenshot to Canvas', async () => {
 it('still saves the link when a screenshot cannot be captured', async () => {
   const fakeBridge = fake(oneTab);
   fakeBridge.calls.capture.mockRejectedValueOnce(new Error('Page is not ready'));
-  window.mintdit = { browser: fakeBridge.bridge, openExternal: vi.fn() };
+  window.xuemint = { browser: fakeBridge.bridge, openExternal: vi.fn() };
   const post = vi.fn(async () => undefined);
   render(<BrowserPanel dir="trip" client={{ post } as unknown as StudioApi} />);
 

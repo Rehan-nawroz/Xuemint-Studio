@@ -260,13 +260,13 @@ describe('compile', () => {
   it('turns captions into one ASS file and a subtitles filter', () => {
     const c = compile(captionedProject, { projectDir: 'C:/p' });
     expect(c.ass).toContain('Dialogue: 0,0:00:01.00,0:00:03.50,T0,,0,0,0,,Hello');
-    expect(c.filterComplex).toContain("subtitles='C\\:/p/.mintdit/captions.ass'[vsub]");
+    expect(c.filterComplex).toContain("subtitles='C\\:/p/.xuemint/captions.ass'[vsub]");
     expect(c.filterComplex).toContain('[vsub]null[vout]');
   });
 
   it('escapes a Windows project path for the subtitles filter', () => {
     expect(compile(captionedProject, { projectDir: 'C:\\Users\\Rana\\مشروعي' }).filterComplex).toContain(
-      "subtitles='C\\:/Users/Rana/مشروعي/.mintdit/captions.ass'",
+      "subtitles='C\\:/Users/Rana/مشروعي/.xuemint/captions.ass'",
     );
   });
 

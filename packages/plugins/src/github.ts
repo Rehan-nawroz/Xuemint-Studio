@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
@@ -32,7 +32,7 @@ export type GithubRepository = {
 };
 
 function invalid(message: string): never {
-  throw new MintditError('PLUGIN_INVALID', message, {});
+  throw new XuemintError('PLUGIN_INVALID', message, {});
 }
 
 function safeRepoPath(path: string, label = 'path'): string {
@@ -92,7 +92,7 @@ function encodePath(path: string): string {
 
 function assertAllowed(url: URL): void {
   if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname)) {
-    throw new MintditError('PLUGIN_REMOTE', 'GitHub redirected to a host this Studio does not fetch from.', { host: url.hostname });
+    throw new XuemintError('PLUGIN_REMOTE', 'GitHub redirected to a host this Studio does not fetch from.', { host: url.hostname });
   }
 }
 
@@ -126,48 +126,48 @@ export class GithubClient {
           signal: AbortSignal.timeout(this.timeoutMs),
           headers: {
             accept: options.accept ?? 'application/vnd.github+json',
-            'user-agent': 'mintdit-studio',
+            'user-agent': 'xuemint-studio',
           },
         });
       } catch (error) {
-        throw new MintditError('PLUGIN_REMOTE', `GitHub could not be reached: ${messageOf(error)}`, { host: current.hostname });
+        throw new XuemintError('PLUGIN_REMOTE', `GitHub could not be reached: ${messageOf(error)}`, { host: current.hostname });
       }
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
-        if (location === null) throw new MintditError('PLUGIN_REMOTE', 'GitHub returned an empty redirect.', {});
+        if (location === null) throw new XuemintError('PLUGIN_REMOTE', 'GitHub returned an empty redirect.', {});
         current = new URL(location, current);
         assertAllowed(current);
         continue;
       }
       if (response.status === 404) {
-        throw new MintditError('PLUGIN_NOT_FOUND', options.notFound ?? 'The GitHub repository or file could not be found.', { url: current.toString() });
+        throw new XuemintError('PLUGIN_NOT_FOUND', options.notFound ?? 'The GitHub repository or file could not be found.', { url: current.toString() });
       }
       if (response.status === 401 || response.status === 403 || response.status === 429) {
         const remaining = response.headers.get('x-ratelimit-remaining');
         if (response.status !== 401 && remaining !== '0') {
-          throw new MintditError('PLUGIN_REMOTE', 'GitHub refused the request. The repository may be private.', { status: response.status });
+          throw new XuemintError('PLUGIN_REMOTE', 'GitHub refused the request. The repository may be private.', { status: response.status });
         }
-        throw new MintditError('PLUGIN_REMOTE', 'GitHub rate-limited this request. Try again later.', {
+        throw new XuemintError('PLUGIN_REMOTE', 'GitHub rate-limited this request. Try again later.', {
           status: response.status,
           reset: response.headers.get('x-ratelimit-reset'),
         });
       }
       if (!response.ok) {
-        throw new MintditError('PLUGIN_REMOTE', `GitHub returned HTTP ${String(response.status)}.`, { status: response.status });
+        throw new XuemintError('PLUGIN_REMOTE', `GitHub returned HTTP ${String(response.status)}.`, { status: response.status });
       }
       let bytes: Buffer;
       try {
         bytes = Buffer.from(await response.arrayBuffer());
       } catch (error) {
-        throw new MintditError('PLUGIN_REMOTE', `The GitHub response could not be read: ${messageOf(error)}`, {});
+        throw new XuemintError('PLUGIN_REMOTE', `The GitHub response could not be read: ${messageOf(error)}`, {});
       }
       const maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
       if (bytes.byteLength > maxBytes) {
-        throw new MintditError('PLUGIN_LIMIT', `The GitHub response is larger than ${String(Math.round(maxBytes / 1024))} KB.`, { maxBytes });
+        throw new XuemintError('PLUGIN_LIMIT', `The GitHub response is larger than ${String(Math.round(maxBytes / 1024))} KB.`, { maxBytes });
       }
       return { bytes, contentType: response.headers.get('content-type') ?? 'application/octet-stream', url: current };
     }
-    throw new MintditError('PLUGIN_REMOTE', 'GitHub redirected too many times.', {});
+    throw new XuemintError('PLUGIN_REMOTE', 'GitHub redirected too many times.', {});
   }
 
   private async json<T>(url: string, notFound?: string): Promise<T> {
@@ -175,7 +175,7 @@ export class GithubClient {
     try {
       return JSON.parse(response.bytes.toString('utf8')) as T;
     } catch {
-      throw new MintditError('PLUGIN_REMOTE', 'GitHub returned a response that was not JSON.', { url: response.url.toString() });
+      throw new XuemintError('PLUGIN_REMOTE', 'GitHub returned a response that was not JSON.', { url: response.url.toString() });
     }
   }
 
@@ -184,7 +184,7 @@ export class GithubClient {
     const repo = await this.json<Record<string, unknown>>(prefix, 'The GitHub repository could not be found. It may be private.');
     const defaultBranch = typeof repo.default_branch === 'string' ? repo.default_branch : undefined;
     if (defaultBranch === undefined || !SIMPLE_REF.test(defaultBranch)) {
-      throw new MintditError('PLUGIN_REMOTE', 'GitHub did not report a branch for this repository.', {});
+      throw new XuemintError('PLUGIN_REMOTE', 'GitHub did not report a branch for this repository.', {});
     }
     const ref = target.ref ?? defaultBranch;
     const commitResponse = await this.json<Record<string, unknown>>(
@@ -193,7 +193,7 @@ export class GithubClient {
     );
     const sha = typeof commitResponse.sha === 'string' ? commitResponse.sha : undefined;
     if (sha === undefined || !/^[0-9a-f]{40}$/.test(sha)) {
-      throw new MintditError('PLUGIN_REMOTE', 'GitHub did not report a commit for this repository.', {});
+      throw new XuemintError('PLUGIN_REMOTE', 'GitHub did not report a commit for this repository.', {});
     }
     const commit = commitResponse.commit;
     const date =

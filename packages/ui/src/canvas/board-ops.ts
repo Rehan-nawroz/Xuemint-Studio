@@ -1,4 +1,4 @@
-import type { Board, BoardEdge, BoardNode } from '@mintdit/schema';
+import type { Board, BoardEdge, BoardNode } from '@xuemint/schema';
 
 export function addNode(board: Board, node: BoardNode): Board {
   return { ...board, nodes: [...board.nodes, node] };

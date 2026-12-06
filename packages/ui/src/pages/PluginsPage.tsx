@@ -33,7 +33,7 @@ export function PluginsPage({ client }: { client: StudioApi }) {
       label: 'Help',
       items: [
         { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
       ],
     },
   ];

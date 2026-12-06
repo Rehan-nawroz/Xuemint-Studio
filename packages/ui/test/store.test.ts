@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION, parseProject, type Project } from '@mintdit/schema';
+import { SCHEMA_VERSION, parseProject, type Project } from '@xuemint/schema';
 import { StudioError, type StudioApi } from '../src/api/client.js';
 import { createEditorStore } from '../src/store/editor.js';
 

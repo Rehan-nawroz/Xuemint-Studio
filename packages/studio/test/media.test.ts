@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { probeMedia } from '@mintdit/render';
+import { probeMedia } from '@xuemint/render';
 import { parseRange } from '../src/media/serve.js';
 import { peaks } from '../src/media/peaks.js';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
@@ -37,11 +37,11 @@ describe('media routes', () => {
   it('serves 206 for a range and 416 for one past the end', async () => {
     studio = await boot();
     await createProject(studio, 'Trip');
-    const video = join(await mkdtemp(join(tmpdir(), 'mintdit media ')), 'clip.mp4');
+    const video = join(await mkdtemp(join(tmpdir(), 'xuemint media ')), 'clip.mp4');
     await makeClip(video, 'video');
     const upload = await fetch(`${studio.studio.url}api/projects/trip/assets?name=clip.mp4`, {
       method: 'PUT',
-      headers: { cookie: studio.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/octet-stream' },
+      headers: { cookie: studio.cookie, 'x-xuemint-studio': '1', 'content-type': 'application/octet-stream' },
       body: await readFile(video),
     });
     expect(upload.status).toBe(201);
@@ -58,11 +58,11 @@ describe('media routes', () => {
   it('stays up when a player aborts a stream mid-body', async () => {
     studio = await boot();
     await createProject(studio, 'Trip');
-    const video = join(await mkdtemp(join(tmpdir(), 'mintdit media ')), 'clip.mp4');
+    const video = join(await mkdtemp(join(tmpdir(), 'xuemint media ')), 'clip.mp4');
     await makeClip(video, 'video');
     const upload = await fetch(`${studio.studio.url}api/projects/trip/assets?name=clip.mp4`, {
       method: 'PUT',
-      headers: { cookie: studio.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/octet-stream' },
+      headers: { cookie: studio.cookie, 'x-xuemint-studio': '1', 'content-type': 'application/octet-stream' },
       body: await readFile(video),
     });
     const id = ((await upload.json()) as { asset: { id: string } }).asset.id;
@@ -87,18 +87,18 @@ describe('media routes', () => {
   it('makes a 320 px thumbnail and a waveform', async () => {
     studio = await boot();
     await createProject(studio, 'Trip');
-    const video = join(await mkdtemp(join(tmpdir(), 'mintdit media ')), 'clip.mp4');
+    const video = join(await mkdtemp(join(tmpdir(), 'xuemint media ')), 'clip.mp4');
     await makeClip(video, 'video');
     const upload = await fetch(`${studio.studio.url}api/projects/trip/assets?name=clip.mp4`, {
       method: 'PUT',
-      headers: { cookie: studio.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/octet-stream' },
+      headers: { cookie: studio.cookie, 'x-xuemint-studio': '1', 'content-type': 'application/octet-stream' },
       body: await readFile(video),
     });
     const id = ((await upload.json()) as { asset: { id: string } }).asset.id;
     const thumb = await call(studio, 'GET', `api/projects/trip/assets/${id}/thumb`);
     expect(thumb.status).toBe(200);
     expect(thumb.headers.get('content-type')).toBe('image/jpeg');
-    const file = join(studio.root, 'trip', '.mintdit', `thumb-${id}.jpg`);
+    const file = join(studio.root, 'trip', '.xuemint', `thumb-${id}.jpg`);
     expect((await probeMedia(file)).width).toBe(320);
     const wave = await call(studio, 'GET', `api/projects/trip/assets/${id}/peaks?buckets=16`);
     expect(wave.status).toBe(200);

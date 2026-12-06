@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseProject, type Project } from '@mintdit/schema';
+import { parseProject, type Project } from '@xuemint/schema';
 import { captionedProject } from './fixtures.js';
 import { exportContactSheet, exportStill, probeMedia, renderProject, resolveFfmpeg, type FfmpegPaths, type RenderProgress } from '../src/index.js';
 
@@ -65,7 +65,7 @@ const progress: RenderProgress[] = [];
 
 beforeAll(async () => {
   paths = await resolveFfmpeg();
-  dir = await mkdtemp(join(tmpdir(), 'mintdit render مشروعي '));
+  dir = await mkdtemp(join(tmpdir(), 'xuemint render مشروعي '));
   const assets = join(dir, 'assets');
   await mkdir(assets, { recursive: true });
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(assets, 'ast_red.mp4')]);
@@ -307,11 +307,11 @@ describe('renderProject', () => {
   });
 
   it('removes the caption document it wrote', async () => {
-    expect(await fileExists(join(dir, '.mintdit', 'captions.ass'))).toBe(false);
+    expect(await fileExists(join(dir, '.xuemint', 'captions.ass'))).toBe(false);
   });
 
   it('names the missing ffmpeg instead of spawning it', async () => {
-    await expect(resolveFfmpeg({ MINTDIT_FFMPEG: 'C:/nope/ffmpeg.exe' })).rejects.toMatchObject({ code: 'FFMPEG_MISSING' });
+    await expect(resolveFfmpeg({ XUEMINT_FFMPEG: 'C:/nope/ffmpeg.exe' })).rejects.toMatchObject({ code: 'FFMPEG_MISSING' });
   });
 
   it('probes a video, an image and a tone', async () => {
@@ -385,7 +385,7 @@ describe('renderProject', () => {
       code: 'ASSET_UNREADABLE',
     });
     expect(await fileExists(join(dir, 'bad.mp4'))).toBe(false);
-    expect(await fileExists(join(dir, '.mintdit', 'captions.ass'))).toBe(false);
+    expect(await fileExists(join(dir, '.xuemint', 'captions.ass'))).toBe(false);
   });
 
 });

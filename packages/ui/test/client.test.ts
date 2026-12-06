@@ -29,7 +29,7 @@ describe('StudioClient', () => {
     const call = calls[0]!;
     expect(call.url).toBe('api/projects');
     expect(call.init.credentials).toBe('same-origin');
-    expect((call.init.headers as Record<string, string>)['x-mintdit-studio']).toBe('1');
+    expect((call.init.headers as Record<string, string>)['x-xuemint-studio']).toBe('1');
     expect(JSON.parse(String(call.init.body))).toEqual({ name: 'Trip' });
   });
 
@@ -39,7 +39,7 @@ describe('StudioClient', () => {
     await client.get('api/projects');
     const call = calls[0]!;
     expect(call.init.method).toBe('GET');
-    expect((call.init.headers as Record<string, string>)['x-mintdit-studio']).toBeUndefined();
+    expect((call.init.headers as Record<string, string>)['x-xuemint-studio']).toBeUndefined();
     expect(call.init.body).toBeUndefined();
   });
 

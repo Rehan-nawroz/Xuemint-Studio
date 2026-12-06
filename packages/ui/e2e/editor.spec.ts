@@ -17,7 +17,7 @@ test('keeps a long timeline inside the window', async ({ page }) => {
   const created = await page.evaluate(async () => {
     const res = await fetch('api/projects', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({ name: 'Long reel', width: 1080, height: 1920, fps: 30 }),
     });
     return (await res.json()) as { project: { dir: string } };
@@ -26,7 +26,7 @@ test('keeps a long timeline inside the window', async ({ page }) => {
   const status = await page.evaluate(async (target) => {
     const res = await fetch(`api/projects/${target}/ops`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({
         ops: [
           { op: 'track.add', args: { id: 'trk_long', kind: 'caption' } },
@@ -75,7 +75,7 @@ test('asks how dragged media should fit the project', async ({ page }) => {
   await expect(card).toHaveCount(1);
   const row = page.locator('.timeline__row').first();
   const clips = page.getByTestId(/^clip-/);
-  const fit = page.getByRole('dialog', { name: 'Mintdit Studio' });
+  const fit = page.getByRole('dialog', { name: 'Xuemint Studio' });
 
   await card.dragTo(row, { targetPosition: { x: 400, y: 28 } });
   await expect(fit).toBeVisible();
@@ -111,7 +111,7 @@ test('moves a caption by dragging it in the preview', async ({ page }) => {
   const created = await page.evaluate(async () => {
     const res = await fetch('api/projects', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({ name: 'Caption drag', width: 1280, height: 720, fps: 30 }),
     });
     return (await res.json()) as { project: { dir: string } };
@@ -120,7 +120,7 @@ test('moves a caption by dragging it in the preview', async ({ page }) => {
   const status = await page.evaluate(async (target) => {
     const res = await fetch(`api/projects/${target}/ops`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({
         ops: [
           { op: 'track.add', args: { id: 'trk_caption', kind: 'caption' } },
@@ -231,7 +231,7 @@ test('imports, edits and renders a film', async ({ page }) => {
   await page.getByTestId('media-input').setInputFiles(TONE);
   await expect(page.getByTestId('asset-card')).toHaveCount(1);
   await page.getByRole('button', { name: /add .* to timeline/i }).click();
-  const fit = page.getByRole('dialog', { name: 'Mintdit Studio' });
+  const fit = page.getByRole('dialog', { name: 'Xuemint Studio' });
   await expect(fit).toBeVisible();
   await fit.getByRole('button', { name: /1080 × 1920 · 25 fps/ }).click();
   const clips = page.getByTestId(/^clip-/);

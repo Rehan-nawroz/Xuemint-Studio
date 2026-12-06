@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import {
   AcpAgentConfigSchema,
   ProviderConfigSchema,
@@ -10,7 +10,7 @@ import {
   saveSettings,
   type ProviderConfig,
   type Settings,
-} from '@mintdit/agent';
+} from '@xuemint/agent';
 import { z } from 'zod';
 import { sendJson } from '../body.js';
 
@@ -34,8 +34,8 @@ const SETTINGS_BODY = z
   })
   .strict();
 
-function invalid(error: z.ZodError): MintditError {
-  return new MintditError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
+function invalid(error: z.ZodError): XuemintError {
+  return new XuemintError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
 }
 
 export type ProviderView = Pick<ProviderConfig, 'id' | 'label' | 'kind' | 'baseUrl' | 'model' | 'imageModel'> & {
@@ -55,7 +55,7 @@ function mask(provider: ProviderConfig, hasSecret: boolean): ProviderView {
 }
 
 function paths(root: string): { settings: string; secrets: string } {
-  return { settings: join(root, '.mintdit', 'settings.json'), secrets: join(root, '.mintdit', 'secrets.json') };
+  return { settings: join(root, '.xuemint', 'settings.json'), secrets: join(root, '.xuemint', 'secrets.json') };
 }
 
 async function view(settings: Settings, secrets: ReturnType<typeof fileSecrets>): Promise<ProviderView[]> {
@@ -107,11 +107,11 @@ export async function listProviderModels(root: string, id: string, res: ServerRe
   const settings = await loadSettings(settingsPath);
   const provider = settings.providers.find((candidate) => candidate.id === id);
   if (provider === undefined) {
-    throw new MintditError('PROVIDER_MISSING', `No provider is configured as ${id}.`, { providerId: id });
+    throw new XuemintError('PROVIDER_MISSING', `No provider is configured as ${id}.`, { providerId: id });
   }
   const apiKey = await fileSecrets(secretsPath).get(provider.secretRef);
   if (apiKey === undefined || apiKey === '') {
-    throw new MintditError('PROVIDER_ERROR', `The key for ${provider.label} is missing. Add it in Settings.`, {
+    throw new XuemintError('PROVIDER_ERROR', `The key for ${provider.label} is missing. Add it in Settings.`, {
       providerId: provider.id,
     });
   }
@@ -123,7 +123,7 @@ export async function deleteProvider(root: string, id: string, res: ServerRespon
   const { settings: settingsPath, secrets: secretsPath } = paths(root);
   const settings = await loadSettings(settingsPath);
   const removed = settings.providers.find((provider) => provider.id === id);
-  if (removed === undefined) throw new MintditError('PROJECT_NOT_FOUND', 'That provider is not configured.', { id });
+  if (removed === undefined) throw new XuemintError('PROJECT_NOT_FOUND', 'That provider is not configured.', { id });
   const providers = settings.providers.filter((provider) => provider.id !== id);
   const next: Settings = { ...settings, providers, ...(settings.defaultProvider === id ? {} : {}) };
   if (settings.defaultProvider === id) delete next.defaultProvider;

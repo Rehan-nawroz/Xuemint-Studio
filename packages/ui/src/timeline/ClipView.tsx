@@ -1,4 +1,4 @@
-import type { Clip, Track } from '@mintdit/schema';
+import type { Clip, Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import type { ClipBox } from './model.js';

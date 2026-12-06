@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 async function temp(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'mintdit-ffmpeg-'));
+  const dir = await mkdtemp(join(tmpdir(), 'xuemint-ffmpeg-'));
   dirs.push(dir);
   return dir;
 }
@@ -36,8 +36,8 @@ describe('selectEncoder', () => {
   });
 
   it('honours an explicit development override and still requires it', () => {
-    expect(selectEncoder({ platform: 'win32', available: ['libx264', 'h264_mf'] }, { MINTDIT_ENCODER: 'libx264' }).encoder).toBe('libx264');
-    expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf'] }, { MINTDIT_ENCODER: 'libx264' }))
+    expect(selectEncoder({ platform: 'win32', available: ['libx264', 'h264_mf'] }, { XUEMINT_ENCODER: 'libx264' }).encoder).toBe('libx264');
+    expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf'] }, { XUEMINT_ENCODER: 'libx264' }))
       .toThrowError(expect.objectContaining({ code: 'ENCODER_MISSING' }));
   });
 

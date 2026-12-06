@@ -1,9 +1,9 @@
 import { realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MintditError } from '@mintdit/schema';
-import type { OpInvocation } from '@mintdit/core';
-import type { Project } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
+import type { OpInvocation } from '@xuemint/core';
+import type { Project } from '@xuemint/schema';
 import type {
   PluginActionContext,
   PluginApi,
@@ -218,7 +218,7 @@ export class PluginHost {
 
   private assertIdle(id: string): void {
     if ((this.active.get(id) ?? 0) > 0) {
-      throw new MintditError('PLUGIN_CONFLICT', 'This plugin is busy. Wait for its action to finish and try again.', { id });
+      throw new XuemintError('PLUGIN_CONFLICT', 'This plugin is busy. Wait for its action to finish and try again.', { id });
     }
   }
 
@@ -250,35 +250,35 @@ export class PluginHost {
     const registry = await readRegistry(this.root);
     const entry = registry.plugins.find((candidate) => candidate.id === request.id);
     if (entry === undefined) {
-      throw new MintditError('PLUGIN_NOT_FOUND', `No plugin is installed with the id "${request.id}".`, { id: request.id });
+      throw new XuemintError('PLUGIN_NOT_FOUND', `No plugin is installed with the id "${request.id}".`, { id: request.id });
     }
     const manifest = await this.manifestFor(entry);
     const action = manifest.actions.find((candidate) => candidate.id === request.action);
     if (action === undefined) {
-      throw new MintditError('PLUGIN_NOT_FOUND', `${manifest.name} has no action named "${request.action}".`, {
+      throw new XuemintError('PLUGIN_NOT_FOUND', `${manifest.name} has no action named "${request.action}".`, {
         id: request.id,
         action: request.action,
       });
     }
     if (!entry.enabled) {
-      throw new MintditError('PLUGIN_DISABLED', `${manifest.name} is disabled. Enable it before running its actions.`, { id: request.id });
+      throw new XuemintError('PLUGIN_DISABLED', `${manifest.name} is disabled. Enable it before running its actions.`, { id: request.id });
     }
     const missing = [...new Set([...manifest.permissions, ...action.permissions])].filter((permission) => !entry.granted.includes(permission));
     if (missing.length > 0) {
-      throw new MintditError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} is missing approval for: ${missing.join(', ')}.`, {
+      throw new XuemintError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} is missing approval for: ${missing.join(', ')}.`, {
         id: request.id,
         missing,
       });
     }
     if (needsConfirmation(action) && request.confirm !== true) {
-      throw new MintditError('PLUGIN_CONFIRMATION_REQUIRED', `${manifest.name} needs confirmation before spending or sending.`, {
+      throw new XuemintError('PLUGIN_CONFIRMATION_REQUIRED', `${manifest.name} needs confirmation before spending or sending.`, {
         id: request.id,
         action: request.action,
         effects: action.effects,
       });
     }
     if (action.scope === 'project' && request.project === undefined) {
-      throw new MintditError('INVALID_ARGS', `${manifest.name} needs an open project for "${action.id}".`, {
+      throw new XuemintError('INVALID_ARGS', `${manifest.name} needs an open project for "${action.id}".`, {
         id: request.id,
         action: request.action,
       });
@@ -298,7 +298,7 @@ export class PluginHost {
         const info = await stat(main);
         signature = `${manifest.version}:${info.size}:${info.mtimeMs}`;
       } catch {
-        throw new MintditError('PLUGIN_INVALID', `${manifest.name} has no entry at ${manifest.main}.`, { id: manifest.id, path: main });
+        throw new XuemintError('PLUGIN_INVALID', `${manifest.name} has no entry at ${manifest.main}.`, { id: manifest.id, path: main });
       }
   
       const controller = new AbortController();
@@ -311,7 +311,7 @@ export class PluginHost {
   
       const assertAlive = (): void => {
         if (!closed && !controller.signal.aborted) return;
-        throw new MintditError('PLUGIN_ACTION_FAILED', `${manifest.name} took too long or was closed.`, {
+        throw new XuemintError('PLUGIN_ACTION_FAILED', `${manifest.name} took too long or was closed.`, {
           id: manifest.id,
           action: action.id,
           timeout: true,
@@ -319,7 +319,7 @@ export class PluginHost {
       };
       const require = (permission: PluginPermission): void => {
         if (granted.has(permission)) return;
-        throw new MintditError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} has no approval for "${permission}".`, {
+        throw new XuemintError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} has no approval for "${permission}".`, {
           id: manifest.id,
           permission,
         });
@@ -344,13 +344,13 @@ export class PluginHost {
         read: () => {
           require('project.read');
           assertAlive();
-          if (project === undefined) throw new MintditError('INVALID_ARGS', `${manifest.name} has no open project.`, { id: manifest.id });
+          if (project === undefined) throw new XuemintError('INVALID_ARGS', `${manifest.name} has no open project.`, { id: manifest.id });
           return project.read();
         },
         apply: async (ops, options = {}) => {
           require('project.write');
           assertAlive();
-          if (project === undefined) throw new MintditError('INVALID_ARGS', `${manifest.name} has no open project.`, { id: manifest.id });
+          if (project === undefined) throw new XuemintError('INVALID_ARGS', `${manifest.name} has no open project.`, { id: manifest.id });
           const next = await project.apply(ops, {
             baseRevision: options.baseRevision ?? request.baseRevision,
           });
@@ -376,13 +376,13 @@ export class PluginHost {
           try {
             url = new URL(raw);
           } catch {
-            throw new MintditError('INVALID_ARGS', `${manifest.name} tried to fetch a relative URL.`, { url: raw });
+            throw new XuemintError('INVALID_ARGS', `${manifest.name} tried to fetch a relative URL.`, { url: raw });
           }
           if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-            throw new MintditError('INVALID_ARGS', `${manifest.name} can only fetch http and https URLs.`, { url: raw });
+            throw new XuemintError('INVALID_ARGS', `${manifest.name} can only fetch http and https URLs.`, { url: raw });
           }
           if (!hostMatches(manifest, url.hostname)) {
-            throw new MintditError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} may not contact ${url.hostname}.`, {
+            throw new XuemintError('PLUGIN_PERMISSION_REQUIRED', `${manifest.name} may not contact ${url.hostname}.`, {
               id: manifest.id,
               host: url.hostname,
             });
@@ -412,7 +412,7 @@ export class PluginHost {
           timer = setTimeout(() => {
             closed = true;
             controller.abort();
-            reject(new MintditError('PLUGIN_ACTION_FAILED', `${manifest.name} did not finish within ${action.timeoutMs} ms.`, {
+            reject(new XuemintError('PLUGIN_ACTION_FAILED', `${manifest.name} did not finish within ${action.timeoutMs} ms.`, {
               id: manifest.id,
               action: action.id,
               timeout: true,
@@ -425,16 +425,16 @@ export class PluginHost {
         ]);
         const activate = module.activate ?? module.default;
         if (typeof activate !== 'function') {
-          throw new MintditError('PLUGIN_INVALID', `${manifest.name} does not export an activate function.`, { id: manifest.id });
+          throw new XuemintError('PLUGIN_INVALID', `${manifest.name} does not export an activate function.`, { id: manifest.id });
         }
         const activation = await Promise.race([Promise.resolve(activate(api)), timeout]);
         const candidate = record(activation) && 'handlers' in activation ? activation.handlers : activation;
         if (!record(candidate)) {
-          throw new MintditError('PLUGIN_INVALID', `${manifest.name} did not return a handler map.`, { id: manifest.id });
+          throw new XuemintError('PLUGIN_INVALID', `${manifest.name} did not return a handler map.`, { id: manifest.id });
         }
         const handler = candidate[action.handler];
         if (typeof handler !== 'function') {
-          throw new MintditError('PLUGIN_INVALID', `${manifest.name} has no handler named "${action.handler}".`, { id: manifest.id, action: action.id });
+          throw new XuemintError('PLUGIN_INVALID', `${manifest.name} has no handler named "${action.handler}".`, { id: manifest.id, action: action.id });
         }
   
         const data = await Promise.race([
@@ -445,16 +445,16 @@ export class PluginHost {
         try {
           encoded = JSON.stringify(data ?? null);
         } catch {
-          throw new MintditError('PLUGIN_ACTION_FAILED', `${manifest.name} returned a value that is not JSON.`, { id: manifest.id, action: action.id });
+          throw new XuemintError('PLUGIN_ACTION_FAILED', `${manifest.name} returned a value that is not JSON.`, { id: manifest.id, action: action.id });
         }
         if (encoded.length > 4 * 1024 * 1024) {
-          throw new MintditError('PLUGIN_LIMIT', `${manifest.name} returned more than 4 MB.`, { id: manifest.id, action: action.id });
+          throw new XuemintError('PLUGIN_LIMIT', `${manifest.name} returned more than 4 MB.`, { id: manifest.id, action: action.id });
         }
         if (project !== undefined) revision = project.read().revision;
         return { pluginId: manifest.id, actionId: action.id, data: JSON.parse(encoded) as unknown, revision };
       } catch (error) {
-        if (error instanceof MintditError) throw error;
-        throw new MintditError('PLUGIN_ACTION_FAILED', `${manifest.name} failed: ${messageOf(error)}`, {
+        if (error instanceof XuemintError) throw error;
+        throw new XuemintError('PLUGIN_ACTION_FAILED', `${manifest.name} failed: ${messageOf(error)}`, {
           id: manifest.id,
           action: action.id,
         });

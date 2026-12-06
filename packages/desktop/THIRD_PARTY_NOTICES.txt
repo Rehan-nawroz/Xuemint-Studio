@@ -2,14 +2,14 @@
 
 ## FFmpeg
 
-Mintdit Studio bundles an unmodified FFmpeg build licensed under the GNU Lesser
+Xuemint Studio bundles an unmodified FFmpeg build licensed under the GNU Lesser
 General Public License, version 2.1 or later. FFmpeg is a trademark of Fabrice
-Bellard, originator of the FFmpeg project. Mintdit is not endorsed by the FFmpeg
+Bellard, originator of the FFmpeg project. Xuemint is not endorsed by the FFmpeg
 project.
 
 The exact build, source URL, licence and SHA-256 digests are pinned in
 `packages/desktop/ffmpeg.lock.json`. Corresponding source and build scripts are
-available from the upstream URLs recorded there and from Mintdit's source
+available from the upstream URLs recorded there and from Xuemint's source
 distribution. The licence texts are copied beside the binaries under
 `resources/ffmpeg/<platform>/licenses/`.
 

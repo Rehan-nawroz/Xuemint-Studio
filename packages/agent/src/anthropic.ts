@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { parseSse } from './sse.js';
 import type { Message, ModelProvider, ProviderEvent, ToolCall, ToolSpec } from './types.js';
 
@@ -63,7 +63,7 @@ function wireTools(tools: ToolSpec[]): Block[] {
   return tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
 }
 
-function failure(status: number, body: string): MintditError {
+function failure(status: number, body: string): XuemintError {
   let detail = body.slice(0, 4096).trim();
   try {
     const parsed = JSON.parse(detail) as { error?: { message?: unknown } };
@@ -71,7 +71,7 @@ function failure(status: number, body: string): MintditError {
   } catch {
     // Plain text is already useful.
   }
-  return new MintditError('PROVIDER_ERROR', `The provider answered ${status}${detail === '' ? '' : `: ${detail}`}`, { status });
+  return new XuemintError('PROVIDER_ERROR', `The provider answered ${status}${detail === '' ? '' : `: ${detail}`}`, { status });
 }
 
 type Pending = { id: string; name: string; arguments: string };
@@ -104,7 +104,7 @@ export function anthropic(config: AnthropicConfig): ModelProvider {
       });
       if (!response.ok) throw failure(response.status, await response.text());
       if (response.body === null) {
-        throw new MintditError('PROVIDER_ERROR', 'The provider returned an empty stream.', { status: response.status });
+        throw new XuemintError('PROVIDER_ERROR', 'The provider returned an empty stream.', { status: response.status });
       }
 
       const pending = new Map<number, Pending>();
@@ -118,10 +118,10 @@ export function anthropic(config: AnthropicConfig): ModelProvider {
         try {
           chunk = JSON.parse(event.data);
         } catch {
-          throw new MintditError('PROVIDER_ERROR', 'The provider sent a stream chunk that is not JSON.', { status: response.status });
+          throw new XuemintError('PROVIDER_ERROR', 'The provider sent a stream chunk that is not JSON.', { status: response.status });
         }
         if (chunk?.type === 'error') {
-          throw new MintditError('PROVIDER_ERROR', String(chunk.error?.message ?? 'The provider reported an error.'), {
+          throw new XuemintError('PROVIDER_ERROR', String(chunk.error?.message ?? 'The provider reported an error.'), {
             status: response.status,
           });
         }

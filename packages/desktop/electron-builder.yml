@@ -1,13 +1,13 @@
-appId: studio.mintdit.app
-productName: Mintdit Studio
-copyright: Copyright © 2026 Mintdit
-artifactName: Mintdit-Studio-Setup-${version}-${arch}.${ext}
+appId: studio.xuemint.app
+productName: Xuemint Studio
+copyright: Copyright © 2026 Xuemint
+artifactName: Xuemint-Studio-Setup-${version}-${arch}.${ext}
 directories:
   output: release
   buildResources: build
 asar: true
 asarUnpack:
-  - node_modules/@mintdit/studio/library/**
+  - node_modules/@xuemint/studio/library/**
 npmRebuild: false
 files:
   - dist/**/*
@@ -35,7 +35,7 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
-  shortcutName: Mintdit Studio
+  shortcutName: Xuemint Studio
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
@@ -63,5 +63,5 @@ linux:
 publish:
   provider: github
   owner: Rehan-nawroz
-  repo: mintdit
+  repo: xuemint
   releaseType: release

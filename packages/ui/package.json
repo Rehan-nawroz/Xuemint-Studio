@@ -1,5 +1,5 @@
 {
-  "name": "@mintdit/ui",
+  "name": "@xuemint/ui",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,8 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@mintdit/core": "workspace:*",
-    "@mintdit/schema": "workspace:*",
+    "@xuemint/core": "workspace:*",
+    "@xuemint/schema": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",

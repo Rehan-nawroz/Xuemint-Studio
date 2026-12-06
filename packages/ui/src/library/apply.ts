@@ -1,4 +1,4 @@
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import {
   captionStyleOps as coreCaptionStyleOps,
   effectOps as coreEffectOps,
@@ -6,7 +6,7 @@ import {
   adjustmentOps as coreAdjustmentOps,
   templateOps as coreTemplateOps,
   textPresetOps as coreTextPresetOps,
-} from '@mintdit/core';
+} from '@xuemint/core';
 import type { Selection, Op } from '../store/editor.js';
 import type {
   CaptionPreset,
@@ -18,7 +18,7 @@ import type {
 
 /**
  * The panel turns a catalog pick into the same operations the agent sends. The builders live
- * in @mintdit/core; these wrappers only aim them at the current selection.
+ * in @xuemint/core; these wrappers only aim them at the current selection.
  */
 
 function clipIdOf(selection: Selection | null): string | undefined {
@@ -66,7 +66,7 @@ export function templateOps(project: Project, preset: TemplatePreset, playhead: 
 }
 
 /* Favorites live per section in local storage so a rebuild never loses the star. */
-const FAVORITES_KEY = 'mintdit.studio.library.favorites';
+const FAVORITES_KEY = 'xuemint.studio.library.favorites';
 
 export function readFavorites(section: string): string[] {
   try {

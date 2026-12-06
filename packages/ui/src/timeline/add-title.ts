@@ -1,5 +1,5 @@
-import type { Project } from '@mintdit/schema';
-import { titlePlacementOps, type TitlePlacement } from '@mintdit/core';
+import type { Project } from '@xuemint/schema';
+import { titlePlacementOps, type TitlePlacement } from '@xuemint/core';
 import type { Op } from '../store/editor.js';
 
 export type { TitlePlacement };

@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export type SpeechConfig = {
   baseUrl: string;
@@ -19,7 +19,7 @@ export type SpeechDeps = { fetch?: typeof fetch };
 
 export type SpeechAudio = { bytes: Uint8Array; mime: string };
 
-function failure(status: number, body: string): MintditError {
+function failure(status: number, body: string): XuemintError {
   let detail = body.slice(0, 4096).trim();
   try {
     const parsed = JSON.parse(detail) as { error?: { message?: unknown } | string };
@@ -31,7 +31,7 @@ function failure(status: number, body: string): MintditError {
   } catch {
     // Plain text is already the useful part of the message.
   }
-  return new MintditError(
+  return new XuemintError(
     'PROVIDER_ERROR',
     `The speech provider answered ${status}${detail === '' ? '' : `: ${detail}`}`,
     { status },
@@ -114,9 +114,9 @@ async function geminiSpeech(config: SpeechConfig, request: SpeechRequest): Promi
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
   } catch (error) {
-    if (error instanceof MintditError) throw error;
+    if (error instanceof XuemintError) throw error;
     if (request.signal?.aborted === true) throw error;
-    throw new MintditError(
+    throw new XuemintError(
       'PROVIDER_ERROR',
       `The speech provider could not be reached: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -129,17 +129,17 @@ async function geminiSpeech(config: SpeechConfig, request: SpeechRequest): Promi
   try {
     payload = JSON.parse(await response.text());
   } catch {
-    throw new MintditError('PROVIDER_ERROR', 'The speech provider answered with something that was not audio.', {});
+    throw new XuemintError('PROVIDER_ERROR', 'The speech provider answered with something that was not audio.', {});
   }
   const parts = payload.candidates?.[0]?.content?.parts ?? [];
   const inline = parts.map((part) => part.inlineData).find((data) => typeof data?.data === 'string');
   if (inline === undefined || typeof inline.data !== 'string') {
     const detail = typeof payload.error?.message === 'string' ? `: ${payload.error.message}` : '';
-    throw new MintditError('PROVIDER_ERROR', `The speech provider returned no audio${detail}`, {});
+    throw new XuemintError('PROVIDER_ERROR', `The speech provider returned no audio${detail}`, {});
   }
   const pcm = new Uint8Array(Buffer.from(inline.data, 'base64'));
   if (pcm.byteLength === 0) {
-    throw new MintditError('PROVIDER_ERROR', 'The speech provider returned an empty audio file.', {});
+    throw new XuemintError('PROVIDER_ERROR', 'The speech provider returned an empty audio file.', {});
   }
   const rate = typeof inline.mimeType === 'string' ? Number(/rate=(\d+)/.exec(inline.mimeType)?.[1]) : Number.NaN;
   return { bytes: wavFrom(pcm, Number.isFinite(rate) ? rate : 24000), mime: 'audio/wav' };
@@ -181,9 +181,9 @@ export async function synthesizeSpeech(
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
   } catch (error) {
-    if (error instanceof MintditError) throw error;
+    if (error instanceof XuemintError) throw error;
     if (request.signal?.aborted === true) throw error;
-    throw new MintditError(
+    throw new XuemintError(
       'PROVIDER_ERROR',
       `The speech provider could not be reached: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -191,7 +191,7 @@ export async function synthesizeSpeech(
   if (!response.ok) throw failure(response.status, await response.text());
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0) {
-    throw new MintditError('PROVIDER_ERROR', 'The speech provider returned an empty audio file.', { status: response.status });
+    throw new XuemintError('PROVIDER_ERROR', 'The speech provider returned an empty audio file.', { status: response.status });
   }
   const header = response.headers.get('content-type') ?? '';
   const mime = header.split(';')[0]?.trim() || 'audio/mpeg';

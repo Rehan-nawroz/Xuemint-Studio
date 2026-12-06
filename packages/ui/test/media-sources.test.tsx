@@ -3,7 +3,7 @@ import './setup.js';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Asset, Project } from '@mintdit/schema';
+import type { Asset, Project } from '@xuemint/schema';
 import { createEditorStore } from '../src/store/editor.js';
 import { MediaPool } from '../src/media/MediaPool.js';
 import type { StudioApi } from '../src/api/client.js';
@@ -70,7 +70,7 @@ describe('media import queue', () => {
 describe('media sources', () => {
   it('browses and imports a free library still', async () => {
     const items = [
-      { id: 'morning-dune', name: 'Morning dune', kind: 'image', width: 1600, height: 900, duration: null, orientation: 'landscape', license: 'CC0-1.0', credit: 'Mintdit Studio seed pack', description: 'Warm lines.' },
+      { id: 'morning-dune', name: 'Morning dune', kind: 'image', width: 1600, height: 900, duration: null, orientation: 'landscape', license: 'CC0-1.0', credit: 'Xuemint Studio seed pack', description: 'Warm lines.' },
     ];
     const post = vi.fn(async () => ({ asset: { ...audio, id: 'ast_dune', path: 'assets/morning-dune.png' } }));
     const api = client({

@@ -1,5 +1,5 @@
-/* The ACP session lives in @mintdit/agent so the Studio can use it too. */
-export { AcpSession } from '@mintdit/agent';
+/* The ACP session lives in @xuemint/agent so the Studio can use it too. */
+export { AcpSession } from '@xuemint/agent';
 export type {
   AcpPermissionAnswer,
   AcpPermissionOption,
@@ -8,4 +8,4 @@ export type {
   AcpSessionConfig,
   AcpSessionHandlers,
   AcpUpdate,
-} from '@mintdit/agent';
+} from '@xuemint/agent';

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 /** The per-platform encoders we trust for a shipped film, in preference order. */
 const PREFERENCE: Partial<Record<NodeJS.Platform, string[]>> = {
@@ -25,13 +25,13 @@ export type EncoderInput = { platform: NodeJS.Platform; available: string[] };
 
 /**
  * Pick a platform encoder from the encoders this ffmpeg reports. A caller may set
- * MINTDIT_ENCODER for a development build; the override must still be available.
+ * XUEMINT_ENCODER for a development build; the override must still be available.
  */
 export function selectEncoder(input: EncoderInput, env: Record<string, string | undefined> = process.env): EncoderChoice {
-  const override = env.MINTDIT_ENCODER?.trim();
+  const override = env.XUEMINT_ENCODER?.trim();
   if (override !== undefined && override !== '') {
     if (!input.available.includes(override)) {
-      throw new MintditError('ENCODER_MISSING', `The encoder "${override}" is not in this ffmpeg build.`, {
+      throw new XuemintError('ENCODER_MISSING', `The encoder "${override}" is not in this ffmpeg build.`, {
         platform: input.platform,
         tried: [override],
       });
@@ -41,9 +41,9 @@ export function selectEncoder(input: EncoderInput, env: Record<string, string | 
   const tried = PREFERENCE[input.platform] ?? [];
   const encoder = tried.find((name) => input.available.includes(name));
   if (encoder === undefined) {
-    throw new MintditError(
+    throw new XuemintError(
       'ENCODER_MISSING',
-      `This ffmpeg has no H.264 encoder Mintdit can ship for ${input.platform}. Install one of: ${tried.join(', ')}.`,
+      `This ffmpeg has no H.264 encoder Xuemint can ship for ${input.platform}. Install one of: ${tried.join(', ')}.`,
       { platform: input.platform, tried },
     );
   }
@@ -60,10 +60,10 @@ export function availableEncoders(ffmpegPath = 'ffmpeg'): Promise<string[]> {
     let err = '';
     child.stdout.on('data', (chunk: Buffer) => { out += chunk.toString('utf8'); });
     child.stderr.on('data', (chunk: Buffer) => { err += chunk.toString('utf8'); });
-    child.on('error', (error) => reject(new MintditError('FFMPEG_MISSING', `Could not start ffmpeg at "${ffmpegPath}".`, { bin: ffmpegPath, cause: String(error) })));
+    child.on('error', (error) => reject(new XuemintError('FFMPEG_MISSING', `Could not start ffmpeg at "${ffmpegPath}".`, { bin: ffmpegPath, cause: String(error) })));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new MintditError('FFMPEG_MISSING', `ffmpeg could not list encoders.`, { bin: ffmpegPath, stderr: err.trim() }));
+        reject(new XuemintError('FFMPEG_MISSING', `ffmpeg could not list encoders.`, { bin: ffmpegPath, stderr: err.trim() }));
         return;
       }
       const names: string[] = [];
@@ -117,7 +117,7 @@ export function bundleFor(doc: FfmpegLockDocument, platform: NodeJS.Platform, ar
   const key = `${platform}-${arch}`;
   const lock = doc.platforms[key];
   if (lock === undefined) {
-    throw new MintditError('FFMPEG_MISSING', `The ffmpeg lock has no ${key} bundle.`, { platform, arch });
+    throw new XuemintError('FFMPEG_MISSING', `The ffmpeg lock has no ${key} bundle.`, { platform, arch });
   }
   return lock;
 }
@@ -141,12 +141,12 @@ export async function verifyBundle(lock: FfmpegLock, dir: string): Promise<void>
     try {
       bytes = await readFile(join(dir, binary.name));
     } catch {
-      throw new MintditError('FFMPEG_MISSING', `The bundled ${binary.name} is missing.`, { file: binary.name });
+      throw new XuemintError('FFMPEG_MISSING', `The bundled ${binary.name} is missing.`, { file: binary.name });
     }
     const actual = createHash('sha256').update(bytes).digest('hex');
     const expected = lock.sha256 ?? binary.sha256;
     if (actual !== expected) {
-      throw new MintditError('FFMPEG_MISSING', `The bundled ${binary.name} does not match its locked checksum.`, {
+      throw new XuemintError('FFMPEG_MISSING', `The bundled ${binary.name} does not match its locked checksum.`, {
         file: binary.name,
         expected,
         actual,

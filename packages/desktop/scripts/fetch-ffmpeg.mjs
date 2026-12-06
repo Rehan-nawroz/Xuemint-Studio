@@ -85,7 +85,7 @@ if (!force && await readdir(dest).catch(() => null) !== null) {
   }
 }
 
-const work = await mkdtemp(join(tmpdir(), 'mintdit-ffmpeg-'));
+const work = await mkdtemp(join(tmpdir(), 'xuemint-ffmpeg-'));
 try {
   process.stdout.write(`fetching ${lock.url}\n`);
   const response = await fetch(lock.url, { redirect: 'follow' });

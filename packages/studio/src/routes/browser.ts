@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MintditError, newId, type Board } from '@mintdit/schema';
-import type { ProjectStore } from '@mintdit/core';
+import { XuemintError, newId, type Board } from '@xuemint/schema';
+import type { ProjectStore } from '@xuemint/core';
 import { parseHttpUrl } from '../net/guard.js';
 
 const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
@@ -12,7 +12,7 @@ const PNG_PREFIX = 'data:image/png;base64,';
 
 function titleOf(raw: unknown, url: URL): string {
   if (raw === undefined || raw === null) return url.hostname.slice(0, 300);
-  if (typeof raw !== 'string') throw new MintditError('INVALID_ARGS', 'A reference title must be text.');
+  if (typeof raw !== 'string') throw new XuemintError('INVALID_ARGS', 'A reference title must be text.');
   const title = raw.replace(/\s+/g, ' ').trim().slice(0, 300);
   return title === '' ? url.hostname.slice(0, 300) : title;
 }
@@ -20,25 +20,25 @@ function titleOf(raw: unknown, url: URL): string {
 function screenshotBytes(raw: unknown): Buffer | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string' || !raw.startsWith(PNG_PREFIX)) {
-    throw new MintditError('INVALID_ARGS', 'A reference screenshot must be a PNG data URL.');
+    throw new XuemintError('INVALID_ARGS', 'A reference screenshot must be a PNG data URL.');
   }
   const encoded = raw.slice(PNG_PREFIX.length);
   if (encoded.length > Math.ceil((MAX_SCREENSHOT_BYTES * 4) / 3) + 4) {
-    throw new MintditError('INVALID_ARGS', 'The reference screenshot is too large.', { limit: MAX_SCREENSHOT_BYTES });
+    throw new XuemintError('INVALID_ARGS', 'The reference screenshot is too large.', { limit: MAX_SCREENSHOT_BYTES });
   }
   const bytes = Buffer.from(encoded, 'base64');
   if (bytes.length < 8 || bytes.length > MAX_SCREENSHOT_BYTES) {
-    throw new MintditError('INVALID_ARGS', 'The reference screenshot is empty or too large.', { limit: MAX_SCREENSHOT_BYTES });
+    throw new XuemintError('INVALID_ARGS', 'The reference screenshot is empty or too large.', { limit: MAX_SCREENSHOT_BYTES });
   }
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (signature.some((byte, index) => bytes[index] !== byte)) {
-    throw new MintditError('INVALID_ARGS', 'The reference screenshot is not a PNG image.');
+    throw new XuemintError('INVALID_ARGS', 'The reference screenshot is not a PNG image.');
   }
   return bytes;
 }
 
 function isStale(error: unknown): boolean {
-  return error instanceof MintditError && error.code === 'STALE_REVISION';
+  return error instanceof XuemintError && error.code === 'STALE_REVISION';
 }
 
 function placeBoard(board: Board): { x: number; y: number } {
@@ -53,7 +53,7 @@ function placeBoard(board: Board): { x: number; y: number } {
 export async function saveBrowserReference(store: ProjectStore, projectDir: string, input: unknown) {
   const body = (input ?? {}) as { url?: unknown; title?: unknown; screenshot?: unknown };
   if (typeof body.url !== 'string' || body.url === '') {
-    throw new MintditError('INVALID_ARGS', 'A reference web address is required.');
+    throw new XuemintError('INVALID_ARGS', 'A reference web address is required.');
   }
   const url = parseHttpUrl(body.url);
   const title = titleOf(body.title, url);
@@ -63,9 +63,9 @@ export async function saveBrowserReference(store: ProjectStore, projectDir: stri
   if (screenshot !== null) {
     const initial = await store.readBoard();
     if (initial.nodes.length + 2 > MAX_BOARD_NODES) {
-      throw new MintditError('INVALID_ARGS', `The Canvas already has ${MAX_BOARD_NODES} nodes.`, { limit: MAX_BOARD_NODES });
+      throw new XuemintError('INVALID_ARGS', `The Canvas already has ${MAX_BOARD_NODES} nodes.`, { limit: MAX_BOARD_NODES });
     }
-    const incoming = join(projectDir, '.mintdit', 'incoming');
+    const incoming = join(projectDir, '.xuemint', 'incoming');
     await mkdir(incoming, { recursive: true });
     const temporary = join(incoming, `browser-${randomUUID()}.png`);
     try {
@@ -81,7 +81,7 @@ export async function saveBrowserReference(store: ProjectStore, projectDir: stri
     const board = await store.readBoard();
     const needed = screenshot === null ? 1 : 2;
     if (board.nodes.length + needed > MAX_BOARD_NODES) {
-      throw new MintditError('INVALID_ARGS', `The Canvas already has ${MAX_BOARD_NODES} nodes.`, { limit: MAX_BOARD_NODES });
+      throw new XuemintError('INVALID_ARGS', `The Canvas already has ${MAX_BOARD_NODES} nodes.`, { limit: MAX_BOARD_NODES });
     }
     const at = placeBoard(board);
     const linkId = newId('nod');
@@ -113,5 +113,5 @@ export async function saveBrowserReference(store: ProjectStore, projectDir: stri
       if (!isStale(error) || attempt === 2) throw error;
     }
   }
-  throw new MintditError('STALE_REVISION', 'The Canvas kept changing; try saving the reference again.');
+  throw new XuemintError('STALE_REVISION', 'The Canvas kept changing; try saving the reference again.');
 }

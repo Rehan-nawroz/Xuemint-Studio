@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Project } from '@xuemint/schema';
 
 export const TIMELINE_HEADER_WIDTH = 120;
 export const TIMELINE_BASE_PPS = 100;

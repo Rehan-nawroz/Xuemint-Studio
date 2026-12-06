@@ -1,4 +1,4 @@
-import type { Clip, Project } from '@mintdit/schema';
+import type { Clip, Project } from '@xuemint/schema';
 import type { Op } from '../store/editor.js';
 
 const EPSILON = 1e-6;

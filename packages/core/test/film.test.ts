@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProject } from '@mintdit/schema';
+import { parseProject } from '@xuemint/schema';
 import { describeFilm, filmClock } from '../src/film.js';
 
 const project = parseProject({

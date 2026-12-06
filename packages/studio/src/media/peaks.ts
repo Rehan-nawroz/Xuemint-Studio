@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { resolveFfmpeg } from '@mintdit/render';
+import { resolveFfmpeg } from '@xuemint/render';
 
 /** The loudest absolute sample in each bucket, so the waveform keeps transients. */
 export function peaks(samples: Int16Array, buckets: number): number[] {

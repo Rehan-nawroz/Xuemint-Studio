@@ -1,5 +1,5 @@
-import { MintditError } from '@mintdit/schema';
-import { formatSubtitleTime } from '@mintdit/render';
+import { XuemintError } from '@xuemint/schema';
+import { formatSubtitleTime } from '@xuemint/render';
 
 export type Cue = { start: number; end: number; text: string };
 
@@ -8,7 +8,7 @@ const TIME = /^(\d{1,3}):(\d{2}):(\d{2})[,.](\d{1,3})$/;
 function seconds(value: string): number {
   const match = TIME.exec(value.trim());
   if (match === null) {
-    throw new MintditError('INVALID_ARGS', `"${value}" is not an SRT timestamp.`, { value });
+    throw new XuemintError('INVALID_ARGS', `"${value}" is not an SRT timestamp.`, { value });
   }
   const [, hours, minutes, secs, millis] = match;
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(secs) + Number(millis!.padEnd(3, '0')) / 1000;
@@ -28,12 +28,12 @@ export function parseSrt(input: string): Cue[] {
     }
     const [from, to] = lines[timing]!.split('-->').map((part) => part.trim());
     if (from === undefined || to === undefined || to === '') {
-      throw new MintditError('INVALID_ARGS', `Cue ${index + 1} has no end time.`, { cue: index + 1 });
+      throw new XuemintError('INVALID_ARGS', `Cue ${index + 1} has no end time.`, { cue: index + 1 });
     }
     const start = seconds(from);
     const end = seconds(to);
     if (end < start) {
-      throw new MintditError('INVALID_ARGS', `Cue ${index + 1} ends before it starts.`, { cue: index + 1, start, end });
+      throw new XuemintError('INVALID_ARGS', `Cue ${index + 1} ends before it starts.`, { cue: index + 1, start, end });
     }
     const body = lines.slice(timing + 1).map((line) => line.replace(/[ \t]+$/, '')).join('\n').replace(/^\n+|\n+$/g, '');
     cues.push({ start, end, text: body });

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { parseProject } from '@mintdit/schema';
+import { parseProject } from '@xuemint/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectStore, type AssetProbe } from '../src/index.js';
 
@@ -21,7 +21,7 @@ let fixtures: string;
 let parents: string[] = [];
 
 async function filmDir(name = 'film'): Promise<string> {
-  const parent = await mkdtemp(join(tmpdir(), 'mintdit-store-'));
+  const parent = await mkdtemp(join(tmpdir(), 'xuemint-store-'));
   parents.push(parent);
   return join(parent, name);
 }
@@ -31,12 +31,12 @@ async function readDoc(dir: string) {
 }
 
 async function readHistory(dir: string) {
-  const text = await readFile(join(dir, '.mintdit', 'history.jsonl'), 'utf8').catch(() => '');
+  const text = await readFile(join(dir, '.xuemint', 'history.jsonl'), 'utf8').catch(() => '');
   return text.split('\n').filter((line) => line.trim() !== '').map((line) => JSON.parse(line));
 }
 
 beforeEach(async () => {
-  fixtures = await mkdtemp(join(tmpdir(), 'mintdit-fixtures-'));
+  fixtures = await mkdtemp(join(tmpdir(), 'xuemint-fixtures-'));
   await writeFile(join(fixtures, 'my clip 1.mp4'), 'not really a video');
 });
 
@@ -111,8 +111,8 @@ it('refuses a second writer', async () => {
 
 it('replaces a dead process lock', async () => {
   const tmp = await filmDir();
-  await mkdir(join(tmp, '.mintdit'), { recursive: true });
-  await writeFile(join(tmp, '.mintdit', 'lock'), JSON.stringify({ pid: 999999, at: 'x' }));
+  await mkdir(join(tmp, '.xuemint'), { recursive: true });
+  await writeFile(join(tmp, '.xuemint', 'lock'), JSON.stringify({ pid: 999999, at: 'x' }));
   await expect(ProjectStore.open(tmp, { probe: stubProbe })).resolves.toBeDefined();
 });
 

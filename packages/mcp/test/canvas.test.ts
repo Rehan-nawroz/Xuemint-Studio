@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBoard } from '@mintdit/schema';
+import { createBoard } from '@xuemint/schema';
 import { applyCanvasSteps } from '../src/canvas.js';
 
 describe('applyCanvasSteps', () => {

@@ -1,6 +1,6 @@
-import type { JobEvent } from '@mintdit/schema';
+import type { JobEvent } from '@xuemint/schema';
 
-/** A refusal from the Studio, with the Mintdit code and the HTTP status the UI may branch on. */
+/** A refusal from the Studio, with the Xuemint code and the HTTP status the UI may branch on. */
 export class StudioError extends Error {
   readonly code: string;
   readonly status: number;
@@ -80,7 +80,7 @@ export class StudioClient implements StudioApi {
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['content-type'] = 'application/json';
-    if (method !== 'GET' && method !== 'HEAD') headers['x-mintdit-studio'] = '1';
+    if (method !== 'GET' && method !== 'HEAD') headers['x-xuemint-studio'] = '1';
     const response = await this.fetcher(`${this.base}${path}`, {
       method,
       credentials: 'same-origin',

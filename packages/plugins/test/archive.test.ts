@@ -9,7 +9,7 @@ let base: string;
 let destination: string;
 
 beforeEach(async () => {
-  base = await mkdtemp(join(tmpdir(), 'mintdit plugin archive '));
+  base = await mkdtemp(join(tmpdir(), 'xuemint plugin archive '));
   destination = join(base, 'unpacked');
 });
 

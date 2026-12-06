@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { generateImages, synthesizeSpeech } from '@mintdit/agent';
-import type { ProjectStore } from '@mintdit/core';
-import { timelineOf, type ToolDefinition, type ToolResult } from '@mintdit/mcp';
-import { MintditError } from '@mintdit/schema';
+import { generateImages, synthesizeSpeech } from '@xuemint/agent';
+import type { ProjectStore } from '@xuemint/core';
+import { timelineOf, type ToolDefinition, type ToolResult } from '@xuemint/mcp';
+import { XuemintError } from '@xuemint/schema';
 import { imageProvider, voiceProvider, type ImageGenerator, type SpeechSynthesizer } from '../routes/generate.js';
 
 export type GenerateToolDeps = {
@@ -18,7 +18,7 @@ export type GenerateToolDeps = {
 };
 
 function failure(error: unknown): ToolResult {
-  if (error instanceof MintditError) {
+  if (error instanceof XuemintError) {
     return { ok: false, code: error.code, message: error.message, details: error.details };
   }
   return { ok: false, code: 'IO_FAILED', message: error instanceof Error ? error.message : String(error) };
@@ -90,7 +90,7 @@ export function generateTools(deps: GenerateToolDeps): ToolDefinition[] {
           const current = store.read();
           const trackId = parsed.trackId ?? current.tracks.find((track) => track.kind === 'audio')?.id;
           if (trackId === undefined) {
-            throw new MintditError('TRACK_NOT_FOUND', 'This film has no audio track yet; add one with track.add, then place the voice-over.', {});
+            throw new XuemintError('TRACK_NOT_FOUND', 'This film has no audio track yet; add one with track.add, then place the voice-over.', {});
           }
           const outcome = await store.apply({
             ops: [{ op: 'clip.add', args: { trackId, assetId: asset.id, start: parsed.start, duration: asset.duration } }],
@@ -123,7 +123,7 @@ export function generateTools(deps: GenerateToolDeps): ToolDefinition[] {
         const store = await deps.storeFor(parsed.project);
         const { provider, apiKey } = await imageProvider({ settingsPath: deps.settingsPath, secretsPath: deps.secretsPath }, parsed.project);
         const imagine = deps.imagine ?? generateImages;
-        const incoming = join(store.dir, '.mintdit', 'incoming');
+        const incoming = join(store.dir, '.xuemint', 'incoming');
         await mkdir(incoming, { recursive: true });
         const made: string[] = [];
         try {
@@ -134,7 +134,7 @@ export function generateTools(deps: GenerateToolDeps): ToolDefinition[] {
               { prompt: parsed.prompt, size: parsed.size ?? '1024x1024', count: 1 },
             );
             const image = generated[0];
-            if (image === undefined) throw new MintditError('PROVIDER_ERROR', 'The image provider returned no pictures.');
+            if (image === undefined) throw new XuemintError('PROVIDER_ERROR', 'The image provider returned no pictures.');
             const path = join(incoming, `image-${randomUUID()}${imageExtension(image.mime)}`);
             await writeFile(path, image.bytes, { flag: 'wx', mode: 0o600 });
             made.push(path);

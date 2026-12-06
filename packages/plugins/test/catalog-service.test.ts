@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { ZipFile } from 'yazl';
 import { PluginCatalogService, PluginHost, type GithubClient, type GithubRepository, type GithubTarget } from '../src/index.js';
 
@@ -59,7 +59,7 @@ class FakeGithub {
       return '# Title Pack\n';
     }
     if (path === plugin.licensePath) return 'MIT License\n';
-    throw new MintditError('PLUGIN_NOT_FOUND', 'missing', {});
+    throw new XuemintError('PLUGIN_NOT_FOUND', 'missing', {});
   }
 
   async readBytes(_target: GithubTarget, _commit: string, path: string): Promise<{ bytes: Buffer; contentType: string }> {
@@ -68,7 +68,7 @@ class FakeGithub {
   }
 
   async archive(): Promise<Buffer> {
-    if (this.archiveBytes === undefined) throw new MintditError('PLUGIN_REMOTE', 'missing archive', {});
+    if (this.archiveBytes === undefined) throw new XuemintError('PLUGIN_REMOTE', 'missing archive', {});
     return this.archiveBytes;
   }
 }
@@ -96,8 +96,8 @@ async function zip(entries: Array<{ path: string; data: string }>): Promise<Buff
 
 function officialArchive(overrides: Record<string, unknown> = {}): Promise<Buffer> {
   return zip([
-    { path: `mintdit-plugins-${'a'.repeat(40)}/plugins/title-pack/plugin.json`, data: JSON.stringify({ ...manifest, ...overrides }) },
-    { path: `mintdit-plugins-${'a'.repeat(40)}/plugins/title-pack/index.mjs`, data: 'export function activate() { return { handlers: { run() { return {}; } } }; }\n' },
+    { path: `xuemint-plugins-${'a'.repeat(40)}/plugins/title-pack/plugin.json`, data: JSON.stringify({ ...manifest, ...overrides }) },
+    { path: `xuemint-plugins-${'a'.repeat(40)}/plugins/title-pack/index.mjs`, data: 'export function activate() { return { handlers: { run() { return {}; } } }; }\n' },
   ]);
 }
 
@@ -108,7 +108,7 @@ let host: PluginHost;
 let service: PluginCatalogService;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit catalog '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint catalog '));
   github = new FakeGithub();
   clock = new Date('2026-01-01T00:00:00.000Z');
   host = new PluginHost({ root });
@@ -156,7 +156,7 @@ describe('the plugin catalog cache', () => {
 
   it('falls back to the last catalog when GitHub is unreachable', async () => {
     await service.getCatalog();
-    github.repositoryError = new MintditError('PLUGIN_REMOTE', 'offline', {});
+    github.repositoryError = new XuemintError('PLUGIN_REMOTE', 'offline', {});
     clock = new Date(clock.getTime() + 6 * 60 * 1000);
     const stale = await service.getCatalog();
     expect(stale).toMatchObject({ stale: true, offline: true, commit: github.commit });
@@ -164,7 +164,7 @@ describe('the plugin catalog cache', () => {
   });
 
   it('reports an offline failure when there is no cache', async () => {
-    github.repositoryError = new MintditError('PLUGIN_REMOTE', 'offline', {});
+    github.repositoryError = new XuemintError('PLUGIN_REMOTE', 'offline', {});
     await expect(service.getCatalog()).rejects.toMatchObject({ code: 'PLUGIN_REMOTE' });
   });
 
@@ -178,8 +178,8 @@ describe('the plugin catalog cache', () => {
   });
 
   it('ignores a corrupt cache file', async () => {
-    const path = join(root, '.mintdit', 'cache', 'plugin-catalog.json');
-    await mkdir(join(root, '.mintdit', 'cache'), { recursive: true });
+    const path = join(root, '.xuemint', 'cache', 'plugin-catalog.json');
+    await mkdir(join(root, '.xuemint', 'cache'), { recursive: true });
     await writeFile(path, '{ not json');
     const catalog = await service.getCatalog();
     expect(catalog.commit).toBe(github.commit);
@@ -188,23 +188,23 @@ describe('the plugin catalog cache', () => {
 
   it('reads a detail page from the pinned commit', async () => {
     const detail = await service.getDetail('title-pack');
-    expect(detail).toMatchObject({ verified: true, repository: 'Rehan-nawroz/mintdit-plugins' });
+    expect(detail).toMatchObject({ verified: true, repository: 'Rehan-nawroz/xuemint-plugins' });
     expect(detail.readme).toContain('# Title Pack');
     expect(detail.licenseText).toContain('MIT License');
     expect(github.textCalls).toContain(plugin.readme);
   });
 
   it('keeps detail usable when the readme cannot be read', async () => {
-    github.readmeError = new MintditError('PLUGIN_NOT_FOUND', 'missing', {});
+    github.readmeError = new XuemintError('PLUGIN_NOT_FOUND', 'missing', {});
     const detail = await service.getDetail('title-pack');
     expect(detail.readme).toBeNull();
     expect(detail.readmeError).toContain('missing');
   });
 
   it('serves image assets only', async () => {
-    const asset = await service.asset('Rehan-nawroz/mintdit-plugins', github.commit, plugin.icon);
+    const asset = await service.asset('Rehan-nawroz/xuemint-plugins', github.commit, plugin.icon);
     expect(asset.contentType).toBe('image/svg+xml');
-    await expect(service.asset('Rehan-nawroz/mintdit-plugins', github.commit, 'README.md')).rejects.toMatchObject({
+    await expect(service.asset('Rehan-nawroz/xuemint-plugins', github.commit, 'README.md')).rejects.toMatchObject({
       code: 'PLUGIN_REMOTE',
     });
   });
@@ -214,10 +214,10 @@ describe('installing from a catalog', () => {
   it('installs a pinned official plugin disabled', async () => {
     github.archiveBytes = await officialArchive();
     const installed = await service.install('title-pack');
-    expect(installed.entry).toMatchObject({ enabled: false, source: `https://github.com/Rehan-nawroz/mintdit-plugins/tree/${github.commit}/plugins/title-pack` });
+    expect(installed.entry).toMatchObject({ enabled: false, source: `https://github.com/Rehan-nawroz/xuemint-plugins/tree/${github.commit}/plugins/title-pack` });
     expect(installed.entry.remote).toMatchObject({
       provider: 'github',
-      repository: 'Rehan-nawroz/mintdit-plugins',
+      repository: 'Rehan-nawroz/xuemint-plugins',
       commit: github.commit,
       path: 'plugins/title-pack',
       verified: true,

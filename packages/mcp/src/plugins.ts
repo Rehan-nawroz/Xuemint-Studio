@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { MintditError, type Project } from '@mintdit/schema';
+import { XuemintError, type Project } from '@xuemint/schema';
 import {
   describePluginInput,
   pluginToolName,
@@ -8,8 +8,8 @@ import {
   type PluginHost,
   type PluginListing,
   type PluginProjectBridge,
-} from '@mintdit/plugins';
-import type { Author, OpInvocation } from '@mintdit/core';
+} from '@xuemint/plugins';
+import type { Author, OpInvocation } from '@xuemint/core';
 import { failure, type ToolDefinition, type ToolDeps } from './tools.js';
 
 const PROJECT = z
@@ -35,7 +35,7 @@ function clip(value: string, limit: number): string {
 
 function sourceOf(plugin: PluginListing): string {
   if (plugin.remote === undefined) return 'local folder';
-  return plugin.remote.verified ? 'Mintdit Official catalog' : 'unverified GitHub source';
+  return plugin.remote.verified ? 'Xuemint Official catalog' : 'unverified GitHub source';
 }
 
 function bridgeFor(store: Awaited<ReturnType<ToolDeps['storeFor']>>, baseRevision: number | undefined, author: Author): PluginProjectBridge {
@@ -100,7 +100,7 @@ function pluginTool(plugin: PluginListing, action: PluginActionListing, deps: To
       try {
         const parsed = schema.parse(args);
         if (action.scope === 'project' && parsed.project === undefined) {
-          throw new MintditError('INVALID_ARGS', `${plugin.name} needs a project for "${action.title}".`, {
+          throw new XuemintError('INVALID_ARGS', `${plugin.name} needs a project for "${action.title}".`, {
             plugin: plugin.id,
             action: action.id,
           });

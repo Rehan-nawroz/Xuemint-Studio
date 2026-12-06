@@ -1,4 +1,4 @@
-import type { Track } from '@mintdit/schema';
+import type { Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Icon, type IconName } from '../components/Icon.js';

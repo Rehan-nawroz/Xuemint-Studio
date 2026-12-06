@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { newId, type Asset } from '@mintdit/schema';
+import { newId, type Asset } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';

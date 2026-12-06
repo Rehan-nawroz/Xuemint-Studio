@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Inspector } from '../src/inspector/Inspector.js';
 import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import { projectWithCaption } from './project-fixtures.js';
 
 function setup(project: Project = projectWithCaption()) {

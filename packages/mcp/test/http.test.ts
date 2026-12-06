@@ -5,9 +5,9 @@ import { join, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { ProjectStore } from '@mintdit/core';
-import { renderProject } from '@mintdit/render';
-import { parseProject, serializeProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { renderProject } from '@xuemint/render';
+import { parseProject, serializeProject } from '@xuemint/schema';
 import { createHttpServer, type HttpServerHandle } from '../src/http.js';
 
 const TOKEN = 'test-token-0123456789';
@@ -71,7 +71,7 @@ function rawRequest(headers: Record<string, string>, body?: string): Promise<{ s
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit http '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint http '));
   dir = join(root, 'film');
   await mkdir(join(dir, 'assets'), { recursive: true });
   await writeFile(join(dir, 'assets', 'ast_a.mp4'), 'not real media');
@@ -168,7 +168,7 @@ describe('the streamable HTTP surface', () => {
   });
 
   it('refuses a project outside the allow list', async () => {
-    const outside = join(tmpdir(), 'mintdit-outside-project');
+    const outside = join(tmpdir(), 'xuemint-outside-project');
     const response = await client.callTool({ name: 'project_read', arguments: { project: outside } });
     expect(response.isError).toBe(true);
     expect(JSON.parse(text(response))).toMatchObject({ ok: false, code: 'FORBIDDEN_HOST' });

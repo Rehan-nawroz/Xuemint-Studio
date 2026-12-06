@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Clip } from '@mintdit/schema';
+import type { Clip } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 

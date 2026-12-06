@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'mintdit.studio.dock-width';
+const STORAGE_KEY = 'xuemint.studio.dock-width';
 export const DOCK_MIN = 260;
 export const DOCK_MAX = 620;
 export const DOCK_DEFAULT = 320;

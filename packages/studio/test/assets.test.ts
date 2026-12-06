@@ -11,7 +11,7 @@ let studio: Boot;
 let root: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit assets '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint assets '));
 });
 
 afterEach(async () => {
@@ -26,7 +26,7 @@ function upload(target: Boot, path: string, file: string, options: { headers?: R
         method: 'PUT',
         headers: {
           cookie: target.cookie,
-          'x-mintdit-studio': '1',
+          'x-xuemint-studio': '1',
           'content-type': 'application/octet-stream',
           'transfer-encoding': 'chunked',
           ...options.headers,

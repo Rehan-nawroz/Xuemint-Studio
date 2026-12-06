@@ -1,5 +1,5 @@
-/** Every failure in Mintdit carries one of these, so adapters switch on a stable code. */
-export type MintditErrorCode =
+/** Every failure in Xuemint carries one of these, so adapters switch on a stable code. */
+export type XuemintErrorCode =
   | 'UNSUPPORTED_SCHEMA'
   | 'INVALID_PROJECT'
   | 'INVALID_BOARD'
@@ -48,13 +48,13 @@ export type MintditErrorCode =
   | 'IO_FAILED';
 
 /** The one error type the core throws; `details` carries what a caller needs to react. */
-export class MintditError extends Error {
-  readonly code: MintditErrorCode;
+export class XuemintError extends Error {
+  readonly code: XuemintErrorCode;
   readonly details?: Record<string, unknown>;
 
-  constructor(code: MintditErrorCode, message: string, details?: Record<string, unknown>) {
+  constructor(code: XuemintErrorCode, message: string, details?: Record<string, unknown>) {
     super(message);
-    this.name = 'MintditError';
+    this.name = 'XuemintError';
     this.code = code;
     this.details = details;
   }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import type { EditorState, Op, Selection } from '../store/editor.js';
 import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';

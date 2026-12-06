@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
 /** The provider rejected the grant; keeping the stored account would only repeat the failure. */
@@ -42,22 +42,22 @@ export async function requestOAuthToken(input: OAuthTokenInput): Promise<OAuthTo
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The sign-in service could not be reached. Try again.');
+    throw new XuemintError('INVALID_ARGS', 'The sign-in service could not be reached. Try again.');
   }
   if (response.status === 400 || response.status === 401 || response.status === 403) {
     throw new CloudAuthError();
   }
   if (!response.ok) {
-    throw new MintditError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
+    throw new XuemintError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
   }
   let raw: unknown;
   try {
     raw = await response.json();
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The sign-in service returned an unreadable reply.');
+    throw new XuemintError('INVALID_ARGS', 'The sign-in service returned an unreadable reply.');
   }
   const parsed = TokenReplySchema.safeParse(raw);
-  if (!parsed.success) throw new MintditError('INVALID_ARGS', 'The sign-in service did not return an access token.');
+  if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'The sign-in service did not return an access token.');
   return {
     accessToken: parsed.data.access_token,
     refreshToken: parsed.data.refresh_token ?? null,

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 
 export type UploadProgress = (percent: number) => void;
 export type UploadFile = (file: File, onProgress: UploadProgress, signal?: AbortSignal) => Promise<Asset>;
@@ -17,7 +17,7 @@ export function xhrUpload(dir: string): UploadFile {
       }
       const request = new XMLHttpRequest();
       request.open('PUT', `api/projects/${encodeURIComponent(dir)}/assets?name=${encodeURIComponent(file.name)}`);
-      request.setRequestHeader('x-mintdit-studio', '1');
+      request.setRequestHeader('x-xuemint-studio', '1');
       request.setRequestHeader('content-type', file.type === '' ? 'application/octet-stream' : file.type);
       request.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) onProgress(Math.round((event.loaded / event.total) * 100));

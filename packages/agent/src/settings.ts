@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
 export const ProviderConfigSchema = z
@@ -54,8 +54,8 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = { providers: [], approveDestructive: false, acp: [] };
 
-function invalid(error: z.ZodError): MintditError {
-  return new MintditError(
+function invalid(error: z.ZodError): XuemintError {
+  return new XuemintError(
     'INVALID_ARGS',
     `Invalid agent settings: ${error.issues.map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`).join('; ')}`,
     { issues: error.issues },
@@ -74,13 +74,13 @@ export async function loadSettings(path: string): Promise<Settings> {
     text = await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_SETTINGS, providers: [], acp: [] };
-    throw new MintditError('IO_FAILED', `Could not read ${path}: ${(error as Error).message}`, { path });
+    throw new XuemintError('IO_FAILED', `Could not read ${path}: ${(error as Error).message}`, { path });
   }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new MintditError('INVALID_ARGS', `The agent settings at ${path} are not JSON: ${(error as Error).message}`, { path });
+    throw new XuemintError('INVALID_ARGS', `The agent settings at ${path} are not JSON: ${(error as Error).message}`, { path });
   }
   return parse(value);
 }

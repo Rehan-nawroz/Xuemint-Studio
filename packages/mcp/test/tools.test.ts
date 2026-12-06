@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ProjectStore } from '@mintdit/core';
-import { opNames } from '@mintdit/core';
-import { probeMedia, renderProject } from '@mintdit/render';
-import { parseProject, serializeProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { opNames } from '@xuemint/core';
+import { probeMedia, renderProject } from '@xuemint/render';
+import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { toolName } from '../src/tools.js';
 
@@ -47,7 +47,7 @@ function text(result: unknown): string {
 
 async function connect(deps: ServerDeps): Promise<Harness> {
   const server = await createServer(deps);
-  const client = new Client({ name: 'mintdit-test', version: '0.0.0' });
+  const client = new Client({ name: 'xuemint-test', version: '0.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   return {
@@ -60,7 +60,7 @@ async function connect(deps: ServerDeps): Promise<Harness> {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit mcp '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint mcp '));
   dir = join(root, 'film');
   await writeProject(dir, document());
   harness = await connect({

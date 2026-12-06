@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError, type Asset } from '@mintdit/schema';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError, type Asset } from '@xuemint/schema';
 import { discardDownload, downloadMedia, type DownloadedMedia } from '../net/download.js';
 
 export type ImportUrlOptions = {
@@ -16,9 +16,9 @@ export async function importFromUrl(
 ): Promise<Asset> {
   const body = (input ?? {}) as { url?: unknown };
   if (typeof body.url !== 'string' || body.url.trim() === '' || body.url.length > 2048) {
-    throw new MintditError('INVALID_ARGS', 'Enter a web address to import.', { url: body.url });
+    throw new XuemintError('INVALID_ARGS', 'Enter a web address to import.', { url: body.url });
   }
-  const directory = join(projectDir, '.mintdit', 'incoming');
+  const directory = join(projectDir, '.xuemint', 'incoming');
   const downloaded = await (options.download ?? ((url, dir) => downloadMedia({ url, directory: dir })))(body.url.trim(), directory);
   try {
     return await store.importAsset(downloaded.path, undefined, {

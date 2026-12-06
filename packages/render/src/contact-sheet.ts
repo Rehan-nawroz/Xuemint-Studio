@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MintditError, type Project } from '@mintdit/schema';
+import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { exportStill } from './still.js';
 
@@ -26,7 +26,7 @@ export function contactSheetTimes(duration: number, count: number, fps = 30): nu
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted === true) throw new MintditError('RENDER_FAILED', 'Contact sheet cancelled.');
+  if (signal?.aborted === true) throw new XuemintError('RENDER_FAILED', 'Contact sheet cancelled.');
 }
 
 function tile(bin: string, pattern: string, outPath: string, columns: number, rows: number, signal?: AbortSignal): Promise<void> {
@@ -60,26 +60,26 @@ function tile(bin: string, pattern: string, outPath: string, columns: number, ro
     });
     child.on('error', (error) => {
       signal?.removeEventListener('abort', abort);
-      reject(new MintditError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) }));
+      reject(new XuemintError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) }));
     });
     child.on('close', (code) => {
       signal?.removeEventListener('abort', abort);
       if (rest.trim() !== '') stderr.push(rest);
       if (signal?.aborted === true) {
-        reject(new MintditError('RENDER_FAILED', 'Contact sheet cancelled.'));
+        reject(new XuemintError('RENDER_FAILED', 'Contact sheet cancelled.'));
       } else if (code === 0) resolve();
-      else reject(new MintditError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, { exitCode: code, stderr: stderr.join('\n') }));
+      else reject(new XuemintError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, { exitCode: code, stderr: stderr.join('\n') }));
     });
   });
 }
 
 /** Render evenly spaced stills through the film graph, then tile them into one image. */
 export async function exportContactSheet(project: Project, opts: ContactSheetOptions): Promise<{ outPath: string; frames: number }> {
-  if (opts.times.length === 0) throw new MintditError('INVALID_ARGS', 'A contact sheet needs at least one time.');
-  if (opts.times.length > 48) throw new MintditError('INVALID_ARGS', 'A contact sheet can hold at most 48 frames.');
+  if (opts.times.length === 0) throw new XuemintError('INVALID_ARGS', 'A contact sheet needs at least one time.');
+  if (opts.times.length > 48) throw new XuemintError('INVALID_ARGS', 'A contact sheet can hold at most 48 frames.');
   const columns = Math.max(1, Math.min(6, Math.floor(opts.columns ?? 4)));
   const rows = Math.ceil(opts.times.length / columns);
-  const temp = join(opts.projectDir, '.mintdit', 'cache', 'film', `sheet-${process.pid}-${Date.now()}`);
+  const temp = join(opts.projectDir, '.xuemint', 'cache', 'film', `sheet-${process.pid}-${Date.now()}`);
   await mkdir(temp, { recursive: true });
   try {
     for (const [index, at] of opts.times.entries()) {

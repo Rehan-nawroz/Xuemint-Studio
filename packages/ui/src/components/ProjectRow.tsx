@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import { Icon } from './Icon.js';
 
 function duration(seconds: number): string {

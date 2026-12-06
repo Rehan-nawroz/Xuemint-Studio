@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { createEditorStore } from '../src/store/editor.js';
 import { TimelineDock } from '../src/timeline/TimelineDock.js';
 import type { StudioApi } from '../src/api/client.js';
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
 function renderDock(project: Project = makeProject(), props: { onNudge?: (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1) => void } = {}) {

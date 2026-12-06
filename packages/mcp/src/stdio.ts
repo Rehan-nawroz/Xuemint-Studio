@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
-import { ProjectStore, type Author } from '@mintdit/core';
-import { PluginHost } from '@mintdit/plugins';
-import { probeMedia, renderProject } from '@mintdit/render';
+import { ProjectStore, type Author } from '@xuemint/core';
+import { PluginHost } from '@xuemint/plugins';
+import { probeMedia, renderProject } from '@xuemint/render';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer } from './server.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json') as { version: string };
 
-/* Same shape as the CLI: `MINTDIT_AUTHOR=agent:claude`, defaulting to an agent called mcp. */
+/* Same shape as the CLI: `XUEMINT_AUTHOR=agent:claude`, defaulting to an agent called mcp. */
 function resolveAuthor(env: Record<string, string | undefined>): Author {
-  const raw = env.MINTDIT_AUTHOR?.trim();
+  const raw = env.XUEMINT_AUTHOR?.trim();
   if (raw === undefined || raw === '') return { kind: 'agent', name: 'mcp' };
   const separator = raw.indexOf(':');
   const kind = separator > 0 ? raw.slice(0, separator) : '';
   const name = separator > 0 ? raw.slice(separator + 1).trim() : '';
   if ((kind !== 'user' && kind !== 'agent' && kind !== 'chat') || name === '') {
-    throw new Error(`MINTDIT_AUTHOR must look like user:ana or agent:claude, not "${raw}".`);
+    throw new Error(`XUEMINT_AUTHOR must look like user:ana or agent:claude, not "${raw}".`);
   }
   return { kind, name };
 }

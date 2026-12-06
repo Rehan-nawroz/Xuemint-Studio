@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
 /** Bump only when the manifest shape changes in a way old hosts cannot read. */
@@ -70,7 +70,7 @@ export const PluginManifestSchema = z
     permissions: z.array(PluginPermissionSchema).max(8).default([]),
     networkHosts: z.array(z.string().min(1).max(253)).max(20).optional(),
     actions: z.array(PluginActionSchema).min(1).max(100),
-    engines: z.object({ mintdit: z.string().max(80).optional() }).strict().default({}),
+    engines: z.object({ xuemint: z.string().max(80).optional() }).strict().default({}),
   })
   .strict()
   .superRefine((manifest, context) => {
@@ -118,7 +118,7 @@ function issueMessage(error: z.ZodError): string {
 export function parsePluginManifest(value: unknown, source = 'plugin.json'): PluginManifest {
   const parsed = PluginManifestSchema.safeParse(value);
   if (!parsed.success) {
-    throw new MintditError('PLUGIN_INVALID', `${source} is not a valid plugin manifest: ${issueMessage(parsed.error)}`, {
+    throw new XuemintError('PLUGIN_INVALID', `${source} is not a valid plugin manifest: ${issueMessage(parsed.error)}`, {
       source,
       issues: parsed.error.issues,
     });

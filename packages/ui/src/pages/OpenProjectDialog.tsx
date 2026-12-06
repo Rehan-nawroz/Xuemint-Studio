@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';

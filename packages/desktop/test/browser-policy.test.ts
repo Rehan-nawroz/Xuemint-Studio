@@ -8,7 +8,7 @@ describe('browser URL policy', () => {
   });
 
   it('refuses local, script, data and custom schemes', () => {
-    for (const url of ['file:///C:/secret.txt', 'javascript:alert(1)', 'data:text/html,hi', 'mintdit://open', 'about:blank']) {
+    for (const url of ['file:///C:/secret.txt', 'javascript:alert(1)', 'data:text/html,hi', 'xuemint://open', 'about:blank']) {
       expect(normalizeBrowserUrl(url)).toBeNull();
       expect(isBrowserUrl(url)).toBe(false);
     }

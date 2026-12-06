@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Project } from '@xuemint/schema';
 
 const EPSILON = 1e-6;
 

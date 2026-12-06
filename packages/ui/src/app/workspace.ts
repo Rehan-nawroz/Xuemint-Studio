@@ -25,7 +25,7 @@ const SECTIONS: WorkspaceSection[] = [
   'plugins',
 ];
 
-const STORAGE_KEY = 'mintdit.studio.workspace';
+const STORAGE_KEY = 'xuemint.studio.workspace';
 
 /** The left workspace remembers the last view so it reopens where the editor left off. */
 export function readWorkspaceSection(): WorkspaceSection {

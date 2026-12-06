@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProject } from '@mintdit/schema';
+import { parseProject } from '@xuemint/schema';
 import { EDITOR_NAME, systemPrompt } from '../src/prompt.js';
 
 const project = parseProject({
@@ -28,7 +28,7 @@ describe('systemPrompt', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 4 });
     expect(prompt).toContain('Revision: 4');
     expect(prompt).toContain('canvas_read');
-    expect(prompt).toContain('Mintdit Studio');
+    expect(prompt).toContain('Xuemint Studio');
   });
 
   it('spells out the ripple rule so a cut never leaves black', () => {

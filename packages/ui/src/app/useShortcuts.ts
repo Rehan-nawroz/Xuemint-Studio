@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { durationOf, type Clip, type Project } from '@mintdit/schema';
+import { durationOf, type Clip, type Project } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState, Selection } from '../store/editor.js';
 

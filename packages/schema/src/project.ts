@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MintditError } from './errors.js';
+import { XuemintError } from './errors.js';
 import { LookSchema } from './looks.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
@@ -319,7 +319,7 @@ export function migrateProject(value: unknown): unknown {
 export function parseProject(value: unknown): Project {
   const candidate = migrateProject(value);
   if (isRecord(candidate) && 'schemaVersion' in candidate && candidate.schemaVersion !== SCHEMA_VERSION) {
-    throw new MintditError(
+    throw new XuemintError(
       'UNSUPPORTED_SCHEMA',
       `Unsupported project schema version ${JSON.stringify(candidate.schemaVersion)}; this build reads version ${SCHEMA_VERSION}.`,
       { schemaVersion: candidate.schemaVersion },
@@ -330,7 +330,7 @@ export function parseProject(value: unknown): Project {
     const summary = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`)
       .join('; ');
-    throw new MintditError('INVALID_PROJECT', `Invalid project document: ${summary}`, {
+    throw new XuemintError('INVALID_PROJECT', `Invalid project document: ${summary}`, {
       issues: parsed.error.issues,
     });
   }

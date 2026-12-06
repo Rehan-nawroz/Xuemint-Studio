@@ -1,4 +1,4 @@
-import { MintditError, type Project } from '@mintdit/schema';
+import { XuemintError, type Project } from '@xuemint/schema';
 import { z, type ZodIssue } from 'zod';
 import type { HistoryEntry } from './history.js';
 import { getOp } from './ops/registry.js';
@@ -63,8 +63,8 @@ export function describeSchemaIssues(issues: ZodIssue[], schema: z.ZodTypeAny): 
 
 /* Every failure leaving applyBatch names the operation and its place in the batch. */
 function annotate(error: unknown, invocation: OpInvocation, index: number): unknown {
-  if (!(error instanceof MintditError)) return error;
-  return new MintditError(error.code, error.message, { ...error.details, op: invocation.op, index });
+  if (!(error instanceof XuemintError)) return error;
+  return new XuemintError(error.code, error.message, { ...error.details, op: invocation.op, index });
 }
 
 function prepare(invocation: OpInvocation, index: number): Prepared {
@@ -76,7 +76,7 @@ function prepare(invocation: OpInvocation, index: number): Prepared {
   }
   const parsed = definition.schema.safeParse(invocation.args);
   if (!parsed.success) {
-    throw new MintditError(
+    throw new XuemintError(
       'INVALID_ARGS',
       `Operation ${invocation.op} at index ${index} has invalid arguments: ${describeIssues(parsed.error.issues, acceptedKeys(definition.schema))}`,
       { op: invocation.op, index, issues: parsed.error.issues },
@@ -92,10 +92,10 @@ function prepare(invocation: OpInvocation, index: number): Prepared {
  */
 export function applyBatch(project: Project, request: BatchRequest): ApplyOutcome {
   if (request.ops.length === 0) {
-    throw new MintditError('EMPTY_BATCH', 'A batch must contain at least one operation.', { ops: 0 });
+    throw new XuemintError('EMPTY_BATCH', 'A batch must contain at least one operation.', { ops: 0 });
   }
   if (request.baseRevision !== undefined && request.baseRevision !== project.revision) {
-    throw new MintditError(
+    throw new XuemintError(
       'STALE_REVISION',
       `This batch was built on revision ${request.baseRevision}, but the project is at revision ${project.revision}. Read the project again and re-apply.`,
       { baseRevision: request.baseRevision, currentRevision: project.revision },

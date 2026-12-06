@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MintditError } from './errors.js';
+import { XuemintError } from './errors.js';
 
 export const BOARD_VERSION = 1 as const;
 
@@ -126,18 +126,18 @@ export function createBoard(now = new Date().toISOString()): Board {
 /** Read a board from anything, refusing a version this build does not understand. */
 export function parseBoard(value: unknown): Board {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new MintditError('INVALID_BOARD', 'A board must be a JSON object.');
+    throw new XuemintError('INVALID_BOARD', 'A board must be a JSON object.');
   }
   const version = (value as { version?: unknown }).version;
   if (version !== BOARD_VERSION) {
-    throw new MintditError('UNSUPPORTED_SCHEMA', `Unsupported board version ${JSON.stringify(version)}; this build reads version ${BOARD_VERSION}.`, {
+    throw new XuemintError('UNSUPPORTED_SCHEMA', `Unsupported board version ${JSON.stringify(version)}; this build reads version ${BOARD_VERSION}.`, {
       schemaVersion: version,
     });
   }
   const parsed = BoardSchema.safeParse(value);
   if (!parsed.success) {
     const summary = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`).join('; ');
-    throw new MintditError('INVALID_BOARD', `Invalid board: ${summary}`, { issues: parsed.error.issues });
+    throw new XuemintError('INVALID_BOARD', `Invalid board: ${summary}`, { issues: parsed.error.issues });
   }
   return parsed.data;
 }

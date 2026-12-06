@@ -1,4 +1,4 @@
-/** Types for the narrow bridge the desktop shell exposes on window.mintdit. */
+/** Types for the narrow bridge the desktop shell exposes on window.xuemint. */
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 
@@ -36,7 +36,7 @@ export type BrowserBridge = {
   onEvent(listener: (snapshot: BrowserSnapshot) => void): () => void;
 };
 
-export type MintditBridge = {
+export type XuemintBridge = {
   reveal(path: string): void | Promise<void>;
   openExternal(url: string): void | Promise<void>;
   pickFolder?(): Promise<string | null>;
@@ -49,7 +49,7 @@ export type MintditBridge = {
 
 declare global {
   interface Window {
-    mintdit?: MintditBridge;
+    xuemint?: XuemintBridge;
   }
 }
 

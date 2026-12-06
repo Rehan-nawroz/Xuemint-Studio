@@ -21,7 +21,7 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   const created = await page.evaluate(async () => {
     const res = await fetch('api/projects', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({ name: 'Menu film', width: 1080, height: 1920, fps: 30 }),
     });
     return (await res.json()) as { project: { dir: string } };
@@ -32,7 +32,7 @@ test('runs the File, Edit and View menus on a real film', async ({ page }) => {
   await page.getByTestId('media-input').setInputFiles(TONE);
   await expect(page.getByTestId('asset-card')).toHaveCount(1);
   await page.getByRole('button', { name: /add .* to timeline/i }).click();
-  const fit = page.getByRole('dialog', { name: 'Mintdit Studio' });
+  const fit = page.getByRole('dialog', { name: 'Xuemint Studio' });
   await expect(fit).toBeVisible();
   await fit.getByRole('button', { name: /1080 × 1920 · 30 fps/ }).click();
   const clips = page.getByTestId(/^clip-/);

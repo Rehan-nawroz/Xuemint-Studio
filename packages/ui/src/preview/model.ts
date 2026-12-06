@@ -9,7 +9,7 @@ import {
   type ResolvedTextStyle,
   type Track,
   type TransitionKind,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 
 export type StageCanvas = { width: number; height: number };
 

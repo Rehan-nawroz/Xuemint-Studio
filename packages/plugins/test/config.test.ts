@@ -13,7 +13,7 @@ import {
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit plugin remote '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint plugin remote '));
 });
 
 afterEach(async () => {
@@ -22,7 +22,7 @@ afterEach(async () => {
 
 const remote = {
   provider: 'github' as const,
-  repository: 'Rehan-nawroz/mintdit-plugins',
+  repository: 'Rehan-nawroz/xuemint-plugins',
   ref: 'main',
   commit: 'a'.repeat(40),
   path: 'plugins/demo.tools',

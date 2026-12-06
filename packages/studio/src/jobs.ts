@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FilmRange, JobEvent, Project } from '@mintdit/schema';
-import { MintditError } from '@mintdit/schema';
-import { renderProject, type PresetName, type RenderResult } from '@mintdit/render';
+import type { FilmRange, JobEvent, Project } from '@xuemint/schema';
+import { XuemintError } from '@xuemint/schema';
+import { renderProject, type PresetName, type RenderResult } from '@xuemint/render';
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled';
 
@@ -147,7 +147,7 @@ export class RenderQueue {
         this.emit(job, { type: 'cancelled' });
       } else {
         job.status = 'error';
-        const code = error instanceof MintditError ? error.code : 'RENDER_FAILED';
+        const code = error instanceof XuemintError ? error.code : 'RENDER_FAILED';
         const message = error instanceof Error ? error.message : 'The render failed.';
         this.emit(job, { type: 'error', code, message });
       }

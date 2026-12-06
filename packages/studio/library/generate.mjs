@@ -116,9 +116,9 @@ for (const [id, notes, index] of audio) {
 
 const orientation = (width, height) => width === height ? 'square' : width > height ? 'landscape' : 'portrait';
 const catalog = [
-  ...images.map(([id, , , width, height, description]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'image', file: `assets/${id}.png`, width, height, duration: null, orientation: orientation(width, height), license: 'CC0-1.0', credit: 'Mintdit Studio seed pack', description })),
-  ...clips.map(([id, , seconds]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'video', file: `assets/${id}.mp4`, width: 640, height: 360, duration: seconds, orientation: 'landscape', license: 'CC0-1.0', credit: 'Mintdit Studio seed pack', description: 'A slow moving color study for transitions and backgrounds.' })),
-  ...audio.map(([id]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'audio', file: `assets/${id}.mp3`, width: null, height: null, duration: 6, orientation: 'none', license: 'CC0-1.0', credit: 'Mintdit Studio seed pack', description: 'A quiet synthesized tone bed.' })),
+  ...images.map(([id, , , width, height, description]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'image', file: `assets/${id}.png`, width, height, duration: null, orientation: orientation(width, height), license: 'CC0-1.0', credit: 'Xuemint Studio seed pack', description })),
+  ...clips.map(([id, , seconds]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'video', file: `assets/${id}.mp4`, width: 640, height: 360, duration: seconds, orientation: 'landscape', license: 'CC0-1.0', credit: 'Xuemint Studio seed pack', description: 'A slow moving color study for transitions and backgrounds.' })),
+  ...audio.map(([id]) => ({ id, name: id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '), kind: 'audio', file: `assets/${id}.mp3`, width: null, height: null, duration: 6, orientation: 'none', license: 'CC0-1.0', credit: 'Xuemint Studio seed pack', description: 'A quiet synthesized tone bed.' })),
 ];
 writeFileSync(join(root, 'catalog.json'), `${JSON.stringify({ version: 1, items: catalog }, null, 2)}\n`);
 console.log(`wrote ${catalog.length} items`);

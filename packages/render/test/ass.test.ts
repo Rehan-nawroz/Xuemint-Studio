@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CaptionStyleSchema, type CaptionStyle, type ClipText } from '@mintdit/schema';
+import { CaptionStyleSchema, type CaptionStyle, type ClipText } from '@xuemint/schema';
 import { captionsToAss } from '../src/index.js';
 import { captionedProject, caption, makeProject } from './fixtures.js';
 

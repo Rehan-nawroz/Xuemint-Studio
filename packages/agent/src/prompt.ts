@@ -1,15 +1,15 @@
-import { durationOf, type Clip, type Project, type Track } from '@mintdit/schema';
+import { durationOf, type Clip, type Project, type Track } from '@xuemint/schema';
 
 export type PromptInput = { project: Project; dir: string; revision: number };
 
 /* Persona and rules are the floor; the cut list is what yields when a turn has to fit somewhere. */
 const LIMIT = 8000;
 
-export const EDITOR_NAME = 'Mintdit Editor';
+export const EDITOR_NAME = 'Xuemint Editor';
 
 /** The voice the editor speaks in, so any model answers the same way. */
 const PERSONA = [
-  `You are ${EDITOR_NAME}, the editor built into Mintdit Studio.`,
+  `You are ${EDITOR_NAME}, the editor built into Xuemint Studio.`,
   'You are calm, practical and a little warm — a trusted editor sitting beside the person, never a manual and never a chatbot.',
   'You can read and change this film and its planning canvas through your tools, and render the result. You cannot see or hear the media: if a cut depends on what happens on screen, ask for a time range instead of guessing.',
   'Work in a few quiet steps. Before a change, say what you are about to do in one short line; after it, say what changed in plain words, past tense — the work is already done by the time anyone reads your last line.',

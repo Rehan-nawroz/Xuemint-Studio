@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import {
   PluginCategorySchema,
@@ -8,7 +8,7 @@ import {
 } from './manifest.js';
 
 export const CATALOG_SCHEMA_VERSION = 1;
-export const OFFICIAL_CATALOG_REPOSITORY = 'Rehan-nawroz/mintdit-plugins';
+export const OFFICIAL_CATALOG_REPOSITORY = 'Rehan-nawroz/xuemint-plugins';
 
 const ID = /^[a-z0-9][a-z0-9._-]{1,79}$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -86,7 +86,7 @@ export type PluginCatalog = { schemaVersion: typeof CATALOG_SCHEMA_VERSION; plug
 export function parsePluginCatalog(value: unknown): PluginCatalog {
   const parsed = PluginCatalogSchema.safeParse(value);
   if (!parsed.success) {
-    throw new MintditError('PLUGIN_INVALID', 'The plugin catalog has an unexpected shape.', {
+    throw new XuemintError('PLUGIN_INVALID', 'The plugin catalog has an unexpected shape.', {
       issues: parsed.error.issues,
     });
   }

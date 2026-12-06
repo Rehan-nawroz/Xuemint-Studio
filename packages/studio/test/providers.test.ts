@@ -27,8 +27,8 @@ describe('provider settings', () => {
     expect(JSON.stringify(saved.body)).not.toContain('sk-secret');
     expect(saved.body.provider).toMatchObject({ id: 'openai', imageModel: 'image-test', hasSecret: true });
 
-    const settings = await readFile(join(target.root, '.mintdit', 'settings.json'), 'utf8');
-    const secrets = await readFile(join(target.root, '.mintdit', 'secrets.json'), 'utf8');
+    const settings = await readFile(join(target.root, '.xuemint', 'settings.json'), 'utf8');
+    const secrets = await readFile(join(target.root, '.xuemint', 'secrets.json'), 'utf8');
     expect(settings).not.toContain('sk-secret');
     expect(secrets).toContain('sk-secret');
 

@@ -1,6 +1,6 @@
 export type RecentProject = { dir: string; name: string; openedAt: string };
 
-const KEY = 'mintdit.recent-projects.v1';
+const KEY = 'xuemint.recent-projects.v1';
 const LIMIT = 6;
 
 type RecentStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };

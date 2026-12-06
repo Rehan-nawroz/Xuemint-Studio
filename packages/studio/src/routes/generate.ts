@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import {
   fileSecrets,
   generateImages,
@@ -14,8 +14,8 @@ import {
   type SpeechAudio,
   type SpeechConfig,
   type SpeechRequest,
-} from '@mintdit/agent';
-import type { ProjectStore } from '@mintdit/core';
+} from '@xuemint/agent';
+import type { ProjectStore } from '@xuemint/core';
 import { z } from 'zod';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
@@ -53,8 +53,8 @@ export type GenerateOptions = {
   imagine?: ImageGenerator;
 };
 
-function invalid(error: z.ZodError): MintditError {
-  return new MintditError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
+function invalid(error: z.ZodError): XuemintError {
+  return new XuemintError('INVALID_ARGS', error.issues.map((issue) => issue.message).join('; '), { issues: error.issues });
 }
 
 async function voiceProvider(
@@ -65,11 +65,11 @@ async function voiceProvider(
   const provider = settings.providers.find((candidate) => candidate.id === settings.defaultProvider && candidate.kind === 'openai')
     ?? settings.providers.find((candidate) => candidate.kind === 'openai');
   if (provider === undefined) {
-    throw new MintditError('PROVIDER_MISSING', 'Add an OpenAI-compatible provider before generating a voice-over.', { dir });
+    throw new XuemintError('PROVIDER_MISSING', 'Add an OpenAI-compatible provider before generating a voice-over.', { dir });
   }
   const apiKey = await fileSecrets(options.secretsPath).get(provider.secretRef);
   if (apiKey === undefined) {
-    throw new MintditError('PROVIDER_MISSING', `The provider "${provider.label}" has no saved API key.`, { provider: provider.id });
+    throw new XuemintError('PROVIDER_MISSING', `The provider "${provider.label}" has no saved API key.`, { provider: provider.id });
   }
   return { provider, apiKey };
 }
@@ -86,11 +86,11 @@ async function imageProvider(
     compatible.find((candidate) => candidate.id === settings.defaultProvider) ??
     compatible[0];
   if (provider === undefined) {
-    throw new MintditError('PROVIDER_MISSING', 'Add an OpenAI-compatible provider before generating an image.', { dir });
+    throw new XuemintError('PROVIDER_MISSING', 'Add an OpenAI-compatible provider before generating an image.', { dir });
   }
   const apiKey = await fileSecrets(options.secretsPath).get(provider.secretRef);
   if (apiKey === undefined) {
-    throw new MintditError('PROVIDER_MISSING', `The provider "${provider.label}" has no saved API key.`, { provider: provider.id });
+    throw new XuemintError('PROVIDER_MISSING', `The provider "${provider.label}" has no saved API key.`, { provider: provider.id });
   }
   return { provider, apiKey };
 }
@@ -139,7 +139,7 @@ async function imageGeneration(options: GenerateOptions, dir: string, input: unk
     const store = await options.openStore(dir);
     const projectDir = await options.projectDir(dir);
     const imagine = options.imagine ?? generateImages;
-    const incoming = join(projectDir, '.mintdit', 'incoming');
+    const incoming = join(projectDir, '.xuemint', 'incoming');
     await mkdir(incoming, { recursive: true });
     const temporary: string[] = [];
     try {
@@ -152,7 +152,7 @@ async function imageGeneration(options: GenerateOptions, dir: string, input: unk
         );
         const image = generated[0];
         if (image === undefined) {
-          throw new MintditError('PROVIDER_ERROR', 'The image provider returned no images.');
+          throw new XuemintError('PROVIDER_ERROR', 'The image provider returned no images.');
         }
         if (signal.aborted) throw signal.reason;
         const path = join(incoming, `image-${randomUUID()}${imageExtension(image.mime)}`);

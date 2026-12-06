@@ -10,7 +10,7 @@ type BootOptions = Pick<StartOptions, 'uiDir' | 'providerFactory' | 'speech' | '
 
 /** Start one Studio on an ephemeral port and log in the way the launch URL does. */
 export async function boot(options: BootOptions = {}): Promise<Boot> {
-  const root = await mkdtemp(join(tmpdir(), 'mintdit studio '));
+  const root = await mkdtemp(join(tmpdir(), 'xuemint studio '));
   const studio = await startStudio({ root, port: 0, version: '0.0.0', ...options });
   const login = await fetch(`${studio.url}?token=${encodeURIComponent(studio.token)}`, { redirect: 'manual' });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
@@ -35,7 +35,7 @@ export async function call(
     method,
     headers: {
       cookie: target.cookie,
-      'x-mintdit-studio': '1',
+      'x-xuemint-studio': '1',
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...headers,
     },

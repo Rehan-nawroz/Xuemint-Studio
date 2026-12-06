@@ -1,5 +1,5 @@
 import { isAbsolute, join } from 'node:path';
-import { isNeutralGrade, MintditError, resolveGrade, type Asset, type Clip, type Project, type TransitionKind } from '@mintdit/schema';
+import { isNeutralGrade, XuemintError, resolveGrade, type Asset, type Clip, type Project, type TransitionKind } from '@xuemint/schema';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -195,7 +195,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (known !== undefined) return known;
     const asset = assets.get(assetId);
     if (!asset) {
-      throw new MintditError('ASSET_NOT_FOUND', `A clip points at asset ${assetId}, which this project does not have.`, {
+      throw new XuemintError('ASSET_NOT_FOUND', `A clip points at asset ${assetId}, which this project does not have.`, {
         assetId,
       });
     }
@@ -305,7 +305,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   });
 
   /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
-  const assPath = join(opts.projectDir, '.mintdit', 'captions.ass');
+  const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   let video = base;
   if (hasCaptions) {
     segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vsub]`);

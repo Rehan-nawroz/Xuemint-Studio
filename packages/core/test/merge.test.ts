@@ -1,4 +1,4 @@
-import { CaptionStyleSchema, parseProject, type Clip, type Project } from '@mintdit/schema';
+import { CaptionStyleSchema, parseProject, type Clip, type Project } from '@xuemint/schema';
 import { describe, expect, it } from 'vitest';
 /* The package entry point, because importing it is what registers the operations. */
 import { applyBatch, mergeProjects } from '../src/index.js';

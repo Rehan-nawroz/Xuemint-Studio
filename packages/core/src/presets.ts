@@ -5,7 +5,7 @@ import {
   type Motion,
   type Project,
   type TextAnimation,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 
 /**
  * The creative catalog, shared by the panel and the agent: one vocabulary of named presets

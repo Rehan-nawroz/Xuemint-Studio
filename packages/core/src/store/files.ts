@@ -1,10 +1,10 @@
 import { rename, unlink, writeFile } from 'node:fs/promises';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 /** One shape for every filesystem failure, so callers can tell disk trouble from bad input. */
-export function ioFailure(action: string, path: string, error: unknown): MintditError {
+export function ioFailure(action: string, path: string, error: unknown): XuemintError {
   const message = error instanceof Error ? error.message : String(error);
-  return new MintditError('IO_FAILED', `Could not ${action} ${path}: ${message}`, { path, action });
+  return new XuemintError('IO_FAILED', `Could not ${action} ${path}: ${message}`, { path, action });
 }
 
 /**

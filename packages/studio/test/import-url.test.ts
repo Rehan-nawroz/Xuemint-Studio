@@ -2,14 +2,14 @@ import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProjectStore } from '@mintdit/core';
+import { ProjectStore } from '@xuemint/core';
 import { importFromUrl } from '../src/routes/import-url.js';
 
 const dirs: string[] = [];
 const probe = async () => ({ kind: 'image' as const, duration: null, width: 800, height: 600, fps: null, hasAudio: false });
 
 async function project(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'mintdit-url-'));
+  const dir = await mkdtemp(join(tmpdir(), 'xuemint-url-'));
   dirs.push(dir);
   return dir;
 }

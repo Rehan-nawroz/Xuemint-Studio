@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { durationOf, newId, type Asset, type Clip, type Project } from '@mintdit/schema';
+import { durationOf, newId, type Asset, type Clip, type Project } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { StudioClient } from '../api/client.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
@@ -602,7 +602,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       label: 'Help',
       items: [
         { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
       ],
     },
   ];

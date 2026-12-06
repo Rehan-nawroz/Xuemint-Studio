@@ -34,7 +34,7 @@ export function CaptionsPanel({ store, dir }: { store: StoreApi<EditorState>; di
     const text = await file.text();
     const response = await fetch(`api/projects/${encodeURIComponent(dir)}/subtitles/import`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-mintdit-studio': '1' },
+      headers: { 'content-type': 'application/json', 'x-xuemint-studio': '1' },
       body: JSON.stringify({ format: 'srt', text }),
     });
     if (!response.ok) {

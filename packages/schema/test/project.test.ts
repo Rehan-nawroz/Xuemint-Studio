@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   ClipTextSchema,
-  MintditError,
+  XuemintError,
   SCHEMA_VERSION,
   durationOf,
   newId,
@@ -25,11 +25,11 @@ const doc = {
 };
 
 it('rejects another schema version with UNSUPPORTED_SCHEMA', () => {
-  expect(() => parseProject({ ...doc, schemaVersion: 4 })).toThrowError(MintditError);
+  expect(() => parseProject({ ...doc, schemaVersion: 4 })).toThrowError(XuemintError);
   try {
     parseProject({ ...doc, schemaVersion: 4 });
   } catch (error) {
-    expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
+    expect((error as XuemintError).code).toBe('UNSUPPORTED_SCHEMA');
   }
 });
 

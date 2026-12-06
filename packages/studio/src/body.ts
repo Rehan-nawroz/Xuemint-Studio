@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CONTENT_SECURITY_POLICY } from './security.js';
 
@@ -12,7 +12,7 @@ export async function readJson(req: IncomingMessage, limit = JSON_LIMIT): Promis
     const buffer = chunk as Buffer;
     size += buffer.length;
     if (size > limit) {
-      throw new MintditError('INVALID_ARGS', `The request body is larger than ${limit} bytes.`, { limit });
+      throw new XuemintError('INVALID_ARGS', `The request body is larger than ${limit} bytes.`, { limit });
     }
     chunks.push(buffer);
   }
@@ -21,7 +21,7 @@ export async function readJson(req: IncomingMessage, limit = JSON_LIMIT): Promis
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new MintditError('INVALID_ARGS', `The request body is not valid JSON: ${(error as Error).message}`);
+    throw new XuemintError('INVALID_ARGS', `The request body is not valid JSON: ${(error as Error).message}`);
   }
 }
 

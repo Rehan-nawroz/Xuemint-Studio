@@ -3,7 +3,7 @@ import './setup.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import type { StudioApi } from '../src/api/client.js';
 import { Home } from '../src/pages/Home.js';
 import { FILM_FORMATS } from '../src/app/film-formats.js';

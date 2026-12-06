@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
 const ENDPOINT = 'https://api.pexels.com/v1/search';
@@ -56,7 +56,7 @@ export function cachedStockPhoto(id: string): StockPhoto {
   const found = cache.get(id);
   if (found === undefined || Date.now() - found.at > CACHE_MS) {
     cache.delete(id);
-    throw new MintditError('INVALID_ARGS', 'That stock result has expired. Search again.');
+    throw new XuemintError('INVALID_ARGS', 'That stock result has expired. Search again.');
   }
   return found.photo;
 }
@@ -70,11 +70,11 @@ function nameOf(photo: z.infer<typeof PhotoSchema>): string {
 export async function searchStockPhotos(options: StockSearch): Promise<StockPhoto[]> {
   const query = options.query.trim();
   if (query.length < 2 || query.length > 80) {
-    throw new MintditError('INVALID_ARGS', 'Search for a stock image with two to eighty characters.');
+    throw new XuemintError('INVALID_ARGS', 'Search for a stock image with two to eighty characters.');
   }
   const page = options.page ?? 1;
   if (!Number.isInteger(page) || page < 1 || page > 50) {
-    throw new MintditError('INVALID_ARGS', 'The stock page must be between one and fifty.');
+    throw new XuemintError('INVALID_ARGS', 'The stock page must be between one and fifty.');
   }
   const url = new URL(ENDPOINT);
   url.searchParams.set('query', query);
@@ -89,21 +89,21 @@ export async function searchStockPhotos(options: StockSearch): Promise<StockPhot
       headers: { authorization: options.key, accept: 'application/json' },
     });
   } catch (error) {
-    if (signal.aborted) throw new MintditError('INVALID_ARGS', 'The stock search was cancelled or timed out.');
-    throw new MintditError('INVALID_ARGS', `The stock service could not be reached: ${error instanceof Error ? error.message : String(error)}`);
+    if (signal.aborted) throw new XuemintError('INVALID_ARGS', 'The stock search was cancelled or timed out.');
+    throw new XuemintError('INVALID_ARGS', `The stock service could not be reached: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (response.status === 401 || response.status === 403) {
-    throw new MintditError('INVALID_ARGS', 'The stock service rejected the API key.');
+    throw new XuemintError('INVALID_ARGS', 'The stock service rejected the API key.');
   }
-  if (!response.ok) throw new MintditError('INVALID_ARGS', `The stock service answered with ${response.status}.`);
+  if (!response.ok) throw new XuemintError('INVALID_ARGS', `The stock service answered with ${response.status}.`);
   let raw: unknown;
   try {
     raw = await response.json();
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The stock service returned an unreadable reply.');
+    throw new XuemintError('INVALID_ARGS', 'The stock service returned an unreadable reply.');
   }
   const parsed = ReplySchema.safeParse(raw);
-  if (!parsed.success) throw new MintditError('INVALID_ARGS', 'The stock service returned an unexpected reply.');
+  if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'The stock service returned an unexpected reply.');
   return parsed.data.photos.map((photo) =>
     remember({
       id: String(photo.id),

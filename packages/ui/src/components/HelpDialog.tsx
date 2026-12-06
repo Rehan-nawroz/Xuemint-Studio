@@ -31,7 +31,7 @@ export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onC
     return () => document.removeEventListener('keydown', escape);
   }, [onClose]);
 
-  const title = kind === 'shortcuts' ? 'Keyboard shortcuts' : 'About Mintdit Studio';
+  const title = kind === 'shortcuts' ? 'Keyboard shortcuts' : 'About Xuemint Studio';
   return (
     <div className="scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="dialog dialog--help" role="dialog" aria-modal="true" aria-label={title}>
@@ -52,7 +52,7 @@ export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onC
           </dl>
         ) : (
           <div className="about">
-            <img src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+            <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
             <p>A quiet, local editing room for films, cuts and captions. Everything stays on this machine.</p>
             <p className="about__note">Technical preview · revision-safe · no cloud upload.</p>
           </div>

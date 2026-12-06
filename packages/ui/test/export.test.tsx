@@ -3,7 +3,7 @@ import './setup.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { JobEvent } from '@mintdit/schema';
+import type { JobEvent } from '@xuemint/schema';
 import { ExportPanel } from '../src/export/ExportPanel.js';
 import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';

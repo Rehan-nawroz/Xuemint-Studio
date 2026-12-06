@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Project } from '@xuemint/schema';
 import { Icon } from '../components/Icon.js';
 import { formatTimecode } from '../preview/timecode.js';
 

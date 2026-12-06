@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileSecrets, type SecretStore } from '@mintdit/agent';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError, type Asset } from '@mintdit/schema';
+import { fileSecrets, type SecretStore } from '@xuemint/agent';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError, type Asset } from '@xuemint/schema';
 import { z } from 'zod';
 import { CloudAuthError, type OAuthTokens } from './oauth.js';
 import { receiveCloudFile } from './transfer.js';
@@ -47,8 +47,8 @@ export type CloudServiceOptions = {
   fetchImpl?: typeof fetch;
 };
 
-function authFailure(): MintditError {
-  return new MintditError('INVALID_ARGS', 'The connected account expired. Connect it again.');
+function authFailure(): XuemintError {
+  return new XuemintError('INVALID_ARGS', 'The connected account expired. Connect it again.');
 }
 
 function parseStored<T>(schema: z.ZodType<T>, raw: string, what: string): T {
@@ -56,11 +56,11 @@ function parseStored<T>(schema: z.ZodType<T>, raw: string, what: string): T {
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new MintditError('INVALID_ARGS', `The saved ${what} is unreadable. Disconnect the account and connect it again.`);
+    throw new XuemintError('INVALID_ARGS', `The saved ${what} is unreadable. Disconnect the account and connect it again.`);
   }
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
-    throw new MintditError('INVALID_ARGS', `The saved ${what} is incomplete. Disconnect the account and connect it again.`);
+    throw new XuemintError('INVALID_ARGS', `The saved ${what} is incomplete. Disconnect the account and connect it again.`);
   }
   return parsed.data;
 }
@@ -78,17 +78,17 @@ export class CloudService {
   constructor(options: CloudServiceOptions) {
     for (const provider of options.providers) {
       if (this.providers.has(provider.definition.id)) {
-        throw new MintditError('INVALID_ARGS', `The cloud provider "${provider.definition.id}" is listed twice.`);
+        throw new XuemintError('INVALID_ARGS', `The cloud provider "${provider.definition.id}" is listed twice.`);
       }
       this.providers.set(provider.definition.id, provider);
     }
-    this.secrets = fileSecrets(join(options.root, '.mintdit', 'secrets.json'));
+    this.secrets = fileSecrets(join(options.root, '.xuemint', 'secrets.json'));
     this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   private provider(id: string): CloudProvider {
     const provider = this.providers.get(id);
-    if (provider === undefined) throw new MintditError('INVALID_ARGS', 'That cloud provider is not available.');
+    if (provider === undefined) throw new XuemintError('INVALID_ARGS', 'That cloud provider is not available.');
     return provider;
   }
 
@@ -156,7 +156,7 @@ export class CloudService {
       clientId: input.clientId,
       clientSecret: input.clientSecret === undefined || input.clientSecret === '' ? null : input.clientSecret,
     });
-    if (!parsed.success) throw new MintditError('INVALID_ARGS', 'Enter the client ID and secret from the provider application.');
+    if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'Enter the client ID and secret from the provider application.');
     const existing = await this.readClient(id).catch(() => null);
     await this.secrets.set(this.configRef(id), JSON.stringify(parsed.data));
     if (existing !== null && existing.clientId !== parsed.data.clientId) await this.removeAccount(id);
@@ -170,7 +170,7 @@ export class CloudService {
   async start(id: string, redirectUri: string): Promise<string> {
     const provider = this.provider(id);
     const client = await this.readClient(id);
-    if (client === null) throw new MintditError('INVALID_ARGS', 'Add this provider\'s OAuth client ID before connecting.');
+    if (client === null) throw new XuemintError('INVALID_ARGS', 'Add this provider\'s OAuth client ID before connecting.');
     this.prunePending();
     const previous = this.pendingByProvider.get(id);
     if (previous !== undefined) this.pendingByState.delete(previous.state);
@@ -194,13 +194,13 @@ export class CloudService {
   async callback(state: string, code: string): Promise<{ provider: string; account: string }> {
     this.prunePending();
     const pending = this.pendingByState.get(state);
-    if (pending === undefined) throw new MintditError('INVALID_ARGS', 'That sign-in request expired. Start the connection again.');
+    if (pending === undefined) throw new XuemintError('INVALID_ARGS', 'That sign-in request expired. Start the connection again.');
     this.pendingByState.delete(state);
     if (this.pendingByProvider.get(pending.provider) === pending) this.pendingByProvider.delete(pending.provider);
-    if (code.length === 0 || code.length > 4000) throw new MintditError('INVALID_ARGS', 'The provider did not return an authorization code.');
+    if (code.length === 0 || code.length > 4000) throw new XuemintError('INVALID_ARGS', 'The provider did not return an authorization code.');
     const provider = this.provider(pending.provider);
     const client = await this.readClient(pending.provider);
-    if (client === null) throw new MintditError('INVALID_ARGS', 'The cloud application is no longer configured.');
+    if (client === null) throw new XuemintError('INVALID_ARGS', 'The cloud application is no longer configured.');
     const existing = await this.readAccount(pending.provider).catch(() => null);
     let result: { tokens: OAuthTokens; account: string };
     try {
@@ -265,8 +265,8 @@ export class CloudService {
           await this.removeAccount(id);
           throw authFailure();
         }
-        if (error instanceof MintditError) throw error;
-        throw new MintditError('INVALID_ARGS', 'The account could not be refreshed. Check the connection and try again.');
+        if (error instanceof XuemintError) throw error;
+        throw new XuemintError('INVALID_ARGS', 'The account could not be refreshed. Check the connection and try again.');
       }
       const next: StoredAccount = {
         ...account,
@@ -289,7 +289,7 @@ export class CloudService {
   private async session(id: string, forceRefresh = false): Promise<Session> {
     const provider = this.provider(id);
     const [client, account] = await Promise.all([this.readClient(id), this.readAccount(id)]);
-    if (client === null || account === null) throw new MintditError('INVALID_ARGS', 'Connect a cloud drive before browsing it.');
+    if (client === null || account === null) throw new XuemintError('INVALID_ARGS', 'Connect a cloud drive before browsing it.');
     const current = forceRefresh || account.expiresAt <= Date.now() + 60_000 ? await this.refreshAccount(id, account, client) : account;
     return { provider, client, account: current, accessToken: current.accessToken };
   }
@@ -315,7 +315,7 @@ export class CloudService {
 
   async files(id: string, cursor: string | null): Promise<{ items: CloudFile[]; next: string | null }> {
     if (cursor !== null && (cursor.length === 0 || cursor.length > 20_000)) {
-      throw new MintditError('INVALID_ARGS', 'That folder listing expired. Load the cloud drive again.');
+      throw new XuemintError('INVALID_ARGS', 'That folder listing expired. Load the cloud drive again.');
     }
     const page = await this.withAccount(id, (session) => session.provider.list({ accessToken: session.accessToken, cursor }, this.fetchImpl));
     const now = Date.now();
@@ -332,10 +332,10 @@ export class CloudService {
     store: ProjectStore,
     incomingDir: string,
   ): Promise<Asset> {
-    if (fileId.length === 0 || fileId.length > 500) throw new MintditError('INVALID_ARGS', 'That file reference is not valid.');
+    if (fileId.length === 0 || fileId.length > 500) throw new XuemintError('INVALID_ARGS', 'That file reference is not valid.');
     const cached = this.cachedFiles.get(`${id}:${fileId}`);
     if (cached === undefined || Date.now() - cached.at > CACHE_TTL_MS) {
-      throw new MintditError('INVALID_ARGS', 'That file listing expired. Load the cloud drive again.');
+      throw new XuemintError('INVALID_ARGS', 'That file listing expired. Load the cloud drive again.');
     }
     const session = await this.session(id);
     let response: Response;

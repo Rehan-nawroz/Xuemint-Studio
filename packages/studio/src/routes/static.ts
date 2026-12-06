@@ -22,7 +22,7 @@ const TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
 };
 
-const HINT = 'The Studio UI is not built. Run pnpm --filter @mintdit/ui build, or point MINTDIT_STUDIO_UI at a built UI directory.';
+const HINT = 'The Studio UI is not built. Run pnpm --filter @xuemint/ui build, or point XUEMINT_STUDIO_UI at a built UI directory.';
 
 /** Only the page itself and its asset tree are public; everything else is an API route. */
 export async function serveUi(

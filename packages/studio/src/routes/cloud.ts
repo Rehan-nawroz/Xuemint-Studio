@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError } from '@mintdit/schema';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { sendJson } from '../body.js';
 import type { CloudService } from '../cloud/service.js';
@@ -40,7 +40,7 @@ export function addCloudRoutes(
 
   router.add('PUT', '/api/cloud/:provider/config', async ({ res, params, body }) => {
     const parsed = CONFIG_BODY.safeParse(await body());
-    if (!parsed.success) throw new MintditError('INVALID_ARGS', 'Enter the OAuth client ID for this provider.');
+    if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'Enter the OAuth client ID for this provider.');
     await service.configure(params.provider!, {
       clientId: parsed.data.clientId,
       ...(parsed.data.clientSecret === undefined ? {} : { clientSecret: parsed.data.clientSecret }),
@@ -70,7 +70,7 @@ export function addCloudRoutes(
       params.provider!,
       params.fileId!,
       store,
-      join(projectDir(params.dir!), '.mintdit', 'incoming'),
+      join(projectDir(params.dir!), '.xuemint', 'incoming'),
     );
     sendJson(res, 201, { asset });
   });

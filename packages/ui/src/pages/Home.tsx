@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { HelpDialog } from '../components/HelpDialog.js';
@@ -150,7 +150,7 @@ export function Home({ client }: { client: StudioApi }) {
       label: 'Help',
       items: [
         { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Mintdit Studio', onSelect: () => setHelp('about') },
+        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
       ],
     },
   ];
@@ -177,8 +177,8 @@ export function Home({ client }: { client: StudioApi }) {
       <main className="home" id="main" tabIndex={-1}>
         <section className="start" aria-label="Start a film">
           <div className="start__wordmark">
-            <img src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
-            <span>mintdit</span>
+            <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
+            <span>xuemint</span>
           </div>
           <h1 className="start__headline">Your next cut starts here.</h1>
           <p className="start__lede">
@@ -268,7 +268,7 @@ export function Home({ client }: { client: StudioApi }) {
             <p className="panel-hint">Loading projects…</p>
           ) : projects.length === 0 ? (
             <div className="recent__empty">
-              <img src="/assets/brand/mintdit-d-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+              <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
               <p>No films yet. Start one from the left.</p>
             </div>
           ) : (

@@ -14,7 +14,7 @@ import {
   type OpenDialogOptions,
   type OpenDialogReturnValue,
 } from 'electron';
-import { startStudio, type StudioHandle } from '@mintdit/studio';
+import { startStudio, type StudioHandle } from '@xuemint/studio';
 import { BrowserController } from './browser/controller.js';
 import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
@@ -40,7 +40,7 @@ let browser: BrowserController | null = null;
 let started = false;
 let quitting = false;
 
-app.setName('Mintdit Studio');
+app.setName('Xuemint Studio');
 
 /* Reference pages never get to bypass a certificate error. */
 app.on('certificate-error', (event, _contents, _url, _error, _certificate, callback) => {
@@ -65,14 +65,14 @@ function webOrigin(target: string): string | null {
 async function openExternal(target: string): Promise<void> {
   const parsed = new URL(target);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Only web links can be opened outside Mintdit Studio.');
+    throw new Error('Only web links can be opened outside Xuemint Studio.');
   }
   await shell.openExternal(parsed.toString());
 }
 
 function assertCaller(event: IpcMainInvokeEvent): void {
   if (webOrigin(event.sender.getURL()) !== studioOrigin) {
-    throw new Error('Refusing a call from outside Mintdit Studio.');
+    throw new Error('Refusing a call from outside Xuemint Studio.');
   }
 }
 
@@ -124,7 +124,7 @@ async function showOpenDialog(event: IpcMainInvokeEvent, options: OpenDialogOpti
 function registerIpc(root: string, origin: string): void {
   studioOrigin = origin;
 
-  ipcMain.handle('mintdit:reveal', async (event, raw: unknown) => {
+  ipcMain.handle('xuemint:reveal', async (event, raw: unknown) => {
     assertCaller(event);
     const target = await realpath(stringArg(raw, 'A file path'));
     const relation = relative(await realpath(root), target);
@@ -134,12 +134,12 @@ function registerIpc(root: string, origin: string): void {
     shell.showItemInFolder(target);
   });
 
-  ipcMain.handle('mintdit:open-external', async (event, raw: unknown) => {
+  ipcMain.handle('xuemint:open-external', async (event, raw: unknown) => {
     assertCaller(event);
     await openExternal(stringArg(raw, 'A web address'));
   });
 
-  ipcMain.handle('mintdit:pick-folder', async (event) => {
+  ipcMain.handle('xuemint:pick-folder', async (event) => {
     assertCaller(event);
     const result = await showOpenDialog(event, {
       title: 'Choose a project folder',
@@ -148,7 +148,7 @@ function registerIpc(root: string, origin: string): void {
     return result.canceled ? null : result.filePaths[0] ?? null;
   });
 
-  ipcMain.handle('mintdit:pick-files', async (event) => {
+  ipcMain.handle('xuemint:pick-files', async (event) => {
     assertCaller(event);
     const result = await showOpenDialog(event, {
       title: 'Import media',
@@ -163,69 +163,69 @@ function registerIpc(root: string, origin: string): void {
     return result.canceled ? [] : result.filePaths;
   });
 
-  ipcMain.handle('mintdit:version', (event) => {
+  ipcMain.handle('xuemint:version', (event) => {
     assertCaller(event);
     return app.getVersion();
   });
 
-  ipcMain.handle('mintdit:titlebar-theme', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:titlebar-theme', (event, raw: unknown) => {
     assertCaller(event);
     if (raw !== 'dark' && raw !== 'light') throw new TypeError('Title bar theme must be dark or light.');
     if (process.platform !== 'win32' || mainWindow === null || mainWindow.isDestroyed()) return;
     mainWindow.setTitleBarOverlay({ ...TITLEBAR_THEMES[raw], height: TITLEBAR_HEIGHT });
   });
 
-  ipcMain.handle('mintdit:browser-state', (event) => {
+  ipcMain.handle('xuemint:browser-state', (event) => {
     assertCaller(event);
     return activeBrowser().state();
   });
-  ipcMain.handle('mintdit:browser-create', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-create', (event, raw: unknown) => {
     assertCaller(event);
     if (raw !== undefined) return activeBrowser().create(stringArg(raw, 'A web address'));
     return activeBrowser().create();
   });
-  ipcMain.handle('mintdit:browser-close', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-close', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().close(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-select', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-select', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().select(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-navigate', (event, rawTab: unknown, rawUrl: unknown) => {
+  ipcMain.handle('xuemint:browser-navigate', (event, rawTab: unknown, rawUrl: unknown) => {
     assertCaller(event);
     return activeBrowser().navigate(browserTab(rawTab), stringArg(rawUrl, 'A web address'));
   });
-  ipcMain.handle('mintdit:browser-back', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-back', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().back(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-forward', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-forward', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().forward(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-reload', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-reload', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().reload(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-stop', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-stop', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().stop(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-bounds', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-bounds', (event, raw: unknown) => {
     assertCaller(event);
     activeBrowser().setBounds(raw);
   });
-  ipcMain.handle('mintdit:browser-visible', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-visible', (event, raw: unknown) => {
     assertCaller(event);
     if (typeof raw !== 'boolean') throw new TypeError('Browser visibility must be a boolean.');
     activeBrowser().setVisible(raw);
   });
-  ipcMain.handle('mintdit:browser-capture', (event, raw: unknown) => {
+  ipcMain.handle('xuemint:browser-capture', (event, raw: unknown) => {
     assertCaller(event);
     return activeBrowser().capture(browserTab(raw));
   });
-  ipcMain.handle('mintdit:browser-clear', async (event) => {
+  ipcMain.handle('xuemint:browser-clear', async (event) => {
     assertCaller(event);
     await activeBrowser().clearData();
   });
@@ -239,7 +239,7 @@ async function createWindow(): Promise<void> {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'Mintdit Studio',
+    title: 'Xuemint Studio',
     icon: appIconPath(),
     backgroundColor: BACKGROUND,
     autoHideMenuBar: true,
@@ -257,7 +257,7 @@ async function createWindow(): Promise<void> {
   });
   mainWindow = win;
   browser = new BrowserController(win, (snapshot) => {
-    if (!win.isDestroyed()) win.webContents.send('mintdit:browser-event', snapshot);
+    if (!win.isDestroyed()) win.webContents.send('xuemint:browser-event', snapshot);
   });
 
   win.once('ready-to-show', () => win.show());
@@ -291,7 +291,7 @@ async function createWindow(): Promise<void> {
 async function start(): Promise<void> {
   if (started) return;
   started = true;
-  if (process.platform === 'win32') app.setAppUserModelId('studio.mintdit.app');
+  if (process.platform === 'win32') app.setAppUserModelId('studio.xuemint.app');
   if (app.isPackaged) await prepareBundledFfmpeg(process.resourcesPath);
 
   const root = studioRoot(app);
@@ -347,7 +347,7 @@ if (!locked) {
   void app.whenReady()
     .then(start)
     .catch((error: unknown) => {
-      dialog.showErrorBox('Mintdit Studio could not start', messageOf(error));
+      dialog.showErrorBox('Xuemint Studio could not start', messageOf(error));
       app.quit();
     });
 }

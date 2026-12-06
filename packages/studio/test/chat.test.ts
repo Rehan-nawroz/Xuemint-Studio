@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseSse, type Message, type ModelProvider, type ProviderEvent } from '@mintdit/agent';
+import { parseSse, type Message, type ModelProvider, type ProviderEvent } from '@xuemint/agent';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
 import { makeClip } from './media-fixtures.js';
 
@@ -37,7 +37,7 @@ async function collect(response: Response): Promise<any[]> {
 async function post(target: Boot, path: string, body: unknown): Promise<Response> {
   return fetch(`${target.studio.url}${path}`, {
     method: 'POST',
-    headers: { cookie: target.cookie, 'x-mintdit-studio': '1', 'content-type': 'application/json' },
+    headers: { cookie: target.cookie, 'x-xuemint-studio': '1', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
@@ -45,7 +45,7 @@ async function post(target: Boot, path: string, body: unknown): Promise<Response
 async function deleteTurn(target: Boot, path: string): Promise<void> {
   await fetch(`${target.studio.url}${path}`, {
     method: 'DELETE',
-    headers: { cookie: target.cookie, 'x-mintdit-studio': '1' },
+    headers: { cookie: target.cookie, 'x-xuemint-studio': '1' },
   });
 }
 
@@ -70,7 +70,7 @@ beforeEach(async () => {
     speech: async () => {
       speechCalls += 1;
       if (speechBytes === null) {
-        const path = join(tmpdir(), `mintdit chat speech ${process.pid}.mp3`);
+        const path = join(tmpdir(), `xuemint chat speech ${process.pid}.mp3`);
         await makeClip(path, 'audio');
         speechBytes = new Uint8Array(await readFile(path));
       }
@@ -154,7 +154,7 @@ describe('chat over HTTP', () => {
     const retried = await collect(await post(target, 'api/projects/trip/chat', { message: 'trim it' }));
     expect(retried.at(-1)).toMatchObject({ type: 'done' });
 
-    const raw = await readFile(join(film, '.mintdit', 'chat.jsonl'), 'utf8');
+    const raw = await readFile(join(film, '.xuemint', 'chat.jsonl'), 'utf8');
     const questions = raw
       .split('\n')
       .filter((line) => line.includes('"role":"user"') && line.includes('trim it'));
@@ -197,7 +197,7 @@ describe('chat over HTTP', () => {
       textTurn('The film has one clip.'),
     ]);
     await collect(await post(target, 'api/projects/trip/chat', { message: 'what is in it?' }));
-    const raw = await readFile(join(film, '.mintdit', 'chat.jsonl'), 'utf8');
+    const raw = await readFile(join(film, '.xuemint', 'chat.jsonl'), 'utf8');
     expect(raw).toContain('what is in it?');
     expect(raw).toContain('The film has one clip.');
     expect(raw).toContain('project_read');

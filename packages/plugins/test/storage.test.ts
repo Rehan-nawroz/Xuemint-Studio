@@ -2,13 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { createPluginSecrets, createPluginStorage } from '../src/index.js';
 
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit plugin data '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint plugin data '));
 });
 
 afterEach(async () => {
@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 function coded(error: unknown): string {
-  return error instanceof MintditError ? error.code : 'other';
+  return error instanceof XuemintError ? error.code : 'other';
 }
 
 describe('plugin storage', () => {

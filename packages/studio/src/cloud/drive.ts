@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { CloudAuthError, requestOAuthToken, type OAuthTokens } from './oauth.js';
 import { cloudKindFromName } from './media.js';
@@ -44,7 +44,7 @@ function safeSourceUrl(raw: string | undefined): string | null {
 }
 
 function fileId(raw: string): string {
-  if (!/^[A-Za-z0-9_-]{1,300}$/.test(raw)) throw new MintditError('INVALID_ARGS', 'That file reference is not valid.');
+  if (!/^[A-Za-z0-9_-]{1,300}$/.test(raw)) throw new XuemintError('INVALID_ARGS', 'That file reference is not valid.');
   return raw;
 }
 
@@ -120,7 +120,7 @@ export const driveProvider: CloudProvider = {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok && response.status !== 400) {
-      throw new MintditError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
+      throw new XuemintError('INVALID_ARGS', `The sign-in service answered with ${response.status}.`);
     }
   },
 
@@ -139,12 +139,12 @@ export const driveProvider: CloudProvider = {
         signal: AbortSignal.timeout(20_000),
       });
     } catch {
-      throw new MintditError('INVALID_ARGS', 'The drive could not be reached. Try again.');
+      throw new XuemintError('INVALID_ARGS', 'The drive could not be reached. Try again.');
     }
     if (response.status === 401 || response.status === 403) throw new CloudAuthError();
-    if (!response.ok) throw new MintditError('INVALID_ARGS', `The drive listing failed with status ${response.status}.`);
+    if (!response.ok) throw new XuemintError('INVALID_ARGS', `The drive listing failed with status ${response.status}.`);
     const parsed = PageSchema.safeParse(await response.json());
-    if (!parsed.success) throw new MintditError('INVALID_ARGS', 'The drive returned a listing the Studio could not read.');
+    if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'The drive returned a listing the Studio could not read.');
     const items: CloudFile[] = [];
     for (const file of parsed.data.files ?? []) {
       const kind = file.mimeType.startsWith('image/')
@@ -180,11 +180,11 @@ export const driveProvider: CloudProvider = {
         signal: AbortSignal.timeout(10 * 60_000),
       });
     } catch {
-      throw new MintditError('INVALID_ARGS', 'The drive could not be reached. Try again.');
+      throw new XuemintError('INVALID_ARGS', 'The drive could not be reached. Try again.');
     }
     if (response.status === 401 || response.status === 403) throw new CloudAuthError();
-    if (response.status === 404) throw new MintditError('INVALID_ARGS', 'That file is no longer in the drive.');
-    if (!response.ok) throw new MintditError('INVALID_ARGS', `The file could not be downloaded (status ${response.status}).`);
+    if (response.status === 404) throw new XuemintError('INVALID_ARGS', 'That file is no longer in the drive.');
+    if (!response.ok) throw new XuemintError('INVALID_ARGS', `The file could not be downloaded (status ${response.status}).`);
     return response;
   },
 };

@@ -3,7 +3,7 @@ import './setup.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SCHEMA_VERSION, parseProject } from '@mintdit/schema';
+import { SCHEMA_VERSION, parseProject } from '@xuemint/schema';
 import { App, parseHash } from '../src/app/App.js';
 import type { StudioApi } from '../src/api/client.js';
 
@@ -30,7 +30,7 @@ function client(): StudioApi {
   return {
     get: async (path: string) =>
       path === 'api/plugin-catalog'
-        ? { catalog: { repository: 'Rehan-nawroz/mintdit-plugins', commit: '0'.repeat(40), fetchedAt: new Date(0).toISOString(), stale: false, offline: false, plugins: [] }, installed: [] }
+        ? { catalog: { repository: 'Rehan-nawroz/xuemint-plugins', commit: '0'.repeat(40), fetchedAt: new Date(0).toISOString(), stale: false, offline: false, plugins: [] }, installed: [] }
         : path.endsWith('/film')
           ? { width: 320, height: 180, fps: 10, duration: 0, frames: 0, timecode: '00:00:00:00', tracks: 0, clips: 0, captions: 0, transitions: 0, missingFiles: [], issues: [] }
           : projectPayload(),
@@ -54,7 +54,7 @@ function appClient(): StudioApi {
 
 beforeEach(() => {
   window.location.hash = '#/';
-  window.localStorage.removeItem('mintdit.studio.workspace');
+  window.localStorage.removeItem('xuemint.studio.workspace');
   window.sessionStorage.clear();
 });
 
@@ -107,7 +107,7 @@ describe('App routes', () => {
   });
 
   it('reopens the last workspace after a reload', async () => {
-    window.localStorage.setItem('mintdit.studio.workspace', 'plugins');
+    window.localStorage.setItem('xuemint.studio.workspace', 'plugins');
     window.location.hash = '#/p/trip';
     render(<App client={client()} />);
     await screen.findAllByText('Trip');

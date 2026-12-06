@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Project, Track } from '@mintdit/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 

@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MintditError } from '@mintdit/schema';
-import { bundleFor, verifyBundle, type FfmpegLockDocument } from '@mintdit/render';
+import { XuemintError } from '@xuemint/schema';
+import { bundleFor, verifyBundle, type FfmpegLockDocument } from '@xuemint/render';
 
-export * from '@mintdit/render';
+export * from '@xuemint/render';
 
 export type PreparedFfmpeg = { dir: string; ffmpeg: string; ffprobe: string };
 
@@ -22,7 +22,7 @@ export async function prepareBundledFfmpeg(
   try {
     doc = JSON.parse(await readFile(lockPath, 'utf8')) as FfmpegLockDocument;
   } catch (error) {
-    throw new MintditError('FFMPEG_MISSING', 'The packaged ffmpeg lock is missing or unreadable.', {
+    throw new XuemintError('FFMPEG_MISSING', 'The packaged ffmpeg lock is missing or unreadable.', {
       path: lockPath,
       cause: String(error),
     });
@@ -33,7 +33,7 @@ export async function prepareBundledFfmpeg(
   const suffix = platform === 'win32' ? '.exe' : '';
   const ffmpeg = join(dir, 'bin', `ffmpeg${suffix}`);
   const ffprobe = join(dir, 'bin', `ffprobe${suffix}`);
-  env.MINTDIT_FFMPEG = ffmpeg;
-  env.MINTDIT_FFPROBE = ffprobe;
+  env.XUEMINT_FFMPEG = ffmpeg;
+  env.XUEMINT_FFPROBE = ffprobe;
   return { dir, ffmpeg, ffprobe };
 }

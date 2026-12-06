@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import type { Asset, Clip, Track } from '@mintdit/schema';
+import type { Asset, Clip, Track } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { TIMELINE_BASE_PPS, TIMELINE_HEADER_WIDTH, timelineLayout } from './model.js';
 import { draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';

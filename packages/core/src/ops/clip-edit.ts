@@ -2,11 +2,11 @@ import {
   ClipSchema,
   ClipTextSchema,
   ClipTextStyleSchema,
-  MintditError,
+  XuemintError,
   newId,
   type Clip,
   type ClipText,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 import { z } from 'zod';
 import {
   assertClipFitsTrack,
@@ -112,13 +112,13 @@ export const clipTrim = defineOp<ClipTrimArgs>({
     const duration = args.duration ?? clip.duration - (start - clip.start);
 
     if (duration <= 0) {
-      throw new MintditError('INVALID_DURATION', `Trim would leave clip ${clip.id} ${duration}s long; a clip must stay longer than 0 s.`, {
+      throw new XuemintError('INVALID_DURATION', `Trim would leave clip ${clip.id} ${duration}s long; a clip must stay longer than 0 s.`, {
         clipId: clip.id,
         duration,
       });
     }
     if (inPoint < 0) {
-      throw new MintditError('INVALID_DURATION', `Trim would start clip ${clip.id} ${Math.abs(inPoint)}s before its source begins; there is no material there.`, {
+      throw new XuemintError('INVALID_DURATION', `Trim would start clip ${clip.id} ${Math.abs(inPoint)}s before its source begins; there is no material there.`, {
         clipId: clip.id,
         in: inPoint,
       });
@@ -157,7 +157,7 @@ export const clipSplit = defineOp<ClipSplitArgs>({
     assertTrackEditable(track);
     const end = clip.start + clip.duration;
     if (!(args.at > clip.start && args.at < end)) {
-      throw new MintditError('SPLIT_OUTSIDE_CLIP', `Split point ${args.at}s must sit strictly inside clip ${clip.id} [${clip.start}, ${end})s.`, {
+      throw new XuemintError('SPLIT_OUTSIDE_CLIP', `Split point ${args.at}s must sit strictly inside clip ${clip.id} [${clip.start}, ${end})s.`, {
         clipId: clip.id,
         at: args.at,
         start: clip.start,
@@ -212,7 +212,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
     if (!clip.text) {
-      throw new MintditError('NOT_TEXT_CLIP', `Clip ${clip.id} has no text block; only text clips can be edited.`, {
+      throw new XuemintError('NOT_TEXT_CLIP', `Clip ${clip.id} has no text block; only text clips can be edited.`, {
         clipId: clip.id,
       });
     }
@@ -246,7 +246,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
 
     const parsed = ClipTextSchema.safeParse(merged);
     if (!parsed.success) {
-      throw new MintditError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
+      throw new XuemintError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
         clipId: clip.id,
         issues: parsed.error.issues,
       });
@@ -277,7 +277,7 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
     const start = args.start ?? clip.start + clip.duration;
     const parsed = ClipSchema.safeParse({ ...clip, id: newId('clp'), start });
     if (!parsed.success) {
-      throw new MintditError('INVALID_ARGS', `Invalid clip copy: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+      throw new XuemintError('INVALID_ARGS', `Invalid clip copy: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
         clipId: clip.id,
         issues: parsed.error.issues,
       });

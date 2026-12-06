@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import type { StudioApi } from '../src/api/client.js';
 import {
   createFilm,

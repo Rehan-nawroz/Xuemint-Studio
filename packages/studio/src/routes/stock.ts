@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileSecrets } from '@mintdit/agent';
-import type { ProjectStore } from '@mintdit/core';
-import { MintditError } from '@mintdit/schema';
+import { fileSecrets } from '@xuemint/agent';
+import type { ProjectStore } from '@xuemint/core';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { sendJson } from '../body.js';
 import { discardDownload, downloadMedia } from '../net/download.js';
@@ -13,7 +13,7 @@ const KEY_REF = 'stock-api';
 const KEY_BODY = z.object({ key: z.string().trim().min(8).max(500) }).strict();
 
 function secretsFor(root: string): ReturnType<typeof fileSecrets> {
-  return fileSecrets(join(root, '.mintdit', 'secrets.json'));
+  return fileSecrets(join(root, '.xuemint', 'secrets.json'));
 }
 
 export function addStockRoutes(
@@ -27,7 +27,7 @@ export function addStockRoutes(
   });
   router.add('PUT', '/api/stock/key', async ({ res, body }) => {
     const parsed = KEY_BODY.safeParse(await body());
-    if (!parsed.success) throw new MintditError('INVALID_ARGS', 'Enter the stock API key.');
+    if (!parsed.success) throw new XuemintError('INVALID_ARGS', 'Enter the stock API key.');
     await secretsFor(root).set(KEY_REF, parsed.data.key);
     sendJson(res, 200, { configured: true });
   });
@@ -38,14 +38,14 @@ export function addStockRoutes(
   });
   router.add('GET', '/api/stock/search', async ({ res, url }) => {
     const key = await secretsFor(root).get(KEY_REF);
-    if (key === undefined) throw new MintditError('INVALID_ARGS', 'Add a stock API key in Connected sources first.');
+    if (key === undefined) throw new XuemintError('INVALID_ARGS', 'Add a stock API key in Connected sources first.');
     const page = Number(url.searchParams.get('page') ?? '1');
     const items = await searchStockPhotos({ key, query: url.searchParams.get('q') ?? '', page });
     sendJson(res, 200, { items });
   });
   router.add('GET', '/api/projects/:dir/stock/preview/:id', async ({ res, params }) => {
     const photo = cachedStockPhoto(params.id!);
-    const directory = join(projectDir(params.dir!), '.mintdit', 'cache', 'stock');
+    const directory = join(projectDir(params.dir!), '.xuemint', 'cache', 'stock');
     const downloaded = await downloadMedia({ url: photo.thumbnailUrl, directory, maxBytes: 8 * 1024 * 1024, timeoutMs: 20_000 });
     try {
       const data = await readFile(downloaded.path);
@@ -63,7 +63,7 @@ export function addStockRoutes(
   router.add('POST', '/api/projects/:dir/stock/:id', async ({ res, params }) => {
     const photo = cachedStockPhoto(params.id!);
     const store = await openStore(params.dir!);
-    const directory = join(projectDir(params.dir!), '.mintdit', 'incoming');
+    const directory = join(projectDir(params.dir!), '.xuemint', 'incoming');
     const downloaded = await downloadMedia({ url: photo.downloadUrl, directory, timeoutMs: 90_000 });
     try {
       const asset = await store.importAsset(downloaded.path, undefined, {

@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import type { ProviderConfig } from './settings.js';
 
 /** One model a provider offers; the label is only used for display. */
@@ -6,7 +6,7 @@ export type ProviderModel = { id: string; label: string };
 
 export type ModelListConfig = Pick<ProviderConfig, 'id' | 'kind' | 'baseUrl'>;
 
-function failure(status: number, body: string): MintditError {
+function failure(status: number, body: string): XuemintError {
   let detail = body.slice(0, 2048).trim();
   try {
     const parsed = JSON.parse(detail) as { error?: { message?: unknown } | string };
@@ -18,7 +18,7 @@ function failure(status: number, body: string): MintditError {
   } catch {
     // Plain text is already the useful part of the message.
   }
-  return new MintditError(
+  return new XuemintError(
     'PROVIDER_ERROR',
     `The provider answered ${status}${detail === '' ? '' : `: ${detail}`}`,
     { status },
@@ -52,7 +52,7 @@ export async function listModels(
   try {
     response = await fetcher(listUrl(config), { headers: headers(config, apiKey) });
   } catch (error) {
-    throw new MintditError(
+    throw new XuemintError(
       'PROVIDER_ERROR',
       `Could not reach ${config.baseUrl}: ${error instanceof Error ? error.message : String(error)}`,
       { providerId: config.id },
@@ -64,11 +64,11 @@ export async function listModels(
   try {
     body = await response.json();
   } catch {
-    throw new MintditError('PROVIDER_ERROR', 'The provider sent a model list that is not JSON.', { providerId: config.id });
+    throw new XuemintError('PROVIDER_ERROR', 'The provider sent a model list that is not JSON.', { providerId: config.id });
   }
   const data = (body as { data?: unknown }).data;
   if (!Array.isArray(data)) {
-    throw new MintditError('PROVIDER_ERROR', 'The provider did not return a data list of models.', { providerId: config.id });
+    throw new XuemintError('PROVIDER_ERROR', 'The provider did not return a data list of models.', { providerId: config.id });
   }
 
   const seen = new Set<string>();

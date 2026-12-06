@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PluginReadme } from '../src/plugins/PluginReadme.js';
 
 const base = {
-  repository: 'Rehan-nawroz/mintdit-plugins',
+  repository: 'Rehan-nawroz/xuemint-plugins',
   commit: 'a'.repeat(40),
   path: 'plugins/title-pack',
 };

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CaptionStyleSchema, MintditError, parseProject, serializeProject } from '../src/index.js';
+import { CaptionStyleSchema, XuemintError, parseProject, serializeProject } from '../src/index.js';
 
 /* A document exactly as the core plan (version 1) wrote it. */
 const v1 = {
@@ -65,7 +65,7 @@ it('keeps refusing a version it does not know', () => {
   try {
     parseProject({ ...v1, schemaVersion: 4 });
   } catch (error) {
-    expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
+    expect((error as XuemintError).code).toBe('UNSUPPORTED_SCHEMA');
   }
 });
 

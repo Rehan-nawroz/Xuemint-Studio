@@ -1,5 +1,5 @@
 {
-  "name": "@mintdit/agent",
+  "name": "@xuemint/agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,9 +13,9 @@
   },
   "scripts": { "build": "tsc -b" },
   "dependencies": {
-    "@mintdit/core": "workspace:*",
-    "@mintdit/mcp": "workspace:*",
-    "@mintdit/schema": "workspace:*",
+    "@xuemint/core": "workspace:*",
+    "@xuemint/mcp": "workspace:*",
+    "@xuemint/schema": "workspace:*",
     "zod": "3.25.76",
     "zod-to-json-schema": "3.25.0"
   }

@@ -1,11 +1,11 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ServerResponse } from 'node:http';
-import { MintditError } from '@mintdit/schema';
-import type { ProjectStore } from '@mintdit/core';
+import { XuemintError } from '@xuemint/schema';
+import type { ProjectStore } from '@xuemint/core';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
-import { STICKER_IDS, stickerPng } from '@mintdit/render';
+import { STICKER_IDS, stickerPng } from '@xuemint/render';
 
 /** The two pieces of the project service the sticker routes touch. */
 export type StickerOptions = {
@@ -17,7 +17,7 @@ function pngFor(rawId: string): Buffer {
   const id = rawId.replace(/\.png$/i, '');
   const png = stickerPng(id);
   if (png === null) {
-    throw new MintditError('INVALID_ARGS', `No sticker named ${id}.`, { available: STICKER_IDS });
+    throw new XuemintError('INVALID_ARGS', `No sticker named ${id}.`, { available: STICKER_IDS });
   }
   return png;
 }

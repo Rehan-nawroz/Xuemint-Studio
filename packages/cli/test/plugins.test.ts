@@ -37,7 +37,7 @@ function io(lines: { out: string[]; err: string[] }) {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit cli plugin '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint cli plugin '));
   pluginDir = join(root, 'demo-plugin');
   projectDir = join(root, 'film');
   await mkdir(pluginDir, { recursive: true });

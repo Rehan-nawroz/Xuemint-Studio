@@ -15,10 +15,10 @@ import {
   registry,
   type Author,
   type ProjectStore,
-} from '@mintdit/core';
-import type { PluginHost } from '@mintdit/plugins';
-import { MintditError, durationOf, newId, type Project } from '@mintdit/schema';
-import { PRESETS, stickerPng, type PresetName, type renderProject } from '@mintdit/render';
+} from '@xuemint/core';
+import type { PluginHost } from '@xuemint/plugins';
+import { XuemintError, durationOf, newId, type Project } from '@xuemint/schema';
+import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
 
@@ -118,7 +118,7 @@ const BASE_REVISION = z
 
 /** A model-facing failure keeps the code and details the operation layer produced. */
 export function failure(error: unknown): ToolResult {
-  if (error instanceof MintditError) {
+  if (error instanceof XuemintError) {
     return { ok: false, code: error.code, message: error.message, details: error.details };
   }
   return { ok: false, code: 'IO_FAILED', message: error instanceof Error ? error.message : String(error) };
@@ -151,7 +151,7 @@ function objectShape(schema: z.ZodTypeAny): z.ZodRawShape {
   let current: z.ZodTypeAny = schema;
   while (current instanceof z.ZodEffects) current = current.innerType();
   if (!(current instanceof z.ZodObject)) {
-    throw new MintditError('UNKNOWN_OP', 'An operation must describe its arguments as an object.', {});
+    throw new XuemintError('UNKNOWN_OP', 'An operation must describe its arguments as an object.', {});
   }
   return current.shape;
 }
@@ -249,13 +249,13 @@ function canonicalOp(name: string): string | undefined {
 }
 
 /** An operation the model made up is answered with the names it can use instead. */
-function unknownOpError(name: string): MintditError {
+function unknownOpError(name: string): XuemintError {
   const family = name.split(/[._]/)[0] ?? '';
   const all = opNames();
   const near = all.filter((op) => op.split('.')[0] === family);
   const list = near.length > 0 ? near : all;
   const textNote = /text|title|caption/i.test(name) ? ' Words and their look ride on the text block of clip.add and on clip.setText.' : '';
-  return new MintditError(
+  return new XuemintError(
     'UNKNOWN_OP',
     `Unknown operation "${name}". Use one of the dotted ids: ${list.join(', ')}.${textNote}`,
     { op: name, operations: all },
@@ -312,7 +312,7 @@ function applyTool(deps: ToolDeps): ToolDefinition {
       const parsed = APPLY.parse(hoistBatchFields(args));
       if (parsed.project === undefined) {
         return failure(
-          new MintditError('INVALID_ARGS', 'missing required argument "project": pass the project directory next to ops.', {}),
+          new XuemintError('INVALID_ARGS', 'missing required argument "project": pass the project directory next to ops.', {}),
         );
       }
       return withStore(deps, parsed.project, async (store) => {
@@ -377,7 +377,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
-    throw new MintditError('UNKNOWN_OP', `No operation is registered as ${name}.`, { op: name });
+    throw new XuemintError('UNKNOWN_OP', `No operation is registered as ${name}.`, { op: name });
   }
   return definition;
 }
@@ -425,7 +425,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
       const parsed = PRESET_APPLY.parse(args);
       if (parsed.project === undefined) {
         return failure(
-          new MintditError('INVALID_ARGS', 'missing required argument "project": pass the project directory.', {}),
+          new XuemintError('INVALID_ARGS', 'missing required argument "project": pass the project directory.', {}),
         );
       }
       return withStore(deps, parsed.project, async (store) => {
@@ -434,7 +434,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
         if (kind === 'sticker') {
           /* The art is drawn on demand and imported like any other image asset. */
           const png = stickerPng(parsed.preset);
-          if (png === null) throw new MintditError('INVALID_ARGS', `No sticker named ${parsed.preset}.`, {});
+          if (png === null) throw new XuemintError('INVALID_ARGS', `No sticker named ${parsed.preset}.`, {});
           const assets = join(store.dir, 'assets');
           await mkdir(assets, { recursive: true });
           const temporary = join(assets, `sticker-${parsed.preset}-${randomUUID()}.png`);
@@ -473,7 +473,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
         });
         if (ops.length === 0) {
           return failure(
-            new MintditError('INVALID_ARGS', `Preset ${parsed.preset} found no clip to dress.`, { preset: parsed.preset }),
+            new XuemintError('INVALID_ARGS', `Preset ${parsed.preset} found no clip to dress.`, { preset: parsed.preset }),
           );
         }
         const outcome = await store.apply({ ops, baseRevision: parsed.baseRevision, author });

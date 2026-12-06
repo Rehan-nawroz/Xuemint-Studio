@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { assertPluginInput, validateJsonSchema } from '../src/index.js';
 
 const schema = {
@@ -75,10 +75,10 @@ describe('plugin input errors', () => {
       assertPluginInput(schema, {}, 'demo.tools', 'add-title');
       throw new Error('The input was accepted.');
     } catch (error) {
-      expect(error).toBeInstanceOf(MintditError);
-      expect((error as MintditError).code).toBe('PLUGIN_INPUT_INVALID');
-      expect((error as MintditError).message).toContain('demo.tools');
-      expect((error as MintditError).message).toContain('add-title');
+      expect(error).toBeInstanceOf(XuemintError);
+      expect((error as XuemintError).code).toBe('PLUGIN_INPUT_INVALID');
+      expect((error as XuemintError).message).toContain('demo.tools');
+      expect((error as XuemintError).message).toContain('add-title');
     }
   });
 });

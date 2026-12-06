@@ -8,7 +8,7 @@ import type {
 } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@mintdit/schema';
+import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@xuemint/schema';
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
@@ -1054,7 +1054,7 @@ export function CanvasWorkspace({
                       aria-label={`${name}. Drag onto the board, or press Enter to add it.`}
                       onDragStart={(event) => {
                         event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
-                        event.dataTransfer.setData(ASSET_DRAG_TEXT, `mintdit:${asset.id}`);
+                        event.dataTransfer.setData(ASSET_DRAG_TEXT, `xuemint:${asset.id}`);
                         event.dataTransfer.effectAllowed = 'copy';
                       }}
                       onClick={() => addAssetNode(asset)}

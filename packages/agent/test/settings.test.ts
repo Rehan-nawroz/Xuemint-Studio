@@ -18,7 +18,7 @@ function settingsFor(secretRef: string): Settings {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'mintdit settings '));
+  dir = await mkdtemp(join(tmpdir(), 'xuemint settings '));
 });
 
 afterEach(async () => {

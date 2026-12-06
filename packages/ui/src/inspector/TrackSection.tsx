@@ -1,4 +1,4 @@
-import type { CaptionStyle, Track } from '@mintdit/schema';
+import type { CaptionStyle, Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Field } from './Field.js';

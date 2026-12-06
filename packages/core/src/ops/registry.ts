@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import type { AnyOpDefinition, OpDefinition } from './types.js';
 
 /* One map for the whole process: ops register themselves when their module is imported. */
@@ -16,7 +16,7 @@ export function defineOp<A>(definition: OpDefinition<A>): OpDefinition<A> {
 export function getOp(name: string): AnyOpDefinition {
   const definition = operations.get(name);
   if (!definition) {
-    throw new MintditError('UNKNOWN_OP', `Unknown operation "${name}". Known operations: ${opNames().join(', ')}.`, {
+    throw new XuemintError('UNKNOWN_OP', `Unknown operation "${name}". Known operations: ${opNames().join(', ')}.`, {
       op: name,
       known: opNames(),
     });

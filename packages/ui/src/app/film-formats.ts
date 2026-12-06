@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@mintdit/schema';
+import type { ProjectSummary } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 
 /** The frame shapes offered when starting a film. Each one is a ready-to-edit canvas. */

@@ -3,7 +3,7 @@ import './setup.js';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import { MediaMismatchDialog } from '../src/media/MediaMismatchDialog.js';
 import { ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO, draggedAssetKind, draggedAssetId } from '../src/media/asset-drag.js';
 import {
@@ -93,7 +93,7 @@ describe('media fit', () => {
     expect(draggedAssetKind([ASSET_DRAG_VIDEO, 'text/plain'])).toBe('video');
     expect(draggedAssetKind([ASSET_DRAG_AUDIO, ASSET_DRAG_VIDEO])).toBe('audio');
     expect(draggedAssetKind(['text/plain'])).toBeNull();
-    expect(draggedAssetId({ getData: (type) => (type === 'text/plain' ? 'mintdit:ast_a' : '') })).toBe('ast_a');
+    expect(draggedAssetId({ getData: (type) => (type === 'text/plain' ? 'xuemint:ast_a' : '') })).toBe('ast_a');
   });
 });
 
@@ -105,7 +105,7 @@ describe('media mismatch dialog', () => {
     const choose = vi.fn();
     render(<MediaMismatchDialog asset={video} project={project} onChoose={choose} />);
 
-    expect(screen.getByRole('dialog', { name: 'Mintdit Studio' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Xuemint Studio' })).toBeInTheDocument();
     expect(screen.getByText(/resolution or frame rate doesn't match/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /1680 × 944 · 60 fps/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /1920 × 1080 · 25 fps/ })).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import type { z } from 'zod';
 
 /** Who asked for a change: the person at the timeline, an agent, or the in-app chat. */

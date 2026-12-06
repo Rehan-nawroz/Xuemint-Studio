@@ -220,7 +220,7 @@ it('stores the client and account secrets only in the Studio secrets file', asyn
   const state = new URL(started.body.url).searchParams.get('state') ?? '';
   await fetch(`${target.studio.url}oauth/callback?state=${encodeURIComponent(state)}&code=code-1`);
 
-  const secrets = JSON.parse(await readFile(join(target.root, '.mintdit', 'secrets.json'), 'utf8')) as {
+  const secrets = JSON.parse(await readFile(join(target.root, '.xuemint', 'secrets.json'), 'utf8')) as {
     values: Record<string, string>;
   };
   expect(JSON.parse(secrets.values['cloud-fake-client']!)).toEqual({ clientId: 'client-123', clientSecret: 'secret-456' });
@@ -229,7 +229,7 @@ it('stores the client and account secrets only in the Studio secrets file', asyn
     refreshToken: 'refresh-one',
     account: 'ada@example.com',
   });
-  const settings = await readFile(join(target.root, '.mintdit', 'settings.json'), 'utf8').catch(() => '');
+  const settings = await readFile(join(target.root, '.xuemint', 'settings.json'), 'utf8').catch(() => '');
   expect(settings).not.toContain('access-one');
 });
 

@@ -106,14 +106,14 @@ describe('static files', () => {
   it('explains how to build the UI when uiDir is missing', async () => {
     const page = await call(target, 'GET', '');
     expect(page.status).toBe(503);
-    expect(page.text).toContain('pnpm --filter @mintdit/ui build');
+    expect(page.text).toContain('pnpm --filter @xuemint/ui build');
   });
 
   it('serves the built UI with the policy header', async () => {
-    const uiDir = await mkdtemp(join(tmpdir(), 'mintdit ui '));
+    const uiDir = await mkdtemp(join(tmpdir(), 'xuemint ui '));
     await mkdir(join(uiDir, 'assets'), { recursive: true });
     await mkdir(join(uiDir, 'brand', 'identity'), { recursive: true });
-    await writeFile(join(uiDir, 'index.html'), '<!doctype html><title>Mintdit</title>');
+    await writeFile(join(uiDir, 'index.html'), '<!doctype html><title>Xuemint</title>');
     await writeFile(join(uiDir, 'assets', 'app.js'), 'console.log(1);');
     await writeFile(join(uiDir, 'brand', 'identity', 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     const built = await boot({ uiDir });
@@ -122,7 +122,7 @@ describe('static files', () => {
       expect(page.status).toBe(200);
       expect(page.headers.get('content-type')).toContain('text/html');
       expect(page.headers.get('content-security-policy')).toContain("default-src 'self'");
-      expect(page.text).toContain('<title>Mintdit</title>');
+      expect(page.text).toContain('<title>Xuemint</title>');
       const asset = await call(built, 'GET', 'assets/app.js');
       expect(asset.status).toBe(200);
       expect(asset.headers.get('content-type')).toContain('javascript');

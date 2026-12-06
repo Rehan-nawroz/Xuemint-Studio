@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { TEXT_MAX, resolveTextStyle, type Clip, type ClipText, type TextAnimation, type Track } from '@mintdit/schema';
+import { TEXT_MAX, resolveTextStyle, type Clip, type ClipText, type TextAnimation, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import { Icon } from '../components/Icon.js';
 import type { EditorState } from '../store/editor.js'

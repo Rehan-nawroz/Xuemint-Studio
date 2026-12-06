@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import { MintditError } from '@mintdit/schema';
-import { loadSettings, type AcpAgentConfig } from '@mintdit/agent';
+import { XuemintError } from '@xuemint/schema';
+import { loadSettings, type AcpAgentConfig } from '@xuemint/agent';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
 import { CONTENT_SECURITY_POLICY } from '../security.js';
-import { AcpHost, type AcpPermissionAnswer, type AcpPermissionRequest, type AcpUpdate } from '@mintdit/agent';
+import { AcpHost, type AcpPermissionAnswer, type AcpPermissionRequest, type AcpUpdate } from '@xuemint/agent';
 
 export type AcpRouteOptions = {
   root: string;
@@ -88,7 +88,7 @@ class Turn {
 
   fail(error: unknown): void {
     if (this.ended) return;
-    const detail = error instanceof MintditError
+    const detail = error instanceof XuemintError
       ? { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) }
       : { code: 'IO_FAILED', message: error instanceof Error ? error.message : String(error) };
     this.send({ type: 'error', error: detail });
@@ -130,7 +130,7 @@ function sse(res: ServerResponse): void {
 function inputText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text === '' || text.length > 20000) {
-    throw new MintditError('INVALID_ARGS', 'A prompt needs text between 1 and 20,000 characters.', {});
+    throw new XuemintError('INVALID_ARGS', 'A prompt needs text between 1 and 20,000 characters.', {});
   }
   return text;
 }
@@ -138,7 +138,7 @@ function inputText(value: unknown): string {
 function agentConfig(agents: AcpAgentConfig[], name: string): AcpAgentConfig {
   const found = agents.find((agent) => agent.name === name);
   if (found === undefined) {
-    throw new MintditError('INVALID_ARGS', `No ACP agent is configured with the name "${name}".`, { agent: name });
+    throw new XuemintError('INVALID_ARGS', `No ACP agent is configured with the name "${name}".`, { agent: name });
   }
   return found;
 }
@@ -168,7 +168,7 @@ export class AcpRoutes {
       const dir = await this.options.projectDir(params.dir!);
       const key = `${dir}\u0000${config.name}`;
       if (this.turns.has(key)) {
-        throw new MintditError('TURN_IN_PROGRESS', 'That agent is already answering in this project.', { agent: config.name });
+        throw new XuemintError('TURN_IN_PROGRESS', 'That agent is already answering in this project.', { agent: config.name });
       }
       const text = inputText(((await body()) as { text?: unknown } | undefined)?.text);
       const host = await this.hostFor(key, dir, config);
@@ -198,14 +198,14 @@ export class AcpRoutes {
     router.add('POST', '/api/acp/permissions/:id', async ({ res, params, body }) => {
       const input = (await body()) as { optionId?: unknown } | undefined;
       if (typeof input?.optionId !== 'string' || input.optionId === '') {
-        throw new MintditError('INVALID_ARGS', 'A permission answer needs an optionId string.', {});
+        throw new XuemintError('INVALID_ARGS', 'A permission answer needs an optionId string.', {});
       }
       const resolver = this.resolvers.get(params.id!);
       if (resolver === undefined) {
-        throw new MintditError('APPROVAL_NOT_FOUND', 'No permission request is waiting for that id.', { id: params.id });
+        throw new XuemintError('APPROVAL_NOT_FOUND', 'No permission request is waiting for that id.', { id: params.id });
       }
       if (!resolver.turn.answer(params.id!, input.optionId)) {
-        throw new MintditError('APPROVAL_NOT_FOUND', 'That permission request has already been answered.', { id: params.id });
+        throw new XuemintError('APPROVAL_NOT_FOUND', 'That permission request has already been answered.', { id: params.id });
       }
       this.resolvers.delete(params.id!);
       sendJson(res, 200, { ok: true });
@@ -228,7 +228,7 @@ export class AcpRoutes {
     const existing = this.hosts.get(key);
     if (existing !== undefined && existing.alive) return existing;
     if (existing !== undefined) await existing.close().catch(() => undefined);
-    if (this.closing) throw new MintditError('IO_FAILED', 'The Studio is closing.', {});
+    if (this.closing) throw new XuemintError('IO_FAILED', 'The Studio is closing.', {});
     const host = await AcpHost.start(
       { command: config.command, args: config.args, cwd, mcpUrl: this.options.mcpUrl(), token: this.options.token },
       {

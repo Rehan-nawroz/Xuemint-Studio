@@ -1,4 +1,4 @@
-import { ClipSchema, CropSchema, LookSchema, MintditError, MotionSchema, TransitionSchema, type Clip } from '@mintdit/schema';
+import { ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -59,7 +59,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
 
     const motion = args.motion ?? args.motionStrength;
     if (motion !== undefined && clip.text !== null) {
-      throw new MintditError(
+      throw new XuemintError(
         'INVALID_ARGS',
         'Text layers move through their animation (rise, pop, zoom, …); motion is for picture clips.',
         { clipId: clip.id },
@@ -93,7 +93,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
 
     const parsed = ClipSchema.safeParse(merged);
     if (!parsed.success) {
-      throw new MintditError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+      throw new XuemintError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
         clipId: clip.id,
         issues: parsed.error.issues,
       });

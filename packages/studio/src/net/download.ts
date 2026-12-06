@@ -4,7 +4,7 @@ import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { MAX_MEDIA_BYTES, MAX_REDIRECTS, assertPublicHttpUrl, sanitizeFilename, type HostResolver } from './guard.js';
 
 const MEDIA_TYPES = new Set([
@@ -81,7 +81,7 @@ function localName(url: URL, contentType: string): string {
   const extension = extname(base).toLowerCase();
   if (MEDIA_EXTENSIONS.has(extension)) return base;
   const mapped = EXTENSION_BY_TYPE[contentType];
-  if (mapped === undefined) throw new MintditError('INVALID_ARGS', 'The address does not name a supported media file.');
+  if (mapped === undefined) throw new XuemintError('INVALID_ARGS', 'The address does not name a supported media file.');
   const stem = base === 'download' ? 'download' : base.slice(0, Math.max(1, base.length - extension.length));
   return `${stem}${mapped}`;
 }
@@ -103,49 +103,49 @@ export async function downloadMedia(options: DownloadOptions): Promise<Downloade
       response = await fetcher(checked, {
         redirect: 'manual',
         signal,
-        headers: { accept: 'image/*,video/*,audio/*;q=0.9', 'user-agent': 'Mintdit-Studio media import' },
+        headers: { accept: 'image/*,video/*,audio/*;q=0.9', 'user-agent': 'Xuemint-Studio media import' },
       });
     } catch (error) {
-      if (signal.aborted) throw new MintditError('INVALID_ARGS', 'The download was cancelled or timed out.');
-      throw new MintditError('INVALID_ARGS', `The address could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      if (signal.aborted) throw new XuemintError('INVALID_ARGS', 'The download was cancelled or timed out.');
+      throw new XuemintError('INVALID_ARGS', `The address could not be read: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
-      if (location === null) throw new MintditError('INVALID_ARGS', 'The address redirected without a destination.');
-      if (hop === MAX_REDIRECTS) throw new MintditError('INVALID_ARGS', 'The address redirected too many times.');
+      if (location === null) throw new XuemintError('INVALID_ARGS', 'The address redirected without a destination.');
+      if (hop === MAX_REDIRECTS) throw new XuemintError('INVALID_ARGS', 'The address redirected too many times.');
       current = new URL(location, checked).toString();
       continue;
     }
     break;
   }
-  if (response === null) throw new MintditError('INVALID_ARGS', 'The address could not be read.');
-  if (response.status !== 200) throw new MintditError('INVALID_ARGS', `The address answered with ${response.status}.`);
+  if (response === null) throw new XuemintError('INVALID_ARGS', 'The address could not be read.');
+  if (response.status !== 200) throw new XuemintError('INVALID_ARGS', `The address answered with ${response.status}.`);
   const contentType = mediaType(response.headers.get('content-type'));
-  if (!MEDIA_TYPES.has(contentType)) throw new MintditError('INVALID_ARGS', 'The address is not a supported image, video, or audio file.');
+  if (!MEDIA_TYPES.has(contentType)) throw new XuemintError('INVALID_ARGS', 'The address is not a supported image, video, or audio file.');
   const declared = Number(response.headers.get('content-length') ?? '0');
-  if (Number.isFinite(declared) && declared > maxBytes) throw new MintditError('INVALID_ARGS', 'The file is larger than the import limit.');
+  if (Number.isFinite(declared) && declared > maxBytes) throw new XuemintError('INVALID_ARGS', 'The file is larger than the import limit.');
   const filename = localName(new URL(current), contentType);
   await mkdir(options.directory, { recursive: true });
   const extension = extname(filename);
   const temporary = join(options.directory, `download-${randomUUID()}${extension}`);
-  if (response.body === null) throw new MintditError('INVALID_ARGS', 'The address returned no content.');
+  if (response.body === null) throw new XuemintError('INVALID_ARGS', 'The address returned no content.');
   let size = 0;
   const counter = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       size += chunk.length;
-      if (size > maxBytes) callback(new MintditError('INVALID_ARGS', 'The file is larger than the import limit.'));
+      if (size > maxBytes) callback(new XuemintError('INVALID_ARGS', 'The file is larger than the import limit.'));
       else callback(null, chunk);
     },
   });
   try {
     await pipeline(Readable.fromWeb(response.body as never), counter, createWriteStream(temporary, { flags: 'wx' }));
-    if (size === 0) throw new MintditError('INVALID_ARGS', 'The address returned an empty file.');
+    if (size === 0) throw new XuemintError('INVALID_ARGS', 'The address returned an empty file.');
     return { path: temporary, filename, size, contentType, url: current };
   } catch (error) {
     await rm(temporary, { force: true });
-    if (error instanceof MintditError) throw error;
-    if (signal.aborted) throw new MintditError('INVALID_ARGS', 'The download was cancelled or timed out.');
-    throw new MintditError('INVALID_ARGS', `The file could not be downloaded: ${error instanceof Error ? error.message : String(error)}`);
+    if (error instanceof XuemintError) throw error;
+    if (signal.aborted) throw new XuemintError('INVALID_ARGS', 'The download was cancelled or timed out.');
+    throw new XuemintError('INVALID_ARGS', `The file could not be downloaded: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

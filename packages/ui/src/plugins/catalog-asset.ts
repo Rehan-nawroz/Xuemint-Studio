@@ -4,5 +4,5 @@ export function catalogAssetUrl(repository: string, commit: string, path: string
 }
 
 export function isOfficialRepository(repository: string): boolean {
-  return repository.trim().toLowerCase() === 'rehan-nawroz/mintdit-plugins';
+  return repository.trim().toLowerCase() === 'rehan-nawroz/xuemint-plugins';
 }

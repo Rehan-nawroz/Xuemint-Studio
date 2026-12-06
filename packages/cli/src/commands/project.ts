@@ -1,6 +1,6 @@
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { MintditError, SCHEMA_VERSION, newId, parseProject, serializeProject, type Project } from '@mintdit/schema';
+import { XuemintError, SCHEMA_VERSION, newId, parseProject, serializeProject, type Project } from '@xuemint/schema';
 import { UsageError, number, value, type ParsedArgs } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
@@ -32,7 +32,7 @@ export async function createProject(dir: string, parsed: ParsedArgs): Promise<Pr
   const fps = number(parsed, 'fps', 30);
   const path = join(dir, 'project.json');
   if (await exists(path)) {
-    throw new MintditError('INVALID_ARGS', `${dir} already holds a project.json; open it instead of creating one.`, {
+    throw new XuemintError('INVALID_ARGS', `${dir} already holds a project.json; open it instead of creating one.`, {
       path,
     });
   }

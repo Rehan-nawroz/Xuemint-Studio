@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { appendFile, copyFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import {
-  MintditError,
+  XuemintError,
   SCHEMA_VERSION,
   createBoard,
   newId,
@@ -15,7 +15,7 @@ import {
   type Asset,
   type Board,
   type Project,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 import { applyBatch, type ApplyOutcome } from '../apply.js';
 import type { HistoryEntry } from '../history.js';
 import type { Author, OpInvocation } from '../ops/types.js';
@@ -95,13 +95,13 @@ async function loadOrCreate(root: string): Promise<Project> {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new MintditError('INVALID_PROJECT', `${path} is not valid JSON: ${(error as Error).message}`, { path });
+    throw new XuemintError('INVALID_PROJECT', `${path} is not valid JSON: ${(error as Error).message}`, { path });
   }
   return parseProject(value);
 }
 
 async function loadHistory(root: string): Promise<HistoryEntry[]> {
-  const path = join(root, '.mintdit', 'history.jsonl');
+  const path = join(root, '.xuemint', 'history.jsonl');
   let text: string;
   try {
     text = await readFile(path, 'utf8');
@@ -115,7 +115,7 @@ async function loadHistory(root: string): Promise<HistoryEntry[]> {
     try {
       entries.push(JSON.parse(line) as HistoryEntry);
     } catch (error) {
-      throw new MintditError('IO_FAILED', `${path} line ${index + 1} is not valid JSON: ${(error as Error).message}`, {
+      throw new XuemintError('IO_FAILED', `${path} line ${index + 1} is not valid JSON: ${(error as Error).message}`, {
         path,
         line: index + 1,
       });
@@ -149,11 +149,11 @@ export class ProjectStore {
     const root = resolve(dir);
     try {
       await mkdir(join(root, 'assets'), { recursive: true });
-      await mkdir(join(root, '.mintdit'), { recursive: true });
+      await mkdir(join(root, '.xuemint'), { recursive: true });
     } catch (error) {
       throw ioFailure('create', root, error);
     }
-    const lockPath = join(root, '.mintdit', 'lock');
+    const lockPath = join(root, '.xuemint', 'lock');
     await acquireLock(lockPath);
     try {
       const store = new ProjectStore(root, options, await loadOrCreate(root), await loadHistory(root));
@@ -170,11 +170,11 @@ export class ProjectStore {
   }
 
   get lockPath(): string {
-    return join(this.dir, '.mintdit', 'lock');
+    return join(this.dir, '.xuemint', 'lock');
   }
 
   get boardPath(): string {
-    return join(this.dir, '.mintdit', 'board.json');
+    return join(this.dir, '.xuemint', 'board.json');
   }
 
   /** Read the board sidecar; a project that never opened the canvas gets an empty board. */
@@ -193,7 +193,7 @@ export class ProjectStore {
       await assertLockHeld(this.lockPath);
       const current = await this.readBoardUnlocked();
       if (baseRevision !== current.revision) {
-        throw new MintditError('STALE_REVISION', `The board changed at revision ${current.revision}; reload it and try again.`, {
+        throw new XuemintError('STALE_REVISION', `The board changed at revision ${current.revision}; reload it and try again.`, {
           expected: current.revision,
           received: baseRevision,
         });
@@ -220,7 +220,7 @@ export class ProjectStore {
     try {
       value = JSON.parse(text);
     } catch (error) {
-      throw new MintditError('INVALID_BOARD', `${this.boardPath} is not valid JSON: ${(error as Error).message}`, {
+      throw new XuemintError('INVALID_BOARD', `${this.boardPath} is not valid JSON: ${(error as Error).message}`, {
         path: this.boardPath,
       });
     }
@@ -228,7 +228,7 @@ export class ProjectStore {
   }
 
   get historyPath(): string {
-    return join(this.dir, '.mintdit', 'history.jsonl');
+    return join(this.dir, '.xuemint', 'history.jsonl');
   }
 
   /** The document as this store sees it; a copy, so a caller cannot edit the store's state. */
@@ -264,7 +264,7 @@ export class ProjectStore {
       await assertLockHeld(this.lockPath);
       const snapshot = this.undoStack.at(-1);
       if (!snapshot) {
-        throw new MintditError('NOTHING_TO_UNDO', 'Nothing in this project can be undone.', { dir: this.dir });
+        throw new XuemintError('NOTHING_TO_UNDO', 'Nothing in this project can be undone.', { dir: this.dir });
       }
       const before = this.doc;
       const at = new Date().toISOString();
@@ -283,7 +283,7 @@ export class ProjectStore {
       await assertLockHeld(this.lockPath);
       const snapshot = this.redoStack.at(-1);
       if (!snapshot) {
-        throw new MintditError('NOTHING_TO_REDO', 'Nothing in this project can be redone.', { dir: this.dir });
+        throw new XuemintError('NOTHING_TO_REDO', 'Nothing in this project can be redone.', { dir: this.dir });
       }
       const before = this.doc;
       const at = new Date().toISOString();
@@ -337,7 +337,7 @@ export class ProjectStore {
       };
       const parsed = AssetSchema.safeParse(asset);
       if (!parsed.success) {
-        throw new MintditError('INVALID_ARGS', `Invalid asset metadata: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        throw new XuemintError('INVALID_ARGS', `Invalid asset metadata: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
           issues: parsed.error.issues,
         });
       }
@@ -407,7 +407,7 @@ export class ProjectStore {
 
   private assertOpen(): void {
     if (this.closed) {
-      throw new MintditError('PROJECT_LOCKED', 'This project store is closed; open the project again.', { dir: this.dir });
+      throw new XuemintError('PROJECT_LOCKED', 'This project store is closed; open the project again.', { dir: this.dir });
     }
   }
 

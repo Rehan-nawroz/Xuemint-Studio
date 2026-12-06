@@ -1,4 +1,4 @@
-import { newId, type Asset, type Project, type Track } from '@mintdit/schema';
+import { newId, type Asset, type Project, type Track } from '@xuemint/schema';
 import type { Op } from '../store/editor.js';
 
 export type MediaTarget = { trackId?: string; start?: number };
@@ -6,7 +6,7 @@ export type MediaInsert = { ops: Op[]; trackId: string; clipId: string; start: n
 export type MediaBatchInsert = { ops: Op[]; placements: Array<{ trackId: string; clipId: string; start: number }> };
 
 const EPSILON = 0.001;
-export const MEDIA_FIT_SKIP_KEY = 'mintdit.mediaFit.skip';
+export const MEDIA_FIT_SKIP_KEY = 'xuemint.mediaFit.skip';
 
 /** The preference is local to this browser, so a project file travels without UI state. */
 export function readMediaFitSkip(): boolean {

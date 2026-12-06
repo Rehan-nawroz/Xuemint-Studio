@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { opNames } from '@mintdit/core';
-import { probeMedia } from '@mintdit/render';
+import { opNames } from '@xuemint/core';
+import { probeMedia } from '@xuemint/render';
 import { CLI_VERBS, run } from '../src/run.js';
 
 type Lines = { out: string[]; err: string[] };
@@ -37,7 +37,7 @@ async function placeFixture(at: string, duration: string): Promise<string> {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit cli '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint cli '));
   dir = join(root, 'film');
   fixture = join(root, 'clip.mp4');
   await new Promise<void>((resolve, reject) => {
@@ -93,12 +93,12 @@ describe('run', () => {
     expect(await run(['nope'], makeIo({ out: [], err: [] }))).toBe(2);
   });
 
-  it('takes the author from MINTDIT_AUTHOR', async () => {
+  it('takes the author from XUEMINT_AUTHOR', async () => {
     await newProject();
     const lines: Lines = { out: [], err: [] };
-    const code = await run(['text', dir, '--text', 'Hi'], makeIo(lines, { MINTDIT_AUTHOR: 'agent:claude' }));
+    const code = await run(['text', dir, '--text', 'Hi'], makeIo(lines, { XUEMINT_AUTHOR: 'agent:claude' }));
     expect(code).toBe(0);
-    const entries = (await readFile(join(dir, '.mintdit', 'history.jsonl'), 'utf8')).trim();
+    const entries = (await readFile(join(dir, '.xuemint', 'history.jsonl'), 'utf8')).trim();
     expect(entries.split('\n')).toHaveLength(1);
     const entry = JSON.parse(entries) as { author: unknown; ops: Array<{ op: string }> };
     expect(entry.author).toEqual({ kind: 'agent', name: 'claude' });

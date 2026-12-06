@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { parseSse } from './sse.js';
 import type { Message, ModelProvider, ProviderEvent, ToolCall, ToolSpec } from './types.js';
 
@@ -66,7 +66,7 @@ function wireTools(tools: ToolSpec[]): WireMessage[] {
   }));
 }
 
-function failure(status: number, body: string): MintditError {
+function failure(status: number, body: string): XuemintError {
   let detail = body.slice(0, 4096).trim();
   try {
     const parsed = JSON.parse(detail) as { error?: { message?: unknown } | string };
@@ -78,7 +78,7 @@ function failure(status: number, body: string): MintditError {
   } catch {
     // Plain text is already the useful part of the message.
   }
-  return new MintditError(
+  return new XuemintError(
     'PROVIDER_ERROR',
     `The provider answered ${status}${detail === '' ? '' : `: ${detail}`}`,
     { status },
@@ -140,10 +140,10 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
         await sleep(1500 * attempt, request.signal);
       }
       if (response === undefined) {
-        throw new MintditError('PROVIDER_ERROR', 'The provider never answered.', {});
+        throw new XuemintError('PROVIDER_ERROR', 'The provider never answered.', {});
       }
       if (response.body === null) {
-        throw new MintditError('PROVIDER_ERROR', 'The provider returned an empty stream.', { status: response.status });
+        throw new XuemintError('PROVIDER_ERROR', 'The provider returned an empty stream.', { status: response.status });
       }
 
       const calls = new Map<number, WireToolCall>();
@@ -156,7 +156,7 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
         try {
           chunk = JSON.parse(event.data);
         } catch {
-          throw new MintditError('PROVIDER_ERROR', 'The provider sent a stream chunk that is not JSON.', { status: response.status });
+          throw new XuemintError('PROVIDER_ERROR', 'The provider sent a stream chunk that is not JSON.', { status: response.status });
         }
         const choice = chunk?.choices?.[0];
         const delta = choice?.delta;

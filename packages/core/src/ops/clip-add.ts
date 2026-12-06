@@ -1,4 +1,4 @@
-import { ClipSchema, ClipTextSchema, MintditError, MotionSchema, TransitionSchema, newId, type ClipText, type Project } from '@mintdit/schema';
+import { ClipSchema, ClipTextSchema, XuemintError, MotionSchema, TransitionSchema, newId, type ClipText, type Project } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -41,7 +41,7 @@ export type ClipAddArgs = z.infer<typeof clipAddArgs>;
 function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
   const parsed = ClipTextSchema.safeParse(args);
   if (!parsed.success) {
-    throw new MintditError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
+    throw new XuemintError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
       issues: parsed.error.issues,
     });
   }
@@ -60,7 +60,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
     const id = args.id ?? newId('clp');
 
     if (args.text && args.motion !== undefined && args.motion !== 'none') {
-      throw new MintditError(
+      throw new XuemintError(
         'INVALID_ARGS',
         'Text layers move through their animation (rise, pop, zoom, …); motion is for picture clips.',
         { motion: args.motion },
@@ -68,7 +68,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
     }
 
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
-    if (taken) throw new MintditError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
+    if (taken) throw new XuemintError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
 
     const parsed = ClipSchema.safeParse({
       id,
@@ -93,7 +93,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       transition: args.transition ?? null,
     });
     if (!parsed.success) {
-      throw new MintditError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
+      throw new XuemintError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
         issues: parsed.error.issues,
       });
     }

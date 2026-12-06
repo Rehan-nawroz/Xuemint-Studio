@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { CaptionsPanel } from '../src/captions/CaptionsPanel.js';
 import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import { projectWithCaption } from './project-fixtures.js';
 
 function fakeClient(project: Project = projectWithCaption()) {

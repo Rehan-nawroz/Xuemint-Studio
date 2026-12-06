@@ -2,10 +2,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createNodeServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { ProjectStore } from '@mintdit/core';
-import { PluginHost } from '@mintdit/plugins';
-import { probeMedia, renderProject } from '@mintdit/render';
-import { MintditError, type MintditErrorCode } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { PluginHost } from '@xuemint/plugins';
+import { probeMedia, renderProject } from '@xuemint/render';
+import { XuemintError, type XuemintErrorCode } from '@xuemint/schema';
 import { StreamableHTTPServerTransport, type StreamableHTTPServerTransportOptions } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer as createMcpServer, type ServerDeps } from './server.js';
 import { buildTools } from './tools.js';
@@ -83,7 +83,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown, headers: R
   res.end(payload);
 }
 
-function fail(res: ServerResponse, status: number, code: MintditErrorCode, message: string, headers: Record<string, string> = {}): void {
+function fail(res: ServerResponse, status: number, code: XuemintErrorCode, message: string, headers: Record<string, string> = {}): void {
   sendJson(res, status, { error: { code, message } }, headers);
 }
 
@@ -103,7 +103,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
   } catch {
-    throw new MintditError('INVALID_ARGS', 'The request body is not JSON.', {});
+    throw new XuemintError('INVALID_ARGS', 'The request body is not JSON.', {});
   }
 }
 
@@ -129,7 +129,7 @@ function guardStore(deps: HttpDeps): ServerDeps {
     ...deps,
     storeFor: async (dir) => {
       if (!allow(dir)) {
-        throw new MintditError('FORBIDDEN_HOST', 'That project is outside this server\'s root.', { path: dir });
+        throw new XuemintError('FORBIDDEN_HOST', 'That project is outside this server\'s root.', { path: dir });
       }
       return deps.storeFor(dir);
     },
@@ -221,7 +221,7 @@ function listen(node: Server, port: number, host: string): Promise<void> {
 function normalizeHost(raw: string | undefined): string {
   if (raw === undefined || raw === '' || raw === 'localhost') return '127.0.0.1';
   if (raw === '127.0.0.1' || raw === '::1') return raw;
-  throw new MintditError('FORBIDDEN_HOST', 'The HTTP server only binds loopback: 127.0.0.1 or ::1.', {});
+  throw new XuemintError('FORBIDDEN_HOST', 'The HTTP server only binds loopback: 127.0.0.1 or ::1.', {});
 }
 
 function formatHost(host: string): string {
@@ -277,21 +277,21 @@ function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw === '') return 45_871;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new MintditError('INVALID_ARGS', 'MINTDIT_MCP_PORT must be a port between 1 and 65535.', { value: raw });
+    throw new XuemintError('INVALID_ARGS', 'XUEMINT_MCP_PORT must be a port between 1 and 65535.', { value: raw });
   }
   return port;
 }
 
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const token = env.MINTDIT_MCP_TOKEN ?? '';
+  const token = env.XUEMINT_MCP_TOKEN ?? '';
   if (token.length < 16) {
-    throw new MintditError('INVALID_ARGS', 'Set MINTDIT_MCP_TOKEN to a secret of at least 16 characters.', { variable: 'MINTDIT_MCP_TOKEN' });
+    throw new XuemintError('INVALID_ARGS', 'Set XUEMINT_MCP_TOKEN to a secret of at least 16 characters.', { variable: 'XUEMINT_MCP_TOKEN' });
   }
   const { version } = require('../package.json') as { version: string };
   const server = await createHttpServer({
     token,
-    host: normalizeHost(env.MINTDIT_MCP_HOST),
-    port: parsePort(env.MINTDIT_MCP_PORT),
+    host: normalizeHost(env.XUEMINT_MCP_HOST),
+    port: parsePort(env.XUEMINT_MCP_PORT),
     version,
     author: { kind: 'agent', name: 'mcp' },
     storeFor: (dir) => ProjectStore.open(dir, { probe: probeMedia }),
@@ -300,7 +300,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   });
 
   /* The token never reaches a log line: the URL is what a supervisor reads. */
-  process.stderr.write(`mintdit-mcp-http listening on ${server.url}\n`);
+  process.stderr.write(`xuemint-mcp-http listening on ${server.url}\n`);
   await new Promise<void>((resolve) => {
     const stop = (): void => {
       void server.close().then(resolve);
@@ -313,7 +313,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
 const entry = process.argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
   main().catch((error: unknown) => {
-    process.stderr.write(`mintdit-mcp-http: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`xuemint-mcp-http: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 2;
   });
 }

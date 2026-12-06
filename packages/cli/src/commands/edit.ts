@@ -1,6 +1,6 @@
 import { basename, resolve } from 'node:path';
-import { MintditError, newId, type Project } from '@mintdit/schema';
-import type { OpInvocation } from '@mintdit/core';
+import { XuemintError, newId, type Project } from '@xuemint/schema';
+import type { OpInvocation } from '@xuemint/core';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
@@ -11,7 +11,7 @@ function findClipStart(project: Project, clipId: string): number {
     const clip = track.clips.find((candidate) => candidate.id === clipId);
     if (clip) return clip.start;
   }
-  throw new MintditError('CLIP_NOT_FOUND', `Clip ${clipId} is not in this project.`, { clipId });
+  throw new XuemintError('CLIP_NOT_FOUND', `Clip ${clipId} is not in this project.`, { clipId });
 }
 
 /**
@@ -24,7 +24,7 @@ export async function addAsset(context: CommandContext): Promise<CommandResult> 
   const asset = await store.importAsset(file, author);
   const length = value(parsed, 'duration') === undefined ? asset.duration : number(parsed, 'duration');
   if (length === null || length === undefined) {
-    throw new MintditError('INVALID_ARGS', `${basename(file)} has no length of its own; pass --duration for a still image.`, {
+    throw new XuemintError('INVALID_ARGS', `${basename(file)} has no length of its own; pass --duration for a still image.`, {
       assetId: asset.id,
     });
   }

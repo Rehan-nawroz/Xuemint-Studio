@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Project } from '@xuemint/schema';
 
 export type FilmTimecode = { frames: number; timecode: string };
 

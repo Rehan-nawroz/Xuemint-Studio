@@ -3,7 +3,7 @@ import './setup.js';
 import { expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createBoard, type Board } from '@mintdit/schema';
+import { createBoard, type Board } from '@xuemint/schema';
 import { createEditorStore } from '../src/store/editor.js';
 import { CanvasWorkspace } from '../src/canvas/CanvasWorkspace.js';
 import { StudioError, type StudioApi } from '../src/api/client.js';
@@ -431,8 +431,8 @@ it('drops a picture from the canvas media panel onto a shot', async () => {
   expect(item).toHaveAttribute('draggable', 'true');
 
   const data = {
-    types: ['application/x-mintdit-asset+video'],
-    getData: (type: string) => type === 'application/x-mintdit-asset+video' ? 'ast_v' : 'mintdit:ast_v',
+    types: ['application/x-xuemint-asset+video'],
+    getData: (type: string) => type === 'application/x-xuemint-asset+video' ? 'ast_v' : 'xuemint:ast_v',
     setData: () => undefined,
     dropEffect: 'none',
     effectAllowed: 'copy',
@@ -472,8 +472,8 @@ it('drops a picture onto an image node to replace its picture', async () => {
   await user.click(screen.getByRole('tab', { name: 'Media' }));
   await screen.findByRole('button', { name: /^ast_v\.mp4/ });
   const data = {
-    types: ['application/x-mintdit-asset+video'],
-    getData: (type: string) => type === 'application/x-mintdit-asset+video' ? 'ast_v' : 'mintdit:ast_v',
+    types: ['application/x-xuemint-asset+video'],
+    getData: (type: string) => type === 'application/x-xuemint-asset+video' ? 'ast_v' : 'xuemint:ast_v',
     setData: () => undefined,
     dropEffect: 'none',
     effectAllowed: 'copy',

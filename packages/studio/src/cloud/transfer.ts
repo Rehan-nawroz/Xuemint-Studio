@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { MAX_MEDIA_BYTES } from '../net/guard.js';
 import { cloudExtension } from './media.js';
 
@@ -34,7 +34,7 @@ function extensionFor(response: Response, name: string): string {
   const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   const mapped = TYPE_EXTENSION[type];
   if (mapped !== undefined) return mapped;
-  throw new MintditError('INVALID_ARGS', 'That file is not an image, video, or audio file the Studio can import.');
+  throw new XuemintError('INVALID_ARGS', 'That file is not an image, video, or audio file the Studio can import.');
 }
 
 /** Write a provider response into the project's incoming folder, stopping at the media limit. */
@@ -43,11 +43,11 @@ export async function receiveCloudFile(
   directory: string,
   name: string,
 ): Promise<{ path: string; size: number; contentType: string }> {
-  if (!response.ok) throw new MintditError('INVALID_ARGS', `The drive could not send that file (status ${response.status}).`);
-  if (response.body === null) throw new MintditError('INVALID_ARGS', 'The drive returned an empty file.');
+  if (!response.ok) throw new XuemintError('INVALID_ARGS', `The drive could not send that file (status ${response.status}).`);
+  if (response.body === null) throw new XuemintError('INVALID_ARGS', 'The drive returned an empty file.');
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > MAX_MEDIA_BYTES) {
-    throw new MintditError('INVALID_ARGS', 'The file is larger than the import limit.');
+    throw new XuemintError('INVALID_ARGS', 'The file is larger than the import limit.');
   }
   const contentType = (response.headers.get('content-type') ?? 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
   const extension = extensionFor(response, name);
@@ -57,7 +57,7 @@ export async function receiveCloudFile(
   const counter = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       size += chunk.length;
-      if (size > MAX_MEDIA_BYTES) callback(new MintditError('INVALID_ARGS', 'The file is larger than the import limit.'));
+      if (size > MAX_MEDIA_BYTES) callback(new XuemintError('INVALID_ARGS', 'The file is larger than the import limit.'));
       else callback(null, chunk);
     },
   });
@@ -67,11 +67,11 @@ export async function receiveCloudFile(
       counter,
       createWriteStream(path, { flags: 'wx' }),
     );
-    if (size === 0) throw new MintditError('INVALID_ARGS', 'The drive returned an empty file.');
+    if (size === 0) throw new XuemintError('INVALID_ARGS', 'The drive returned an empty file.');
     return { path, size, contentType };
   } catch (error) {
     await rm(path, { force: true });
-    if (error instanceof MintditError) throw error;
-    throw new MintditError('INVALID_ARGS', `The file could not be downloaded: ${error instanceof Error ? error.message : String(error)}`);
+    if (error instanceof XuemintError) throw error;
+    throw new XuemintError('INVALID_ARGS', `The file could not be downloaded: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

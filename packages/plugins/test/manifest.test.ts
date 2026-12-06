@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { isReadOnly, needsConfirmation, parsePluginManifest, safePluginPath } from '../src/index.js';
 
 const minimal = {
@@ -11,11 +11,11 @@ const minimal = {
   actions: [{ id: 'run', title: 'Run', handler: 'run' }],
 };
 
-function failure(value: unknown): MintditError {
+function failure(value: unknown): XuemintError {
   try {
     parsePluginManifest(value);
   } catch (error) {
-    if (error instanceof MintditError) return error;
+    if (error instanceof XuemintError) return error;
     throw error;
   }
   throw new Error('The manifest was accepted.');

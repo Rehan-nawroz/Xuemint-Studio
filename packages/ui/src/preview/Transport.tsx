@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { durationOf } from '@mintdit/schema';
+import { durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { Icon } from '../components/Icon.js';
 import { createClock } from './clock.js';

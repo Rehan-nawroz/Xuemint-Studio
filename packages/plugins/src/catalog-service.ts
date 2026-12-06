@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import {
   OFFICIAL_CATALOG_REPOSITORY,
@@ -119,21 +119,21 @@ function view(cache: CatalogCache, stale: boolean, offline: boolean): CatalogVie
 }
 
 function isOffline(error: unknown): boolean {
-  return error instanceof MintditError && (error.code === 'PLUGIN_REMOTE' || error.code === 'PLUGIN_NOT_FOUND');
+  return error instanceof XuemintError && (error.code === 'PLUGIN_REMOTE' || error.code === 'PLUGIN_NOT_FOUND');
 }
 
 function parseJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new MintditError('PLUGIN_INVALID', `${source} is not valid JSON.`, { source });
+    throw new XuemintError('PLUGIN_INVALID', `${source} is not valid JSON.`, { source });
   }
 }
 
 function assertRepository(repository: string): GithubTarget {
   const [owner, repo] = repository.split('/');
   if (owner === undefined || repo === undefined || !/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) {
-    throw new MintditError('PLUGIN_INVALID', 'The plugin repository is not a GitHub owner/name pair.', { repository });
+    throw new XuemintError('PLUGIN_INVALID', 'The plugin repository is not a GitHub owner/name pair.', { repository });
   }
   return { owner, repo };
 }
@@ -240,15 +240,15 @@ export class PluginCatalogService {
   private assertCompatible(plugin: CatalogPlugin): void {
     const minimum = plugin.minAppVersion;
     if (minimum === undefined || compareVersions(this.appVersion, minimum) >= 0) return;
-    throw new MintditError(
+    throw new XuemintError(
       'PLUGIN_CONFLICT',
-      `${plugin.name} needs Mintdit Studio ${minimum} or newer. This build is ${this.appVersion}.`,
+      `${plugin.name} needs Xuemint Studio ${minimum} or newer. This build is ${this.appVersion}.`,
       { id: plugin.id, minimum, appVersion: this.appVersion },
     );
   }
 
   private get cachePath(): string {
-    return join(this.root, '.mintdit', 'cache', CACHE_FILE);
+    return join(this.root, '.xuemint', 'cache', CACHE_FILE);
   }
 
   private async readCache(): Promise<CatalogCache | null> {
@@ -275,7 +275,7 @@ export class PluginCatalogService {
 
   private async writeCache(cache: CatalogCache): Promise<void> {
     const path = this.cachePath;
-    await mkdir(join(this.root, '.mintdit', 'cache'), { recursive: true });
+    await mkdir(join(this.root, '.xuemint', 'cache'), { recursive: true });
     const temp = `${path}.${String(process.pid)}-${String(Date.now())}.tmp`;
     await writeFile(temp, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
     await rename(temp, path);
@@ -313,7 +313,7 @@ export class PluginCatalogService {
     const catalog = await this.getCatalog();
     const plugin = catalog.plugins.find((candidate) => candidate.id === id);
     if (plugin === undefined) {
-      throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
+      throw new XuemintError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
     }
     let readme: string | null = null;
     let readmeError: string | undefined;
@@ -344,14 +344,14 @@ export class PluginCatalogService {
     const asset = await this.client.readBytes(source, commit, path, ASSET_LIMIT);
     const type = asset.contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
     if (!type.startsWith('image/')) {
-      throw new MintditError('PLUGIN_REMOTE', 'The catalog asset is not an image.', { path, contentType: asset.contentType });
+      throw new XuemintError('PLUGIN_REMOTE', 'The catalog asset is not an image.', { path, contentType: asset.contentType });
     }
     return { bytes: asset.bytes, contentType: type };
   }
 
   private requireHost(): PluginHost {
     if (this.host === undefined) {
-      throw new MintditError('PLUGIN_INVALID', 'The plugin host is not available.', {});
+      throw new XuemintError('PLUGIN_INVALID', 'The plugin host is not available.', {});
     }
     return this.host;
   }
@@ -360,7 +360,7 @@ export class PluginCatalogService {
     try {
       return await this.client.readText(targetValue, commit, path, maxBytes);
     } catch (error) {
-      if (error instanceof MintditError && error.code === 'PLUGIN_NOT_FOUND') return null;
+      if (error instanceof XuemintError && error.code === 'PLUGIN_NOT_FOUND') return null;
       throw error;
     }
   }
@@ -378,7 +378,7 @@ export class PluginCatalogService {
     replace?: boolean;
   }): Promise<RemoteInstallResult> {
     const host = this.requireHost();
-    const temporary = await mkdtemp(join(tmpdir(), 'mintdit-plugin-'));
+    const temporary = await mkdtemp(join(tmpdir(), 'xuemint-plugin-'));
     try {
       const archive = await this.client.archive(source.target, source.commit);
       await extractZip(archive, temporary);
@@ -386,18 +386,18 @@ export class PluginCatalogService {
       const directory = source.path === '' ? root : join(root, ...source.path.split('/'));
       const info = await stat(directory).catch(() => undefined);
       if (info === undefined || !info.isDirectory()) {
-        throw new MintditError('PLUGIN_NOT_FOUND', `${source.expectedId} is not in the downloaded archive.`, { id: source.expectedId });
+        throw new XuemintError('PLUGIN_NOT_FOUND', `${source.expectedId} is not in the downloaded archive.`, { id: source.expectedId });
       }
       const manifest = await readManifest(directory, source.expectedId);
       if (source.expectedVersion !== undefined && manifest.version !== source.expectedVersion) {
-        throw new MintditError('PLUGIN_CONFLICT', 'The downloaded plugin version does not match the catalog.', {
+        throw new XuemintError('PLUGIN_CONFLICT', 'The downloaded plugin version does not match the catalog.', {
           id: manifest.id,
           expected: source.expectedVersion,
           actual: manifest.version,
         });
       }
       if (source.expectedPermissions !== undefined && !samePermissions(manifest.permissions, source.expectedPermissions)) {
-        throw new MintditError('PLUGIN_CONFLICT', 'The downloaded plugin asks for different permissions than the catalog.', {
+        throw new XuemintError('PLUGIN_CONFLICT', 'The downloaded plugin asks for different permissions than the catalog.', {
           id: manifest.id,
         });
       }
@@ -433,7 +433,7 @@ export class PluginCatalogService {
     const catalog = await this.getCatalog();
     const plugin = catalog.plugins.find((candidate) => candidate.id === id);
     if (plugin === undefined) {
-      throw new MintditError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
+      throw new XuemintError('PLUGIN_NOT_FOUND', `The plugin catalog has no plugin named "${id}".`, { id });
     }
     this.assertCompatible(plugin);
     return this.installRemote({
@@ -454,7 +454,7 @@ export class PluginCatalogService {
     const source: GithubTarget = { owner: parsed.owner, repo: parsed.repo, ...(parsed.ref === undefined ? {} : { ref: parsed.ref }) };
     const repository = await this.client.repository(source);
     if (expectedCommit !== undefined && expectedCommit !== repository.commit) {
-      throw new MintditError('PLUGIN_CONFLICT', 'The plugin source changed since it was previewed. Preview it again.', {
+      throw new XuemintError('PLUGIN_CONFLICT', 'The plugin source changed since it was previewed. Preview it again.', {
         expected: expectedCommit,
         actual: repository.commit,
       });
@@ -464,19 +464,19 @@ export class PluginCatalogService {
     let manifestText = await this.readOptional(source, repository.commit, repoPath(path, 'plugin.json'));
     if (manifestText === null) {
       if (path !== '') {
-        throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
+        throw new XuemintError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
       }
       const catalogText = await this.readOptional(source, repository.commit, 'plugins.json', 2 * 1024 * 1024);
       if (catalogText === null) {
-        throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub repository has no plugin.json.', {});
+        throw new XuemintError('PLUGIN_NOT_FOUND', 'That GitHub repository has no plugin.json.', {});
       }
       const catalog = parsePluginCatalog(parseJson(catalogText, 'plugins.json'));
       if (catalog.plugins.length !== 1) {
-        throw new MintditError('PLUGIN_INVALID', 'That repository contains more than one plugin. Use a GitHub tree URL that points to one plugin folder.', {});
+        throw new XuemintError('PLUGIN_INVALID', 'That repository contains more than one plugin. Use a GitHub tree URL that points to one plugin folder.', {});
       }
       path = catalog.plugins[0]?.path ?? '';
       manifestText = await this.readOptional(source, repository.commit, repoPath(path, 'plugin.json'));
-      if (manifestText === null) throw new MintditError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
+      if (manifestText === null) throw new XuemintError('PLUGIN_NOT_FOUND', 'That GitHub folder has no plugin.json.', { path });
     }
     const manifest = parsePluginManifest(parseJson(manifestText, 'plugin.json'));
     let readme: string | null = null;
@@ -523,11 +523,11 @@ export class PluginCatalogService {
     const host = this.requireHost();
     const listing = (await host.list()).find((candidate) => candidate.id === id);
     if (listing === undefined) {
-      throw new MintditError('PLUGIN_NOT_FOUND', `No plugin named "${id}" is installed.`, { id });
+      throw new XuemintError('PLUGIN_NOT_FOUND', `No plugin named "${id}" is installed.`, { id });
     }
     const remote = listing.remote;
     if (remote === undefined) {
-      throw new MintditError('PLUGIN_INVALID', `${listing.name} was not installed from GitHub.`, { id });
+      throw new XuemintError('PLUGIN_INVALID', `${listing.name} was not installed from GitHub.`, { id });
     }
     const source = assertRepository(remote.repository);
     const repository = await this.client.repository({ ...source, ref: remote.ref });

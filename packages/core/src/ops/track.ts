@@ -1,4 +1,4 @@
-import { CaptionStyleSchema, MintditError, newId, type Track } from '@mintdit/schema';
+import { CaptionStyleSchema, XuemintError, newId, type Track } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertTrackEditable, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -15,7 +15,7 @@ export function overlaps(a: ClipSlot, b: ClipSlot): boolean {
 export function assertNoOverlap(track: Track, candidate: ClipSlot): void {
   const conflict = track.clips.find((clip) => clip.id !== candidate.id && overlaps(clip, candidate));
   if (!conflict) return;
-  throw new MintditError(
+  throw new XuemintError(
     'OVERLAP',
     `Clip [${candidate.start}, ${candidate.start + candidate.duration}) overlaps clip ${conflict.id} on track ${track.id}.`,
     {
@@ -46,11 +46,11 @@ export const trackAdd = defineOp<TrackAddArgs>({
   apply(project, args) {
     const id = args.id ?? newId('trk');
     if (project.tracks.some((track) => track.id === id)) {
-      throw new MintditError('INVALID_ARGS', `Track id ${id} is already used in this project.`, { trackId: id });
+      throw new XuemintError('INVALID_ARGS', `Track id ${id} is already used in this project.`, { trackId: id });
     }
     const index = args.index ?? project.tracks.length;
     if (index > project.tracks.length) {
-      throw new MintditError(
+      throw new XuemintError(
         'INVALID_ARGS',
         `Index ${index} is past the end; the project has ${project.tracks.length} tracks.`,
         { requestedIndex: index, tracks: project.tracks.length },
@@ -102,7 +102,7 @@ export const trackUpdate = defineOp<TrackUpdateArgs>({
     } else if (args.caption !== undefined) {
       const parsed = CaptionStyleSchema.safeParse({ ...(track.caption ?? {}), ...args.caption });
       if (!parsed.success) {
-        throw new MintditError(
+        throw new XuemintError(
           'INVALID_ARGS',
           `Invalid caption style: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
           { trackId: track.id, issues: parsed.error.issues },
@@ -115,7 +115,7 @@ export const trackUpdate = defineOp<TrackUpdateArgs>({
       return { ...project, tracks: project.tracks.map((candidate) => (candidate.id === track.id ? next : candidate)) };
     }
     if (args.index >= project.tracks.length) {
-      throw new MintditError('INVALID_ARGS', `Index ${args.index} is past the end; the project has ${project.tracks.length} tracks.`, {
+      throw new XuemintError('INVALID_ARGS', `Index ${args.index} is past the end; the project has ${project.tracks.length} tracks.`, {
         requestedIndex: args.index,
         tracks: project.tracks.length,
       });
@@ -142,7 +142,7 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
     const track = findTrack(project, args.trackId);
     assertTrackEditable(track);
     if (track.clips.length > 0 && !args.force) {
-      throw new MintditError(
+      throw new XuemintError(
         'TRACK_NOT_EMPTY',
         `Track ${track.id} still holds ${track.clips.length} clip(s); remove them or pass force.`,
         { trackId: track.id, clips: track.clips.length },

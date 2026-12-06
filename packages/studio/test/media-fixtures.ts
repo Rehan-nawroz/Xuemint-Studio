@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { resolveFfmpeg } from '@mintdit/render';
+import { resolveFfmpeg } from '@xuemint/render';
 
 /** A tiny real media file, so probing, ranges and thumbnails have something to read. */
 export async function makeClip(path: string, kind: 'video' | 'audio'): Promise<void> {

@@ -3,7 +3,7 @@ import './setup.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import { createEditorStore } from '../src/store/editor.js';
 import { MediaPool } from '../src/media/MediaPool.js';
 import type { StudioApi } from '../src/api/client.js';
@@ -48,14 +48,14 @@ function setup(api: StudioApi) {
 }
 
 afterEach(() => {
-  delete (window as { mintdit?: unknown }).mintdit;
+  delete (window as { xuemint?: unknown }).xuemint;
 });
 
 describe('cloud drives', () => {
   it('opens the provider sign-in, then lists and imports a file when the account appears', async () => {
     let connected = false;
     const openExternal = vi.fn(async () => undefined);
-    window.mintdit = { reveal: vi.fn(), openExternal };
+    window.xuemint = { reveal: vi.fn(), openExternal };
     const post = vi.fn(async (path: string) => {
       if (path === 'api/cloud/drive/start') {
         connected = true;

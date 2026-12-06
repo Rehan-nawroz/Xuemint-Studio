@@ -1,4 +1,4 @@
-import { LOOK_IDS, type Clip, type Look, type Track } from '@mintdit/schema';
+import { LOOK_IDS, type Clip, type Look, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Field } from './Field.js';

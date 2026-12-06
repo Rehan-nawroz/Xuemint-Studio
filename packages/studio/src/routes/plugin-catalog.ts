@@ -1,6 +1,6 @@
-import { MintditError } from '@mintdit/schema';
-import type { PluginCatalogService } from '@mintdit/plugins';
-import type { PluginHost } from '@mintdit/plugins';
+import { XuemintError } from '@xuemint/schema';
+import type { PluginCatalogService } from '@xuemint/plugins';
+import type { PluginHost } from '@xuemint/plugins';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
 
@@ -11,7 +11,7 @@ type PluginCatalogRoutes = {
 
 function text(value: unknown, label: string): string {
   if (typeof value !== 'string' || value === '') {
-    throw new MintditError('INVALID_ARGS', `${label} must be a non-empty string.`, {});
+    throw new XuemintError('INVALID_ARGS', `${label} must be a non-empty string.`, {});
   }
   return value;
 }
@@ -19,14 +19,14 @@ function text(value: unknown, label: string): string {
 function commit(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || !/^[0-9a-f]{40}$/.test(value)) {
-    throw new MintditError('INVALID_ARGS', 'commit must be a full lowercase commit id.', {});
+    throw new XuemintError('INVALID_ARGS', 'commit must be a full lowercase commit id.', {});
   }
   return value;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new MintditError('INVALID_ARGS', `${label} must be a JSON object.`, {});
+    throw new XuemintError('INVALID_ARGS', `${label} must be a JSON object.`, {});
   }
   return value as Record<string, unknown>;
 }
@@ -50,7 +50,7 @@ export function addPluginCatalogRoutes(router: Router, routes: PluginCatalogRout
     const repository = text(url.searchParams.get('repo'), 'repo');
     const sha = text(url.searchParams.get('commit'), 'commit');
     if (!/^[0-9a-f]{40}$/.test(sha)) {
-      throw new MintditError('INVALID_ARGS', 'commit must be a full lowercase commit id.', {});
+      throw new XuemintError('INVALID_ARGS', 'commit must be a full lowercase commit id.', {});
     }
     const path = text(url.searchParams.get('path'), 'path');
     const asset = await catalog.asset(repository, sha, path);

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { extname } from 'node:path';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 export type FfmpegPaths = { ffmpeg: string; ffprobe: string };
 
@@ -28,7 +28,7 @@ async function verify(bin: string, label: 'ffmpeg' | 'ffprobe'): Promise<void> {
     child.on('close', (code) => resolve(code === 0));
   });
   if (ok) return;
-  throw new MintditError('FFMPEG_MISSING', `${label} was not found at "${bin}". Set MINTDIT_FFMPEG and MINTDIT_FFPROBE, or install ffmpeg.`, {
+  throw new XuemintError('FFMPEG_MISSING', `${label} was not found at "${bin}". Set XUEMINT_FFMPEG and XUEMINT_FFPROBE, or install ffmpeg.`, {
     bin,
     label,
   });
@@ -36,8 +36,8 @@ async function verify(bin: string, label: 'ffmpeg' | 'ffprobe'): Promise<void> {
 
 /** Honour the two environment overrides, then fall back to the names on PATH. */
 export async function resolveFfmpeg(env: Record<string, string | undefined> = process.env): Promise<FfmpegPaths> {
-  const ffmpeg = env.MINTDIT_FFMPEG ?? 'ffmpeg';
-  const ffprobe = env.MINTDIT_FFPROBE ?? 'ffprobe';
+  const ffmpeg = env.XUEMINT_FFMPEG ?? 'ffmpeg';
+  const ffprobe = env.XUEMINT_FFPROBE ?? 'ffprobe';
   await verify(ffmpeg, 'ffmpeg');
   await verify(ffprobe, 'ffprobe');
   return { ffmpeg, ffprobe };
@@ -91,11 +91,11 @@ export async function probeMedia(file: string, opts: { ffprobePath?: string } = 
       err += chunk.toString('utf8');
     });
     child.on('error', (error) =>
-      reject(new MintditError('FFMPEG_MISSING', `Could not start ffprobe at "${ffprobe}".`, { bin: ffprobe, cause: String(error) })),
+      reject(new XuemintError('FFMPEG_MISSING', `Could not start ffprobe at "${ffprobe}".`, { bin: ffprobe, cause: String(error) })),
     );
     child.on('close', (code) => {
       if (code === 0) resolve(out);
-      else reject(new MintditError('ASSET_UNREADABLE', `ffprobe could not read ${file}.`, { file, stderr: err.trim() }));
+      else reject(new XuemintError('ASSET_UNREADABLE', `ffprobe could not read ${file}.`, { file, stderr: err.trim() }));
     });
   });
 

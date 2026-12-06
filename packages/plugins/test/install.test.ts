@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import {
   createPluginStorage,
   installPlugin,
@@ -17,7 +17,7 @@ import {
 let base: string;
 
 beforeEach(async () => {
-  base = await mkdtemp(join(tmpdir(), 'mintdit plugin install '));
+  base = await mkdtemp(join(tmpdir(), 'xuemint plugin install '));
 });
 
 afterEach(async () => {
@@ -43,7 +43,7 @@ async function makePlugin(name: string, overrides: Partial<PluginManifest> = {})
 }
 
 function code(error: unknown): string {
-  return error instanceof MintditError ? error.code : 'other';
+  return error instanceof XuemintError ? error.code : 'other';
 }
 
 describe('installing plugins', () => {
@@ -178,7 +178,7 @@ describe('replacing installed plugins', () => {
     const source = await makePlugin('source');
     const remote = {
       provider: 'github' as const,
-      repository: 'Rehan-nawroz/mintdit-plugins',
+      repository: 'Rehan-nawroz/xuemint-plugins',
       ref: 'main',
       commit: 'a'.repeat(40),
       path: 'plugins/demo.tools',

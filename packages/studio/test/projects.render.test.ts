@@ -3,9 +3,9 @@ import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ProjectStore } from '@mintdit/core';
-import { probeMedia } from '@mintdit/render';
-import { parseProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { probeMedia } from '@xuemint/render';
+import { parseProject } from '@xuemint/schema';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
 
 function makeClip(path: string): Promise<void> {
@@ -19,7 +19,7 @@ function makeClip(path: string): Promise<void> {
 }
 
 function covers(dir: string): string[] {
-  return readdirSync(join(dir, '.mintdit')).filter((name) => /^cover-.+\.jpg$/.test(name));
+  return readdirSync(join(dir, '.xuemint')).filter((name) => /^cover-.+\.jpg$/.test(name));
 }
 
 let studio: Boot | undefined;
@@ -50,7 +50,7 @@ describe('project covers', () => {
     expect(cover.headers.get('content-type')).toBe('image/jpeg');
     const before = covers(dir);
     expect(before).toHaveLength(1);
-    const probe = await probeMedia(join(dir, '.mintdit', before[0]!));
+    const probe = await probeMedia(join(dir, '.xuemint', before[0]!));
     expect(probe.width).toBe(480);
 
     const edit = await call(studio, 'POST', 'api/projects/trip/ops', {

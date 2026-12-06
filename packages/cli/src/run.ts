@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
-import { MintditError, durationOf, type Project } from '@mintdit/schema';
-import { ProjectStore, type Author } from '@mintdit/core';
-import { probeMedia } from '@mintdit/render';
+import { XuemintError, durationOf, type Project } from '@xuemint/schema';
+import { ProjectStore, type Author } from '@xuemint/core';
+import { probeMedia } from '@xuemint/render';
 import { UsageError, parseArgv, type ParsedArgs } from './flags.js';
 import { createProject, status } from './commands/project.js';
 import {
@@ -94,19 +94,19 @@ export const CLI_VERBS: Record<string, CliVerb> = {
 function projectDir(parsed: ParsedArgs, io: CliIo): string {
   const given = parsed.positionals[0];
   if (given === undefined) {
-    throw new UsageError('a project directory is required, for example: mintdit status ./film');
+    throw new UsageError('a project directory is required, for example: xuemint status ./film');
   }
   return resolve(io.cwd, given);
 }
 
 function resolveAuthor(env: Record<string, string | undefined>): Author {
-  const raw = env.MINTDIT_AUTHOR?.trim();
+  const raw = env.XUEMINT_AUTHOR?.trim();
   if (raw === undefined || raw === '') return { kind: 'user', name: 'cli' };
   const separator = raw.indexOf(':');
   const kind = separator > 0 ? raw.slice(0, separator) : '';
   const name = separator > 0 ? raw.slice(separator + 1).trim() : '';
   if ((kind !== 'user' && kind !== 'agent' && kind !== 'chat') || name === '') {
-    throw new UsageError(`MINTDIT_AUTHOR must look like user:ana or agent:claude, not "${raw}"`);
+    throw new UsageError(`XUEMINT_AUTHOR must look like user:ana or agent:claude, not "${raw}"`);
   }
   return { kind, name };
 }
@@ -145,14 +145,14 @@ function emit(io: CliIo, json: boolean, result: CommandResult, dir: string): voi
 
 function report(error: unknown, io: CliIo, json: boolean): number {
   if (error instanceof UsageError) {
-    io.err(`mintdit: ${error.message}`);
+    io.err(`xuemint: ${error.message}`);
     if (json) io.out(JSON.stringify({ ok: false, code: 'USAGE', message: error.message }));
     return 2;
   }
   const failure =
-    error instanceof MintditError
+    error instanceof XuemintError
       ? error
-      : new MintditError('IO_FAILED', error instanceof Error ? error.message : String(error));
+      : new XuemintError('IO_FAILED', error instanceof Error ? error.message : String(error));
   if (json) {
     io.out(JSON.stringify({ ok: false, code: failure.code, message: failure.message, details: failure.details ?? {} }));
   } else {
@@ -199,9 +199,9 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
 }
 
 function printHelp(io: CliIo): void {
-  io.out('mintdit — edit a film from the terminal');
+  io.out('xuemint — edit a film from the terminal');
   io.out('');
-  io.out('usage: mintdit <command> [options]');
+  io.out('usage: xuemint <command> [options]');
   io.out('');
   io.out('commands:');
   for (const verb of Object.values(CLI_VERBS)) io.out(`  ${verb.usage}`);
@@ -211,7 +211,7 @@ function printHelp(io: CliIo): void {
 
 /**
  * The whole CLI in one function: parse, open one store, run one command, close the store. A
- * `MintditError` exits 1 with `ERROR <CODE>: <message>`; a usage mistake exits 2.
+ * `XuemintError` exits 1 with `ERROR <CODE>: <message>`; a usage mistake exits 2.
  */
 export async function run(argv: string[], io: CliIo): Promise<number> {
   let parsed: ParsedArgs;
@@ -228,7 +228,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
   }
   if (CLI_VERBS[verb] === undefined) {
     printHelp(io);
-    io.err(`mintdit: unknown command "${verb}"`);
+    io.err(`xuemint: unknown command "${verb}"`);
     return 2;
   }
 

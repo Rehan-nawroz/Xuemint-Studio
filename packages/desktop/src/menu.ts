@@ -5,8 +5,8 @@ function about(): void {
   const window = BrowserWindow.getFocusedWindow();
   const options: MessageBoxOptions = {
     type: 'info',
-    title: 'About Mintdit Studio',
-    message: 'Mintdit Studio',
+    title: 'About Xuemint Studio',
+    message: 'Xuemint Studio',
     detail: ['Version ' + app.getVersion(), 'A quiet, local editing room for films, cuts and captions.'].join('\n'),
   };
   if (window === null) void dialog.showMessageBox(options);
@@ -54,7 +54,7 @@ export function installMenu(studioDir: string): void {
 
   const help: MenuItemConstructorOptions[] = [];
   if (app.isPackaged) help.push({ label: 'Check for updates…', click: () => checkForUpdates() });
-  help.push({ label: 'About Mintdit Studio', click: about });
+  help.push({ label: 'About Xuemint Studio', click: about });
 
   template.push(
     { label: 'File', submenu: file },

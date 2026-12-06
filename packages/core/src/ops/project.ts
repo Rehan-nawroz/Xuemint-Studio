@@ -1,4 +1,4 @@
-import { MintditError, ProjectSchema, parseProject, type Project } from '@mintdit/schema';
+import { XuemintError, ProjectSchema, parseProject, type Project } from '@xuemint/schema';
 import { mergeProjects } from '../merge.js';
 import { z } from 'zod';
 import { defineOp } from './registry.js';
@@ -36,7 +36,7 @@ export const projectUpdate = defineOp<ProjectUpdateArgs>({
     if (args.background !== undefined) next.background = args.background;
     const parsed = ProjectSchema.safeParse(next);
     if (!parsed.success) {
-      throw new MintditError('INVALID_ARGS', `Invalid film settings: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
+      throw new XuemintError('INVALID_ARGS', `Invalid film settings: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
         issues: parsed.error.issues,
       });
     }
@@ -65,7 +65,7 @@ export const projectReplace = defineOp<ProjectReplaceArgs>({
   destructive: false,
   apply(project, args, ctx) {
     if (!ctx.base) {
-      throw new MintditError(
+      throw new XuemintError(
         'INVALID_ARGS',
         'project.replace needs the document the batch was built on; send baseRevision so the merge has a base.',
         { op: 'project.replace' },

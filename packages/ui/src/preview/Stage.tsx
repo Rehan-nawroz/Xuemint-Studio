@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { durationOf } from '@mintdit/schema';
+import { durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { stageAudio, stageModel, type StageLayer } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';

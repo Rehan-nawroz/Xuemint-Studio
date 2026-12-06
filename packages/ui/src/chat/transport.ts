@@ -72,7 +72,7 @@ async function failure(response: Response): Promise<StudioError> {
 }
 
 export function httpChatTransport(base = '', fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)): ChatTransport {
-  const headers = { 'x-mintdit-studio': '1', 'content-type': 'application/json' };
+  const headers = { 'x-xuemint-studio': '1', 'content-type': 'application/json' };
   return {
     async start(dir, message, onEvent, choice) {
       const response = await fetcher(`${base}api/projects/${encodeURIComponent(dir)}/chat`, {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore } from '@mintdit/core';
-import { buildTools } from '@mintdit/mcp';
+import { ProjectStore } from '@xuemint/core';
+import { buildTools } from '@xuemint/mcp';
 import { providerTools, riskOf, riskOfCall, summarizeCall } from '../src/tools.js';
 
 const deps = { storeFor: (path: string) => ProjectStore.open(path, { probe: async () => ({ kind: 'video' as const, duration: 1, width: 1, height: 1, hasAudio: false }) }), render: async () => ({ outPath: '', duration: 0, frames: 0 }) };

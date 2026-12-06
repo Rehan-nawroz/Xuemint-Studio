@@ -1,7 +1,7 @@
 import { access, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import {
-  MintditError,
+  XuemintError,
   SCHEMA_VERSION,
   durationOf,
   newId,
@@ -9,8 +9,8 @@ import {
   serializeProject,
   type Project,
   type ProjectSummary,
-} from '@mintdit/schema';
-import { exportStill } from '@mintdit/render';
+} from '@xuemint/schema';
+import { exportStill } from '@xuemint/render';
 import { z } from 'zod';
 
 /* The same background the store and the CLI give an empty film. */
@@ -54,12 +54,12 @@ export function projectDirPath(root: string, dir: string): string {
     dir.includes('\\') ||
     basename(dir) !== dir
   ) {
-    throw new MintditError('PROJECT_NOT_FOUND', `"${dir}" is not a project directory name.`, { dir });
+    throw new XuemintError('PROJECT_NOT_FOUND', `"${dir}" is not a project directory name.`, { dir });
   }
   const base = resolve(root);
   const path = resolve(base, dir);
   if (!path.startsWith(`${base}${sep}`)) {
-    throw new MintditError('PROJECT_NOT_FOUND', `"${dir}" is outside the Studio root.`, { dir });
+    throw new XuemintError('PROJECT_NOT_FOUND', `"${dir}" is outside the Studio root.`, { dir });
   }
   return path;
 }
@@ -71,7 +71,7 @@ export async function readProjectDocument(dirPath: string): Promise<Project> {
     text = await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new MintditError('PROJECT_NOT_FOUND', `There is no project at ${dirPath}.`, { dir: dirPath });
+      throw new XuemintError('PROJECT_NOT_FOUND', `There is no project at ${dirPath}.`, { dir: dirPath });
     }
     throw error;
   }
@@ -79,7 +79,7 @@ export async function readProjectDocument(dirPath: string): Promise<Project> {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new MintditError('INVALID_PROJECT', `${path} is not valid JSON: ${(error as Error).message}`, { path });
+    throw new XuemintError('INVALID_PROJECT', `${path} is not valid JSON: ${(error as Error).message}`, { path });
   }
   return parseProject(value);
 }
@@ -100,7 +100,7 @@ export function summaryOf(project: Project, dir: string, hasCover: boolean): Pro
 
 export async function coverExists(dirPath: string): Promise<boolean> {
   try {
-    const files = await readdir(join(dirPath, '.mintdit'));
+    const files = await readdir(join(dirPath, '.xuemint'));
     return files.some((file) => /^cover-.+\.jpg$/.test(file));
   } catch {
     return false;
@@ -111,7 +111,7 @@ export async function coverExists(dirPath: string): Promise<boolean> {
 const TRASH_PENDING = 'trash-pending';
 
 export function trashPendingPath(dirPath: string): string {
-  return join(dirPath, '.mintdit', TRASH_PENDING);
+  return join(dirPath, '.xuemint', TRASH_PENDING);
 }
 
 export async function isTrashPending(dirPath: string): Promise<boolean> {
@@ -119,7 +119,7 @@ export async function isTrashPending(dirPath: string): Promise<boolean> {
 }
 
 export async function markTrashPending(dirPath: string): Promise<void> {
-  await mkdir(join(dirPath, '.mintdit'), { recursive: true });
+  await mkdir(join(dirPath, '.xuemint'), { recursive: true });
   await writeFile(trashPendingPath(dirPath), new Date().toISOString(), 'utf8');
 }
 
@@ -171,7 +171,7 @@ async function uniqueDir(root: string, base: string): Promise<string> {
 export async function createProject(root: string, input: unknown): Promise<ProjectSummary> {
   const parsed = CREATE_BODY.safeParse(input);
   if (!parsed.success) {
-    throw new MintditError(
+    throw new XuemintError(
       'INVALID_ARGS',
       `A new project needs a name, width, height and fps: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
       { issues: parsed.error.issues },
@@ -206,9 +206,9 @@ export const COVER_WIDTH = 480;
 export async function coverFor(dirPath: string, project: Project): Promise<string> {
   const total = durationOf(project);
   if (total <= 0) {
-    throw new MintditError('COVER_UNAVAILABLE', 'This film has no picture to make a cover from yet.', { dir: dirPath });
+    throw new XuemintError('COVER_UNAVAILABLE', 'This film has no picture to make a cover from yet.', { dir: dirPath });
   }
-  const folder = join(dirPath, '.mintdit');
+  const folder = join(dirPath, '.xuemint');
   const target = join(folder, `cover-${project.revision}.jpg`);
   if (await fileExists(target)) return target;
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { snapToFrame, type Clip, type Track } from '@mintdit/schema';
+import { snapToFrame, type Clip, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Field } from './Field.js';

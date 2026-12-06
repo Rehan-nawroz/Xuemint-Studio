@@ -1,5 +1,5 @@
 {
-  "name": "@mintdit/core",
+  "name": "@xuemint/core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
   },
   "scripts": { "build": "tsc -b" },
   "dependencies": {
-    "@mintdit/schema": "workspace:*",
+    "@xuemint/schema": "workspace:*",
     "zod": "3.25.76"
   }
 }

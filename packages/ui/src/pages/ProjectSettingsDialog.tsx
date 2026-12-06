@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { StoreApi } from 'zustand';
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import { Button } from '../components/Button.js';
 import { FILM_FORMATS } from '../app/film-formats.js';
 import type { EditorState, Op } from '../store/editor.js';

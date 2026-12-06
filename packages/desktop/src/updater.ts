@@ -33,7 +33,7 @@ async function offerDownload(info: UpdateInfo): Promise<void> {
   const result = await showMessage({
     type: 'info',
     title: 'Update available',
-    message: `Mintdit Studio ${info.version} is available.`,
+    message: `Xuemint Studio ${info.version} is available.`,
     detail: notes === '' ? 'Download it now? The app will restart when it is ready to install.' : notes,
     buttons: ['Download update', 'Later'],
     defaultId: 0,
@@ -49,7 +49,7 @@ async function offerDownload(info: UpdateInfo): Promise<void> {
       type: 'error',
       title: 'Update failed',
       message: 'The update could not be downloaded.',
-      detail: 'Mintdit Studio will keep working. Try again later.',
+      detail: 'Xuemint Studio will keep working. Try again later.',
       buttons: ['OK'],
     });
   }
@@ -59,7 +59,7 @@ async function offerInstall(info: UpdateInfo): Promise<void> {
   const result = await showMessage({
     type: 'info',
     title: 'Update ready',
-    message: `Mintdit Studio ${info.version} is ready to install.`,
+    message: `Xuemint Studio ${info.version} is ready to install.`,
     detail: 'Restart now to finish the update. Your projects are kept in the Videos folder and are not touched.',
     buttons: ['Restart and install', 'Later'],
     defaultId: 0,
@@ -81,7 +81,7 @@ async function runCheck(): Promise<void> {
       await showMessage({
         type: 'error',
         title: 'Update check failed',
-        message: 'Mintdit Studio could not check for updates.',
+        message: 'Xuemint Studio could not check for updates.',
         detail: 'Check your internet connection and try again.',
         buttons: ['OK'],
       });
@@ -113,7 +113,7 @@ export function initUpdater(): void {
     void showMessage({
       type: 'info',
       title: 'No updates',
-      message: 'Mintdit Studio is up to date.',
+      message: 'Xuemint Studio is up to date.',
       detail: `You are running version ${app.getVersion()}.`,
       buttons: ['OK'],
     });

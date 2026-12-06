@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
-import { snapRange } from '@mintdit/schema';
+import { snapRange } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
@@ -180,8 +180,8 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       {done === null ? null : (
         <div className="export__done">
           <code>{done.path}</code>
-          {window.mintdit === undefined ? null : (
-            <Button onClick={() => window.mintdit?.reveal(done.path)}>Reveal</Button>
+          {window.xuemint === undefined ? null : (
+            <Button onClick={() => window.xuemint?.reveal(done.path)}>Reveal</Button>
           )}
         </div>
       )}

@@ -1,4 +1,4 @@
-import { MintditError, type Clip } from '@mintdit/schema';
+import { XuemintError, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -19,7 +19,7 @@ function assertNoCollisions(clips: Clip[]): void {
     const previous = sorted[index - 1]!;
     const current = sorted[index]!;
     if (previous.start + previous.duration > current.start + EPSILON) {
-      throw new MintditError('INVALID_ARGS', `Clip ${current.id} would overlap clip ${previous.id}.`, {
+      throw new XuemintError('INVALID_ARGS', `Clip ${current.id} would overlap clip ${previous.id}.`, {
         clipId: current.id,
         otherId: previous.id,
       });
@@ -44,11 +44,11 @@ export const clipSlip = defineOp<ClipSlipArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
     if (clip.assetId === null) {
-      throw new MintditError('INVALID_ARGS', `Clip ${clip.id} has no source to slip.`, { clipId: clip.id });
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no source to slip.`, { clipId: clip.id });
     }
     const asset = findAsset(project, clip.assetId);
     if (asset.duration === null) {
-      throw new MintditError('INVALID_ARGS', `Asset ${asset.id} is a still; it has no source time to slip.`, {
+      throw new XuemintError('INVALID_ARGS', `Asset ${asset.id} is a still; it has no source time to slip.`, {
         clipId: clip.id,
         assetId: asset.id,
       });
@@ -57,7 +57,7 @@ export const clipSlip = defineOp<ClipSlipArgs>({
     const inPoint = clip.in + args.by;
     const limit = asset.duration - span;
     if (inPoint < -EPSILON || inPoint > limit + EPSILON) {
-      throw new MintditError('INVALID_DURATION', `Slip would put clip ${clip.id} outside its source.`, {
+      throw new XuemintError('INVALID_DURATION', `Slip would put clip ${clip.id} outside its source.`, {
         clipId: clip.id,
         in: inPoint,
         limit: Math.max(0, limit),
@@ -93,7 +93,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     const delta = args.by;
     const moved: Clip = { ...clip, start: clip.start + delta, transition: delta === 0 ? clip.transition : null };
     if (moved.start < -EPSILON) {
-      throw new MintditError('INVALID_DURATION', `Slide would start clip ${clip.id} before the timeline begins.`, {
+      throw new XuemintError('INVALID_DURATION', `Slide would start clip ${clip.id} before the timeline begins.`, {
         clipId: clip.id,
         start: moved.start,
       });
@@ -104,7 +104,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     if (previous !== undefined && touching(previous, clip)) {
       const duration = previous.duration + delta;
       if (duration <= EPSILON) {
-        throw new MintditError('INVALID_DURATION', `Slide would leave clip ${previous.id} with no time.`, {
+        throw new XuemintError('INVALID_DURATION', `Slide would leave clip ${previous.id} with no time.`, {
           clipId: previous.id,
           duration,
         });
@@ -116,7 +116,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
       const duration = next.duration - delta;
       const inPoint = next.in + delta * next.speed;
       if (duration <= EPSILON || inPoint < -EPSILON) {
-        throw new MintditError('INVALID_DURATION', `Slide would leave clip ${next.id} outside its source.`, {
+        throw new XuemintError('INVALID_DURATION', `Slide would leave clip ${next.id} outside its source.`, {
           clipId: next.id,
           duration,
           in: inPoint,
@@ -151,13 +151,13 @@ export const clipRoll = defineOp<ClipRollArgs>({
     const index = sorted.findIndex((candidate) => candidate.id === clip.id);
     const next = index >= 0 ? sorted[index + 1] : undefined;
     if (next === undefined || !touching(clip, next)) {
-      throw new MintditError('INVALID_ARGS', `Clip ${clip.id} has no touching clip to roll against.`, { clipId: clip.id });
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no touching clip to roll against.`, { clipId: clip.id });
     }
     const leftDuration = clip.duration + args.by;
     const rightDuration = next.duration - args.by;
     const rightIn = next.in + args.by * next.speed;
     if (leftDuration <= EPSILON || rightDuration <= EPSILON || rightIn < -EPSILON) {
-      throw new MintditError('INVALID_DURATION', `Roll would leave the cut at ${clip.start + clip.duration}s with no clip on one side.`, {
+      throw new XuemintError('INVALID_DURATION', `Roll would leave the cut at ${clip.start + clip.duration}s with no clip on one side.`, {
         clipId: clip.id,
         by: args.by,
         leftDuration,

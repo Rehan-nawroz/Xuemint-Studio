@@ -1,12 +1,12 @@
 {
-  "name": "@mintdit/studio",
+  "name": "@xuemint/studio",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "mintdit-studio": "./dist/main.js"
+    "xuemint-studio": "./dist/main.js"
   },
   "exports": {
     ".": {
@@ -19,12 +19,12 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@mintdit/agent": "workspace:*",
-    "@mintdit/core": "workspace:*",
-    "@mintdit/mcp": "workspace:*",
-    "@mintdit/plugins": "workspace:*",
-    "@mintdit/render": "workspace:*",
-    "@mintdit/schema": "workspace:*",
+    "@xuemint/agent": "workspace:*",
+    "@xuemint/core": "workspace:*",
+    "@xuemint/mcp": "workspace:*",
+    "@xuemint/plugins": "workspace:*",
+    "@xuemint/render": "workspace:*",
+    "@xuemint/schema": "workspace:*",
     "zod": "3.25.76"
   },
   "devDependencies": {

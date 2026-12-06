@@ -8,7 +8,7 @@ const publicResolver = async (): Promise<string[]> => ['93.184.216.34'];
 const dirs: string[] = [];
 
 async function incoming(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'mintdit-download-'));
+  const dir = await mkdtemp(join(tmpdir(), 'xuemint-download-'));
   dirs.push(dir);
   return dir;
 }

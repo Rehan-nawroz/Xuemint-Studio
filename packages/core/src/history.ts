@@ -1,4 +1,4 @@
-import type { Project } from '@mintdit/schema';
+import type { Project } from '@xuemint/schema';
 import type { Author, OpInvocation } from './ops/types.js';
 
 /**

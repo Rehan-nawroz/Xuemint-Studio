@@ -1,5 +1,5 @@
-import type { HistoryEntry, ProjectStore } from '@mintdit/core';
-import { MintditError, type HistorySummary, type ProjectPayload } from '@mintdit/schema';
+import type { HistoryEntry, ProjectStore } from '@xuemint/core';
+import { XuemintError, type HistorySummary, type ProjectPayload } from '@xuemint/schema';
 import { z } from 'zod';
 
 const OPS = z
@@ -34,7 +34,7 @@ export function payloadOf(store: ProjectStore): ProjectPayload {
 export async function applyOps(store: ProjectStore, input: unknown): Promise<ProjectPayload> {
   const parsed = OPS.safeParse(input);
   if (!parsed.success) {
-    throw new MintditError(
+    throw new XuemintError(
       'INVALID_ARGS',
       `A batch needs \"ops\" and an optional \"baseRevision\": ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
       { issues: parsed.error.issues },
@@ -43,7 +43,7 @@ export async function applyOps(store: ProjectStore, input: unknown): Promise<Pro
   const { ops, baseRevision } = parsed.data;
   // Check before the empty-batch rule, so a stale client is told to reload rather than to add ops.
   if (baseRevision !== undefined && baseRevision !== store.read().revision) {
-    throw new MintditError(
+    throw new XuemintError(
       'STALE_REVISION',
       `This batch was built on revision ${baseRevision}, but the project is at revision ${store.read().revision}.`,
       { baseRevision, currentRevision: store.read().revision },

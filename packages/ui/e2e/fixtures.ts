@@ -28,7 +28,7 @@ function run(command: string, args: string[]): Promise<void> {
 export default async function globalSetup(): Promise<void> {
   await mkdir(dirname(TONE), { recursive: true });
   try {
-    const ffmpeg = process.env.MINTDIT_FFMPEG ?? 'ffmpeg';
+    const ffmpeg = process.env.XUEMINT_FFMPEG ?? 'ffmpeg';
     await run(ffmpeg, ['-version']);
     if (!existsSync(TONE)) {
       await run(ffmpeg, [

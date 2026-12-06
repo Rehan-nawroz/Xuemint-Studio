@@ -1,5 +1,5 @@
-import type { ToolDefinition } from '@mintdit/mcp';
-import { describeSchemaIssues } from '@mintdit/core';
+import type { ToolDefinition } from '@xuemint/mcp';
+import { describeSchemaIssues } from '@xuemint/core';
 import { providerTools, riskOfCall, summarizeCall, type Risk } from './tools.js';
 import type { Message, ModelProvider, ToolCall } from './types.js';
 

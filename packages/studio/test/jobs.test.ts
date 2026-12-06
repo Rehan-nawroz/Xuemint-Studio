@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { parseProject, type JobEvent } from '@mintdit/schema';
-import { resolveFfmpeg } from '@mintdit/render';
+import { parseProject, type JobEvent } from '@xuemint/schema';
+import { resolveFfmpeg } from '@xuemint/render';
 import { RenderQueue } from '../src/jobs.js';
 import { boot, call, createProject, stop, type Boot } from './helpers.js';
 import { makeClip } from './media-fixtures.js';
@@ -18,7 +18,7 @@ let root: string;
 let bin: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit jobs '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint jobs '));
   bin = (await resolveFfmpeg()).ffprobe;
 });
 
@@ -38,7 +38,7 @@ function upload(target: Boot, path: string, file: string): Promise<{ status: num
         method: 'PUT',
         headers: {
           cookie: target.cookie,
-          'x-mintdit-studio': '1',
+          'x-xuemint-studio': '1',
           'content-type': 'application/octet-stream',
           'transfer-encoding': 'chunked',
         },

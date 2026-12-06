@@ -1,4 +1,4 @@
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 
 type Schema = Record<string, unknown>;
 
@@ -131,7 +131,7 @@ export function validateJsonSchema(schema: unknown, value: unknown, path = '$'):
 export function assertPluginInput(schema: unknown, value: unknown, pluginId: string, actionId: string): void {
   const errors = validateJsonSchema(schema, value);
   if (errors.length === 0) return;
-  throw new MintditError('PLUGIN_INPUT_INVALID', `The "${actionId}" input for ${pluginId} is not valid: ${errors.join('; ')}`, {
+  throw new XuemintError('PLUGIN_INPUT_INVALID', `The "${actionId}" input for ${pluginId} is not valid: ${errors.join('; ')}`, {
     pluginId,
     actionId,
     errors,

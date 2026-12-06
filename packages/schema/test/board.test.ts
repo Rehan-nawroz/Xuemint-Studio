@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { MintditError, createBoard, parseBoard, serializeBoard } from '../src/index.js';
+import { XuemintError, createBoard, parseBoard, serializeBoard } from '../src/index.js';
 
 const note = {
   id: 'nod_a',
@@ -41,7 +41,7 @@ it('keeps generated image and voice drafts with stable defaults', () => {
 });
 
 it('refuses edges that do not connect two nodes', () => {
-  expect(() => parseBoard({ version: 1, nodes: [note], edges: [{ id: 'edg_a', from: 'nod_a', to: 'nod_missing' }] })).toThrow(MintditError);
+  expect(() => parseBoard({ version: 1, nodes: [note], edges: [{ id: 'edg_a', from: 'nod_a', to: 'nod_missing' }] })).toThrow(XuemintError);
 });
 
 it('refuses duplicate node ids', () => {
@@ -53,6 +53,6 @@ it('refuses a board version it does not know', () => {
   try {
     parseBoard({ version: 2 });
   } catch (error) {
-    expect((error as MintditError).code).toBe('UNSUPPORTED_SCHEMA');
+    expect((error as XuemintError).code).toBe('UNSUPPORTED_SCHEMA');
   }
 });

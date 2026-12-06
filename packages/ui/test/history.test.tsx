@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { HistoryPanel } from '../src/history/HistoryPanel.js';
 import { createEditorStore } from '../src/store/editor.js';
 import { StudioError, type StudioApi } from '../src/api/client.js';
-import type { HistorySummary, Project } from '@mintdit/schema';
+import type { HistorySummary, Project } from '@xuemint/schema';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
 const HISTORY: HistorySummary[] = [

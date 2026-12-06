@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
-import { ProjectStore } from '@mintdit/core';
-import { PLUGIN_PERMISSIONS, PluginHost, type PluginPermission, type PluginProjectBridge } from '@mintdit/plugins';
-import { probeMedia } from '@mintdit/render';
+import { ProjectStore } from '@xuemint/core';
+import { PLUGIN_PERMISSIONS, PluginHost, type PluginPermission, type PluginProjectBridge } from '@xuemint/plugins';
+import { probeMedia } from '@xuemint/render';
 import { UsageError, value, type ParsedArgs } from '../flags.js';
 
 type PluginIo = {

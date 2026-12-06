@@ -67,7 +67,7 @@ export class BrowserController {
   private browserSession(slot: number): Session {
     const existing = this.sessions.get(slot);
     if (existing !== undefined) return existing;
-    const created = session.fromPartition(`persist:mintdit-browser-${slot}`);
+    const created = session.fromPartition(`persist:xuemint-browser-${slot}`);
     this.configureSession(created);
     this.sessions.set(slot, created);
     return created;
@@ -93,7 +93,7 @@ export class BrowserController {
     this.slots.add(slot);
     const view = new WebContentsView({
       webPreferences: {
-        partition: `persist:mintdit-browser-${slot}`,
+        partition: `persist:xuemint-browser-${slot}`,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,

@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@mintdit/schema';
+import { durationOf, type Project } from '@xuemint/schema';
 
 /**
  * The film ends on a whole frame: a clip that runs half a frame into the next one still needs

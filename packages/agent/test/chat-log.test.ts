@@ -6,7 +6,7 @@ import { chatLog, trimMessages, type Message } from '../src/index.js';
 
 const dirs: string[] = [];
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'mintdit-chat-'));
+  const dir = await mkdtemp(join(tmpdir(), 'xuemint-chat-'));
   dirs.push(dir);
   return dir;
 }

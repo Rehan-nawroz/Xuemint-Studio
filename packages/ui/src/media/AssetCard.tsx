@@ -1,4 +1,4 @@
-import type { Asset } from '@mintdit/schema';
+import type { Asset } from '@xuemint/schema';
 import { Icon } from '../components/Icon.js';
 import { ASSET_DRAG_TEXT, assetDragType } from './asset-drag.js';
 
@@ -32,7 +32,7 @@ export function AssetCard({
       draggable={!disabled}
       onDragStart={(event) => {
         event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
-        event.dataTransfer.setData(ASSET_DRAG_TEXT, `mintdit:${asset.id}`);
+        event.dataTransfer.setData(ASSET_DRAG_TEXT, `xuemint:${asset.id}`);
         event.dataTransfer.effectAllowed = 'copy';
       }}
     >

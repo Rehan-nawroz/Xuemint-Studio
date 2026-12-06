@@ -1,14 +1,14 @@
 import { resolve } from 'node:path';
-import type { ProjectStore } from '@mintdit/core';
+import type { ProjectStore } from '@xuemint/core';
 import {
   BoardEdgeSchema,
   BoardNodeSchema,
   BoardSchema,
-  MintditError,
+  XuemintError,
   newId,
   type Board,
   type BoardNode,
-} from '@mintdit/schema';
+} from '@xuemint/schema';
 import { z } from 'zod';
 import type { ToolDefinition, ToolDeps } from './tools.js';
 
@@ -76,7 +76,7 @@ const APPLY = z
 export type CanvasStep = z.infer<typeof STEP>;
 
 function failure(error: unknown) {
-  if (error instanceof MintditError) {
+  if (error instanceof XuemintError) {
     return { ok: false as const, code: error.code, message: error.message, details: error.details };
   }
   if (error instanceof z.ZodError) {
@@ -161,11 +161,11 @@ function nodeOf(step: Record<string, unknown>, position: { x: number; y: number 
       };
       break;
     default:
-      throw new MintditError('INVALID_ARGS', `Unknown node kind ${JSON.stringify(kind)}.`, { kind });
+      throw new XuemintError('INVALID_ARGS', `Unknown node kind ${JSON.stringify(kind)}.`, { kind });
   }
   const parsed = BoardNodeSchema.safeParse(node);
   if (!parsed.success) {
-    throw new MintditError(
+    throw new XuemintError(
       'INVALID_BOARD',
       `That ${String(kind)} node is not valid: ${parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')}`,
       { issues: parsed.error.issues },
@@ -191,12 +191,12 @@ export function applyCanvasSteps(board: Board, steps: CanvasStep[]): Board {
       delete fields.op;
       delete fields.id;
       const index = nodes.findIndex((node) => node.id === id);
-      if (index < 0) throw new MintditError('INVALID_BOARD', `No node is on the board as ${id}.`, { id });
+      if (index < 0) throw new XuemintError('INVALID_BOARD', `No node is on the board as ${id}.`, { id });
       const current = nodes[index]!;
       const merged = { ...current, ...fields, id: current.id, kind: current.kind };
       const parsed = BoardNodeSchema.safeParse(merged);
       if (!parsed.success) {
-        throw new MintditError(
+        throw new XuemintError(
           'INVALID_BOARD',
           `That change does not fit the node: ${parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')}`,
           { issues: parsed.error.issues },
@@ -205,17 +205,17 @@ export function applyCanvasSteps(board: Board, steps: CanvasStep[]): Board {
       nodes = nodes.map((node, at) => (at === index ? parsed.data : node));
     } else if (step.op === 'remove') {
       if (!nodes.some((node) => node.id === step.id)) {
-        throw new MintditError('INVALID_BOARD', `No node is on the board as ${step.id}.`, { id: step.id });
+        throw new XuemintError('INVALID_BOARD', `No node is on the board as ${step.id}.`, { id: step.id });
       }
       nodes = nodes.filter((node) => node.id !== step.id);
       edges = edges.filter((edge) => edge.from !== step.id && edge.to !== step.id);
     } else if (step.op === 'wire') {
-      if (step.from === step.to) throw new MintditError('INVALID_ARGS', 'A wire cannot loop back to its own node.', {});
+      if (step.from === step.to) throw new XuemintError('INVALID_ARGS', 'A wire cannot loop back to its own node.', {});
       if (!nodes.some((node) => node.id === step.from)) {
-        throw new MintditError('INVALID_BOARD', `No node is on the board as ${step.from}.`, { id: step.from });
+        throw new XuemintError('INVALID_BOARD', `No node is on the board as ${step.from}.`, { id: step.from });
       }
       if (!nodes.some((node) => node.id === step.to)) {
-        throw new MintditError('INVALID_BOARD', `No node is on the board as ${step.to}.`, { id: step.to });
+        throw new XuemintError('INVALID_BOARD', `No node is on the board as ${step.to}.`, { id: step.to });
       }
       if (edges.some((edge) => edge.from === step.from && edge.to === step.to)) continue;
       edges = [
@@ -229,7 +229,7 @@ export function applyCanvasSteps(board: Board, steps: CanvasStep[]): Board {
 
   const parsed = BoardSchema.safeParse({ ...board, nodes, edges });
   if (!parsed.success) {
-    throw new MintditError(
+    throw new XuemintError(
       'INVALID_BOARD',
       `The board would be invalid: ${parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')}`,
       { issues: parsed.error.issues },

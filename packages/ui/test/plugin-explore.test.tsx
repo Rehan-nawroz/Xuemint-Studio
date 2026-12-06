@@ -14,7 +14,7 @@ const catalogPlugin: CatalogPlugin = {
   name: 'Title Pack',
   version: '1.2.0',
   description: 'Purpose-built title cards.',
-  publisher: { name: 'Mintdit Labs' },
+  publisher: { name: 'Xuemint Labs' },
   license: 'MIT',
   licensePath: 'plugins/title-pack/LICENSE',
   category: 'text',
@@ -24,7 +24,7 @@ const catalogPlugin: CatalogPlugin = {
   permissions: ['project.read', 'project.write'],
 };
 const catalog: CatalogView = {
-  repository: 'Rehan-nawroz/mintdit-plugins',
+  repository: 'Rehan-nawroz/xuemint-plugins',
   commit,
   fetchedAt: new Date(0).toISOString(),
   stale: false,

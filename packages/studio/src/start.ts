@@ -4,10 +4,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { pipeline } from 'node:stream/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { MintditError, type MintditErrorCode } from '@mintdit/schema';
-import type { ModelProvider } from '@mintdit/agent';
-import { ProjectStore } from '@mintdit/core';
-import { probeMedia, renderProject, subtitles } from '@mintdit/render';
+import { XuemintError, type XuemintErrorCode } from '@xuemint/schema';
+import type { ModelProvider } from '@xuemint/agent';
+import { ProjectStore } from '@xuemint/core';
+import { probeMedia, renderProject, subtitles } from '@xuemint/render';
 import { readJson, sendJson } from './body.js';
 import { Router } from './router.js';
 import {
@@ -52,8 +52,8 @@ import { CloudService } from './cloud/service.js';
 import { CLOUD_PROVIDERS } from './cloud/providers.js';
 import type { CloudProvider } from './cloud/types.js';
 import { addCloudRoutes } from './routes/cloud.js';
-import { createMcpHandler, type McpHttpHandler } from '@mintdit/mcp';
-import { GithubClient, PluginCatalogService, PluginHost } from '@mintdit/plugins';
+import { createMcpHandler, type McpHttpHandler } from '@xuemint/mcp';
+import { GithubClient, PluginCatalogService, PluginHost } from '@xuemint/plugins';
 import { addPluginCatalogRoutes } from './routes/plugin-catalog.js';
 
 export type StartOptions = {
@@ -77,10 +77,10 @@ export type StartOptions = {
 
 export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
 
-const COOKIE = 'mintdit_studio';
+const COOKIE = 'xuemint_studio';
 const DEFAULT_PORT = 4321;
 
-function statusFor(code: MintditErrorCode): number {
+function statusFor(code: XuemintErrorCode): number {
   if (code === 'UNAUTHORIZED') return 401;
   if (code === 'FORBIDDEN_HOST' || code === 'PLUGIN_PERMISSION_REQUIRED') return 403;
   if (code === 'PLUGIN_DISABLED' || code === 'PLUGIN_CONFIRMATION_REQUIRED' || code === 'PLUGIN_LIMIT' || code === 'PLUGIN_CONFLICT') return 409;
@@ -117,7 +117,7 @@ function failure(res: ServerResponse, error: unknown): void {
     if (!res.destroyed) res.destroy();
     return;
   }
-  if (error instanceof MintditError) {
+  if (error instanceof XuemintError) {
     sendJson(res, statusFor(error.code), {
       error: { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) },
     });
@@ -163,10 +163,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   async function openStore(dir: string): Promise<ProjectStore> {
     const dirPath = projectDirPath(root, dir);
     if (await isTrashPending(dirPath)) {
-      throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+      throw new XuemintError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
     }
     if (!(await fileExists(join(dirPath, 'project.json')))) {
-      throw new MintditError('PROJECT_NOT_FOUND', `There is no project named \"${dir}\".`, { dir });
+      throw new XuemintError('PROJECT_NOT_FOUND', `There is no project named \"${dir}\".`, { dir });
     }
     const existing = stores.get(dirPath);
     if (existing) return existing;
@@ -195,8 +195,8 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     }
   }
 
-  const settingsPath = join(root, '.mintdit', 'settings.json');
-  const secretsPath = join(root, '.mintdit', 'secrets.json');
+  const settingsPath = join(root, '.xuemint', 'settings.json');
+  const secretsPath = join(root, '.xuemint', 'secrets.json');
   const plugins = new PluginHost({ root });
   const pluginCatalog = new PluginCatalogService({
     root,
@@ -228,7 +228,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     () => `${studioUrl}oauth/callback`,
   );
   router.add('GET', '/api/health', async ({ res }) => {
-    sendJson(res, 200, { ok: true, name: 'mintdit-studio', version: options.version });
+    sendJson(res, 200, { ok: true, name: 'xuemint-studio', version: options.version });
   });
   router.add('GET', '/api/projects', async ({ res }) => {
     sendJson(res, 200, { projects: await listProjects(root) });
@@ -290,10 +290,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const store = await openStore(params.dir!);
     const asset = assetOf(store, params.assetId!);
     if (asset.kind === 'audio') {
-      throw new MintditError('COVER_UNAVAILABLE', 'An audio file has no picture.', { assetId: asset.id });
+      throw new XuemintError('COVER_UNAVAILABLE', 'An audio file has no picture.', { assetId: asset.id });
     }
     const projectDir = projectDirPath(root, params.dir!);
-    const file = await thumbnail(join(projectDir, asset.path), join(projectDir, '.mintdit', `thumb-${asset.id}.jpg`));
+    const file = await thumbnail(join(projectDir, asset.path), join(projectDir, '.xuemint', `thumb-${asset.id}.jpg`));
     const data = await readFile(file);
     res.writeHead(200, {
       'content-type': 'image/jpeg',
@@ -312,7 +312,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const projectDir = projectDirPath(root, params.dir!);
     const peaks = await cachedWaveform(
       join(projectDir, asset.path),
-      join(projectDir, '.mintdit', `peaks-${asset.id}-${buckets}.json`),
+      join(projectDir, '.xuemint', `peaks-${asset.id}-${buckets}.json`),
       buckets,
     );
     sendJson(res, 200, { peaks });
@@ -333,14 +333,14 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   router.add('POST', '/api/projects/:dir/subtitles', async ({ res, params, body }) => {
     const input = (await body()) as { format?: string; text?: string } | undefined;
     if (typeof input?.text !== 'string') {
-      throw new MintditError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
+      throw new XuemintError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
     }
     sendJson(res, 200, await replaceCaptions(await openStore(params.dir!), input.text));
   });
   router.add('POST', '/api/projects/:dir/subtitles/import', async ({ res, params, body }) => {
     const input = (await body()) as { format?: string; text?: string } | undefined;
     if (typeof input?.text !== 'string') {
-      throw new MintditError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
+      throw new XuemintError('INVALID_ARGS', 'An import needs a text string with SRT cues.', {});
     }
     sendJson(res, 200, await replaceCaptions(await openStore(params.dir!), input.text));
   });
@@ -356,13 +356,13 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     sendTaskEvents(tasks, params.taskId!, req, res);
   });
   router.add('DELETE', '/api/tasks/:taskId', async ({ res, params }) => {
-    if (tasks.get(params.taskId!) === undefined) throw new MintditError('JOB_NOT_FOUND', 'No task has that id.', { taskId: params.taskId });
+    if (tasks.get(params.taskId!) === undefined) throw new XuemintError('JOB_NOT_FOUND', 'No task has that id.', { taskId: params.taskId });
     await tasks.cancel(params.taskId!);
     sendJson(res, 200, { ok: true });
   });
   router.add('DELETE', '/api/jobs/:jobId', async ({ res, params }) => {
     const job = renders.get(params.jobId!);
-    if (job === undefined) throw new MintditError('JOB_NOT_FOUND', 'No render has that id.', { jobId: params.jobId });
+    if (job === undefined) throw new XuemintError('JOB_NOT_FOUND', 'No render has that id.', { jobId: params.jobId });
     await renders.cancel(params.jobId!);
     sendJson(res, 200, { ok: true });
   });
@@ -452,7 +452,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     projectDir: async (dir) => {
       const dirPath = projectDirPath(root, dir);
       if (!(await fileExists(join(dirPath, 'project.json')))) {
-        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+        throw new XuemintError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
       }
       return dirPath;
     },
@@ -465,7 +465,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     projectDir: async (dir) => {
       const dirPath = projectDirPath(root, dir);
       if (!(await fileExists(join(dirPath, 'project.json')))) {
-        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+        throw new XuemintError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
       }
       return dirPath;
     },
@@ -477,7 +477,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     projectDir: async (dir) => {
       const dirPath = projectDirPath(root, dir);
       if (!(await fileExists(join(dirPath, 'project.json')))) {
-        throw new MintditError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
+        throw new XuemintError('PROJECT_NOT_FOUND', `There is no project named "${dir}".`, { dir });
       }
       return dirPath;
     },
@@ -506,18 +506,18 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
 
   function assertMutation(req: IncomingMessage): void {
-    if (req.headers['x-mintdit-studio'] !== '1') {
-      throw new MintditError('FORBIDDEN_HOST', 'A Studio mutation must carry the X-Mintdit-Studio header.', { reason: 'header' });
+    if (req.headers['x-xuemint-studio'] !== '1') {
+      throw new XuemintError('FORBIDDEN_HOST', 'A Studio mutation must carry the X-Xuemint-Studio header.', { reason: 'header' });
     }
     const origin = req.headers.origin;
     if (origin !== undefined && !isLoopbackOrigin(origin)) {
-      throw new MintditError('FORBIDDEN_HOST', `Origin ${origin} is not loopback.`, { reason: 'origin' });
+      throw new XuemintError('FORBIDDEN_HOST', `Origin ${origin} is not loopback.`, { reason: 'origin' });
     }
   }
 
   function exchange(req: IncomingMessage, res: ServerResponse, url: URL): void {
     if (!tokenEquals(url.searchParams.get('token') ?? undefined, token)) {
-      throw new MintditError('UNAUTHORIZED', 'The Studio token is wrong or missing. Open the URL the Studio printed.', {});
+      throw new XuemintError('UNAUTHORIZED', 'The Studio token is wrong or missing. Open the URL the Studio printed.', {});
     }
     res.writeHead(302, {
       'set-cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`,
@@ -532,7 +532,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       if (!isLoopbackHost(req.headers.host, port)) {
-        throw new MintditError('FORBIDDEN_HOST', `The Studio only answers on its loopback address, not \"${req.headers.host ?? ''}\".`, {});
+        throw new XuemintError('FORBIDDEN_HOST', `The Studio only answers on its loopback address, not \"${req.headers.host ?? ''}\".`, {});
       }
       if (url.pathname === '/' && url.searchParams.has('token')) {
         exchange(req, res, url);
@@ -540,7 +540,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       }
       if (url.pathname.startsWith('/api/')) {
         if (!tokenEquals(presentedToken(req), token)) {
-          throw new MintditError('UNAUTHORIZED', 'The Studio API needs its token cookie or a bearer token.', {});
+          throw new XuemintError('UNAUTHORIZED', 'The Studio API needs its token cookie or a bearer token.', {});
         }
         if (req.method !== 'GET' && req.method !== 'HEAD') assertMutation(req);
       }
@@ -582,7 +582,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     storeFor: async (dir) => {
       const target = resolve(dir);
       if (!underRoot(target)) {
-        throw new MintditError('FORBIDDEN_HOST', 'That project is outside this Studio\'s root.', { path: dir });
+        throw new XuemintError('FORBIDDEN_HOST', 'That project is outside this Studio\'s root.', { path: dir });
       }
       return openStore(basename(target));
     },

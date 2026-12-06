@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type {} from '../bridge.js';
 
 export type Theme = 'dark' | 'light';
-export const THEME_KEY = 'mintdit.theme';
+export const THEME_KEY = 'xuemint.theme';
 export const DEFAULT_THEME: Theme = 'dark';
 
 const listeners = new Set<() => void>();
@@ -10,7 +10,7 @@ let current: Theme | null = null;
 
 function readThemeCookie(): Theme | null {
   try {
-    const match = document.cookie.match(/(?:^|;\s*)mintdit\.theme=(dark|light)(?:;|$)/);
+    const match = document.cookie.match(/(?:^|;\s*)xuemint\.theme=(dark|light)(?:;|$)/);
     return match?.[1] === 'light' || match?.[1] === 'dark' ? match[1] : null;
   } catch {
     return null;
@@ -45,7 +45,7 @@ function apply(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   // Keep the native window controls in step with the app title bar (desktop shell only).
-  void window.mintdit?.setTitleBarTheme?.(theme).catch(() => {});
+  void window.xuemint?.setTitleBarTheme?.(theme).catch(() => {});
 }
 
 function emit(): void {

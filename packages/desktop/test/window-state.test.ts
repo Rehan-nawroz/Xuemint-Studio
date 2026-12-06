@@ -36,7 +36,7 @@ describe('window bounds', () => {
 
 describe('window state file', () => {
   it('round-trips bounds and ignores a malformed file', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'mintdit-window '));
+    const dir = await mkdtemp(join(tmpdir(), 'xuemint-window '));
     temporary.push(dir);
     const file = join(dir, 'window-state.json');
     const bounds = { x: 40, y: 30, width: 1280, height: 800 };

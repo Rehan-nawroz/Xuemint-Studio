@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createBoard } from '@mintdit/schema';
+import { createBoard } from '@xuemint/schema';
 import { afterEach, expect, it } from 'vitest';
 import { ProjectStore, type AssetProbe } from '../src/index.js';
 
@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 async function store(): Promise<{ store: ProjectStore; dir: string }> {
-  const parent = await mkdtemp(join(tmpdir(), 'mintdit-board-'));
+  const parent = await mkdtemp(join(tmpdir(), 'xuemint-board-'));
   parents.push(parent);
   const dir = join(parent, 'film');
   return { store: await ProjectStore.open(dir, { probe }), dir };

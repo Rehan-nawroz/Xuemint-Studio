@@ -39,7 +39,7 @@ const catalog = {
 
 async function archive(): Promise<Buffer> {
   const file = new ZipFile();
-  const root = `mintdit-plugins-${commit}`;
+  const root = `xuemint-plugins-${commit}`;
   file.addBuffer(Buffer.from(JSON.stringify(manifest)), `${root}/plugins/title-pack/plugin.json`);
   file.addBuffer(Buffer.from('export function activate() { return { handlers: { run() { return {}; } } }; }\n'), `${root}/plugins/title-pack/index.mjs`);
   file.end();
@@ -55,8 +55,8 @@ function json(value: unknown): Response {
 function fixtureFetch(): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url === 'https://api.github.com/repos/Rehan-nawroz/mintdit-plugins') {
-      return json({ default_branch: 'main', license: { spdx_id: 'MIT' }, html_url: 'https://github.com/Rehan-nawroz/mintdit-plugins' });
+    if (url === 'https://api.github.com/repos/Rehan-nawroz/xuemint-plugins') {
+      return json({ default_branch: 'main', license: { spdx_id: 'MIT' }, html_url: 'https://github.com/Rehan-nawroz/xuemint-plugins' });
     }
     if (url.endsWith('/commits/main')) return json({ sha: commit, commit: { committer: { date: '2026-01-01T00:00:00Z' } } });
     if (url.includes('/plugins.json')) return new Response(JSON.stringify(catalog));
@@ -90,7 +90,7 @@ describe('the Studio plugin catalog', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.plugin).toMatchObject({ verified: true, readme: expect.stringContaining('Adds a title') });
 
-    const asset = await call(target, 'GET', `api/plugin-catalog/asset?repo=Rehan-nawroz/mintdit-plugins&commit=${commit}&path=plugins/title-pack/icon.svg`);
+    const asset = await call(target, 'GET', `api/plugin-catalog/asset?repo=Rehan-nawroz/xuemint-plugins&commit=${commit}&path=plugins/title-pack/icon.svg`);
     expect(asset.status).toBe(200);
     expect(asset.headers.get('content-type')).toBe('image/svg+xml');
     expect(asset.headers.get('content-security-policy')).toContain('sandbox');
@@ -109,15 +109,15 @@ describe('the Studio plugin catalog', () => {
 
   it('previews an unverified source without installing it', async () => {
     const preview = await call(target, 'POST', 'api/plugin-catalog/github/preview', {
-      url: 'https://github.com/Rehan-nawroz/mintdit-plugins/tree/main/plugins/title-pack',
+      url: 'https://github.com/Rehan-nawroz/xuemint-plugins/tree/main/plugins/title-pack',
     });
     expect(preview.status).toBe(200);
-    expect(preview.body.preview).toMatchObject({ repository: 'Rehan-nawroz/mintdit-plugins', verified: true, path: 'plugins/title-pack' });
+    expect(preview.body.preview).toMatchObject({ repository: 'Rehan-nawroz/xuemint-plugins', verified: true, path: 'plugins/title-pack' });
     expect((await call(target, 'GET', 'api/plugins')).body.plugins).toEqual([]);
   });
 
   it('rejects an incomplete asset request', async () => {
-    const asset = await call(target, 'GET', 'api/plugin-catalog/asset?repo=Rehan-nawroz/mintdit-plugins');
+    const asset = await call(target, 'GET', 'api/plugin-catalog/asset?repo=Rehan-nawroz/xuemint-plugins');
     expect(asset.status).toBe(400);
     expect(asset.body.error.code).toBe('INVALID_ARGS');
   });

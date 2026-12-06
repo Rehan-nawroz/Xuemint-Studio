@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { MintditError, type FilmRange, type Project } from '@mintdit/schema';
+import { XuemintError, type FilmRange, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type CompiledRender } from './filtergraph.js';
@@ -70,8 +70,8 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string, cod
 
 type RunOptions = { onProgress?: (progress: RenderProgress) => void; signal?: AbortSignal };
 
-function cancelled(): MintditError {
-  return new MintditError('RENDER_FAILED', 'Render cancelled.', { cancelled: true });
+function cancelled(): XuemintError {
+  return new XuemintError('RENDER_FAILED', 'Render cancelled.', { cancelled: true });
 }
 
 /**
@@ -126,7 +126,7 @@ function runFfmpeg(bin: string, args: string[], opts: RunOptions): Promise<void>
     });
 
     child.on('error', (error) =>
-      reject(new MintditError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) })),
+      reject(new XuemintError('FFMPEG_MISSING', `Could not start ffmpeg at "${bin}".`, { bin, cause: String(error) })),
     );
 
     child.on('close', (code) => {
@@ -136,7 +136,7 @@ function runFfmpeg(bin: string, args: string[], opts: RunOptions): Promise<void>
       else if (code === 0) resolve();
       else
         reject(
-          new MintditError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, {
+          new XuemintError('RENDER_FAILED', `ffmpeg exited with code ${code}.`, {
             exitCode: code,
             stderr: stderr.join('\n'),
           }),
@@ -154,13 +154,13 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
   for (const assetId of used) {
     const asset = assets.get(assetId);
     if (!asset) {
-      throw new MintditError('ASSET_UNREADABLE', `A clip points at asset ${assetId}, which this project does not have.`, { assetId });
+      throw new XuemintError('ASSET_UNREADABLE', `A clip points at asset ${assetId}, which this project does not have.`, { assetId });
     }
     const path = isAbsolute(asset.path) ? asset.path : join(projectDir, asset.path);
     try {
       await access(path, constants.R_OK);
     } catch {
-      throw new MintditError('ASSET_UNREADABLE', `Asset ${assetId} is missing or unreadable at ${path}.`, { assetId, path });
+      throw new XuemintError('ASSET_UNREADABLE', `Asset ${assetId} is missing or unreadable at ${path}.`, { assetId, path });
     }
   }
 }
@@ -175,10 +175,10 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const range = opts.range;
   if (range !== undefined) {
     if (!Number.isFinite(range.start) || !Number.isFinite(range.end) || range.start < 0 || range.end <= range.start) {
-      throw new MintditError('INVALID_ARGS', 'A render range needs a finite start and an end after it.', { range });
+      throw new XuemintError('INVALID_ARGS', 'A render range needs a finite start and an end after it.', { range });
     }
     if (range.end > film.duration + 1e-6) {
-      throw new MintditError('INVALID_ARGS', `The render range ends at ${range.end}s but the film is ${film.duration}s long.`, {
+      throw new XuemintError('INVALID_ARGS', `The render range ends at ${range.end}s but the film is ${film.duration}s long.`, {
         range,
         duration: film.duration,
       });
@@ -195,7 +195,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   });
   await assertAssetsReadable(project, opts.projectDir);
 
-  const captionsPath = join(opts.projectDir, '.mintdit', 'captions.ass');
+  const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   const captions = graph.ass;
   if (captions !== null) {
     await mkdir(dirname(captionsPath), { recursive: true });

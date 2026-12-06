@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ProjectStore } from '@mintdit/core';
-import { PluginHost } from '@mintdit/plugins';
-import { probeMedia, renderProject } from '@mintdit/render';
-import { parseProject, serializeProject } from '@mintdit/schema';
+import { ProjectStore } from '@xuemint/core';
+import { PluginHost } from '@xuemint/plugins';
+import { probeMedia, renderProject } from '@xuemint/render';
+import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer } from '../src/server.js';
 
 const stubProbe = async () => ({ kind: 'video' as const, duration: 1, width: 320, height: 180 });
@@ -64,14 +64,14 @@ async function connect(): Promise<void> {
     author: { kind: 'agent', name: 'test' },
     pluginHost: host,
   });
-  client = new Client({ name: 'mintdit-test', version: '0.0.0' });
+  client = new Client({ name: 'xuemint-test', version: '0.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'mintdit mcp plugin '));
-  sourceDir = await mkdtemp(join(tmpdir(), 'mintdit mcp plugin source '));
+  root = await mkdtemp(join(tmpdir(), 'xuemint mcp plugin '));
+  sourceDir = await mkdtemp(join(tmpdir(), 'xuemint mcp plugin source '));
   projectDir = join(root, 'film');
   await mkdir(join(projectDir, 'assets'), { recursive: true });
   await writeFile(

@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { createEditorStore } from '../src/store/editor.js';
 import { MediaPool } from '../src/media/MediaPool.js';
 import type { StudioApi } from '../src/api/client.js';
-import type { Asset, Project } from '@mintdit/schema';
+import type { Asset, Project } from '@xuemint/schema';
 import { makeProject } from './project-fixtures.js';
 
 const audio: Asset = { id: 'ast_a', kind: 'audio', path: 'assets/tone.mp3', duration: 8, width: null, height: null, hasAudio: true };

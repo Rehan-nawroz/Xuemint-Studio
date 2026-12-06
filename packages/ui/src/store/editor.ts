@@ -1,4 +1,4 @@
-import type { HistorySummary, Project, ProjectPayload } from '@mintdit/schema';
+import type { HistorySummary, Project, ProjectPayload } from '@xuemint/schema';
 import { create, type StoreApi } from 'zustand';
 import { StudioError, describeError, type StudioApi } from '../api/client.js';
 

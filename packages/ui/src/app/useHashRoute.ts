@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type Route = { name: 'home' } | { name: 'settings' } | { name: 'plugins' } | { name: 'project'; dir: string };
 
-const SETTINGS_ORIGIN_KEY = 'mintdit.studio.settings-origin';
+const SETTINGS_ORIGIN_KEY = 'xuemint.studio.settings-origin';
 
 /** `#/p/<dir>` opens a film; unknown hashes open the project home. */
 export function parseHash(hash: string): Route {

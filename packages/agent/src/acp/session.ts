@@ -93,7 +93,7 @@ export class AcpSession {
       mcpServers: [
         {
           type: 'http',
-          name: 'mintdit',
+          name: 'xuemint',
           url: this.config.mcpUrl,
           headers: [{ name: 'Authorization', value: `Bearer ${this.config.token}` }],
         },

@@ -1,4 +1,4 @@
-import type { CaptionStyle, Clip, Project, Track } from '@mintdit/schema';
+import type { CaptionStyle, Clip, Project, Track } from '@xuemint/schema';
 
 export const DEFAULT_CAPTION: CaptionStyle = {
   fontFamily: 'Arial',

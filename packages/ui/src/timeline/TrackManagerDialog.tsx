@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { newId, type Track } from '@mintdit/schema';
+import { newId, type Track } from '@xuemint/schema';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';

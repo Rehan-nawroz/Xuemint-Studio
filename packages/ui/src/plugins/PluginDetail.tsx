@@ -287,7 +287,7 @@ export function PluginDetail({
           <dl>
             <div><dt>Version</dt><dd>{version}</dd></div>
             {plugin?.minAppVersion === undefined ? null : (
-              <div><dt>Requires</dt><dd>Mintdit Studio {plugin.minAppVersion} or newer</dd></div>
+              <div><dt>Requires</dt><dd>Xuemint Studio {plugin.minAppVersion} or newer</dd></div>
             )}
             <div><dt>Category</dt><dd>{CATEGORY_LABELS[category]}</dd></div>
             <div><dt>{installed === undefined ? 'Catalog checked' : 'Installed'}</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt)}</dd></div>
@@ -299,7 +299,7 @@ export function PluginDetail({
                 <dd><a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer">{repository}</a></dd>
               </div>
             )}
-            <div><dt>Source</dt><dd>{unverified ? 'Unverified GitHub source' : sourceOfficial ? 'Mintdit Official' : 'Local folder'}</dd></div>
+            <div><dt>Source</dt><dd>{unverified ? 'Unverified GitHub source' : sourceOfficial ? 'Xuemint Official' : 'Local folder'}</dd></div>
           </dl>
           {licensePath === undefined || repository === undefined ? null : (
             <a className="plugin-detail__license" href={githubUrl(repository, commit, licensePath)} target="_blank" rel="noreferrer">

@@ -3,7 +3,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { MintditError } from '@mintdit/schema';
+import { XuemintError } from '@xuemint/schema';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 
 const DEFAULT_LIMITS = {
@@ -20,16 +20,16 @@ const RESERVED_WINDOWS = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
 function entryParts(name: string): string[] {
   if (name === '' || name.includes('\0') || name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name)) {
-    throw new MintditError('PLUGIN_INVALID', 'The archive contains an absolute or invalid path.', { entry: name });
+    throw new XuemintError('PLUGIN_INVALID', 'The archive contains an absolute or invalid path.', { entry: name });
   }
   const trimmed = name.endsWith('/') ? name.slice(0, -1) : name;
   const parts = trimmed.split('/');
   if (parts.length === 0 || parts.some((part) => part === '' || part === '.' || part === '..')) {
-    throw new MintditError('PLUGIN_INVALID', 'The archive contains a path escape.', { entry: name });
+    throw new XuemintError('PLUGIN_INVALID', 'The archive contains a path escape.', { entry: name });
   }
   for (const part of parts) {
     if (part.endsWith('.') || part.endsWith(' ') || RESERVED_WINDOWS.test(part)) {
-      throw new MintditError('PLUGIN_INVALID', 'The archive contains a name Windows cannot create.', { entry: name });
+      throw new XuemintError('PLUGIN_INVALID', 'The archive contains a name Windows cannot create.', { entry: name });
     }
   }
   return parts;
@@ -41,7 +41,7 @@ function isInside(parent: string, child: string): boolean {
 }
 
 function fail(entry: Entry, message: string): never {
-  throw new MintditError('PLUGIN_INVALID', message, { entry: entry.fileName });
+  throw new XuemintError('PLUGIN_INVALID', message, { entry: entry.fileName });
 }
 
 function limitsOf(value: ArchiveLimits): typeof DEFAULT_LIMITS {
@@ -51,7 +51,7 @@ function limitsOf(value: ArchiveLimits): typeof DEFAULT_LIMITS {
 export async function extractZip(buffer: Buffer, destination: string, limits: ArchiveLimits = {}): Promise<void> {
   const max = limitsOf(limits);
   if (buffer.byteLength > max.maxArchiveBytes) {
-    throw new MintditError('PLUGIN_LIMIT', 'The plugin archive is larger than 50 MB.', { maxBytes: max.maxArchiveBytes });
+    throw new XuemintError('PLUGIN_LIMIT', 'The plugin archive is larger than 50 MB.', { maxBytes: max.maxArchiveBytes });
   }
   const root = resolve(destination);
   await rm(root, { recursive: true, force: true });
@@ -60,7 +60,7 @@ export async function extractZip(buffer: Buffer, destination: string, limits: Ar
     await new Promise<void>((resolvePromise, rejectPromise) => {
       yauzl.fromBuffer(buffer, { lazyEntries: true, strictFileNames: true }, (openError, zip) => {
         if (openError !== null || zip === undefined) {
-          rejectPromise(new MintditError('PLUGIN_INVALID', 'The plugin archive is not a readable ZIP file.', {}));
+          rejectPromise(new XuemintError('PLUGIN_INVALID', 'The plugin archive is not a readable ZIP file.', {}));
           return;
         }
         const archive: ZipFile = zip;
@@ -73,9 +73,9 @@ export async function extractZip(buffer: Buffer, destination: string, limits: Ar
           settled = true;
           archive.close();
           rejectPromise(
-            error instanceof MintditError
+            error instanceof XuemintError
               ? error
-              : new MintditError('PLUGIN_INVALID', 'The archive contains an unsafe path or cannot be read.', {
+              : new XuemintError('PLUGIN_INVALID', 'The archive contains an unsafe path or cannot be read.', {
                   cause: error instanceof Error ? error.message : String(error),
                 }),
           );
@@ -93,7 +93,7 @@ export async function extractZip(buffer: Buffer, destination: string, limits: Ar
               if ((entry.generalPurposeBitFlag & 0x1) !== 0) fail(entry, 'Encrypted plugin archives are not supported.');
               const parts = entryParts(entry.fileName);
               if (parts.length > max.maxDepth) {
-                throw new MintditError('PLUGIN_LIMIT', 'The plugin archive is nested too deeply.', { entry: entry.fileName });
+                throw new XuemintError('PLUGIN_LIMIT', 'The plugin archive is nested too deeply.', { entry: entry.fileName });
               }
               const mode = (entry.externalFileAttributes >>> 16) & 0o170000;
               const isDirectory = entry.fileName.endsWith('/') || mode === 0o040000;
@@ -110,19 +110,19 @@ export async function extractZip(buffer: Buffer, destination: string, limits: Ar
               }
               files += 1;
               if (files > max.maxFiles) {
-                throw new MintditError('PLUGIN_LIMIT', `A plugin archive may contain at most ${String(max.maxFiles)} files.`, { entry: entry.fileName });
+                throw new XuemintError('PLUGIN_LIMIT', `A plugin archive may contain at most ${String(max.maxFiles)} files.`, { entry: entry.fileName });
               }
               if (entry.uncompressedSize > max.maxFileBytes) {
-                throw new MintditError('PLUGIN_LIMIT', 'A file in the plugin archive is larger than 20 MB.', { entry: entry.fileName });
+                throw new XuemintError('PLUGIN_LIMIT', 'A file in the plugin archive is larger than 20 MB.', { entry: entry.fileName });
               }
               if (total + entry.uncompressedSize > max.maxTotalBytes) {
-                throw new MintditError('PLUGIN_LIMIT', 'The plugin archive expands to more than 100 MB.', { entry: entry.fileName });
+                throw new XuemintError('PLUGIN_LIMIT', 'The plugin archive expands to more than 100 MB.', { entry: entry.fileName });
               }
               await mkdir(dirname(target), { recursive: true, mode: 0o700 });
               const input = await new Promise<NodeJS.ReadableStream>((resolveStream, rejectStream) => {
                 archive.openReadStream(entry, (streamError, stream) => {
                   if (streamError !== null || stream === undefined) {
-                    rejectStream(new MintditError('PLUGIN_INVALID', 'An archive entry could not be read.', { entry: entry.fileName }));
+                    rejectStream(new XuemintError('PLUGIN_INVALID', 'An archive entry could not be read.', { entry: entry.fileName }));
                     return;
                   }
                   resolveStream(stream);
@@ -134,11 +134,11 @@ export async function extractZip(buffer: Buffer, destination: string, limits: Ar
                   fileBytes += chunk.byteLength;
                   total += chunk.byteLength;
                   if (fileBytes > max.maxFileBytes) {
-                    callback(new MintditError('PLUGIN_LIMIT', 'A file in the plugin archive is larger than 20 MB.', { entry: entry.fileName }));
+                    callback(new XuemintError('PLUGIN_LIMIT', 'A file in the plugin archive is larger than 20 MB.', { entry: entry.fileName }));
                     return;
                   }
                   if (total > max.maxTotalBytes) {
-                    callback(new MintditError('PLUGIN_LIMIT', 'The plugin archive expands to more than 100 MB.', { entry: entry.fileName }));
+                    callback(new XuemintError('PLUGIN_LIMIT', 'The plugin archive expands to more than 100 MB.', { entry: entry.fileName }));
                     return;
                   }
                   callback(null, chunk);

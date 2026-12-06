@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { PRESETS, renderProject, type PresetName } from '@mintdit/render';
+import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 

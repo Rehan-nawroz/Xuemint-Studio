@@ -1,5 +1,5 @@
-import type { OpInvocation } from '@mintdit/core';
-import type { Project } from '@mintdit/schema';
+import type { OpInvocation } from '@xuemint/core';
+import type { Project } from '@xuemint/schema';
 
 export type PluginLogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type PluginNoticeLevel = 'info' | 'warning' | 'error';

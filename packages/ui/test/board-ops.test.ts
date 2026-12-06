@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createBoard, type BoardNode } from '@mintdit/schema';
+import { createBoard, type BoardNode } from '@xuemint/schema';
 import { addEdge, addNode, editNode, moveNode, removeNode } from '../src/canvas/board-ops.js';
 
 const note: BoardNode = { id: 'nod_a', kind: 'note', x: 10, y: 20, w: 240, h: 160, text: 'One', color: 'amber' };

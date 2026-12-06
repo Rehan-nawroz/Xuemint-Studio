@@ -1,15 +1,15 @@
 {
-  "name": "@mintdit/cli",
+  "name": "@xuemint/cli",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "bin": { "mintdit": "dist/main.js" },
+  "bin": { "xuemint": "dist/main.js" },
   "main": "./dist/main.js",
   "scripts": { "build": "tsc -b" },
   "dependencies": {
-    "@mintdit/core": "workspace:*",
-    "@mintdit/plugins": "workspace:*",
-    "@mintdit/render": "workspace:*",
-    "@mintdit/schema": "workspace:*"
+    "@xuemint/core": "workspace:*",
+    "@xuemint/plugins": "workspace:*",
+    "@xuemint/render": "workspace:*",
+    "@xuemint/schema": "workspace:*"
   }
 }

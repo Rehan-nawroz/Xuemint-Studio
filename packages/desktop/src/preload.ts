@@ -17,38 +17,38 @@ type BrowserTabView = {
 type BrowserSnapshot = { tabs: BrowserTabView[]; activeTabId: string | null; visible: boolean };
 
 const browser = {
-  state: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('mintdit:browser-state') as Promise<BrowserSnapshot>,
-  create: (url?: string): Promise<string> => ipcRenderer.invoke('mintdit:browser-create', url) as Promise<string>,
-  close: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-close', tabId) as Promise<void>,
-  select: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-select', tabId) as Promise<void>,
+  state: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('xuemint:browser-state') as Promise<BrowserSnapshot>,
+  create: (url?: string): Promise<string> => ipcRenderer.invoke('xuemint:browser-create', url) as Promise<string>,
+  close: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-close', tabId) as Promise<void>,
+  select: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-select', tabId) as Promise<void>,
   navigate: (tabId: string, url: string): Promise<string | null> =>
-    ipcRenderer.invoke('mintdit:browser-navigate', tabId, url) as Promise<string | null>,
-  back: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-back', tabId) as Promise<void>,
-  forward: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-forward', tabId) as Promise<void>,
-  reload: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-reload', tabId) as Promise<void>,
-  stop: (tabId: string): Promise<void> => ipcRenderer.invoke('mintdit:browser-stop', tabId) as Promise<void>,
-  setBounds: (bounds: BrowserBounds | null): Promise<void> => ipcRenderer.invoke('mintdit:browser-bounds', bounds) as Promise<void>,
-  setVisible: (visible: boolean): Promise<void> => ipcRenderer.invoke('mintdit:browser-visible', visible) as Promise<void>,
-  capture: (tabId: string): Promise<string | null> => ipcRenderer.invoke('mintdit:browser-capture', tabId) as Promise<string | null>,
-  clearData: (): Promise<void> => ipcRenderer.invoke('mintdit:browser-clear') as Promise<void>,
+    ipcRenderer.invoke('xuemint:browser-navigate', tabId, url) as Promise<string | null>,
+  back: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-back', tabId) as Promise<void>,
+  forward: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-forward', tabId) as Promise<void>,
+  reload: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-reload', tabId) as Promise<void>,
+  stop: (tabId: string): Promise<void> => ipcRenderer.invoke('xuemint:browser-stop', tabId) as Promise<void>,
+  setBounds: (bounds: BrowserBounds | null): Promise<void> => ipcRenderer.invoke('xuemint:browser-bounds', bounds) as Promise<void>,
+  setVisible: (visible: boolean): Promise<void> => ipcRenderer.invoke('xuemint:browser-visible', visible) as Promise<void>,
+  capture: (tabId: string): Promise<string | null> => ipcRenderer.invoke('xuemint:browser-capture', tabId) as Promise<string | null>,
+  clearData: (): Promise<void> => ipcRenderer.invoke('xuemint:browser-clear') as Promise<void>,
   onEvent: (listener: (snapshot: BrowserSnapshot) => void): (() => void) => {
     const wrapped = (_event: IpcRendererEvent, snapshot: BrowserSnapshot): void => listener(snapshot);
-    ipcRenderer.on('mintdit:browser-event', wrapped);
-    return () => ipcRenderer.removeListener('mintdit:browser-event', wrapped);
+    ipcRenderer.on('xuemint:browser-event', wrapped);
+    return () => ipcRenderer.removeListener('xuemint:browser-event', wrapped);
   },
 };
 
 const bridge = {
-  reveal: (path: string): Promise<void> => ipcRenderer.invoke('mintdit:reveal', path) as Promise<void>,
-  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('mintdit:open-external', url) as Promise<void>,
-  pickFolder: (): Promise<string | null> => ipcRenderer.invoke('mintdit:pick-folder') as Promise<string | null>,
-  pickFiles: (): Promise<string[]> => ipcRenderer.invoke('mintdit:pick-files') as Promise<string[]>,
-  version: (): Promise<string> => ipcRenderer.invoke('mintdit:version') as Promise<string>,
-  setTitleBarTheme: (theme: 'dark' | 'light'): Promise<void> => ipcRenderer.invoke('mintdit:titlebar-theme', theme) as Promise<void>,
+  reveal: (path: string): Promise<void> => ipcRenderer.invoke('xuemint:reveal', path) as Promise<void>,
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('xuemint:open-external', url) as Promise<void>,
+  pickFolder: (): Promise<string | null> => ipcRenderer.invoke('xuemint:pick-folder') as Promise<string | null>,
+  pickFiles: (): Promise<string[]> => ipcRenderer.invoke('xuemint:pick-files') as Promise<string[]>,
+  version: (): Promise<string> => ipcRenderer.invoke('xuemint:version') as Promise<string>,
+  setTitleBarTheme: (theme: 'dark' | 'light'): Promise<void> => ipcRenderer.invoke('xuemint:titlebar-theme', theme) as Promise<void>,
   browser,
   platform: process.platform,
 };
 
-contextBridge.exposeInMainWorld('mintdit', bridge);
+contextBridge.exposeInMainWorld('xuemint', bridge);
 
-export type MintditBridge = typeof bridge;
+export type XuemintBridge = typeof bridge;

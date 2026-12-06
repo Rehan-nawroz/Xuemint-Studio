@@ -20,7 +20,7 @@ export function BrowserPanel({
   client?: StudioApi;
   active?: boolean;
 }) {
-  const bridge = window.mintdit?.browser;
+  const bridge = window.xuemint?.browser;
   const viewport = useRef<HTMLDivElement>(null);
   const creating = useRef(false);
   const [snapshot, setSnapshot] = useState<BrowserSnapshot>(EMPTY);
@@ -299,7 +299,7 @@ export function BrowserPanel({
               aria-label="Open in system browser"
               title="Open in system browser"
               disabled={activeTab.url === ''}
-              onClick={() => void window.mintdit?.openExternal(activeTab.url)}
+              onClick={() => void window.xuemint?.openExternal(activeTab.url)}
             >
               <Icon name="open" size={13} />
             </button>

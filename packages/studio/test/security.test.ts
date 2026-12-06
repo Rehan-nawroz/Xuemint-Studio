@@ -63,7 +63,7 @@ describe('the API boundary', () => {
     expect(login.status).toBe(302);
     expect(login.headers.get('location')).toBe('/');
     const cookie = login.headers.get('set-cookie') ?? '';
-    expect(cookie).toContain('mintdit_studio=');
+    expect(cookie).toContain('xuemint_studio=');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Strict');
   });

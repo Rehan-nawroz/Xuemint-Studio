@@ -1,4 +1,4 @@
-import { opNames, registry } from '@mintdit/core';
+import { opNames, registry } from '@xuemint/core';
 import type { CliIo } from '../run.js';
 
 /** `ops` is the one command that touches no project: it shows what an edit could name. */

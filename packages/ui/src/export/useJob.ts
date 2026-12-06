@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import type { JobEvent } from '@mintdit/schema';
+import type { JobEvent } from '@xuemint/schema';
 import { describeError } from '../api/client.js';
 import type { EditorState } from '../store/editor.js';
 
