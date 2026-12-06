@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/mintdit-d-lockup-white-1200.png" />
-    <img alt="Mintdit Studio" src="assets/brand/mintdit-d-lockup-black-1200.png" width="560" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/xuemint-lockup-white-1200.png" />
+    <img alt="Xuemint Studio" src="assets/brand/xuemint-lockup-black-1200.png" width="560" />
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 Type a sentence. Watch the timeline build itself. Stay the director.</p>
 
 <p align="center">
-  <a href="https://github.com/Rehan-nawroz/mintdit/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/mintdit?label=download&color=D6336C" alt="Download the latest release" /></a>
+  <a href="https://github.com/Rehan-nawroz/xuemint/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/xuemint?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
   <img src="https://img.shields.io/badge/tests-812_passing-brightgreen" alt="Tests: 812 passing" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
@@ -21,12 +21,12 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/editor.png" alt="Mintdit Studio editor: live preview, inspector, and a multi-track timeline" width="100%" />
+  <img src="assets/screenshots/editor.png" alt="Xuemint Studio editor: live preview, inspector, and a multi-track timeline" width="100%" />
 </p>
 
 ---
 
-Mintdit Studio is a desktop video editor — timeline, live preview, tracks, effects, filters, captions, and a real renderer that exports finished video — where **every editing action is also a tool an AI agent can call**. The agent doesn't click around a screen. It plans a cut, places clips, grades the picture, drops in a title, and renders, through a clean, revision-checked set of operations it can verify as it goes.
+Xuemint Studio is a desktop video editor — timeline, live preview, tracks, effects, filters, captions, and a real renderer that exports finished video — where **every editing action is also a tool an AI agent can call**. The agent doesn't click around a screen. It plans a cut, places clips, grades the picture, drops in a title, and renders, through a clean, revision-checked set of operations it can verify as it goes.
 
 It was built for **DevFest Pakistan 2026 Buildathon — *Agents of Change***, and it runs entirely on your machine: your key, your footage, your film.
 
@@ -59,7 +59,7 @@ That is our answer to *Agents of Change*: take something slow, manual, and expen
 ## What you can do
 
 - **Edit for real.** Multi-track timeline, live preview, clip trimming/splitting/slipping, transitions, fades, keyframed motion, text layers, captions, and a full inspector.
-- **Direct an agent in chat.** The built-in **Mintdit Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed.
+- **Direct an agent in chat.** The built-in **Xuemint Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed.
 - **Let outside agents drive.** A first-class MCP server (stdio and Streamable HTTP) exposes the same operations to any MCP-capable agent host.
 - **Plan on a canvas.** A node board for notes, shots, image prompts, voice lines, links, and media — with wires, inline editing, and drag-and-drop attachment. Agents can read and write the board too.
 - **Use a creative catalog.** Text looks, stickers, picture effects, film grades, caption styles, and whole-film templates — the same catalog in the panel and in the agent's `preset_apply` tool, so they can never drift.
@@ -74,7 +74,7 @@ That is our answer to *Agents of Change*: take something slow, manual, and expen
 
 One prompt in the chat panel; the agent lays the clips on the beat, grades every shot, adds motion, places the title card, and reports what it did. The timeline below is the result of that single turn.
 
-![The Mintdit Editor agent completing an edit in the chat panel](assets/screenshots/chat-agent.png)
+![The Xuemint Editor agent completing an edit in the chat panel](assets/screenshots/chat-agent.png)
 
 ### A canvas for the plan
 
@@ -148,22 +148,22 @@ The MCP server speaks the same operations as the app. Two transports:
   ```json
   {
     "mcpServers": {
-      "mintdit": {
+      "xuemint": {
         "command": "node",
         "args": ["packages/mcp/dist/stdio.js"],
-        "env": { "MINTDIT_AUTHOR": "agent:my-agent" }
+        "env": { "XUEMINT_AUTHOR": "agent:my-agent" }
       }
     }
   }
   ```
 
-- **Streamable HTTP** — bound to loopback with a bearer token (`mintdit-mcp-http`), and the Studio itself mounts the same MCP handler so a running studio is already connectable.
+- **Streamable HTTP** — bound to loopback with a bearer token (`xuemint-mcp-http`), and the Studio itself mounts the same MCP handler so a running studio is already connectable.
 
 Pass a project directory and a base revision with each call; the server is stateless by design. From there, an outside agent can plan on the canvas, cut the film, grade it, and render — no mouse required.
 
 ## Bring your own key
 
-Mintdit has no account system and no server of its own. You connect a model provider in **Settings → Providers**:
+Xuemint has no account system and no server of its own. You connect a model provider in **Settings → Providers**:
 
 1. Pick a service preset (or Custom for any OpenAI-compatible or Anthropic endpoint).
 2. Paste your API key. The endpoint and a sensible first model are filled in for you.
@@ -197,7 +197,7 @@ packages/
   schema/    Zod schemas for the film, the board, and the wire format
   render/    FFmpeg filtergraph, encoder selection, captions, stills, contact sheets
   plugins/   Plugin manifests, permissions, catalog, GitHub installs, host
-  cli/       `mintdit` command line over the same operations
+  cli/       `xuemint` command line over the same operations
 assets/      Brand kit and README screenshots
 public/      Preview media and brand identity sources
 ```
@@ -206,7 +206,7 @@ public/      Preview media and brand identity sources
 
 ### Install the Windows build
 
-Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/mintdit/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
+Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/xuemint/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
 
 Windows may show a SmartScreen warning because the current build is not code-signed yet. Choose **More info → Run anyway** if you trust the download.
 
@@ -220,21 +220,21 @@ pnpm typecheck        # build every package (tsc -b)
 ### Run the desktop app
 
 ```bash
-pnpm --filter @mintdit/desktop fetch:ffmpeg   # once: pinned, checksum-verified FFmpeg
+pnpm --filter @xuemint/desktop fetch:ffmpeg   # once: pinned, checksum-verified FFmpeg
 pnpm dev:app                                  # build UI + main, launch Electron
 ```
 
 ### Run in a browser (development)
 
 ```bash
-pnpm --filter @mintdit/studio start   # prints a loopback URL with an access token
+pnpm --filter @xuemint/studio start   # prints a loopback URL with an access token
 pnpm dev:ui                           # Vite dev server, proxies /api to the studio
 ```
 
 ### Build the Windows installer
 
 ```bash
-pnpm --filter @mintdit/desktop build  # UI + main + FFmpeg + electron-builder
+pnpm --filter @xuemint/desktop build  # UI + main + FFmpeg + electron-builder
 ```
 
 The installer and unpacked app land in `packages/desktop/release/`.
@@ -250,7 +250,7 @@ The whole suite runs green: **812 tests across 130 files** (unit, component, ser
 ```bash
 pnpm typecheck      # types across the workspace
 pnpm test           # full Vitest suite
-pnpm test:e2e       # Playwright end-to-end (needs FFmpeg on PATH or MINTDIT_FFMPEG)
+pnpm test:e2e       # Playwright end-to-end (needs FFmpeg on PATH or XUEMINT_FFMPEG)
 pnpm test:render    # real render pipeline checks
 ```
 
@@ -271,13 +271,13 @@ Runs locally · Your key · Your footage · Your film.
 
 ## License
 
-Mintdit Studio is **source-available under a proprietary End User License Agreement (EULA)** — see [`LICENSE`](LICENSE). It is **not** open-source software.
+Xuemint Studio is **source-available under a proprietary End User License Agreement (EULA)** — see [`LICENSE`](LICENSE). It is **not** open-source software.
 
 In short:
 
 - You may **read and study the source**, and **install and run the software for personal, educational, and evaluation use**, free of charge.
 - You may **not** redistribute the source or binaries, publish forks, or use the software or its code **commercially** without prior written permission.
-- The Mintdit name and logo are not licensed for use on other products.
+- The Xuemint name and logo are not licensed for use on other products.
 - Third-party components (Electron, React, FFmpeg, Lucide, …) remain under their own licenses.
 
 For commercial licensing or any permission request, open an issue in this repository.
@@ -290,6 +290,6 @@ For commercial licensing or any permission request, open an issue in this reposi
 - [Model Context Protocol](https://modelcontextprotocol.io/) — the open tool surface external agents connect through.
 
 <p align="center">
-  <img src="assets/brand/mintdit-d-symbol-mono-d6336c-512.png" alt="" width="48" /><br/>
-  <sub>Mintdit Studio — minted, not templated.</sub>
+  <img src="assets/brand/xuemint-symbol-mono-d6336c-512.png" alt="" width="48" /><br/>
+  <sub>Xuemint Studio — minted, not templated.</sub>
 </p>

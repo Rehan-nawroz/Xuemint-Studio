@@ -1,11 +1,11 @@
-MINTDIT STUDIO — END USER LICENSE AGREEMENT (EULA)
+XUEMINT STUDIO — END USER LICENSE AGREEMENT (EULA)
 ===================================================
 
-Copyright (c) 2026 Mintdit Studio. All rights reserved.
+Copyright (c) 2026 Xuemint Studio. All rights reserved.
 
 This End User License Agreement ("Agreement") is a legal agreement between you
-("You" or "Licensee") and the Mintdit Studio project ("Licensor") covering the
-Mintdit Studio software, including its source code, object code, build scripts,
+("You" or "Licensee") and the Xuemint Studio project ("Licensor") covering the
+Xuemint Studio software, including its source code, object code, build scripts,
 documentation, brand assets, and any updates or supplements provided with it
 (collectively, the "Software").
 
@@ -88,7 +88,7 @@ You may NOT, without prior written permission from Licensor:
 3.3 Remove, alter, or obscure any copyright, trademark, license, or
     attribution notices in the Software or its documentation.
 
-3.4 Use the name "Mintdit", "Mintdit Studio", the Mintdit logo, or any
+3.4 Use the name "Xuemint", "Xuemint Studio", the Xuemint logo, or any
     confusingly similar name or mark to endorse, promote, or identify any
     product or service other than the Software itself.
 
@@ -108,7 +108,7 @@ terminates the license granted here automatically.
 The Software, including its Source Code, design, brand assets, and
 documentation, is and remains the exclusive property of Licensor. This
 Agreement does not convey any ownership interest in the Software. The
-Mintdit name and logo are trademarks of Licensor; no trademark rights are
+Xuemint name and logo are trademarks of Licensor; no trademark rights are
 granted by this Agreement.
 
 
@@ -195,7 +195,7 @@ SOFTWARE (WHICH, FOR THE LICENSE GRANTED HERE, IS ZERO).
 
 10.6 Contact. For licensing questions, commercial licensing, or written
      permission requests, open an issue or contact the maintainers through
-     the repository at https://github.com/Rehan-nawroz/mintdit.
+     the repository at https://github.com/Rehan-nawroz/xuemint.
 
 
 END OF TERMS AND CONDITIONS

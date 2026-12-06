@@ -1,4 +1,4 @@
-# Releasing Mintdit Studio
+# Releasing Xuemint Studio
 
 The Windows installer is built and published from a version tag. The app checks GitHub Releases for updates and offers the new version from its **Help → Check for updates…** menu.
 
@@ -40,12 +40,12 @@ The `Release` workflow then:
 If the workflow is unavailable, build locally and upload the same files:
 
 ```powershell
-pnpm --filter @mintdit/desktop build:win
+pnpm --filter @xuemint/desktop build:win
 gh release create v0.1.1 `
-  "packages/desktop/release/Mintdit-Studio-Setup-0.1.1-x64.exe" `
-  "packages/desktop/release/Mintdit-Studio-Setup-0.1.1-x64.exe.blockmap" `
+  "packages/desktop/release/Xuemint-Studio-Setup-0.1.1-x64.exe" `
+  "packages/desktop/release/Xuemint-Studio-Setup-0.1.1-x64.exe.blockmap" `
   "packages/desktop/release/latest.yml" `
-  --title "Mintdit Studio v0.1.1" `
+  --title "Xuemint Studio v0.1.1" `
   --notes "Release notes" `
   --latest
 ```
@@ -54,6 +54,6 @@ gh release create v0.1.1 `
 
 ## Updating users
 
-Installed apps check for updates shortly after launch and every four hours. The updater downloads the new installer in the background, verifies it against the SHA-512 in `latest.yml`, and offers **Restart and install**. User projects live in `Videos/Mintdit` and are not touched by an update.
+Installed apps check for updates shortly after launch and every four hours. The updater downloads the new installer in the background, verifies it against the SHA-512 in `latest.yml`, and offers **Restart and install**. User projects live in `Videos/Xuemint` and are not touched by an update.
 
 The build is currently unsigned, so Windows may show a SmartScreen warning. Code signing can be added later with `CSC_LINK` and `CSC_KEY_PASSWORD` in the release workflow.
