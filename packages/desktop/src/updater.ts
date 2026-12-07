@@ -1,5 +1,13 @@
 import { app, BrowserWindow, dialog, type MessageBoxOptions, type MessageBoxReturnValue } from 'electron';
-import { autoUpdater, type UpdateInfo } from 'electron-updater';
+import { createRequire } from 'node:module';
+import type { UpdateInfo } from 'electron-updater';
+
+// electron-updater is CommonJS and publishes `autoUpdater` through a lazily defined
+// getter that Node's ESM named-export detection cannot see, so `import { autoUpdater }
+// from 'electron-updater'` throws "does not provide an export named 'autoUpdater'" at
+// load time and the whole app fails to start. Require it instead; the type-only import
+// above keeps full typing and is erased at compile time.
+const { autoUpdater } = createRequire(import.meta.url)('electron-updater') as typeof import('electron-updater');
 
 const CHECK_AFTER_START = 15_000;
 const CHECK_EVERY = 4 * 60 * 60 * 1000;
