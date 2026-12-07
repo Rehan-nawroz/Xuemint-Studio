@@ -21,6 +21,7 @@ import { XuemintError, durationOf, newId, type Project } from '@xuemint/schema';
 import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
+import { motionTools, type MotionBridge } from './motion.js';
 
 /** `clip.setText` becomes `clip_set_text`: the tool list stays lower_snake_case. */
 export function toolName(op: string): string {
@@ -40,6 +41,8 @@ export type ToolDeps = {
   keepOpen?: boolean;
   /** When present, enabled plugin actions join the tool surface. */
   pluginHost?: PluginHost;
+  /** The Remotion bridge. Left unset, the tools load the real one the first time they run. */
+  motion?: MotionBridge;
 };
 
 export type ToolResult =
@@ -486,7 +489,16 @@ function presetTool(deps: ToolDeps): ToolDefinition {
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
-  const tools = [...editing, applyTool(deps), presetTool(deps), readTool(deps), undoTool(deps), renderTool(deps), ...canvasTools(deps)];
+  const tools = [
+    ...editing,
+    applyTool(deps),
+    presetTool(deps),
+    readTool(deps),
+    undoTool(deps),
+    renderTool(deps),
+    ...canvasTools(deps),
+    ...motionTools(deps),
+  ];
   if (deps.pluginHost !== undefined) {
     const { pluginTools } = await import('./plugins.js');
     tools.push(...(await pluginTools(deps.pluginHost, deps, new Set(tools.map((tool) => tool.name)))));
