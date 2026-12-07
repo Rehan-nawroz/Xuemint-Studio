@@ -1,0 +1,24 @@
+{
+  "name": "@xuemint/motion",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": { "build": "tsc -b" },
+  "dependencies": {
+    "@remotion/bundler": "4.0.242",
+    "@remotion/renderer": "4.0.242",
+    "@xuemint/schema": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.242",
+    "zod": "3.25.76"
+  }
+}
