@@ -11,6 +11,7 @@
     "dev:app": "pnpm --filter @xuemint/desktop dev",
     "test": "vitest run",
     "test:render": "node scripts/test-render.mjs",
+    "test:motion:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:e2e": "pnpm --filter @xuemint/ui test:e2e"
   },
   "devDependencies": {
