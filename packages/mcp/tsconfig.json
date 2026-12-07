@@ -5,5 +5,5 @@
     "rootDir": "./src"
   },
   "include": ["src"],
-  "references": [{ "path": "../schema" }, { "path": "../core" }, { "path": "../plugins" }, { "path": "../render" }]
+  "references": [{ "path": "../schema" }, { "path": "../core" }, { "path": "../motion" }, { "path": "../plugins" }, { "path": "../render" }]
 }
