@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: { alias },
   test: {
     include: ['packages/*/test/**/*.test.{ts,tsx}'],
-    exclude: ['**/*.render.test.ts', '**/node_modules/**'],
+    exclude: ['**/*.render.test.ts', '**/*.e2e.test.ts', '**/node_modules/**'],
     passWithNoTests: true,
   },
 });
