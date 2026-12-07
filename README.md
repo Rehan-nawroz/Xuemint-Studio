@@ -11,7 +11,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 <p align="center">
   <a href="https://github.com/Rehan-nawroz/xuemint/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/xuemint?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
-  <img src="https://img.shields.io/badge/tests-812_passing-brightgreen" alt="Tests: 812 passing" />
+  <img src="https://img.shields.io/badge/tests-854_passing-brightgreen" alt="Tests: 854 passing" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9" />
@@ -65,6 +65,7 @@ That is our answer to *Agents of Change*: take something slow, manual, and expen
 - **Use a creative catalog.** Text looks, stickers, picture effects, film grades, caption styles, and whole-film templates — the same catalog in the panel and in the agent's `preset_apply` tool, so they can never drift.
 - **Bring your own key.** Plug-and-play presets for OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, or any custom OpenAI-compatible/Anthropic endpoint. Keys stay local.
 - **Render and export.** A real FFmpeg pipeline exports finished MP4s (with loudness targets and aspect presets), poster stills, and subtitle sidecars.
+- **Make motion graphics.** Remotion compositions live inside the project; the agent writes the scene, renders it, and the finished clip joins the timeline like any other source.
 - **Extend it.** A permissioned plugin system with a catalog, GitHub installs pinned to a commit, and per-plugin access review.
 - **Work your way.** Dark and light themes, keyboard shortcuts throughout, cloud-drive and stock-media imports, and a CLI that speaks the same operations.
 
@@ -136,6 +137,10 @@ The key rule: **every change goes through one operation layer**, whether it come
 | `preset_apply` | Apply one named creative preset: text looks, stickers, effects, grades, caption styles, templates. |
 | `canvas_read` | Read the planning board. |
 | `canvas_apply` | Write the planning board under its own revision check. |
+| `motion_init` | Start a Remotion motion-graphics workspace in the project, with starter compositions to copy. |
+| `motion_write` | Write one motion-graphics composition: its scene source and its place in the manifest. |
+| `motion_list` | List the motion-graphics compositions: ids, sizes, lengths, and whether the source is there. |
+| `motion_render` | Render a composition to MP4, import it as an asset, and put it on the timeline. |
 
 Tools are annotated honestly (`readOnlyHint`, `destructiveHint`), and destructive operations can require your approval before they run.
 
@@ -245,7 +250,7 @@ The renderer builds an FFmpeg filtergraph from the project document — trims, s
 
 ## Quality and testing
 
-The whole suite runs green: **812 tests across 130 files** (unit, component, server, MCP, render, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
+The whole suite runs green: **854 tests across 133 files** (unit, component, server, MCP, render, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
 
 ```bash
 pnpm typecheck      # types across the workspace
