@@ -15,6 +15,7 @@
   "scripts": { "build": "tsc -b" },
   "dependencies": {
     "@xuemint/core": "workspace:*",
+    "@xuemint/motion": "workspace:*",
     "@xuemint/plugins": "workspace:*",
     "@xuemint/render": "workspace:*",
     "@xuemint/schema": "workspace:*",
