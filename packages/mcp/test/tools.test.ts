@@ -84,7 +84,20 @@ describe('the MCP surface', () => {
 
   it('lists a tool per operation plus the batch and project tools', async () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
-    const expected = [...opNames().map(toolName), 'canvas_apply', 'canvas_read', 'preset_apply', 'project_apply', 'project_read', 'project_render', 'project_undo'];
+    const expected = [
+      ...opNames().map(toolName),
+      'canvas_apply',
+      'canvas_read',
+      'motion_init',
+      'motion_list',
+      'motion_render',
+      'motion_write',
+      'preset_apply',
+      'project_apply',
+      'project_read',
+      'project_render',
+      'project_undo',
+    ];
     expect(names.sort()).toEqual(expected.sort());
   });
 
@@ -147,7 +160,7 @@ describe('the MCP surface', () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'project_replace', 'track_remove']);
-    const readers = new Set(['project_read', 'canvas_read']);
+    const readers = new Set(['project_read', 'canvas_read', 'motion_list']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
