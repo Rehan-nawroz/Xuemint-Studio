@@ -1,10 +1,15 @@
-/* Boot screen: the wordmark is the loading indicator, so the shell stays black. */
+/* Boot screen: the orb spins itself up while the editor mounts behind it. */
 .loading-screen {
   position: fixed;
   inset: 0;
   z-index: 500;
+  display: grid;
+  place-items: center;
   overflow: hidden;
-  background: #08090a;
+  /* The light sits where the orb does, so the mark looks lit rather than pasted. */
+  background:
+    radial-gradient(circle at 50% 42%, rgba(214, 51, 108, 0.16) 0%, rgba(214, 51, 108, 0.05) 34%, transparent 62%),
+    #08090a;
   opacity: 1;
   /* A boot curtain, not a modal: the editor behind it stays interactive. */
   pointer-events: none;
@@ -16,35 +21,64 @@
   pointer-events: none;
 }
 
-/* The orb is the splash mark; the kinetic word keeps moving behind it. */
-.loading-screen__mark {
-  position: absolute;
-  top: clamp(24px, 8vh, 88px);
-  left: 50%;
-  z-index: 2;
-  transform: translateX(-50%);
-  filter: drop-shadow(0 8px 36px rgba(214, 51, 108, 0.22));
+.loading-screen__stage {
+  display: grid;
+  justify-items: center;
+  /* Lift the column off dead centre: optically it reads centred above the bar. */
+  margin-bottom: 4vh;
+  text-align: center;
 }
 
-.kinetic-type {
+.loading-screen__orb {
   position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.kinetic-type--still {
   display: grid;
   place-items: center;
-  padding: 24px;
+  width: 176px;
+  height: 176px;
 }
 
-.kinetic-type__word {
-  color: var(--accent);
-  font: 800 clamp(34px, 8vw, 108px) / 1 var(--font-sans);
-  letter-spacing: 0.02em;
-  text-align: center;
-  text-wrap: balance;
+/* Warm bloom behind the glass, breathing with the arc. */
+.loading-screen__glow {
+  position: absolute;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(214, 51, 108, 0.45) 0%, rgba(214, 51, 108, 0.12) 46%, transparent 70%);
+  filter: blur(6px);
+  animation: loading-screen-glow 2.4s ease-in-out infinite;
+}
+
+.loading-screen__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  animation: loading-screen-orbit 1.5s linear infinite;
+}
+
+/* Track stays put; only the arc travels. */
+.loading-screen__arc {
+  filter: drop-shadow(0 0 6px rgba(214, 51, 108, 0.55));
+}
+
+.loading-screen__name {
+  margin-top: 26px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.3em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.loading-screen__hint {
+  margin-top: 11px;
+  color: var(--faint);
+  font: 10px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 .loading-screen__bar {
@@ -65,12 +99,26 @@
   animation: loading-screen-sweep 1.15s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
+@keyframes loading-screen-orbit {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes loading-screen-glow {
+  0%, 100% { opacity: 0.62; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
 @keyframes loading-screen-sweep {
   from { transform: translateX(-110%); }
   to { transform: translateX(360%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .loading-screen__ring,
+  .loading-screen__glow {
+    animation: none;
+  }
+
   .loading-screen__bar span {
     width: 100%;
     opacity: 0.45;

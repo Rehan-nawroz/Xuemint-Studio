@@ -33,11 +33,13 @@ afterEach(() => {
 });
 
 describe('LoadingScreen', () => {
-  it('shows the brand word, then fades away', () => {
+  it('shows the orb and the name, then fades away', () => {
     render(<LoadingScreen />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading Xuemint Studio');
-    expect(screen.getByText('Xuemint Studio')).toHaveClass('kinetic-type__word');
+    expect(screen.getByText('Xuemint Studio')).toHaveClass('loading-screen__name');
+    expect(document.querySelector('.loading-screen__orb .brand-orb')).not.toBeNull();
+    expect(document.querySelector('.loading-screen')).toHaveClass('loading-screen--still');
 
     act(() => {
       vi.advanceTimersByTime(1800);

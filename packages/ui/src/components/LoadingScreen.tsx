@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrandOrb } from './brand/BrandOrb.js';
-import { KineticType } from './KineticType.js';
 
-/** Long enough for the knot to make its point, short enough not to feel like a wait. */
+/** Long enough now that the orb has done a full turn, short enough not to feel like a wait. */
 const HOLD_MS = 1800;
 /** Matches the fade in loading.css. */
 const FADE_MS = 480;
@@ -16,8 +15,11 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * The boot screen: the Xuemint wordmark dragged around a knot in the brand
- * rose, fading away once the editor behind it has had time to settle.
+ * The boot screen: the orb is the mark and the spinner. A single arc orbits it
+ * while the editor mounts behind the curtain, then the whole thing fades out.
+ *
+ * The arc is a timer, not a measure of work, so it stays indeterminate — no
+ * percentage that would claim progress the screen cannot know about.
  */
 export function LoadingScreen() {
   const [leaving, setLeaving] = useState(false);
@@ -44,21 +46,42 @@ export function LoadingScreen() {
   if (done) return null;
 
   return (
-    <div className={`loading-screen${leaving ? ' loading-screen--leaving' : ''}`}>
-      <div className="loading-screen__mark">
-        <BrandOrb size={96} />
+    <div
+      className={`loading-screen${leaving ? ' loading-screen--leaving' : ''}${still ? ' loading-screen--still' : ''}`}
+    >
+      <div className="loading-screen__stage">
+        <div className="loading-screen__orb">
+          <span className="loading-screen__glow" aria-hidden="true" />
+          <svg className="loading-screen__ring" viewBox="0 0 176 176" aria-hidden="true">
+            <defs>
+              <linearGradient id="loading-screen-arc" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#d6336c" stopOpacity="0" />
+                <stop offset="55%" stopColor="#d6336c" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#f06a9b" stopOpacity="1" />
+              </linearGradient>
+            </defs>
+            <circle cx="88" cy="88" r="80" fill="none" stroke="rgba(255, 255, 255, 0.07)" strokeWidth="1.5" />
+            <circle
+              className="loading-screen__arc"
+              cx="88"
+              cy="88"
+              r="80"
+              fill="none"
+              stroke="url(#loading-screen-arc)"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray="146 357"
+            />
+          </svg>
+          <BrandOrb size={100} />
+        </div>
+        <p className="loading-screen__name" aria-hidden="true">
+          Xuemint Studio
+        </p>
+        <p className="loading-screen__hint" aria-hidden="true">
+          Opening the cutting room
+        </p>
       </div>
-      <KineticType
-        word="Xuemint Studio"
-        color="#d6336c"
-        fill="#08090a"
-        density={11}
-        speed={6}
-        distort={8}
-        sizePercent={102}
-        hoverBoost={0}
-        still={still}
-      />
       <span className="sr-only" role="status">
         Loading Xuemint Studio
       </span>
