@@ -7,6 +7,7 @@ import { GithubButton } from '../components/GithubButton.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
 import { MohairButton } from '../components/MohairButton.js';
+import { MorphText } from '../components/MorphText.js';
 import { ProjectRow } from '../components/ProjectRow.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { StatusBar } from '../app/StatusBar.js';
@@ -179,7 +180,11 @@ export function Home({ client }: { client: StudioApi }) {
 
       <main className="home" id="main" tabIndex={-1}>
         <section className="start" aria-label="Start a film">
-          <h1 className="start__headline">Your next cut starts here.</h1>
+          <h1 className="start__headline">
+            Your next{' '}
+            <MorphText words={['cut', 'edit', 'film', 'take']} />
+            {' '}starts here.
+          </h1>
           <p className="start__lede">
             A quiet, local editing room for films, cuts and captions. Everything stays on this machine.
           </p>

@@ -160,11 +160,6 @@ input[type='file'] { color: var(--muted); }
 .icon-button[aria-current='page'] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
 .icon-button--danger { color: var(--muted); }
 .icon-button--danger:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
-.row-action {
-  height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius);
-  background: transparent; color: var(--accent-ink); font-size: 11px; font-weight: 600;
-}
-.row-action:hover { background: var(--accent-soft); border-color: var(--accent-line); }
 
 .badge {
   flex: 0 0 auto; padding: 1px 6px;

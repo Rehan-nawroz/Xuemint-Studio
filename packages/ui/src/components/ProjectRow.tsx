@@ -1,5 +1,7 @@
 import type { ProjectSummary } from '@xuemint/schema';
+import { DeleteButton } from './DeleteButton.js';
 import { Icon } from './Icon.js';
+import { KeycapButton } from './KeycapButton.js';
 
 function duration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
@@ -47,18 +49,10 @@ export function ProjectRow({
       <td className="project-row__number">{duration(project.duration)}</td>
       <td className="project-row__date">{updated(project.updatedAt)}</td>
       <td className="project-row__actions">
-        <button type="button" className="row-action" onClick={onOpen} aria-label={`Open ${project.name}`}>
-          Open
-        </button>
-        <button
-          type="button"
-          className="icon-button icon-button--danger"
-          aria-label={`Delete ${project.name}`}
-          title={`Delete ${project.name}`}
-          onClick={onDelete}
-        >
-          <Icon name="trash" />
-        </button>
+        <div className="project-row__actions-inner">
+          <KeycapButton legend="Open" label={`Open ${project.name}`} onClick={onOpen} />
+          <DeleteButton label={`Delete ${project.name}`} onClick={onDelete} />
+        </div>
       </td>
     </tr>
   );
