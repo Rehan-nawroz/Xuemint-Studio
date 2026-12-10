@@ -1,4 +1,10 @@
-/* Boot screen: the orb spins itself up while the editor mounts behind it. */
+/* Boot screen.
+   The mark arrives the way a cut does: a flashed lockup, a hard inversion,
+   then the orb assembling out of its own shards before the wordmark rises.
+   Every beat is a CSS animation on a fixed delay; the timeline reads down
+   this file in order, so retiming the sequence means editing the delays here
+   rather than the component. */
+
 .loading-screen {
   position: fixed;
   inset: 0;
@@ -6,10 +12,7 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  /* The light sits where the orb does, so the mark looks lit rather than pasted. */
-  background:
-    radial-gradient(circle at 50% 42%, rgba(214, 51, 108, 0.16) 0%, rgba(214, 51, 108, 0.05) 34%, transparent 62%),
-    #08090a;
+  background: #08090a;
   opacity: 1;
   /* A boot curtain, not a modal: the editor behind it stays interactive. */
   pointer-events: none;
@@ -21,11 +24,78 @@
   pointer-events: none;
 }
 
-.loading-screen__stage {
+/* 01 — the finished lockup, tilted and held for a blink (0 – 170ms). */
+
+.loading-screen__intro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: rotate(-7deg);
+  animation: ls-intro 190ms linear both;
+}
+
+.loading-screen__intro-lockup {
   display: grid;
   justify-items: center;
-  /* Lift the column off dead centre: optically it reads centred above the bar. */
-  margin-bottom: 4vh;
+  gap: 12px;
+}
+
+.loading-screen__intro-orb {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: url('/assets/brand/xuemint-sprite-badge-256.png') center / cover no-repeat;
+}
+
+.loading-screen__intro-word {
+  color: #f4efe9;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.4em;
+  /* Tracking pushes the last letter's gap inward; pull the box back. */
+  margin-right: -0.4em;
+  text-transform: uppercase;
+}
+
+/* 02 — hard cut to paper: a dark sphere lands, a hairline trails it
+   (170 – 560ms). */
+
+.loading-screen__paper {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #f1eee8;
+  /* No backwards fill: before its turn the paper must simply not be there. */
+  opacity: 0;
+  animation: ls-paper 400ms linear 170ms;
+}
+
+.loading-screen__paper-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 320px;
+  height: 300px;
+}
+
+.loading-screen__paper-ball {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: url('/assets/brand/xuemint-sprite-badge-256.png') center / cover no-repeat;
+  box-shadow: 0 26px 52px rgba(18, 6, 11, 0.34);
+  animation: ls-ball 420ms cubic-bezier(0.2, 0.9, 0.25, 1) 170ms both;
+}
+
+/* 03 — back to black, and the disc opens petal by petal (570 – 1250ms). */
+
+.loading-screen__stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin-bottom: 3vh;
   text-align: center;
 }
 
@@ -33,96 +103,299 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 176px;
-  height: 176px;
+  width: 260px;
+  height: 260px;
 }
 
-/* Warm bloom behind the glass, breathing with the arc. */
-.loading-screen__glow {
+.loading-screen__orb .brand-orb {
+  position: relative;
+  z-index: 1;
+  /* Held back until the last shard has landed, then swapped in on the same
+     frame the shards are dropped — same image, so nothing moves. */
+  visibility: hidden;
+  animation: ls-mark-in 1ms linear 1250ms both;
+}
+
+.loading-screen__shards {
   position: absolute;
-  width: 148px;
-  height: 148px;
+  inset: 30px;
+  z-index: 2;
+  overflow: hidden;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(214, 51, 108, 0.45) 0%, rgba(214, 51, 108, 0.12) 46%, transparent 70%);
-  filter: blur(6px);
-  animation: loading-screen-glow 2.4s ease-in-out infinite;
+  /* The live mark takes over on the frame the aperture finishes opening.
+     Two animations on purpose: one owns visibility, one the bloom. */
+  animation:
+    ls-shards-gone 1ms linear 1250ms both,
+    ls-bloom 780ms cubic-bezier(0.22, 0.9, 0.3, 1) 570ms both;
 }
 
-.loading-screen__ring {
+.loading-screen__shard {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  transform-origin: 50% 50%;
-  animation: loading-screen-orbit 1.5s linear infinite;
+  object-fit: cover;
+  clip-path: var(--petal-closed);
+  animation: ls-petal 420ms cubic-bezier(0.3, 0.9, 0.3, 1) both;
 }
 
-/* Track stays put; only the arc travels. */
-.loading-screen__arc {
-  filter: drop-shadow(0 0 6px rgba(214, 51, 108, 0.55));
+/* 04 — a rose arc snaps around it and starts orbiting (1050ms on). */
+
+.loading-screen__ring {
+  position: absolute;
+  inset: 0;
+  width: 260px;
+  height: 260px;
+  overflow: visible;
+  animation: ls-ring-in 420ms cubic-bezier(0.2, 0.9, 0.2, 1) 1290ms both;
 }
+
+.loading-screen__track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 1.5;
+}
+
+.loading-screen__arc {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgba(214, 51, 108, 0.6));
+}
+
+.loading-screen__orbit {
+  transform-origin: 88px 88px;
+  animation: ls-orbit 2.4s linear 1660ms infinite;
+}
+
+/* Two arcs thrown off the rim at the moment of the snap. */
+.loading-screen__streak {
+  fill: none;
+  stroke: #f06a9b;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 16 470;
+  transform-origin: 88px 88px;
+  animation: ls-streak 380ms ease-out 1290ms both;
+}
+
+.loading-screen__streak--late {
+  animation-delay: 1340ms;
+  stroke: #d6336c;
+  stroke-opacity: 0.6;
+}
+
+/* Warm bloom behind the glass, coming up with the arc. */
+.loading-screen__glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(214, 51, 108, 0.42) 0%, rgba(214, 51, 108, 0.11) 46%, transparent 70%);
+  filter: blur(8px);
+  opacity: 0;
+  animation: ls-glow 2.6s ease-in-out 1310ms infinite forwards;
+}
+
+/* 05 — the wordmark rises out of its mask, letter by letter (1520ms on). */
 
 .loading-screen__name {
-  margin-top: 26px;
+  display: flex;
+  gap: 0.3em;
+  margin-top: 30px;
   color: var(--text);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 650;
-  letter-spacing: 0.3em;
   line-height: 1;
   text-transform: uppercase;
 }
 
+.loading-screen__letter {
+  display: inline-block;
+  overflow: hidden;
+  /* Room for descenders so the mask does not clip the glyphs it holds. */
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+}
+
+.loading-screen__letter > span {
+  display: inline-block;
+  animation: ls-letter 420ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+
+.loading-screen__space {
+  width: 0.5em;
+}
+
 .loading-screen__hint {
-  margin-top: 11px;
+  margin-top: 12px;
   color: var(--faint);
   font: 10px/1 var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
+  animation: ls-hint 520ms ease 2050ms both;
 }
 
-.loading-screen__bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
+/* Timeline --------------------------------------------------------------- */
 
-.loading-screen__bar span {
-  display: block;
-  width: 34%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, var(--accent) 45%, var(--accent-ink) 60%, transparent);
-  animation: loading-screen-sweep 1.15s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-}
-
-@keyframes loading-screen-orbit {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes loading-screen-glow {
-  0%, 100% { opacity: 0.62; transform: scale(0.96); }
-  50% { opacity: 1; transform: scale(1.04); }
-}
-
-@keyframes loading-screen-sweep {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(360%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-screen__ring,
-  .loading-screen__glow {
-    animation: none;
+@keyframes ls-intro {
+  0%,
+  78% {
+    opacity: 1;
   }
+  100% {
+    opacity: 0;
+  }
+}
 
-  .loading-screen__bar span {
-    width: 100%;
-    opacity: 0.45;
+@keyframes ls-paper {
+  0% {
+    opacity: 0;
+  }
+  5%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ls-ball {
+  0% {
+    opacity: 0;
+    transform: translateY(-96px) rotate(-38deg) scale(0.72);
+  }
+  45% {
+    opacity: 1;
+  }
+  /* Lands heavy, then settles: one squash, no bounce. */
+  82% {
+    transform: translateY(6px) rotate(0deg) scale(1.08, 0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes ls-petal {
+  from {
+    clip-path: var(--petal-closed);
+  }
+  to {
+    clip-path: var(--petal-open);
+  }
+}
+
+@keyframes ls-shards-gone {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes ls-bloom {
+  from {
+    transform: rotate(-9deg) scale(0.94);
+  }
+  to {
     transform: none;
-    animation: none;
   }
+}
+
+@keyframes ls-mark-in {
+  to {
+    visibility: visible;
+  }
+}
+
+@keyframes ls-ring-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.42) rotate(-26deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes ls-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ls-streak {
+  0% {
+    opacity: 0;
+    transform: rotate(-36deg) scale(0.7);
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(62deg) scale(1.34);
+  }
+}
+
+@keyframes ls-glow {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ls-letter {
+  from {
+    transform: translateY(116%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ls-hint {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    letter-spacing: 0.3em;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced motion: the last frame, composed, with no theatre between. */
+
+.loading-screen--still .loading-screen__intro,
+.loading-screen--still .loading-screen__paper,
+.loading-screen--still .loading-screen__shards {
+  display: none;
+}
+
+.loading-screen--still .loading-screen__ring,
+.loading-screen--still .loading-screen__orbit,
+.loading-screen--still .loading-screen__glow,
+.loading-screen--still .loading-screen__orb .brand-orb,
+.loading-screen--still .loading-screen__letter > span,
+.loading-screen--still .loading-screen__hint {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+.loading-screen--still .loading-screen__orb .brand-orb {
+  visibility: visible;
+}
+
+.loading-screen--still .loading-screen__hint {
+  letter-spacing: 0.16em;
 }
