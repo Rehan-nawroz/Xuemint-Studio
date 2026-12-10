@@ -141,7 +141,36 @@
 .start__format-option[aria-selected='true'] .start__format-option-size { color: var(--accent-ink); }
 .start__actions { display: grid; gap: 8px; margin-top: 10px; }
 .start__actions .button--primary { background: var(--accent); }
-.start__links { display: grid; gap: 3px; margin-top: 20px; }
+
+/* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/wonderful-yak-52
+   MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
+.github-button {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 45px; height: 45px; border-radius: 7px; background-color: transparent;
+  /* 16px so the glyph keeps the 1.6em size it was drawn at. */
+  font-size: 16px;
+  /* Own stacking context, so the plate can sit at -1 without slipping behind
+     the panel underneath. */
+  isolation: isolate; text-decoration: none; cursor: pointer; transition: all 0.3s;
+}
+.github-button:hover { text-decoration: none; }
+.github-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.github-button__glyph {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border: 1px solid rgba(156, 156, 156, 0.466); border-radius: 10px;
+  background-color: transparent; backdrop-filter: blur(0px);
+  letter-spacing: 0.8px; transition: all 0.3s;
+}
+.github-button__plate {
+  position: absolute; inset: 0; z-index: -1; border-radius: 10px;
+  background: #181818; pointer-events: none; transition: all 0.3s;
+}
+.github-button:hover .github-button__plate { transform: rotate(35deg); transform-origin: bottom; }
+.github-button:hover .github-button__glyph { background-color: rgba(156, 156, 156, 0.466); backdrop-filter: blur(4px); }
+
+/* Sits in the utility cluster above the help links. */
+.start__repo { margin-top: 22px; }
+.start__links { display: grid; gap: 3px; margin-top: 12px; }
 .start__links button { display: flex; align-items: center; gap: 9px; padding: 5px 0; color: var(--muted); font-size: 11.5px; text-align: left; }
 .start__links button:hover { color: var(--accent-ink); }
 .start__note { margin-top: auto; padding-top: 26px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.55; }

@@ -3,6 +3,7 @@ import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { BrandOrb } from '../components/brand/BrandOrb.js';
 import { Button } from '../components/Button.js';
+import { GithubButton } from '../components/GithubButton.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
 import { MohairButton } from '../components/MohairButton.js';
@@ -241,6 +242,9 @@ export function Home({ client }: { client: StudioApi }) {
                 if (!creating) void create();
               }}
             />
+          </div>
+          <div className="start__repo">
+            <GithubButton />
           </div>
           <div className="start__links">
             <button type="button" onClick={() => setHelp('shortcuts')}>
