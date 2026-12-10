@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
+import { BrandOrb } from '../components/brand/BrandOrb.js';
 import { Button } from '../components/Button.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
@@ -177,10 +178,6 @@ export function Home({ client }: { client: StudioApi }) {
 
       <main className="home" id="main" tabIndex={-1}>
         <section className="start" aria-label="Start a film">
-          <div className="start__wordmark">
-            <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="26" height="26" />
-            <span>xuemint</span>
-          </div>
           <h1 className="start__headline">Your next cut starts here.</h1>
           <p className="start__lede">
             A quiet, local editing room for films, cuts and captions. Everything stays on this machine.
@@ -238,6 +235,7 @@ export function Home({ client }: { client: StudioApi }) {
               buttonHeight={200}
               radius={100}
               furLength={4.5}
+              placement={{ y: -24 }}
               font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 800, fontSize: '100px' }}
               onClick={() => {
                 if (!creating) void create();
@@ -272,7 +270,7 @@ export function Home({ client }: { client: StudioApi }) {
             <p className="panel-hint">Loading projects…</p>
           ) : projects.length === 0 ? (
             <div className="recent__empty">
-              <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+              <BrandOrb size={44} animated={false} />
               <p>No films yet. Start one from the left.</p>
             </div>
           ) : (
