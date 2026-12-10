@@ -295,6 +295,6 @@ For commercial licensing or any permission request, open an issue in this reposi
 - [Model Context Protocol](https://modelcontextprotocol.io/) — the open tool surface external agents connect through.
 
 <p align="center">
-  <img src="assets/brand/xuemint-symbol-mono-d6336c-512.png" alt="" width="48" /><br/>
+  <img src="assets/brand/xuemint-sprite-badge-512.png" alt="" width="48" /><br/>
   <sub>Xuemint Studio — minted, not templated.</sub>
 </p>

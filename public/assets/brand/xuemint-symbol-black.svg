@@ -1,4 +1,6 @@
-<svg fill="#000000" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Xuemint</title>
-  
-  <path fill="#000000" fill-rule="evenodd" d="M128 24A104 104 0 1 0 128 232A104 104 0 1 0 128 24Z M214 121A7 7 0 1 0 214 135A7 7 0 1 0 214 121Z M188.811 181.811A7 7 0 1 0 188.811 195.811A7 7 0 1 0 188.811 181.811Z M128 207A7 7 0 1 0 128 221A7 7 0 1 0 128 207Z M67.1888 181.811A7 7 0 1 0 67.1888 195.811A7 7 0 1 0 67.1888 181.811Z M42 121A7 7 0 1 0 42 135A7 7 0 1 0 42 121Z M67.1888 60.1888A7 7 0 1 0 67.1888 74.1888A7 7 0 1 0 67.1888 60.1888Z M128 35A7 7 0 1 0 128 49A7 7 0 1 0 128 35Z M188.811 60.1888A7 7 0 1 0 188.811 74.1888A7 7 0 1 0 188.811 60.1888Z M128 102A26 26 0 1 0 128 154A26 26 0 1 0 128 102Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Xuemint">
+  <title>Xuemint — flat orb symbol (black)</title>
+  <path fill="#000000" fill-rule="evenodd" d="M128 20a108 108 0 1 0 0 216a108 108 0 1 0 0-216Z M96 94h64a34 34 0 0 1 0 72H96a34 34 0 0 1 0-72Z"/>
+  <rect x="96" y="106" width="20" height="48" rx="10" fill="#000000"/>
+  <rect x="140" y="106" width="20" height="48" rx="10" fill="#000000"/>
 </svg>
