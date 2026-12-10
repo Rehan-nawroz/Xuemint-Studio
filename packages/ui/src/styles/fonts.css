@@ -1,0 +1,19 @@
+/*
+ * Locally bundled webfonts. The Studio's content-security policy only allows
+ * same-origin stylesheets, and the studio must work offline ("everything
+ * stays on this machine"), so faces are served from /assets/fonts instead of
+ * Google Fonts. MohairButton checks document.fonts for its family and only
+ * injects a remote stylesheet when the family is missing — registering it
+ * here keeps that path quiet.
+ */
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/assets/fonts/plus-jakarta-sans-800.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}

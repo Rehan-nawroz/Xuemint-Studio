@@ -1,0 +1,70 @@
+/* Boot screen: the wordmark is the loading indicator, so the shell stays black. */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  overflow: hidden;
+  background: #08090a;
+  opacity: 1;
+  /* A boot curtain, not a modal: the editor behind it stays interactive. */
+  pointer-events: none;
+  transition: opacity 480ms ease;
+}
+
+.loading-screen--leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kinetic-type {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.kinetic-type--still {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.kinetic-type__word {
+  color: var(--accent);
+  font: 800 clamp(34px, 8vw, 108px) / 1 var(--font-sans);
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.loading-screen__bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.loading-screen__bar span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent) 45%, var(--accent-ink) 60%, transparent);
+  animation: loading-screen-sweep 1.15s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes loading-screen-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(360%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-screen__bar span {
+    width: 100%;
+    opacity: 0.45;
+    transform: none;
+    animation: none;
+  }
+}

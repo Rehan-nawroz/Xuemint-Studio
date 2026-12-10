@@ -249,7 +249,7 @@
 .theme-choice__copy strong { color: var(--text); font-size: 12px; font-weight: 600; }
 .theme-choice__copy span { color: var(--muted); font-size: 11px; }
 .theme-choice__swatch { flex: 0 0 auto; width: 56px; height: 38px; border: 1px solid var(--line-strong); border-radius: 4px; }
-.theme-choice__swatch--dark { background: #17191b; }
+.theme-choice__swatch--dark { background: #101011; }
 .theme-choice__swatch--light { background: #f2f1ee; }
 
 @media (max-width: 900px) {

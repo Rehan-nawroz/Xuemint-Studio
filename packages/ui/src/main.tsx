@@ -1,11 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.js';
+import { LoadingScreen } from './components/LoadingScreen.js';
 import { initTheme } from './app/theme.js';
 import type {} from './bridge.js';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/chrome.css';
 import './styles/editor.css';
+import './styles/generate-button.css';
+import './styles/loading.css';
 import './styles/plugins.css';
 import './styles/media-fit.css';
 
@@ -19,6 +23,7 @@ if (root === null) throw new Error('index.html is missing its #root element.');
 
 createRoot(root).render(
   <StrictMode>
+    <LoadingScreen />
     <App />
   </StrictMode>,
 );

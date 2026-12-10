@@ -79,7 +79,7 @@ describe('App routes', () => {
     expect(screen.getByTestId('media-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('stage-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-placeholder')).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('tab', { name: 'Chat' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Chat' }));
     expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
   });
 

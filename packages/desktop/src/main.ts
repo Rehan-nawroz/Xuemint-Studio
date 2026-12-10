@@ -22,13 +22,13 @@ import { studioRoot, studioUiDir } from './paths.js';
 import { initUpdater } from './updater.js';
 import { clampBounds, readBounds, writeBounds, type Bounds } from './window-state.js';
 
-const BACKGROUND = '#17191b';
+const BACKGROUND = '#08090a';
 const WINDOW_STATE = 'window-state.json';
 /* Same values as the UI's --surface / --text-soft tokens, so the native
    window controls sit inside the app title bar instead of a white OS strip. */
 const TITLEBAR_HEIGHT = 38;
 const TITLEBAR_THEMES = {
-  dark: { color: '#1d2023', symbolColor: '#c3bfba' },
+  dark: { color: '#101011', symbolColor: '#c3bfba' },
   light: { color: '#ffffff', symbolColor: '#494c50' },
 } as const;
 const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));

@@ -4,6 +4,7 @@ import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
+import { MohairButton } from '../components/MohairButton.js';
 import { ProjectRow } from '../components/ProjectRow.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { StatusBar } from '../app/StatusBar.js';
@@ -230,15 +231,18 @@ export function Home({ client }: { client: StudioApi }) {
             ) : null}
           </div>
           <div className="start__actions">
-            <button
-              type="button"
-              className="button button--primary button--block"
-              disabled={creating}
-              onClick={() => void create()}
-            >
-              <Icon name="plus" />
-              {creating ? 'Creating…' : 'New film'}
-            </button>
+            <MohairButton
+              label={creating ? 'Creating' : 'New Film'}
+              furColor="#d6336c"
+              buttonWidth={760}
+              buttonHeight={200}
+              radius={100}
+              furLength={4.5}
+              font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 800, fontSize: '100px' }}
+              onClick={() => {
+                if (!creating) void create();
+              }}
+            />
           </div>
           <div className="start__links">
             <button type="button" onClick={() => setHelp('shortcuts')}>
