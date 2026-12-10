@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrandOrb } from './brand/BrandOrb.js';
 import { KineticType } from './KineticType.js';
 
 /** Long enough for the knot to make its point, short enough not to feel like a wait. */
@@ -44,6 +45,9 @@ export function LoadingScreen() {
 
   return (
     <div className={`loading-screen${leaving ? ' loading-screen--leaving' : ''}`}>
+      <div className="loading-screen__mark">
+        <BrandOrb size={96} />
+      </div>
       <KineticType
         word="Xuemint Studio"
         color="#d6336c"

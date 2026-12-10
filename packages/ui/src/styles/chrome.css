@@ -17,6 +17,16 @@
 .brand:hover { text-decoration: none; }
 .brand__mark { flex: 0 0 auto; }
 .brand__name { font-size: 12.5px; font-weight: 650; letter-spacing: 0.01em; white-space: nowrap; }
+
+/* The brand is the glass orb now; the same render is a badge inline and a tile
+   for installs. The crop keeps the orb's dark studio from becoming a square. */
+.brand-orb {
+  position: relative; display: inline-block; flex: 0 0 auto;
+  overflow: hidden; border-radius: 50%; background: #12060b;
+  line-height: 0; vertical-align: middle;
+}
+.brand-orb__still { width: 100%; height: 100%; object-fit: cover; }
+.brand-orb__live { position: absolute; inset: 0; display: block; }
 .titlebar__divider { width: 1px; height: 16px; margin: 0 3px; background: var(--line); }
 .titlebar__context { overflow: hidden; color: var(--text-soft); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .titlebar__spacer { flex: 1; }

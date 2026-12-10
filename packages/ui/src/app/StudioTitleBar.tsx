@@ -1,5 +1,6 @@
 import { Icon } from '../components/Icon.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
+import { BrandOrb } from '../components/brand/BrandOrb.js';
 
 export function StudioTitleBar({
   context,
@@ -15,13 +16,7 @@ export function StudioTitleBar({
   return (
     <header className="titlebar">
       <a className="brand" href="#/" aria-label="Xuemint Studio project library">
-        <img
-          className="brand__mark"
-          src="/assets/brand/xuemint-symbol-mono-d6336c.svg"
-          alt=""
-          width="18"
-          height="18"
-        />
+        <BrandOrb className="brand__mark" size={20} animated={false} />
         <span className="brand__name">Xuemint Studio</span>
       </a>
       <span className="titlebar__divider" aria-hidden="true" />

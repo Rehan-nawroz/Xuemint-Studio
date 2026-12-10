@@ -16,6 +16,16 @@
   pointer-events: none;
 }
 
+/* The orb is the splash mark; the kinetic word keeps moving behind it. */
+.loading-screen__mark {
+  position: absolute;
+  top: clamp(24px, 8vh, 88px);
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 8px 36px rgba(214, 51, 108, 0.22));
+}
+
 .kinetic-type {
   position: relative;
   width: 100%;

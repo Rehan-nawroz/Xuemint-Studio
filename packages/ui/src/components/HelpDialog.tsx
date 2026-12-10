@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { BrandOrb } from './brand/BrandOrb.js';
 import { Icon } from './Icon.js';
 
 const SHORTCUTS: Array<[string, string]> = [
@@ -52,7 +53,7 @@ export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onC
           </dl>
         ) : (
           <div className="about">
-            <img src="/assets/brand/xuemint-symbol-mono-d6336c.svg" alt="" width="34" height="34" />
+            <BrandOrb size={44} />
             <p>A quiet, local editing room for films, cuts and captions. Everything stays on this machine.</p>
             <p className="about__note">Technical preview · revision-safe · no cloud upload.</p>
           </div>
