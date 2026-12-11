@@ -54,6 +54,14 @@ async function walk(dir) {
   return out;
 }
 
+/** Every filter the render graph names; a bundle without one breaks a feature silently. */
+const REQUIRED_FILTERS = [
+  'lutrgb', 'hue', 'colorbalance', 'subtitles', 'overlay', 'fade', 'tpad', 'color',
+  'scale', 'pad', 'setsar', 'format', 'trim', 'setpts', 'crop', 'rotate',
+  'colorchannelmixer', 'tile', 'atempo', 'volume', 'afade', 'amix', 'adelay',
+  'apad', 'atrim', 'loudnorm',
+];
+
 async function verifyDir() {
   for (const binary of lock.binaries) {
     let bytes;
@@ -65,6 +73,15 @@ async function verifyDir() {
     const actual = digest(bytes);
     if (actual !== binary.sha256) {
       throw new Error(`${binary.name} has ${actual}, expected ${binary.sha256}.`);
+    }
+  }
+  /* Only a binary this machine can run can be asked what it carries. */
+  if (platform === process.platform) {
+    const executable = join(dest, lock.binaries[0].name);
+    const listing = execFileSync(executable, ['-hide_banner', '-filters'], { encoding: 'utf8' });
+    const missing = REQUIRED_FILTERS.filter((name) => !new RegExp(`^\\s*\\S+\\s+${name}\\s`, 'm').test(listing));
+    if (missing.length > 0) {
+      throw new Error(`This ffmpeg bundle is missing ${missing.join(', ')}; the render graph needs them.`);
     }
   }
   process.stdout.write(`verified ${key} at ${dest}\n`);

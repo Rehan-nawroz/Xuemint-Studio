@@ -125,11 +125,22 @@ function motionOffset(clip: Clip): { x: string; y: string } {
   }
 }
 
-/** The same grade the monitor draws, expressed as ffmpeg's colour operators. */
+/**
+ * The same grade the monitor draws, expressed as ffmpeg's colour operators.
+ * `eq` is absent from the LGPL build we ship, so brightness and contrast are one
+ * per-channel lut and saturation is `hue`, which every build carries.
+ */
 function gradeChain(clip: Clip): string | null {
   const grade = resolveGrade(clip);
   if (isNeutralGrade(grade)) return null;
-  const parts = [`eq=brightness=${num(grade.brightness)}:contrast=${num(1 + grade.contrast)}:saturation=${num(1 + grade.saturation)}`];
+  const parts: string[] = [];
+  if (grade.brightness !== 0 || grade.contrast !== 0) {
+    const contrast = num(1 + grade.contrast);
+    const lift = num(grade.brightness * 255);
+    const channel = `clip((val-128)*${contrast}+128+${lift},0,255)`;
+    parts.push(`lutrgb=r='${channel}':g='${channel}':b='${channel}'`);
+  }
+  if (grade.saturation !== 0) parts.push(`hue=s=${num(1 + grade.saturation)}`);
   if (grade.temperature !== 0) {
     parts.push(`colorbalance=rm=${num(grade.temperature * 0.15)}:bm=${num(-grade.temperature * 0.15)}`);
   }

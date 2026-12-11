@@ -39,7 +39,8 @@ function graph(project: ReturnType<typeof oneClip>): string {
 
 it('adds no finishing filters when every control is neutral', () => {
   const filters = graph(oneClip());
-  expect(filters).not.toContain('eq=');
+  expect(filters).not.toContain('lutrgb=');
+  expect(filters).not.toContain('hue=');
   expect(filters).not.toContain('colorbalance=');
   expect(filters).not.toContain('crop=');
   expect(filters).not.toContain('hflip');
@@ -49,15 +50,25 @@ it('adds no finishing filters when every control is neutral', () => {
 
 it('maps a named look and its strength onto the colour chain', () => {
   const filters = graph(oneClip({ look: 'warm' }));
-  expect(filters).toContain('eq=brightness=0.02:contrast=1.02:saturation=1.06');
+  expect(filters).toContain("lutrgb=r='clip((val-128)*1.02+128+5.1,0,255)'");
+  expect(filters).toContain('hue=s=1.06');
   expect(filters).toContain('colorbalance=rm=0.0525:bm=-0.0525');
-  expect(graph(oneClip({ look: 'warm', lookStrength: 0.5 }))).toContain('eq=brightness=0.01:contrast=1.01:saturation=1.03');
+  const half = graph(oneClip({ look: 'warm', lookStrength: 0.5 }));
+  expect(half).toContain("lutrgb=r='clip((val-128)*1.01+128+2.55,0,255)'");
+  expect(half).toContain('hue=s=1.03');
 });
 
 it('folds the manual grade and temperature into one chain', () => {
   const filters = graph(oneClip({ brightness: 0.1, contrast: 0.2, saturation: -0.3, temperature: 0.4 }));
-  expect(filters).toContain('eq=brightness=0.1:contrast=1.2:saturation=0.7');
+  expect(filters).toContain("lutrgb=r='clip((val-128)*1.2+128+25.5,0,255)'");
+  expect(filters).toContain('hue=s=0.7');
   expect(filters).toContain('colorbalance=rm=0.06:bm=-0.06');
+});
+
+it('never asks the shipped LGPL ffmpeg for a filter it does not carry', () => {
+  /* The packaged build has no `eq`; a grade broken by a missing filter fails the export. */
+  const filters = graph(oneClip({ brightness: 0.1, contrast: 0.2, saturation: -0.3, temperature: 0.4, look: 'cinematic' }));
+  expect(filters).not.toMatch(/(^|,)eq=/);
 });
 
 it('fits, crops and fits again so a crop zooms the kept picture', () => {
