@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { describeError, StudioError } from '../api/client.js';
 import type { ChatSnapshot, ChatSnapshotItem } from './state.js';
-import type { ChatCall, ChatEvent, ChatModelChoice, ChatRisk, ChatTransport } from './transport.js';
+import type { ChatCall, ChatEvent, ChatModelChoice, ChatPicture, ChatRisk, ChatTransport } from './transport.js';
 
 export type ChatItem =
-  | { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string }
+  | { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string; pictures?: ChatPicture[] }
   | {
       kind: 'tool';
       id: string;
@@ -39,7 +39,13 @@ function toolFailure(content: string): string | null {
 
 function toItem(item: ChatSnapshotItem): ChatItem {
   return item.kind === 'message'
-    ? { kind: 'message', id: item.id, role: item.role, content: item.content }
+    ? {
+        kind: 'message',
+        id: item.id,
+        role: item.role,
+        content: item.content,
+        ...(item.images === undefined ? {} : { pictures: item.images }),
+      }
     : {
         kind: 'tool',
         id: item.id,
@@ -55,12 +61,15 @@ function toItem(item: ChatSnapshotItem): ChatItem {
 function snapshotItems(snapshot: ChatSnapshot): ChatItem[] {
   const history: ChatSnapshotItem[] = Array.isArray(snapshot.history)
     ? snapshot.history
-    : snapshot.messages.map((message, index) => ({
-        kind: 'message',
-        id: `hist_${index}`,
-        role: message.role,
-        content: message.content,
-      }));
+    : Array.isArray(snapshot.items)
+      ? snapshot.items
+      : snapshot.messages.map((message, index) => ({
+          kind: 'message',
+          id: `hist_${index}`,
+          role: message.role,
+          content: message.content,
+          ...(message.images === undefined ? {} : { pictures: message.images }),
+        }));
   const items = history.map(toItem);
   if (snapshot.run === undefined || !Array.isArray(snapshot.run.items)) return items;
   return [...items, ...snapshot.run.items.map(toItem)];
@@ -69,7 +78,7 @@ function snapshotItems(snapshot: ChatSnapshot): ChatItem[] {
 /** When a restored turn ends, keep the steps already shown and take the final words. */
 function finishedItems(previous: ChatItem[], snapshot: ChatSnapshot): ChatItem[] {
   const messages = snapshotItems(snapshot);
-  if (Array.isArray(snapshot.history)) return messages;
+  if (Array.isArray(snapshot.history) || Array.isArray(snapshot.items)) return messages;
   const tools = previous.filter((item): item is Extract<ChatItem, { kind: 'tool' }> => item.kind === 'tool');
   if (tools.length === 0) return messages;
   const lastAssistant = [...messages].reverse().findIndex((item) => item.kind === 'message' && item.role === 'assistant');
@@ -89,14 +98,21 @@ export type ChatState = {
   pending: PendingApproval | null;
   error: { code: string; message: string } | null;
   revision: number | null;
-  send(message: string): Promise<void>;
+  send(message: string, pictures?: ChatPicture[]): Promise<string | null>;
   decide(approved: boolean): Promise<void>;
   stop(): Promise<void>;
   retry(): Promise<void>;
   restore(snapshot: ChatSnapshot): void;
+  /** Empty the view before another conversation is read. */
+  reset(): void;
 };
 
-export function useChat(dir: string, transport: ChatTransport, choice: ChatModelChoice | null = null): ChatState {
+export function useChat(
+  dir: string,
+  transport: ChatTransport,
+  choice: ChatModelChoice | null = null,
+  chat: string | null | undefined = undefined,
+): ChatState {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [running, setRunning] = useState(false);
   const [pending, setPending] = useState<PendingApproval | null>(null);
@@ -108,6 +124,8 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
   const remoteRef = useRef(false);
   const localRef = useRef(false);
   const last = useRef('');
+  /* Retrying a turn that never answered sends the same picture along again. */
+  const lastPictures = useRef<ChatPicture[]>([]);
 
   const onEvent = useCallback((event: ChatEvent) => {
     if (event.type === 'text') {
@@ -188,21 +206,33 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
   }, []);
 
   const send = useCallback(
-    async (message: string) => {
+    async (message: string, pictures: ChatPicture[] = []): Promise<string | null> => {
       const text = message.trim();
-      if (text === '' || running || pending !== null) return;
+      if ((text === '' && pictures.length === 0) || running || pending !== null) return null;
       localRef.current = true;
       last.current = text;
-      setItems((current) => [...current, { kind: 'message', id: nextId('msg'), role: 'user', content: text }]);
+      lastPictures.current = pictures;
+      setItems((current) => [
+        ...current,
+        {
+          kind: 'message',
+          id: nextId('msg'),
+          role: 'user',
+          content: text,
+          ...(pictures.length === 0 ? {} : { pictures }),
+        },
+      ]);
       setError(null);
       setPending(null);
       setRunning(true);
       setStopping(false);
       setStartedAt(Date.now());
       try {
-        await transport.start(dir, text, onEvent, choice ?? undefined);
+        const created = await transport.start(dir, text, onEvent, choice ?? undefined, chat, pictures);
+        return created ?? null;
       } catch (failure) {
         setError(failureOf(failure));
+        return null;
       } finally {
         /* The stream is the turn: when it closes, work has stopped even if no done event arrived. */
         localRef.current = false;
@@ -211,7 +241,7 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
         setStopping(false);
       }
     },
-    [choice, dir, onEvent, pending, running, transport],
+    [chat, choice, dir, onEvent, pending, running, transport],
   );
 
   const decide = useCallback(
@@ -242,9 +272,23 @@ export function useChat(dir: string, transport: ChatTransport, choice: ChatModel
   }, [dir, transport]);
 
   const retry = useCallback(async () => {
-    if (last.current === '') return;
-    await send(last.current);
+    if (last.current === '' && lastPictures.current.length === 0) return;
+    await send(last.current, lastPictures.current);
   }, [send]);
 
-  return { items, running, stopping, remote, startedAt, pending, error, revision, send, decide, stop, retry, restore };
+  /** Switching conversations must not leave the last one's turns on screen. */
+  const reset = useCallback(() => {
+    localRef.current = false;
+    remoteRef.current = false;
+    setItems([]);
+    setRunning(false);
+    setStopping(false);
+    setRemote(false);
+    setStartedAt(null);
+    setPending(null);
+    setError(null);
+    setRevision(null);
+  }, []);
+
+  return { items, running, stopping, remote, startedAt, pending, error, revision, send, decide, stop, retry, restore, reset };
 }

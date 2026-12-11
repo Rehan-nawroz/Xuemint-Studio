@@ -17,6 +17,7 @@ function fakeChat(): { transport: ChatTransport; emit(event: ChatEvent): void; d
     async start(_dir, _message, onEvent) {
       starts += 1;
       listener = onEvent;
+      return undefined;
     },
     async decide(_dir, id, approved) {
       decisions.push({ id, approved });
@@ -94,6 +95,7 @@ expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
     const transport: ChatTransport = {
       async start(_dir, _message, _onEvent, choice) {
         picked = choice;
+        return undefined;
       },
       async decide() {},
       async cancel() {},
@@ -164,7 +166,7 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     fake.emit({ type: 'text', delta: 'After.' });
     fake.emit({ type: 'done', reason: 'stop', messages: [], revision: 1 });
 
-    await waitFor(() => expect(document.querySelectorAll('.chat__message--assistant')).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll('.chat-msg--assistant')).toHaveLength(2));
     expect(screen.getByText('Before.')).toBeInTheDocument();
     expect(screen.getByText('After.')).toBeInTheDocument();
   });
@@ -208,6 +210,52 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     expect(screen.getByText('rev 2')).toBeInTheDocument();
   });
 
+  it('restores steps from the items key the Studio sends', async () => {
+    const client = {
+      get: async () => ({
+        messages: [{ role: 'user', content: 'Tighten it' }, { role: 'assistant', content: 'Done.' }],
+        revision: 6,
+        items: [
+          { kind: 'message', id: 'i1', role: 'user', content: 'Tighten it' },
+          {
+            kind: 'tool',
+            id: 'i2',
+            call: { id: 'call_1', name: 'project_apply', arguments: '{}' },
+            summary: 'clip.trim, title.add',
+            risk: 'write',
+            status: 'done',
+            revision: 6,
+          },
+          { kind: 'message', id: 'i3', role: 'assistant', content: 'Done.' },
+        ],
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="items-trip" client={client} />);
+
+    expect(await screen.findByText('Tighten it')).toBeInTheDocument();
+    expect(screen.getByText('Edited the film')).toBeInTheDocument();
+    expect(screen.getByText('clip.trim, title.add')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Tool project_apply')).getByText(/rev 6/i)).toBeInTheDocument();
+  });
+
+  it('opens a step to show the operation behind it', async () => {
+    const fake = fakeChat();
+    render(<ChatPanel dir="step-trip" transport={fake.transport} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/message/i), 'trim it{Enter}');
+
+    fake.emit({ type: 'tool', call: CALL, risk: 'write', summary: 'clip.trim' });
+    fake.emit({ type: 'tool-result', call: CALL, content: '{"ok":true}', revision: 2 });
+    fake.emit({ type: 'done', reason: 'stop', messages: [], revision: 2 });
+
+    const row = await screen.findByRole('button', { name: /edited the film/i });
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('project.apply')).toBeInTheDocument();
+  });
+
   it('shows failed steps and a warning from a restored transcript', async () => {
     const client = {
       get: async () => ({
@@ -237,5 +285,121 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     expect(screen.getByText(/unknown operation/i)).toBeInTheDocument();
     expect(screen.getByText(/1 step failed/i)).toBeInTheDocument();
     expect(screen.getByText('Done!')).toBeInTheDocument();
+  });
+
+  it('lists this project conversations and opens the one picked', async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.endsWith('/chats')) {
+          return {
+            chats: [
+              { id: 'c_two', title: 'Second question', at: new Date().toISOString() },
+              { id: 'c_one', title: 'First question', at: new Date(Date.now() - 3_600_000).toISOString() },
+            ],
+          };
+        }
+        if (path.includes('chat=c_one')) {
+          return {
+            messages: [
+              { role: 'user', content: 'First question' },
+              { role: 'assistant', content: 'First answer' },
+            ],
+            revision: 1,
+            items: [
+              { kind: 'message', id: 'a1', role: 'user', content: 'First question' },
+              { kind: 'message', id: 'a2', role: 'assistant', content: 'First answer' },
+            ],
+            chat: { id: 'c_one', title: 'First question' },
+          };
+        }
+        return {
+          messages: [
+            { role: 'user', content: 'Second question' },
+            { role: 'assistant', content: 'Second answer' },
+          ],
+          revision: 2,
+          items: [
+            { kind: 'message', id: 'b1', role: 'user', content: 'Second question' },
+            { kind: 'message', id: 'b2', role: 'assistant', content: 'Second answer' },
+          ],
+          chat: { id: 'c_two', title: 'Second question' },
+        };
+      },
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="history-dir" client={client} />);
+    const trigger = await screen.findByRole('button', { name: /chat history/i });
+    await waitFor(() => expect(trigger).toHaveTextContent('Second question'));
+    expect(await screen.findByText('Second answer')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(trigger);
+    expect(screen.getByRole('menu', { name: /chat history/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /new chat/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /first question/i }));
+    expect(await screen.findByText('First answer')).toBeInTheDocument();
+    expect(screen.queryByText('Second answer')).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent('First question');
+  });
+
+  it('starts a new chat and asks the server for a fresh conversation', async () => {
+    const asked: Array<string | null | undefined> = [];
+    const transport: ChatTransport = {
+      async start(_dir, _message, onEvent, _choice, chat) {
+        asked.push(chat);
+        onEvent({ type: 'text', delta: 'A fresh answer.' });
+        onEvent({ type: 'done', reason: 'stop', messages: [], revision: 1 });
+        return 'c_new';
+      },
+      async decide() {},
+      async cancel() {},
+    };
+    const client = {
+      get: async () => ({
+        chats: [{ id: 'c_old', title: 'Old question', at: new Date().toISOString() }],
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="fresh-dir" client={client} transport={transport} />);
+    const trigger = await screen.findByRole('button', { name: /chat history/i });
+    await waitFor(() => expect(trigger).toHaveTextContent('Old question'));
+
+    const user = userEvent.setup();
+    await user.click(trigger);
+    await user.click(screen.getByRole('menuitem', { name: /new chat/i }));
+    expect(trigger).toHaveTextContent('New AI chat');
+
+    await user.type(screen.getByLabelText(/message/i), 'fresh start{Enter}');
+    await waitFor(() => expect(asked).toEqual([null]));
+    expect(await screen.findByText('A fresh answer.')).toBeInTheDocument();
+  });
+
+  it('shows the picture that came with a saved question', async () => {
+    const picture = { mime: 'image/jpeg', data: 'AAAA' };
+    const client = {
+      get: async () => ({
+        messages: [{ role: 'user', content: 'grade it like this', images: [picture] }],
+        revision: 2,
+        items: [
+          { kind: 'message', id: 'p1', role: 'user', content: 'grade it like this', images: [picture] },
+          { kind: 'message', id: 'p2', role: 'assistant', content: 'Warmer now.' },
+        ],
+        chat: { id: 'c_pics', title: 'grade it like this' },
+      }),
+    } as unknown as StudioApi;
+
+    render(<ChatPanel dir="pictures" client={client} />);
+    const shot = await screen.findByRole('img', { name: /attached picture/i });
+    expect(shot).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA');
+    expect(screen.getAllByText('grade it like this').length).toBeGreaterThan(0);
+  });
+
+  it('offers a picture beside the starting points', async () => {
+    render(<ChatPanel dir="attach" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText(/add a picture or a starting point/i));
+    expect(screen.getByRole('menuitem', { name: /attach a picture/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /attach a picture/i })).toHaveTextContent(/drop or paste/i);
   });
 });

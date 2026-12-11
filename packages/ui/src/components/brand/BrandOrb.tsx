@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import MarbleSprite from './MarbleSprite.js';
+import MarbleSprite, { type MarbleSpriteProps } from './MarbleSprite.js';
 import { BRAND_SPRITE } from './brand.js';
 
 const STATIC_MARK = '/assets/brand/xuemint-sprite-badge-256.png';
@@ -17,12 +17,15 @@ export function BrandOrb({
   className,
   style,
   label,
+  sprite,
 }: {
   size?: number;
   animated?: boolean;
   className?: string;
   style?: CSSProperties;
   label?: string;
+  /** Per-instance motion, for the companion that turns toward the cursor. */
+  sprite?: Partial<Omit<MarbleSpriteProps, 'advanced'>> & { advanced?: Partial<MarbleSpriteProps['advanced']> };
 }) {
   const [live, setLive] = useState(false);
 
@@ -66,7 +69,8 @@ export function BrandOrb({
         <span className="brand-orb__live" aria-hidden="true">
           <MarbleSprite
             {...BRAND_SPRITE}
-            advanced={{ ...BRAND_SPRITE.advanced }}
+            {...sprite}
+            advanced={{ ...BRAND_SPRITE.advanced, ...sprite?.advanced }}
             style={{ width: '100%', height: '100%' }}
           />
         </span>

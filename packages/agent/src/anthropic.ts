@@ -49,6 +49,20 @@ function wireMessages(messages: Message[]): Block[] {
       wire.push({ role: 'assistant', content: assistantBlocks(message) });
       continue;
     }
+    if (message.images !== undefined && message.images.length > 0) {
+      /* The Messages API takes the picture as a base64 source block beside the words. */
+      wire.push({
+        role: 'user',
+        content: [
+          ...(message.content === '' ? [] : [{ type: 'text', text: message.content }]),
+          ...message.images.map((image) => ({
+            type: 'image',
+            source: { type: 'base64', media_type: image.mime, data: image.data },
+          })),
+        ],
+      });
+      continue;
+    }
     wire.push({ role: 'user', content: message.content });
   }
   return wire;

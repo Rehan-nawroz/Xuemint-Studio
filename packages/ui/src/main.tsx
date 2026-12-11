@@ -8,7 +8,6 @@ import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/chrome.css';
 import './styles/editor.css';
-import './styles/generate-button.css';
 import './styles/loading.css';
 import './styles/plugins.css';
 import './styles/media-fit.css';

@@ -9,7 +9,7 @@ import { ChatPanel } from '../chat/ChatPanel.js';
 import { ExportPanel } from '../export/ExportPanel.js';
 import { FilmPanel } from '../film/FilmPanel.js';
 import { BrowserPanel } from '../browser/BrowserPanel.js';
-import { GenerateButton } from '../components/GenerateButton.js';
+import { Companion } from '../chat/Companion.js';
 import { Icon, type IconName } from '../components/Icon.js';
 
 export type SideTab = 'inspector' | 'captions' | 'history' | 'film' | 'browser' | 'chat' | 'export';
@@ -50,7 +50,7 @@ export function SidePanel({
   onTabChange: (tab: SideTab) => void;
   onSettings?: () => void;
 }) {
-  /* Chat is not a tab: its Generate button toggles the pane and returns to the last panel. */
+  /* Chat is not a tab: the companion toggles the pane and returns to the last panel. */
   const lastTab = useRef<Exclude<SideTab, 'chat'>>('inspector');
   useEffect(() => {
     if (tab !== 'chat') lastTab.current = tab;
@@ -62,46 +62,53 @@ export function SidePanel({
 
   return (
     <div className="side-panel">
-      <div className="side-panel__generate">
-        <GenerateButton pressed={tab === 'chat'} onClick={toggleChat} />
+      <div className="side-panel__companion">
+        <Companion open={tab === 'chat'} onToggle={toggleChat} />
       </div>
-      <div className="side-panel__tabs" role="tablist" aria-label="Editor panels">
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === entry.id}
-            aria-controls={`panel-${entry.id}`}
-            className={`side-panel__tab${tab === entry.id ? ' side-panel__tab--active' : ''}`}
-            onClick={() => onTabChange(entry.id)}
+      <div className="side-panel__body">
+        <div className="side-panel__base" hidden={tab === 'chat'}>
+          <div className="side-panel__tabs" role="tablist" aria-label="Editor panels">
+            {TABS.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === entry.id}
+                aria-controls={`panel-${entry.id}`}
+                className={`side-panel__tab${tab === entry.id ? ' side-panel__tab--active' : ''}`}
+                onClick={() => onTabChange(entry.id)}
+              >
+                <Icon name={entry.icon} size={14} />
+                <span>{entry.label}</span>
+              </button>
+            ))}
+          </div>
+          <div
+            className="side-panel__content"
+            role="tabpanel"
+            id={`panel-${tab}`}
+            aria-label={LABELS[tab]}
           >
-            <Icon name={entry.icon} size={14} />
-            <span>{entry.label}</span>
-          </button>
-        ))}
-      </div>
-      <div
-        className="side-panel__content"
-        role="tabpanel"
-        id={`panel-${tab}`}
-        aria-label={LABELS[tab]}
-      >
-        {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
-        {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
-        {tab === 'history' ? <HistoryPanel store={store} /> : null}
-        <div className="side-panel__pane" hidden={tab !== 'film'}>
-          <FilmPanel store={store} dir={dir} />
+            {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
+            {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
+            {tab === 'history' ? <HistoryPanel store={store} /> : null}
+            <div className="side-panel__pane" hidden={tab !== 'film'}>
+              <FilmPanel store={store} dir={dir} />
+            </div>
+            <div className="side-panel__pane" hidden={tab !== 'browser'}>
+              <BrowserPanel dir={dir} client={client} active={tab === 'browser' && !overlayOpen} />
+            </div>
+            <div className="side-panel__pane" hidden={tab !== 'export'}>
+              <ExportPanel store={store} dir={dir} />
+            </div>
+          </div>
         </div>
-        <div className="side-panel__pane" hidden={tab !== 'browser'}>
-          <BrowserPanel dir={dir} client={client} active={tab === 'browser' && !overlayOpen} />
-        </div>
-        <div className="side-panel__pane" hidden={tab !== 'chat'}>
-          <ChatPanel dir={dir} client={client} />
-        </div>
-        <div className="side-panel__pane" hidden={tab !== 'export'}>
-          <ExportPanel store={store} dir={dir} />
-        </div>
+
+        {tab === 'chat' ? (
+          <div className="side-panel__chat">
+            <ChatPanel dir={dir} client={client} onClose={toggleChat} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

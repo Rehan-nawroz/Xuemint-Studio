@@ -2,6 +2,8 @@ import { StudioError } from '../api/client.js';
 
 export type ChatCall = { id: string; name: string; arguments: string };
 export type ChatRisk = 'read' | 'write' | 'destructive';
+/** A picture attached to one turn; `data` is base64 without the data-URL prefix. */
+export type ChatPicture = { mime: string; data: string };
 /** The model a turn runs on; both parts are optional so a missing pick falls back to Settings. */
 export type ChatModelChoice = { providerId: string; model: string };
 
@@ -14,7 +16,18 @@ export type ChatEvent =
   | { type: 'error'; code: string; message: string };
 
 export interface ChatTransport {
-  start(dir: string, message: string, onEvent: (event: ChatEvent) => void, choice?: ChatModelChoice): Promise<void>;
+  /**
+   * Streams one turn. `chat` names the conversation: an id continues it, `null` opens a new
+   * one, and leaving it out continues the latest. Resolves with the id the turn wrote into.
+   */
+  start(
+    dir: string,
+    message: string,
+    onEvent: (event: ChatEvent) => void,
+    choice?: ChatModelChoice,
+    chat?: string | null,
+    pictures?: ChatPicture[],
+  ): Promise<string | undefined>;
   decide(dir: string, id: string, approved: boolean): Promise<void>;
   cancel(dir: string): Promise<void>;
 }
@@ -74,16 +87,24 @@ async function failure(response: Response): Promise<StudioError> {
 export function httpChatTransport(base = '', fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)): ChatTransport {
   const headers = { 'x-xuemint-studio': '1', 'content-type': 'application/json' };
   return {
-    async start(dir, message, onEvent, choice) {
+    async start(dir, message, onEvent, choice, chat, pictures) {
       const response = await fetcher(`${base}api/projects/${encodeURIComponent(dir)}/chat`, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
-        body: JSON.stringify({ message, ...(choice === undefined ? {} : { providerId: choice.providerId, model: choice.model }) }),
+        body: JSON.stringify({
+          message,
+          ...(choice === undefined ? {} : { providerId: choice.providerId, model: choice.model }),
+          ...(pictures === undefined || pictures.length === 0 ? {} : { images: pictures }),
+          ...(chat === undefined ? {} : { chat }),
+        }),
       });
       if (!response.ok) throw await failure(response);
       if (response.body === null) throw new StudioError('IO_FAILED', 'The chat stream was empty.', 500);
+      /* The header names the conversation before the first token, so a new chat learns its id. */
+      const conversation = response.headers.get('x-chat-id') ?? undefined;
       for await (const event of parseChatStream(response.body as unknown as AsyncIterable<Uint8Array>)) onEvent(event);
+      return conversation;
     },
     async decide(dir, id, approved) {
       const response = await fetcher(`${base}api/projects/${encodeURIComponent(dir)}/chat/approvals/${encodeURIComponent(id)}`, {

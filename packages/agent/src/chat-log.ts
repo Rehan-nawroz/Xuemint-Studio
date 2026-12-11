@@ -1,9 +1,9 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { Message } from './types.js';
+import type { ChatImage, Message } from './types.js';
 
 export type ChatRecord =
-  | { at: string; role: 'user' | 'assistant'; content: string }
+  | { at: string; role: 'user' | 'assistant'; content: string; images?: ChatImage[] }
   | {
       at: string;
       role: 'tool';
@@ -21,12 +21,30 @@ export type ChatLog = {
   clear(): Promise<void>;
 };
 
-function recordOf(value: unknown): ChatRecord | null {
-  if (typeof value !== 'object' || value === null) return null;
+/** A saved picture must still be a picture: a torn or hand-edited line is dropped, not trusted. */
+function imagesOf(value: unknown): ChatImage[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 4) return undefined;
+  const images: ChatImage[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) return undefined;
+    const image = entry as Record<string, unknown>;
+    if (typeof image.mime !== 'string' || typeof image.data !== 'string' || image.data === '') return undefined;
+    images.push({ mime: image.mime, data: image.data });
+  }
+  return images;
+}
+
+function recordOf(value: unknown): ChatRecord | null {  if (typeof value !== 'object' || value === null) return null;
   const entry = value as Record<string, unknown>;
   if (typeof entry.at !== 'string' || typeof entry.content !== 'string') return null;
   if (entry.role === 'user' || entry.role === 'assistant') {
-    return { at: entry.at, role: entry.role, content: entry.content };
+    const images = imagesOf(entry.images);
+    return {
+      at: entry.at,
+      role: entry.role,
+      content: entry.content,
+      ...(images === undefined ? {} : { images }),
+    };
   }
   if (entry.role === 'tool' && typeof entry.callId === 'string' && typeof entry.name === 'string' && typeof entry.arguments === 'string') {
     const extra = entry.extra;

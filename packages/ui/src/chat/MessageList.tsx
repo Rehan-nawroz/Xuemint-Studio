@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon.js';
-import { ToolCard } from './ToolCard.js';
+import { ChatStep } from './ChatStep.js';
+import { Markdown } from './Markdown.js';
 import { EDITOR, STARTERS } from './persona.js';
 import type { ChatItem } from './useChat.js';
 
@@ -25,16 +26,22 @@ export function MessageList({
 
   if (items.length === 0) {
     return (
-      <div className="chat-start">
-        <span className="chat-start__mark" aria-hidden="true">
-          <Icon name="chat" size={16} />
-        </span>
+      <div className="chat-intro">
+        <p className="chat-intro__eyebrow">Companion</p>
         <h4>{EDITOR.name}</h4>
-        <p>{EDITOR.intro}</p>
-        <div className="chat-start__prompts">
+        <p className="chat-intro__copy">{EDITOR.intro}</p>
+        <div className="chat-intro__prompts">
           {STARTERS.map((prompt) => (
-            <button key={prompt} type="button" className="chat-start__prompt" onClick={() => onStarter?.(prompt)} disabled={running}>
-              {prompt}
+            <button
+              key={prompt}
+              type="button"
+              className="chat-suggest"
+              onClick={() => onStarter?.(prompt)}
+              disabled={running}
+            >
+              <Icon name="spark" size={11} />
+              <span>{prompt}</span>
+              <Icon name="arrowLeft" className="chat-suggest__go" size={12} />
             </button>
           ))}
         </div>
@@ -44,7 +51,7 @@ export function MessageList({
 
   return (
     <div
-      className="chat__items"
+      className="chat-thread"
       ref={list}
       onScroll={(event) => {
         const element = event.currentTarget;
@@ -52,15 +59,34 @@ export function MessageList({
       }}
     >
       {items.map((item, index) => {
-        if (item.kind === 'tool') return <ToolCard key={item.id} item={item} />;
+        if (item.kind === 'tool') return <ChatStep key={item.id} item={item} />;
         const streaming = running && item.role === 'assistant' && index === items.length - 1;
+        if (item.role === 'user') {
+          return (
+            <div key={item.id} className="chat-msg chat-msg--user">
+              <div className="chat-msg__stack">
+                {item.pictures === undefined || item.pictures.length === 0 ? null : (
+                  <div className="chat-shots">
+                    {item.pictures.map((picture, at) => (
+                      <img
+                        key={`${item.id}_${at}`}
+                        className="chat-shot"
+                        src={`data:${picture.mime};base64,${picture.data}`}
+                        alt={item.pictures !== undefined && item.pictures.length > 1 ? `Attached picture ${at + 1}` : 'Attached picture'}
+                      />
+                    ))}
+                  </div>
+                )}
+                {item.content === '' ? null : <p className="chat-bubble">{item.content}</p>}
+              </div>
+              <span className="chat-you" aria-hidden="true" />
+            </div>
+          );
+        }
         return (
-          <div key={item.id} className={`chat-row chat-row--${item.role}`}>
-            {item.role === 'assistant' ? <span className="chat-avatar" aria-hidden="true">M</span> : null}
-            <p className={`chat__message chat__message--${item.role}`}>
-              {item.content}
-              {streaming ? <span className="chat-caret" aria-hidden="true" /> : null}
-            </p>
+          <div key={item.id} className="chat-msg chat-msg--assistant">
+            <Markdown text={item.content} />
+            {streaming ? <span className="chat-caret" aria-hidden="true" /> : null}
           </div>
         );
       })}

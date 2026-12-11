@@ -54,6 +54,20 @@ function wireMessages(messages: Message[], requireSignatures: boolean): WireMess
       });
       continue;
     }
+    if (message.role === 'user' && message.images !== undefined && message.images.length > 0) {
+      /* Chat completions accept a content-part array; the picture travels inline as a data URL. */
+      output.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: message.content },
+          ...message.images.map((image) => ({
+            type: 'image_url',
+            image_url: { url: `data:${image.mime};base64,${image.data}` },
+          })),
+        ],
+      });
+      continue;
+    }
     output.push({ role: message.role, content: message.content });
   }
   return output;

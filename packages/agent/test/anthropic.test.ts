@@ -49,6 +49,25 @@ describe('anthropic', () => {
     expect(requests[0]!.body).toMatchObject({ model: 'claude-test', max_tokens: 4096, stream: true });
   });
 
+  it('sends an attached picture as a base64 image block', async () => {
+    const { adapter, requests } = setup();
+    await collect(
+      adapter.complete({
+        messages: [{ role: 'user', content: 'look', images: [{ mime: 'image/png', data: 'BBB' }] }],
+        tools: [],
+      }),
+    );
+    expect(requests[0]!.body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'look' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'BBB' } },
+        ],
+      },
+    ]);
+  });
+
   it('sends a tool result as a user turn with a tool_result block', async () => {
     const { adapter, requests } = setup();
     await collect(adapter.complete({ messages: [{ role: 'tool', toolCallId: 'toolu_1', name: 'project_read', content: '{}' }], tools: [] }));

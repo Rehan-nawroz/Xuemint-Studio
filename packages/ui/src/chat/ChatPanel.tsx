@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { StudioApi } from '../api/client.js';
+import { Icon } from '../components/Icon.js';
 import { ApprovalCard } from './ApprovalCard.js';
+import { ChatHistory } from './ChatHistory.js';
+import { ChatMenu } from './ChatMenu.js';
 import { ChatWorking } from './ChatWorking.js';
 import { Composer } from './Composer.js';
 import { MessageList } from './MessageList.js';
 import { ChatModelMenu } from './ModelMenu.js';
-import { EDITOR } from './persona.js';
-import type { ChatSnapshot } from './state.js';
+import { EDITOR, STARTERS } from './persona.js';
+import type { ChatSnapshot, ChatSummary } from './state.js';
 import { toolTitle } from './tool-label.js';
-import { httpChatTransport, type ChatModelChoice, type ChatTransport } from './transport.js';
+import { httpChatTransport, type ChatModelChoice, type ChatPicture, type ChatTransport } from './transport.js';
 import { useChat } from './useChat.js';
 
 const choiceKey = (dir: string): string => `xuemint.chat.model.${dir}`;
+/** `new` means the person asked for an empty chat; absent means "their latest one". */
+const chatKey = (dir: string): string => `xuemint.chat.open.${dir}`;
 
 function storedChoice(dir: string): ChatModelChoice | null {
   try {
@@ -34,40 +39,117 @@ function keepChoice(dir: string, choice: ChatModelChoice): void {
   }
 }
 
-export function ChatPanel({ dir, transport, client }: { dir: string; transport?: ChatTransport; client?: StudioApi }) {
+function storedChat(dir: string): string | null {
+  try {
+    return window.localStorage.getItem(chatKey(dir));
+  } catch {
+    return null;
+  }
+}
+
+function keepChat(dir: string, chat: string): void {
+  try {
+    window.localStorage.setItem(chatKey(dir), chat);
+  } catch {
+    // Same as above: the choice lasts for this session.
+  }
+}
+
+export function ChatPanel({
+  dir,
+  transport,
+  client,
+  onClose,
+}: {
+  dir: string;
+  transport?: ChatTransport;
+  client?: StudioApi;
+  onClose?: () => void;
+}) {
   const fallback = useMemo(() => httpChatTransport(), []);
   const [choice, setChoice] = useState<ChatModelChoice | null>(() => storedChoice(dir));
-  const chat = useChat(dir, transport ?? fallback, choice);
+  const [conversation, setConversation] = useState<string | null>(() => storedChat(dir));
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  /* The title the server reports, so a fresh conversation names itself before the list reloads. */
+  const [snapshotTitle, setSnapshotTitle] = useState<string | null>(null);
+  const chat = useChat(dir, transport ?? fallback, choice, conversation === 'new' ? null : conversation ?? undefined);
   const busy = chat.running || chat.pending !== null;
   const [elapsed, setElapsed] = useState(0);
   const attached = transport === undefined;
 
+  const loadChats = useCallback(async (): Promise<ChatSummary[] | null> => {
+    if (client === undefined) return null;
+    try {
+      const body = await client.get<{ chats?: ChatSummary[] }>(`api/projects/${encodeURIComponent(dir)}/chats`);
+      /* An older Studio has no list: the panel then keeps the single-transcript path. */
+      if (!Array.isArray(body.chats)) return null;
+      setChats(body.chats);
+      return body.chats;
+    } catch {
+      return null;
+    }
+  }, [client, dir]);
+
+  /* Opening a film lands on the conversation the person left, or that film's newest one. */
+  useEffect(() => {
+    let live = true;
+    setChats([]);
+    setSnapshotTitle(null);
+    setConversation(storedChat(dir));
+    chat.reset();
+    if (client === undefined) return;
+    void loadChats().then((list) => {
+      if (!live || list === null) return;
+      setConversation((current) => {
+        if (current === 'new') return current;
+        if (current !== null && list.some((entry) => entry.id === current)) return current;
+        return list[0]?.id ?? 'new';
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [chat.reset, client, dir, loadChats]);
+
   /* A reload asks the server what happened while the window was gone. */
   useEffect(() => {
-    if (!attached || client === undefined) return;
+    if (!attached || client === undefined || conversation === 'new') return;
+    const path =
+      conversation === null
+        ? `api/projects/${encodeURIComponent(dir)}/chat`
+        : `api/projects/${encodeURIComponent(dir)}/chat?chat=${encodeURIComponent(conversation)}`;
     let live = true;
     client
-      .get<ChatSnapshot>(`api/projects/${encodeURIComponent(dir)}/chat`)
+      .get<ChatSnapshot>(path)
       .then((snapshot) => {
-        if (live) chat.restore(snapshot);
+        if (!live) return;
+        if (snapshot.chat !== undefined) setSnapshotTitle(snapshot.chat.title);
+        chat.restore(snapshot);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [attached, client, dir, chat.restore]);
+  }, [attached, client, dir, conversation, chat.restore]);
 
   /* While a restored turn is still running, ask again until it settles. */
   useEffect(() => {
-    if (!attached || client === undefined || !chat.remote) return;
+    if (!attached || client === undefined || !chat.remote || conversation === 'new') return;
+    const path =
+      conversation === null
+        ? `api/projects/${encodeURIComponent(dir)}/chat`
+        : `api/projects/${encodeURIComponent(dir)}/chat?chat=${encodeURIComponent(conversation)}`;
     const timer = window.setInterval(() => {
       void client
-        .get<ChatSnapshot>(`api/projects/${encodeURIComponent(dir)}/chat`)
-        .then((snapshot) => chat.restore(snapshot))
+        .get<ChatSnapshot>(path)
+        .then((snapshot) => {
+          if (snapshot.chat !== undefined) setSnapshotTitle(snapshot.chat.title);
+          chat.restore(snapshot);
+        })
         .catch(() => undefined);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [attached, client, dir, chat.remote, chat.restore]);
+  }, [attached, client, dir, conversation, chat.remote, chat.restore]);
 
   /* Each film keeps its own model choice; opening another film reads that film's pick. */
   useEffect(() => {
@@ -92,6 +174,37 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
     keepChoice(dir, next);
   };
 
+  const openConversation = (id: string): void => {
+    if (id === conversation) return;
+    setConversation(id);
+    setSnapshotTitle(null);
+    keepChat(dir, id);
+    chat.reset();
+  };
+
+  const startConversation = (): void => {
+    if (conversation === 'new') return;
+    setConversation('new');
+    setSnapshotTitle(null);
+    keepChat(dir, 'new');
+    chat.reset();
+  };
+
+  /* A turn may open a conversation; its id arrives with the stream, then the list catches up. */
+  const send = (message: string, pictures?: ChatPicture[]): void => {
+    void chat.send(message, pictures).then((created) => {
+      if (created !== null) {
+        setConversation(created);
+        setSnapshotTitle(null);
+        keepChat(dir, created);
+      }
+      void loadChats();
+    });
+  };
+
+  const current = conversation !== null && conversation !== 'new' ? chats.find((entry) => entry.id === conversation) : undefined;
+  const title = current?.title ?? snapshotTitle ?? 'New AI chat';
+
   const activeTool = [...chat.items].reverse().find((item) => item.kind === 'tool' && item.status === 'running');
   const sawTool = chat.items.some((item) => item.kind === 'tool');
   /* The warning belongs to the turn just finished; an old failure must not haunt every later reply. */
@@ -115,26 +228,44 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
             ? 'Thinking about the next step…'
             : 'Reading your request…';
 
+  /* The "…" menu can hand the whole conversation over as text. */
+  const transcript = chat.items
+    .map((item) =>
+      item.kind === 'message'
+        ? `${item.role === 'user' ? 'You' : EDITOR.name}: ${item.content}`
+        : `Step (${toolTitle(item.call.name, false)}): ${item.summary}`,
+    )
+    .join('\n\n');
+
   return (
-    <section className="chat" aria-label="Chat">
-      <header className="chat__header">
-        <div className="chat__identity">
-          <span className="chat__avatar" aria-hidden="true">M</span>
-          <div className="chat__who">
-            <h3>{EDITOR.name}</h3>
-            <p>{chat.running ? 'Working on your film' : EDITOR.tagline}</p>
-          </div>
+    <section className="chat-panel" aria-label="Chat">
+      <header className="chat-panel__bar">
+        <ChatHistory
+          chats={chats}
+          active={current?.id ?? null}
+          title={title}
+          disabled={busy}
+          onOpen={openConversation}
+          onNew={startConversation}
+        />
+        <span
+          className="chat-chip"
+          title="The transcript stays in this project. Only your message goes to your provider."
+        >
+          <Icon name="lock" size={9} /> Private
+        </span>
+        {chat.revision === null ? null : <span className="chat-chip chat-chip--mono">rev {chat.revision}</span>}
+        <div className="chat-panel__tools">
+          <ChatMenu transcript={transcript} />
+          {onClose === undefined ? null : (
+            <button type="button" className="chat-icon" aria-label="Close the chat" onClick={onClose}>
+              <Icon name="close" size={13} />
+            </button>
+          )}
         </div>
-        {chat.revision === null ? null : <span className="chat__revision">rev {chat.revision}</span>}
       </header>
-      {client === undefined ? null : (
-        <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} />
-      )}
-      <MessageList
-        items={chat.items}
-        running={chat.running}
-        onStarter={(prompt) => void chat.send(prompt)}
-      />
+
+      <MessageList items={chat.items} running={chat.running} onStarter={send} />
       {chat.running ? <ChatWorking label={workingLabel} seconds={elapsed} /> : null}
       {!chat.running && failedSteps > 0 ? (
         <p className="chat-warning" role="status">
@@ -150,18 +281,27 @@ export function ChatPanel({ dir, transport, client }: { dir: string; transport?:
         />
       )}
       {chat.error === null ? null : (
-        <div className="chat__error" role="alert">
+        <div className="chat-error" role="alert">
           <strong>{chat.error.code}</strong>
           <span>{chat.error.message}</span>
           <button type="button" onClick={() => void chat.retry()}>Retry</button>
         </div>
       )}
+
       <Composer
         busy={busy}
         stopping={chat.stopping}
-        onSend={(message) => void chat.send(message)}
+        onSend={send}
         onStop={() => void chat.stop()}
+        onStarter={send}
+        starters={STARTERS}
+        model={
+          client === undefined ? undefined : (
+            <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} variant="pill" />
+          )
+        }
       />
+      <p className="chat-panel__foot">{EDITOR.name} can make mistakes. Review the cut before export.</p>
     </section>
   );
 }

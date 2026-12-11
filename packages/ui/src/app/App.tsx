@@ -47,7 +47,7 @@ import { ProjectSettingsDialog } from '../pages/ProjectSettingsDialog.js';
 import { PluginsWorkspace } from '../plugins/PluginsWorkspace.js';
 import { ActivityRail } from './ActivityRail.js';
 import { readWorkspaceSection, rememberWorkspaceSection, type WorkspaceSection } from './workspace.js';
-import { clampDockWidth, readDockWidth, rememberDockWidth } from './dock-width.js';
+import { clampChatWidth, clampDockWidth, readChatWidth, readDockWidth, rememberChatWidth, rememberDockWidth } from './dock-width.js';
 
 export { parseHash } from './useHashRoute.js';
 
@@ -94,7 +94,11 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const [workspace, setWorkspace] = useState<WorkspaceSection>(readWorkspaceSection);
   const [dockWidth, setDockWidth] = useState(readDockWidth);
-  const dockResize = useRef<{ startX: number; width: number } | null>(null);
+  const [chatWidth, setChatWidth] = useState(readChatWidth);
+  /* The chat card reads best wide; the form panels keep the width the person chose. */
+  const chatOpen = sideTab === 'chat';
+  const panelWidth = chatOpen ? chatWidth : dockWidth;
+  const dockResize = useRef<{ startX: number; width: number; chat: boolean } | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
   const [creating, setCreating] = useState(false);
@@ -439,18 +443,28 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   function startDockResize(event: React.PointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    dockResize.current = { startX: event.clientX, width: dockWidth };
+    dockResize.current = { startX: event.clientX, width: panelWidth, chat: chatOpen };
   }
 
   function moveDockResize(event: React.PointerEvent<HTMLDivElement>): void {
     const state = dockResize.current;
     if (state === null) return;
-    setDockWidth(clampDockWidth(state.width - (event.clientX - state.startX)));
+    const next = state.width - (event.clientX - state.startX);
+    if (state.chat) setChatWidth(clampChatWidth(next, window.innerWidth));
+    else setDockWidth(clampDockWidth(next));
   }
 
   function endDockResize(): void {
-    if (dockResize.current === null) return;
+    const state = dockResize.current;
+    if (state === null) return;
     dockResize.current = null;
+    if (state.chat) {
+      setChatWidth((width) => {
+        rememberChatWidth(width);
+        return width;
+      });
+      return;
+    }
     setDockWidth((width) => {
       rememberDockWidth(width);
       return width;
@@ -703,7 +717,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
               </div>
             ) : (
               <>
-                <div className="editor__docks" style={{ '--dock-width': `${dockWidth}px` } as React.CSSProperties}>
+                <div className="editor__docks" style={{ '--dock-width': `${panelWidth}px` } as React.CSSProperties}>
                   <aside
                     className="dock dock--media"
                     aria-label="Media"

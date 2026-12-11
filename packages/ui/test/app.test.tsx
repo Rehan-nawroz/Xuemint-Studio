@@ -79,8 +79,11 @@ describe('App routes', () => {
     expect(screen.getByTestId('media-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('stage-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-placeholder')).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Chat' }));
-    expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Chat with the editor' }));
+    expect(screen.getByLabelText(/message/i)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Close the chat' }));
+    expect(screen.getByRole('button', { name: 'Chat with the editor' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByLabelText(/message/i)).not.toBeInTheDocument();
   });
 
   it('opens the plugin workspace in the editor and returns to the film', async () => {

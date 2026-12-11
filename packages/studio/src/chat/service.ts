@@ -1,3 +1,4 @@
+import { mkdir, open, readdir, rename, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import {
@@ -9,6 +10,7 @@ import {
   systemPrompt,
   trimMessages,
   type ChatRecord,
+  type ChatImage,
   type Message,
   type ModelProvider,
   type TurnOptions,
@@ -37,7 +39,7 @@ type Pending = {
 };
 
 /** The live part of a turn, kept so a reloaded window can pick the story up mid-flight. */
-export type ChatRunMessage = { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string };
+export type ChatRunMessage = { kind: 'message'; id: string; role: 'user' | 'assistant'; content: string; images?: ChatImage[] };
 export type ChatRunTool = {
   kind: 'tool';
   id: string;
@@ -51,6 +53,8 @@ export type ChatRunTool = {
 export type ChatRunItem = ChatRunMessage | ChatRunTool;
 
 type Active = {
+  /** The conversation this turn is writing into. */
+  chat: string;
   controller: AbortController;
   messages: Message[];
   revision: number;
@@ -72,12 +76,17 @@ export type ChatDeps = {
 };
 
 export type ChatState = {
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  messages: Array<{ role: 'user' | 'assistant'; content: string; images?: ChatImage[] }>;
   revision: number;
   pendingApproval?: { id: string; summary: string; call: Call };
   run?: { startedAt: number; items: ChatRunItem[] };
   items?: ChatRunItem[];
+  /** Which conversation these items belong to, so the panel can label it. */
+  chat?: { id: string; title: string };
 };
+
+/** One saved conversation: the project keeps a list of them beside each other. */
+export type ChatSummary = { id: string; title: string; at: string };
 
 function sendEvent(res: ServerResponse, event: unknown): void {
   /* A reload closes the response; the turn keeps running for the next window. */
@@ -99,7 +108,11 @@ function historyOf(records: ChatRecord[], requireSignatures: boolean): Message[]
   const messages: Message[] = [];
   records.forEach((record, index) => {
     if (record.role !== 'tool') {
-      messages.push({ role: record.role, content: record.content });
+      messages.push({
+        role: record.role,
+        content: record.content,
+        ...(record.role === 'user' && record.images !== undefined ? { images: record.images } : {}),
+      });
       return;
     }
     /* A transcript written before signatures were kept cannot be replayed to a signing provider. */
@@ -207,14 +220,138 @@ function summaryOfTool(record: { name: string; arguments: string }): string {
   return record.name;
 }
 
-/** One active turn per project, streamed as SSE; approvals decide whether a destructive batch runs. */
-export class ChatService {
+const CHAT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const TITLE_CHARS = 60;
+const HEAD_BYTES = 16_384;
+
+/** Conversations live beside each other, one file each, inside the project they belong to. */
+const chatsOf = (storeDir: string): string => join(storeDir, '.xuemint', 'chats');
+
+const newChatId = (): string => `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/**
+ * The folder itself is the migration: a project written by an older build has a single
+ * `chat.jsonl`, which becomes its first conversation instead of being lost.
+ */
+async function ensureChats(storeDir: string): Promise<string> {
+  const dir = chatsOf(storeDir);
+  let existed = true;
+  try {
+    await stat(dir);
+  } catch {
+    existed = false;
+  }
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  if (existed) return dir;
+  const legacy = join(storeDir, '.xuemint', 'chat.jsonl');
+  try {
+    const info = await stat(legacy);
+    if (info.size > 0) await rename(legacy, join(dir, `${newChatId()}.jsonl`));
+  } catch {
+    // No older transcript, or it could not be moved: the project simply starts empty.
+  }
+  return dir;
+}
+
+/** Only the opening of a file is needed to name a conversation, so a list stays cheap. */
+async function headOf(path: string): Promise<string> {
+  const handle = await open(path, 'r');
+  try {
+    const buffer = Buffer.alloc(HEAD_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
+    /* A transcript saved by an external editor may open with a byte-order mark. */
+    return buffer.subarray(0, bytesRead).toString('utf8').replace(/^\uFEFF/, '');
+  } finally {
+    await handle.close();
+  }
+}
+
+function recordsIn(head: string): ChatRecord[] {
+  const records: ChatRecord[] = [];
+  for (const line of head.split('\n')) {
+    if (line.trim() === '') continue;
+    try {
+      const value = JSON.parse(line) as ChatRecord;
+      if (typeof value === 'object' && value !== null && typeof value.content === 'string') records.push(value);
+    } catch {
+      /* A line torn by the head cutoff ends the readable part. */
+      break;
+    }
+  }
+  return records;
+}
+
+/** A conversation is named by the question that opened it. */
+function shortTitle(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean === '') return 'New AI chat';
+  return clean.length <= TITLE_CHARS ? clean : `${clean.slice(0, TITLE_CHARS - 1).trimEnd()}…`;
+}
+
+function titleOf(records: ChatRecord[]): string {
+  const ask = records.find((record) => record.role === 'user' && (record.content.trim() !== '' || record.images !== undefined));
+  if (ask === undefined) return 'New AI chat';
+  /* A picture sent without words still deserves a name in the history list. */
+  return ask.content.trim() === '' ? 'A shared picture' : shortTitle(ask.content);
+}
+
+async function listChats(storeDir: string): Promise<ChatSummary[]> {
+  const dir = await ensureChats(storeDir);
+  const names = (await readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith('.jsonl'));
+  const found = await Promise.all(
+    names.map(async (name) => {
+      const id = name.slice(0, -'.jsonl'.length);
+      if (!CHAT_ID.test(id)) return null;
+      const path = join(dir, name);
+      const info = await stat(path).catch(() => null);
+      if (info === null) return null;
+      const records = recordsIn(await headOf(path).catch(() => ''));
+      return { id, title: titleOf(records), at: info.mtime.toISOString(), order: info.mtimeMs };
+    }),
+  );
+  return found
+    .filter((chat): chat is ChatSummary & { order: number } => chat !== null)
+    .sort((left, right) => right.order - left.order)
+    .slice(0, 40)
+    .map(({ id, title, at }) => ({ id, title, at }));
+}
+
+function chatPath(storeDir: string, id: string): string {
+  if (!CHAT_ID.test(id)) throw new XuemintError('INVALID_ARGS', 'That is not a conversation id.', { id });
+  return join(chatsOf(storeDir), `${id}.jsonl`);
+}
+
+/** One active turn per project, streamed as SSE; approvals decide whether a destructive batch runs. */export class ChatService {
   private readonly active = new Map<string, Active>();
   private readonly starting = new Set<string>();
 
   constructor(private readonly deps: ChatDeps) {}
 
-  async start(dir: string, message: string, res: ServerResponse, selection: ChatModelSelection = {}): Promise<void> {
+  /** The conversation a turn belongs to: the one asked for, a new one, or the latest saved. */
+  private async chatFor(storeDir: string, chat: string | null | undefined): Promise<string> {
+    if (chat === null) return newChatId();
+    if (typeof chat === 'string') {
+      if (!CHAT_ID.test(chat)) throw new XuemintError('INVALID_ARGS', 'That is not a conversation id.', { chat });
+      return chat;
+    }
+    const [latest] = await listChats(storeDir);
+    return latest?.id ?? newChatId();
+  }
+
+  /** Every saved conversation of this project, newest first. */
+  async list(dir: string): Promise<ChatSummary[]> {
+    const store = await this.deps.openStore(dir);
+    return listChats(store.dir);
+  }
+
+  async start(
+    dir: string,
+    message: string,
+    res: ServerResponse,
+    selection: ChatModelSelection = {},
+    chat: string | null | undefined = undefined,
+    images: ChatImage[] = [],
+  ): Promise<void> {
     if (this.active.has(dir) || this.starting.has(dir)) {
       throw new XuemintError('TURN_IN_PROGRESS', 'This project already has a turn running.', { dir });
     }
@@ -231,7 +368,8 @@ export class ChatService {
       throw error;
     }
     const project = store.read();
-    const log = chatLog(join(store.dir, '.xuemint', 'chat.jsonl'));
+    const chatId = await this.chatFor(store.dir, chat);
+    const log = chatLog(chatPath(store.dir, chatId));
     const records = await log.load(HISTORY_RECORDS);
     const chosenProvider = selection.providerId ?? settings?.defaultProvider ?? settings?.providers[0]?.id;
     const providerConfig = settings?.providers.find((candidate) => candidate.id === chosenProvider);
@@ -240,13 +378,16 @@ export class ChatService {
       [
         { role: 'system', content: systemPrompt({ project, dir, revision: project.revision }) },
         ...historyOf(records, requireSignatures),
-        { role: 'user', content: message },
+        { role: 'user', content: message, ...(images.length === 0 ? {} : { images }) },
       ],
       { maxChars: MAX_CONTEXT_CHARS },
     ).messages;
-    if (!awaitsAnswer(records, message)) await log.append({ at: at(), role: 'user', content: message });
+    if (!awaitsAnswer(records, message)) {
+      await log.append({ at: at(), role: 'user', content: message, ...(images.length === 0 ? {} : { images }) });
+    }
     const controller = new AbortController();
     const active: Active = {
+      chat: chatId,
       controller,
       messages,
       revision: project.revision,
@@ -301,6 +442,8 @@ export class ChatService {
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
       'x-content-type-options': 'nosniff',
+      /* Which conversation this stream writes into, so a new chat learns its id. */
+      'x-chat-id': chatId,
     });
     res.flushHeaders();
     res.on('error', () => undefined);
@@ -386,53 +529,82 @@ export class ChatService {
     }
   }
 
-  async state(dir: string): Promise<ChatState> {
+  async state(dir: string, chat?: string | null): Promise<ChatState> {
     const active = this.active.get(dir);
-    if (active === undefined) {
-      /* No turn is running: the transcript still belongs to the project. */
-      let revision = 0;
-      let messages: ChatState['messages'] = [];
-      let items: ChatRunItem[] = [];
-      try {
-        const store = await this.deps.openStore(dir);
-        revision = store.read().revision;
-        const records = await chatLog(join(store.dir, '.xuemint', 'chat.jsonl')).load(HISTORY_RECORDS);
-        records.forEach((record, index) => {
-          if (record.role === 'tool') {
-            const result = toolResultOf(record.content);
-            items.push({
-              kind: 'tool',
-              id: `hist_${index}`,
-              call: { id: record.callId, name: record.name, arguments: record.arguments },
-              summary: summaryOfTool(record),
-              risk: riskOfTool(record.name),
-              status: result.ok ? 'done' : 'failed',
-              revision: result.revision ?? null,
-              ...(result.error === undefined ? {} : { error: result.error }),
-            });
-            return;
-          }
-          if (record.content.trim() === '') return;
-          items.push({ kind: 'message', id: `hist_${index}`, role: record.role, content: record.content });
-        });
-        messages = items.flatMap((item) => (item.kind === 'message' ? [{ role: item.role, content: item.content }] : []));
-      } catch {
-        return { messages: [], revision: 0 };
-      }
-      return { messages, revision, items };
+    /* A running turn answers for its own conversation only. */
+    if (active !== undefined && (chat === undefined || chat === active.chat)) {
+      const messages = active.messages
+        .filter((message): message is Extract<Message, { role: 'user' | 'assistant' }> => message.role === 'user' || message.role === 'assistant')
+        .map((message) => ({
+          role: message.role,
+          content: message.content,
+          ...(message.role === 'user' && message.images !== undefined ? { images: message.images } : {}),
+        }))
+        .filter((message) => message.content !== '' || message.images !== undefined);
+      const first = messages.find((message) => message.role === 'user');
+      return {
+        messages,
+        revision: active.revision,
+        chat: {
+          id: active.chat,
+          title:
+            first === undefined
+              ? 'New AI chat'
+              : first.content.trim() === ''
+                ? 'A shared picture'
+                : shortTitle(first.content),
+        },
+        ...(active.pending === undefined
+          ? {}
+          : { pendingApproval: { id: active.pending.id, summary: active.pending.summary, call: active.pending.call } }),
+        run: { startedAt: active.run.startedAt, items: active.run.items },
+      };
     }
-    const messages = active.messages
-      .filter((message): message is Extract<Message, { role: 'user' | 'assistant' }> => message.role === 'user' || message.role === 'assistant')
-      .map((message) => ({ role: message.role, content: message.content }))
-      .filter((message) => message.content !== '');
-    return {
-      messages,
-      revision: active.revision,
-      ...(active.pending === undefined
-        ? {}
-        : { pendingApproval: { id: active.pending.id, summary: active.pending.summary, call: active.pending.call } }),
-      run: { startedAt: active.run.startedAt, items: active.run.items },
-    };
+    /* No turn is running: the saved transcript still belongs to the project. */
+    let revision = 0;
+    let messages: ChatState['messages'] = [];
+    let items: ChatRunItem[] = [];
+    try {
+      const store = await this.deps.openStore(dir);
+      revision = store.read().revision;
+      const chats = await listChats(store.dir);
+      const chosen = typeof chat === 'string' ? chat : chats[0]?.id;
+      if (chosen === undefined) return { messages: [], revision, items };
+      const records = await chatLog(chatPath(store.dir, chosen)).load(HISTORY_RECORDS);
+      records.forEach((record, index) => {
+        if (record.role === 'tool') {
+          const result = toolResultOf(record.content);
+          items.push({
+            kind: 'tool',
+            id: `hist_${index}`,
+            call: { id: record.callId, name: record.name, arguments: record.arguments },
+            summary: summaryOfTool(record),
+            risk: riskOfTool(record.name),
+            status: result.ok ? 'done' : 'failed',
+            revision: result.revision ?? null,
+            ...(result.error === undefined ? {} : { error: result.error }),
+          });
+          return;
+        }
+        if (record.content.trim() === '' && record.images === undefined) return;
+        items.push({
+          kind: 'message',
+          id: `hist_${index}`,
+          role: record.role,
+          content: record.content,
+          ...(record.role === 'user' && record.images !== undefined ? { images: record.images } : {}),
+        });
+      });
+      messages = items.flatMap((item) =>
+        item.kind === 'message'
+          ? [{ role: item.role, content: item.content, ...(item.images === undefined ? {} : { images: item.images }) }]
+          : [],
+      );
+      const title = chats.find((entry) => entry.id === chosen)?.title ?? 'New AI chat';
+      return { messages, revision, items, chat: { id: chosen, title } };
+    } catch {
+      return { messages: [], revision: 0 };
+    }
   }
 
   decide(dir: string, id: string, approved: boolean): void {

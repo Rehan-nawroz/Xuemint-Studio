@@ -50,6 +50,26 @@ describe('openAiCompatible', () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ model: 'gpt-test', stream: true });
   });
 
+  it('sends an attached picture as an inline image part', async () => {
+    const { calls, provider } = configWith(RECORDED);
+    await collect(
+      provider.complete({
+        messages: [{ role: 'user', content: 'what is this?', images: [{ mime: 'image/jpeg', data: 'AAA' }] }],
+        tools: [],
+      }),
+    );
+    const body = JSON.parse(String(calls[0]!.init.body)) as { messages: unknown[] };
+    expect(body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'what is this?' },
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } },
+        ],
+      },
+    ]);
+  });
+
   it('tries again when the provider is briefly unavailable', async () => {
     let calls = 0;
     const fake = (async () => {

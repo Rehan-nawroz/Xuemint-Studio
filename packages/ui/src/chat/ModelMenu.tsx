@@ -23,11 +23,14 @@ export function ChatModelMenu({
   choice,
   disabled,
   onChoose,
+  variant = 'field',
 }: {
   client: StudioApi;
   choice: ChatModelChoice | null;
   disabled?: boolean;
   onChoose: (choice: ChatModelChoice) => void;
+  /** `pill` is the compact model chip that sits inside the composer. */
+  variant?: 'field' | 'pill';
 }) {
   const [open, setOpen] = useState(false);
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null);
@@ -35,12 +38,14 @@ export function ChatModelMenu({
   const [active, setActive] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [position, setPosition] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [position, setPosition] = useState<
+    { left: number; width: number; top: number | null; bottom: number | null; maxHeight: number } | null
+  >(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
   const loaded = useRef(new Set<string>());
 
-  const label = choice?.model ?? 'Choose model';
+  const label = choice?.model ?? (variant === 'pill' ? 'Auto' : 'Choose model');
   const provider = providers?.find((candidate) => candidate.id === (choice?.providerId ?? active));
 
   async function loadModels(id: string): Promise<void> {
@@ -82,10 +87,14 @@ export function ChatModelMenu({
     const rect = trigger.current?.getBoundingClientRect();
     if (rect !== undefined) {
       const width = Math.max(280, rect.width);
+      /* The composer sits at the bottom of the panel, so the list opens upward when it must. */
+      const upward = rect.bottom + 380 > window.innerHeight;
       setPosition({
         left: Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8)),
-        top: Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 360)),
         width,
+        top: upward ? null : rect.bottom + 6,
+        bottom: upward ? window.innerHeight - rect.top + 6 : null,
+        maxHeight: Math.max(120, Math.min(360, upward ? rect.top - 14 : window.innerHeight - rect.bottom - 14)),
       });
     }
     setOpen(true);
@@ -131,13 +140,15 @@ export function ChatModelMenu({
       <button
         ref={trigger}
         type="button"
-        className="chat-models__button"
+        className={`chat-models__button${variant === 'pill' ? ' chat-models__button--pill' : ''}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Chat model: ${label}`}
+        title={choice === null && variant === 'pill' ? 'Auto: the model chosen in Settings' : label}
         disabled={disabled}
         onClick={toggle}
       >
+        {variant === 'pill' ? null : <Icon name="spark" size={11} />}
         <span>{label}</span>
         <Icon name="chevron" size={12} />
       </button>
@@ -145,7 +156,12 @@ export function ChatModelMenu({
         <div
           ref={panel}
           className="chat-models__panel"
-          style={{ left: position.left, top: position.top, width: position.width }}
+          style={{
+            left: position.left,
+            width: position.width,
+            maxHeight: position.maxHeight,
+            ...(position.top === null ? { bottom: position.bottom ?? 8 } : { top: position.top }),
+          }}
           role="dialog"
           aria-label="Choose chat model"
         >

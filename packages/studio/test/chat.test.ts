@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,6 +52,18 @@ async function deleteTurn(target: Boot, path: string): Promise<void> {
 async function approval(target: Boot, path: string, id: string, approved: boolean): Promise<void> {
   const response = await post(target, `${path}/approvals/${id}`, { approved });
   expect(response.status).toBe(200);
+}
+
+/** Every conversation of a project is stored under `.xuemint/chats`. */
+async function chatFiles(film: string): Promise<string[]> {
+  const dir = join(film, '.xuemint', 'chats');
+  return (await readdir(dir)).filter((name) => name.endsWith('.jsonl'));
+}
+
+async function transcript(film: string): Promise<string> {
+  const files = await chatFiles(film);
+  expect(files).toHaveLength(1);
+  return readFile(join(film, '.xuemint', 'chats', files[0]!), 'utf8');
 }
 
 let target: Boot;
@@ -154,7 +166,7 @@ describe('chat over HTTP', () => {
     const retried = await collect(await post(target, 'api/projects/trip/chat', { message: 'trim it' }));
     expect(retried.at(-1)).toMatchObject({ type: 'done' });
 
-    const raw = await readFile(join(film, '.xuemint', 'chat.jsonl'), 'utf8');
+    const raw = await transcript(film);
     const questions = raw
       .split('\n')
       .filter((line) => line.includes('"role":"user"') && line.includes('trim it'));
@@ -197,7 +209,7 @@ describe('chat over HTTP', () => {
       textTurn('The film has one clip.'),
     ]);
     await collect(await post(target, 'api/projects/trip/chat', { message: 'what is in it?' }));
-    const raw = await readFile(join(film, '.xuemint', 'chat.jsonl'), 'utf8');
+    const raw = await transcript(film);
     expect(raw).toContain('what is in it?');
     expect(raw).toContain('The film has one clip.');
     expect(raw).toContain('project_read');
@@ -296,5 +308,130 @@ describe('chat over HTTP', () => {
     expect(failed).toMatchObject({ status: 'failed' });
     expect(failed?.error).toBeTruthy();
     expect(state.body.messages.at(-1)).toEqual({ role: 'assistant', content: 'That step did not land.' });
+  });
+
+  it('carries a picture with the turn and keeps it in the transcript', async () => {
+    const seen: Message[][] = [];
+    provider = {
+      id: 'inspect',
+      async *complete(request) {
+        seen.push([...request.messages]);
+        yield { type: 'text', delta: 'A quiet ridge.' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    const picture = { mime: 'image/jpeg', data: 'AAAA' };
+    const response = await post(target, 'api/projects/trip/chat', { message: 'grade it like this', images: [picture] });
+    expect(response.status).toBe(200);
+    await collect(response);
+
+    expect(seen[0]!.find((message) => message.role === 'user')).toEqual({
+      role: 'user',
+      content: 'grade it like this',
+      images: [picture],
+    });
+    const state = await call(target, 'GET', 'api/projects/trip/chat');
+    expect(state.body.messages[0]).toEqual({ role: 'user', content: 'grade it like this', images: [picture] });
+    expect(state.body.items[0]).toMatchObject({ kind: 'message', role: 'user', images: [picture] });
+
+    /* A picture without words is still a question, and the history names it. */
+    provider = scripted([textTurn('I see a ridge.')]);
+    const alone = await post(target, 'api/projects/trip/chat', { message: '', chat: null, images: [picture] });
+    expect(alone.status).toBe(200);
+    await collect(alone);
+    const list = await call(target, 'GET', 'api/projects/trip/chats');
+    expect(list.body.chats[0].title).toBe('A shared picture');
+  });
+
+  it('refuses a picture the providers cannot take', async () => {
+    const response = await post(target, 'api/projects/trip/chat', {
+      message: 'hi',
+      images: [{ mime: 'text/plain', data: 'AAAA' }],
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('INVALID_ARGS');
+  });
+
+  it('keeps each conversation apart and lists only the open project', async () => {
+    provider = scripted([textTurn('First answer.')]);
+    const first = await post(target, 'api/projects/trip/chat', { message: 'first question' });
+    const firstId = first.headers.get('x-chat-id');
+    expect(firstId).toBeTruthy();
+    await collect(first);
+
+    provider = scripted([textTurn('Second answer.')]);
+    const second = await post(target, 'api/projects/trip/chat', { message: 'second question', chat: null });
+    const secondId = second.headers.get('x-chat-id');
+    expect(secondId).not.toBe(firstId);
+    await collect(second);
+
+    /* Another film keeps a list of its own. */
+    const other = await createProject(target, 'Other');
+    provider = scripted([textTurn('Other answer.')]);
+    await collect(
+      await post(target, `api/projects/${encodeURIComponent(other.body.project.dir)}/chat`, { message: 'other question' }),
+    );
+
+    const list = await call(target, 'GET', 'api/projects/trip/chats');
+    expect(list.body.chats.map((entry: { title: string }) => entry.title)).toEqual(['second question', 'first question']);
+    expect(list.body.chats.map((entry: { id: string }) => entry.id)).toEqual([secondId, firstId]);
+
+    const older = await call(target, 'GET', `api/projects/trip/chat?chat=${firstId}`);
+    expect(older.body.chat).toEqual({ id: firstId, title: 'first question' });
+    expect(older.body.messages).toEqual([
+      { role: 'user', content: 'first question' },
+      { role: 'assistant', content: 'First answer.' },
+    ]);
+
+    const newest = await call(target, 'GET', 'api/projects/trip/chat');
+    expect(newest.body.chat.id).toBe(secondId);
+    expect(newest.body.messages.at(-1)).toEqual({ role: 'assistant', content: 'Second answer.' });
+
+    /* A turn in an older conversation must not see the newer one. */
+    const seen: Message[][] = [];
+    provider = {
+      id: 'inspect',
+      async *complete(request) {
+        seen.push([...request.messages]);
+        yield { type: 'text', delta: 'Still the first.' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    await collect(await post(target, 'api/projects/trip/chat', { message: 'more', chat: firstId }));
+    expect(seen[0]).toEqual(expect.arrayContaining([{ role: 'user', content: 'first question' }]));
+    expect(seen[0]!.some((message) => message.role === 'user' && message.content === 'second question')).toBe(false);
+  });
+
+  it('imports an older single transcript as the first conversation', async () => {
+    const dir = join(film, '.xuemint');
+    await mkdir(dir, { recursive: true });
+    const older = [
+      { at: new Date().toISOString(), role: 'user', content: 'An older question' },
+      { at: new Date().toISOString(), role: 'assistant', content: 'An older answer' },
+    ];
+    await writeFile(join(dir, 'chat.jsonl'), `${older.map((record) => JSON.stringify(record)).join('\n')}\n`, 'utf8');
+
+    const list = await call(target, 'GET', 'api/projects/trip/chats');
+    expect(list.body.chats).toHaveLength(1);
+    expect(list.body.chats[0].title).toBe('An older question');
+
+    const state = await call(target, 'GET', `api/projects/trip/chat?chat=${list.body.chats[0].id}`);
+    expect(state.body.messages).toEqual([
+      { role: 'user', content: 'An older question' },
+      { role: 'assistant', content: 'An older answer' },
+    ]);
+    expect(await readdir(dir)).not.toContain('chat.jsonl');
+  });
+
+  it('names a conversation whose file opens with a byte-order mark', async () => {
+    const dir = join(film, '.xuemint', 'chats');
+    await mkdir(dir, { recursive: true });
+    const record = { at: new Date().toISOString(), role: 'user', content: 'A marked question' };
+    await writeFile(join(dir, 'c_marked.jsonl'), `\uFEFF${JSON.stringify(record)}\n`, 'utf8');
+
+    const list = await call(target, 'GET', 'api/projects/trip/chats');
+    expect(list.body.chats).toEqual([
+      expect.objectContaining({ id: 'c_marked', title: 'A marked question' }),
+    ]);
   });
 });

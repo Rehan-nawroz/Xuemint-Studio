@@ -9,9 +9,12 @@ export type ToolCall = {
   extra?: Record<string, unknown>;
 };
 
+/** A picture that rides with a user turn; `data` is base64 without a data-URL prefix. */
+export type ChatImage = { mime: string; data: string };
+
 export type Message =
   | { role: 'system'; content: string }
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string; images?: ChatImage[] }
   | { role: 'assistant'; content: string; toolCalls?: ToolCall[] }
   | { role: 'tool'; toolCallId: string; name: string; content: string };
 
