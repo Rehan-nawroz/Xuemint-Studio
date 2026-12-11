@@ -99,20 +99,34 @@ try {
   const archivePath = join(work, archiveName);
   await writeFile(archivePath, archive);
   const extract = join(work, 'extract');
-  await mkdir(extract, { recursive: true });
-  /* bsdtar on Windows treats an absolute `C:\...` argument as a remote host. */
-  if (lock.url.endsWith('.zip')) {
+  /* bsdtar reads zip and ships with Windows and macOS; GNU tar needs unzip for it.
+     Paths stay relative because bsdtar reads `C:\...` as a remote host. */
+  const windowsPowerShell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const attempts = [
+    ['tar', ['-xf', archiveName, '-C', 'extract']],
+    ['unzip', ['-oq', archiveName, '-d', 'extract']],
+  ];
+  if (lock.url.endsWith('.zip') && platform === 'win32') {
+    /* Full path, because `powershell.exe` on a runner can resolve to pwsh 7,
+       whose Expand-Archive throws on this archive and still exits 0. */
+    attempts.push([windowsPowerShell, ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${archiveName}' -DestinationPath 'extract' -Force`]]);
+  }
+  const failures = [];
+  for (const [command, argv] of attempts) {
+    await rm(extract, { recursive: true, force: true });
+    await mkdir(extract, { recursive: true });
     try {
-      execFileSync('unzip', ['-oq', archiveName, '-d', 'extract'], { cwd: work, stdio: 'inherit' });
-    } catch {
-      if (platform !== 'win32') throw new Error('zip extraction needs unzip on PATH.');
-      /* Expand-Archive reads the extension, so the archive must keep its .zip name. */
-      execFileSync('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${archiveName}' -DestinationPath 'extract' -Force`], { cwd: work, stdio: 'inherit' });
+      execFileSync(command, argv, { cwd: work, stdio: 'inherit' });
+    } catch (error) {
+      failures.push(`${command} exited ${error.status ?? error.code ?? 'with an error'}`);
+      continue;
     }
-  } else {
-    execFileSync('tar', ['-xf', archiveName, '-C', 'extract'], { cwd: work, stdio: 'inherit' });
+    /* Expand-Archive can report errors without failing the process. */
+    if ((await walk(extract)).length > 0) break;
+    failures.push(`${command} produced no files`);
   }
   const files = await walk(extract);
+  if (files.length === 0) throw new Error(`Could not extract ${archiveName}: ${failures.join('; ')}.`);
   const found = [];
   for (const binary of lock.binaries) {
     const hit = files.find((file) => basename(file) === basename(binary.name));
