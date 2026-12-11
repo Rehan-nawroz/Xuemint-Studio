@@ -1,15 +1,36 @@
-import type { Clip, Track } from '@xuemint/schema';
+import type { Asset, Clip, Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import type { ClipBox } from './model.js';
 import type { DragState, useClipDrag } from './useClipDrag.js';
 import { Icon } from '../components/Icon.js';
+import { usePeaks, waveBars } from './usePeaks.js';
+
+/** How wide one filmstrip frame aims to be; the count follows the clip width. */
+const FRAME_WIDTH = 78;
+const MAX_FRAMES = 40;
+
+function shortDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** The slice of the source the clip actually plays, so trims move the waveform. */
+function peaksForClip(peaks: number[], clip: Clip, assetDuration: number | null): number[] {
+  if (assetDuration === null || assetDuration <= 0) return peaks;
+  const perSecond = peaks.length / assetDuration;
+  const from = Math.max(0, Math.floor(clip.in * perSecond));
+  const to = Math.min(peaks.length, Math.max(from + 2, Math.round((clip.in + clip.duration * clip.speed) * perSecond)));
+  return to - from >= 2 ? peaks.slice(from, to) : peaks;
+}
 
 export function ClipView({
   box,
   clip,
   track,
   store,
+  dir,
+  asset,
   drag,
   down,
   move,
@@ -19,6 +40,8 @@ export function ClipView({
   clip: Clip;
   track: Track;
   store: StoreApi<EditorState>;
+  dir?: string;
+  asset?: Asset;
   drag: DragState | null;
   down: ReturnType<typeof useClipDrag>['down'];
   move: ReturnType<typeof useClipDrag>['move'];
@@ -34,6 +57,14 @@ export function ClipView({
   // Follow the pointer continuously instead of snapping a whole row at a time.
   // The transform is compositor-friendly, so the clip stays glued to the cursor.
   const transform = moving ? `translate3d(${dx}px, ${dy}px, 0)` : undefined;
+  const peaks = usePeaks(dir, asset?.kind === 'audio' ? asset.id : undefined);
+  const picture = dir !== undefined && asset !== undefined && asset.kind !== 'audio';
+  const thumb = picture
+    ? `url("api/projects/${encodeURIComponent(dir)}/assets/${encodeURIComponent(asset.id)}/thumb")`
+    : null;
+  const frames = thumb === null ? 0 : Math.max(1, Math.min(MAX_FRAMES, Math.ceil(width / FRAME_WIDTH)));
+  const visible = peaks === null ? null : peaksForClip(peaks, clip, asset?.duration ?? null);
+  const bars = visible === null ? null : waveBars(visible, Math.max(2, width));
   return (
     <div
       className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
@@ -54,6 +85,27 @@ export function ClipView({
         store.getState().select(track.id, clip.id);
       }}
     >
+      {thumb === null ? null : (
+        <span className="clip__frames" aria-hidden="true">
+          {Array.from({ length: frames }, (_, frame) => (
+            <span
+              key={frame}
+              className="clip__frame"
+              style={{
+                backgroundImage: thumb,
+                // Each tile crops a different part of the poster still, so the
+                // strip reads as motion instead of one repeated picture.
+                backgroundPosition: `${(frame * 29 + 11) % 100}% 45%`,
+              }}
+            />
+          ))}
+        </span>
+      )}
+      {bars === null || bars.columns === 0 ? null : (
+        <svg className="clip__wave" viewBox={`0 0 ${bars.columns} 100`} preserveAspectRatio="none" aria-hidden="true">
+          <path d={bars.path} fill="none" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
       <button
         type="button"
         className="clip__handle clip__handle--left"
@@ -66,8 +118,14 @@ export function ClipView({
           {clip.transition.kind.slice(0, 1).toUpperCase()}
         </span>
       ) : null}
-      {box.selected ? <span className="clip__mark" aria-hidden="true"><Icon name="check" size={9} /></span> : null}
+      {flavor === 'caption' ? <span className="clip__badge" aria-hidden="true">Tr</span> : null}
+      {flavor === 'audio' ? (
+        <span className="clip__badge clip__badge--glyph" aria-hidden="true">
+          <Icon name="music" size={9} />
+        </span>
+      ) : null}
       <span className="clip__label">{box.label}</span>
+      {flavor !== 'video' && box.width >= 96 ? <span className="clip__time" aria-hidden="true">{shortDuration(clip.duration)}</span> : null}
       {track.locked ? <span className="clip__lock" aria-hidden="true"><Icon name="lock" size={9} /></span> : null}
       <button
         type="button"
