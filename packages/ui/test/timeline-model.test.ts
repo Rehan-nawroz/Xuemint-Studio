@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitTimelineZoom, snap, timelineLayout } from '../src/timeline/model.js';
+import { TIMELINE_HEADER_WIDTH, fitTimelineZoom, snap, timelineLayout } from '../src/timeline/model.js';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
 const view = { pixelsPerSecond: 100, scrollLeft: 0, width: 800, headerWidth: 120, rowHeight: 56 };
@@ -12,11 +12,18 @@ describe('timelineLayout', () => {
     expect(layout.playheadX).toBe(120);
   });
 
-  it('marks every fifth tick as major', () => {
+  it('marks every fifth second as a major tick', () => {
     const layout = timelineLayout(makeProject(), view);
     expect(layout.ticks[0]).toMatchObject({ at: 0, x: 120, major: true });
-    expect(layout.ticks[1]).toMatchObject({ at: 1, x: 220, major: false });
-    expect(layout.ticks[5]).toMatchObject({ at: 5, x: 620, major: true });
+    expect(layout.ticks[4]).toMatchObject({ at: 1, x: 220, major: false });
+    expect(layout.ticks[20]).toMatchObject({ at: 5, x: 620, major: true });
+  });
+
+  it('labels ticks as often as the zoom leaves room for', () => {
+    expect(timelineLayout(makeProject(), view).ticks[4]).toMatchObject({ at: 1, label: true });
+    const tight = timelineLayout(makeProject(), { ...view, pixelsPerSecond: 20 });
+    expect(tight.ticks[1]).toMatchObject({ at: 1, label: false });
+    expect(tight.ticks[5]).toMatchObject({ at: 5, label: true });
   });
 
   it('moves clips under the scroll offset', () => {
@@ -27,7 +34,7 @@ describe('timelineLayout', () => {
 
 describe('fitTimelineZoom', () => {
   it('fits the whole film in the viewport with a small margin', () => {
-    expect(fitTimelineZoom(10, 920)).toBeCloseTo(0.776);
+    expect(fitTimelineZoom(10, 920)).toBeCloseTo((920 - TIMELINE_HEADER_WIDTH - 24) / 1000, 4);
   });
 
   it('keeps a tiny film readable and clamps the result', () => {
