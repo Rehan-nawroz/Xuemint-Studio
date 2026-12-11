@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEditorStore } from '../src/store/editor.js';
 import { Timeline } from '../src/timeline/Timeline.js';
@@ -136,6 +136,30 @@ describe('Timeline', () => {
     const { client } = renderTimeline();
     await user.click(screen.getByRole('button', { name: /lock/i }));
     expect(client.ops[0]).toEqual({ op: 'track.update', args: { trackId: 'trk_v', locked: true } });
+  });
+
+  it('labels the ruler wherever the ticks leave room', () => {
+    renderTimeline(makeProject());
+    const labels = [...document.querySelectorAll('.ruler__tick[data-label]')].map((tick) => tick.getAttribute('data-label'));
+    expect(labels.slice(0, 3)).toEqual(['0s', '1s', '2s']);
+    expect(document.querySelectorAll('.ruler__tick').length).toBeGreaterThanOrEqual(labels.length);
+  });
+
+  it('seeks to the clicked time at the current zoom', async () => {
+    const { store } = renderTimeline(makeProject());
+    await act(async () => {
+      store.getState().setZoom(0.1);
+    });
+    fireEvent.click(document.querySelector('.ruler')!, { clientX: 250 });
+    expect(store.getState().playhead).toBeCloseTo(25);
+  });
+
+  it('shows the playhead in the header clock', async () => {
+    const { store } = renderTimeline(makeProject());
+    await act(async () => {
+      store.getState().seek(3);
+    });
+    expect(document.querySelector('.timeline__clock-value')).toHaveTextContent('00:00:03:00');
   });
 
   it('marks a clip that carries a transition', () => {
