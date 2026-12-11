@@ -229,7 +229,7 @@
 .project-row__actions { vertical-align: middle; }
 /* The action group lives in a child element: a flex container on the <td>
    itself makes the table row reserve an extra text line of height. */
-.project-row__actions-inner { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.project-row__actions-inner { display: flex; align-items: center; justify-content: flex-end; gap: 18px; }
 
 /* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/light-cobra-86
    MIT License, Copyright (c) vinodjangid07 (Vinod Jangid), vinodjangid07 (Vinod Jangid)
@@ -261,85 +261,40 @@
 .film-delete__icon--top { transform-origin: bottom right; }
 .film-delete:hover .film-delete__icon--top { transition-duration: 0.5s; transform: rotate(160deg); }
 
-/* From Uiverse.io by 20essentials - https://uiverse.io/20essentials/purple-rattlesnake-49
-   MIT License, Copyright (c) 20essentials (Dominic)
-   The 80px square cap at two-thirds scale, widened for a four-letter legend.
-   The offsets below are the original ones multiplied by that scale. */
-.keycap-button {
-  position: relative;
-  display: inline-block;
+/* From Uiverse.io by ZacharyCrespin - https://uiverse.io/ZacharyCrespin/dull-dragonfly-23
+   MIT License, Copyright (c) ZacharyCrespin (Zachary Crespin)
+   The white face and grey stack are recoloured to the studio accent (the logo
+   colour) and its shade, and the nine steps are set closer together so the
+   tail stays inside its row. Hovering flattens the stack. */
+.film-open {
   flex: 0 0 auto;
-  width: 54px;
-  height: 38px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, #282828, #202020);
+  transition: all 0.5s;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 14px;
+  height: 34px;
+  background-color: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  border: none;
+  border-radius: 2px;
   box-shadow:
-    inset -5px 0 5px rgba(0, 0, 0, 0.15),
-    inset 0 -5px 5px rgba(0, 0, 0, 0.25),
-    0 0 0 2px rgba(0, 0, 0, 0.75),
-    4px 7px 10px rgba(0, 0, 0, 0.34);
-  overflow: hidden;
-  transition:
-    transform 0.1s ease-in-out,
-    box-shadow 0.1s ease-in;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
+    1px 1px 0px var(--accent-strong),
+    2px 2px 0px var(--accent-strong),
+    3px 3px 0px var(--accent-strong),
+    4px 4px 0px var(--accent-strong),
+    5px 5px 0px var(--accent-strong),
+    6px 6px 0px var(--accent-strong),
+    7px 7px 0px var(--accent-strong),
+    8px 8px 0px var(--accent-strong),
+    9px 9px 0px var(--accent-strong);
 }
-.keycap-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.keycap-button__letter {
-  position: absolute;
-  left: 8px;
-  top: 7px;
-  color: #e9e9e9;
-  font: 700 9.5px/1 var(--font-sans);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  transition: transform 0.1s ease-in-out;
+.film-open:hover {
+  background-color: var(--accent-strong);
+  color: #fff;
+  box-shadow: none;
 }
-.keycap-button::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 3px;
-  right: 7px;
-  bottom: 7px;
-  background: linear-gradient(90deg, #232323, #4a4a4a);
-  border-radius: 7px;
-  box-shadow:
-    -7px -7px 7px rgba(255, 255, 255, 0.25),
-    7px 4px 7px rgba(0, 0, 0, 0.15);
-  border-left: 1px solid #0004;
-  border-bottom: 1px solid #0004;
-  border-top: 1px solid #0009;
-  transition: all 0.1s ease-in-out;
-}
-.keycap-button:active {
-  transform: translateY(2px);
-  box-shadow:
-    inset -3px 0 3px rgba(0, 0, 0, 0.1),
-    inset 0 -3px 3px rgba(0, 0, 0, 0.15),
-    0 0 0 2px rgba(0, 0, 0, 0.5),
-    3px 4px 7px rgba(0, 0, 0, 0.3);
-}
-.keycap-button:active::before {
-  top: 4px;
-  left: 4px;
-  right: 6px;
-  bottom: 5px;
-  box-shadow:
-    -4px -4px 4px rgba(255, 255, 255, 0.15),
-    4px 2px 4px rgba(0, 0, 0, 0.1);
-}
-.keycap-button:active .keycap-button__letter { transform: translateY(1px); }
-/* The cap is a physical object, so it stays dark on either theme; the soft
-   shadow is lightened where it would otherwise read as dirt on paper. */
-:root[data-theme='light'] .keycap-button {
-  box-shadow:
-    inset -5px 0 5px rgba(0, 0, 0, 0.15),
-    inset 0 -5px 5px rgba(0, 0, 0, 0.25),
-    0 0 0 2px rgba(0, 0, 0, 0.75),
-    4px 7px 10px rgba(18, 6, 11, 0.22);
-}
+.film-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
 .settings {
   flex: 1; width: min(100%, 1120px); margin: 0 auto; overflow: auto;
