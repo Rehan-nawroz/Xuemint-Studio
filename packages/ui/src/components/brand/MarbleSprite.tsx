@@ -633,6 +633,13 @@ const FIT = 0.709
 const DPR_CAP = 2
 /** Most device px drawn across the capsule's diameter, whatever the screen. */
 const CAPSULE_PX = 1600
+/**
+ * Badges and avatars are a few thousand pixels, so they are always drawn at 2x.
+ * The adaptive quality knob exists to protect a full-bleed hero; letting it
+ * soften an 84px orb only made the glass edge look chewed.
+ */
+const SMALL_PX = 176
+const SMALL_RATIO = 2
 
 /* ----------------------------------------------------------- component */
 
@@ -799,6 +806,7 @@ export default function MarbleSprite({
             const diam = FIT * (Math.max(1, p.scale) / 100) * Math.min(cssW, cssH)
             const budget = diam > 0 ? CAPSULE_PX / diam : device
             dpr = Math.max(0.5, Math.min(device, budget) * quality)
+            if (Math.max(cssW, cssH) <= SMALL_PX) dpr = Math.max(dpr, SMALL_RATIO)
             const w = Math.max(1, Math.round(cssW * dpr))
             const h = Math.max(1, Math.round(cssH * dpr))
             if (canvas!.width === w && canvas!.height === h) return false

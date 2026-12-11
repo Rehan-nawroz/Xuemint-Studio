@@ -143,7 +143,7 @@
 .companion__stage:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .companion__halo {
   position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, var(--accent-soft), transparent 68%);
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 70%);
   animation: companion-breathe 5.5s ease-in-out infinite;
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
@@ -157,7 +157,7 @@
   position: relative; z-index: 1;
   box-shadow:
     0 12px 26px -14px rgba(0, 0, 0, 0.75),
-    0 0 0 1px var(--line-strong);
+    0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 .companion__stage:hover .companion__orb { transform: translateY(-1px) scale(1.03); }
@@ -165,7 +165,7 @@
   box-shadow:
     0 12px 26px -14px rgba(0, 0, 0, 0.75),
     0 0 0 1px var(--accent-line),
-    0 0 24px -6px var(--accent-soft);
+    0 0 22px -4px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 .companion__copy { display: grid; min-width: 0; gap: 2px; }
 .companion__eyebrow {
