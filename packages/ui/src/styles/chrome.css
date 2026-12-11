@@ -32,6 +32,30 @@
 .titlebar__spacer { flex: 1; }
 .titlebar__meta { color: var(--faint); font: 11px/1 var(--font-mono); white-space: nowrap; }
 
+/* A released build announces itself here. The pill only exists while there is
+   something to download or a restart to finish, so the bar stays quiet. */
+.titlebar__update {
+  position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--surface-raised); color: var(--text-soft);
+  font-size: 11px; font-weight: 550; white-space: nowrap; cursor: pointer;
+}
+.titlebar__update:hover:not(:disabled) { border-color: var(--accent-line); color: var(--text); }
+.titlebar__update:disabled { cursor: default; }
+.titlebar__update--accent { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.titlebar__update--accent:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink); }
+.titlebar__update--ready { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.titlebar__update--ready:hover:not(:disabled) { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--on-accent); }
+.titlebar__update--danger { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.titlebar__update--muted { color: var(--muted); }
+.titlebar__update-label { position: relative; z-index: 1; }
+.titlebar__update-fill {
+  position: absolute; inset: 0 auto 0 0; z-index: 0;
+  background: var(--accent-soft); transition: width 0.25s ease;
+}
+.titlebar__update--muted .titlebar__update-fill { background: var(--surface-sunken); }
+
 .menubar { display: flex; flex: 0 0 30px; align-items: stretch; padding: 0 6px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
 .menubar__item { position: relative; display: flex; }
 .menubar__button { padding: 0 10px; color: var(--text-soft); font-size: 11.5px; }
@@ -417,6 +441,16 @@
 .settings__empty { display: flex; align-items: center; gap: 8px; padding: 13px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
 .settings__empty svg { flex: 0 0 auto; color: var(--faint); }
 .settings__hint { max-width: 70ch; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+/* Settings → About: the version, the platform, and where updates stand. */
+.about-build { display: grid; margin: 0 0 12px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-sunken); }
+.about-build__row { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.about-build__row:last-child { border-bottom: 0; }
+.about-build__row dt { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; }
+.about-build__row dd { min-width: 0; margin: 0; color: var(--text); font-size: 12px; text-align: right; }
+.about-build__row code { color: var(--text); font: 11.5px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+.about-build__status { max-width: 54ch; color: var(--text-soft); line-height: 1.45; }
+.about-build__note { align-self: center; color: var(--faint); font-size: 11.5px; }
 .settings__switch { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); cursor: pointer; }
 .settings__switch-copy { display: grid; gap: 3px; min-width: 0; }
 .settings__switch-copy strong { color: var(--text); font-size: 12px; font-weight: 500; }
@@ -454,6 +488,8 @@
   .start__note { margin-top: 22px; padding-top: 16px; }
   .recent { overflow: visible; }
   .titlebar__meta { display: none; }
+  .titlebar__update-label { display: none; }
+  .titlebar__update { padding: 0 7px; }
   .settings { width: 100%; }
   .settings__layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .settings__nav { position: static; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 0 4px; }

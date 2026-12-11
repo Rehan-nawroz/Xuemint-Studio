@@ -36,6 +36,26 @@ export type BrowserBridge = {
   onEvent(listener: (snapshot: BrowserSnapshot) => void): () => void;
 };
 
+export type UpdateStatus = 'unsupported' | 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error';
+
+export type UpdateState = {
+  status: UpdateStatus;
+  currentVersion: string;
+  version: string | null;
+  notes: string;
+  percent: number | null;
+  error: string | null;
+  checkedAt: number | null;
+};
+
+export type UpdateBridge = {
+  state(): Promise<UpdateState>;
+  check(): Promise<UpdateState>;
+  download(): Promise<UpdateState>;
+  install(): Promise<UpdateState>;
+  onEvent(listener: (state: UpdateState) => void): () => void;
+};
+
 export type XuemintBridge = {
   reveal(path: string): void | Promise<void>;
   openExternal(url: string): void | Promise<void>;
@@ -43,6 +63,7 @@ export type XuemintBridge = {
   pickFiles?(): Promise<string[]>;
   version?(): Promise<string>;
   setTitleBarTheme?(theme: 'dark' | 'light'): Promise<void>;
+  updates?: UpdateBridge;
   browser?: BrowserBridge;
   platform?: string;
 };

@@ -63,5 +63,5 @@ linux:
 publish:
   provider: github
   owner: Rehan-nawroz
-  repo: xuemint
+  repo: Xuemint-Studio
   releaseType: release

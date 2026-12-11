@@ -1,39 +1,51 @@
 # Releasing Xuemint Studio
 
-The Windows installer is built and published from a version tag. The app checks GitHub Releases for updates and offers the new version from its **Help → Check for updates…** menu.
+Desktop builds update themselves from GitHub Releases. The app checks for a newer
+release shortly after launch and once an hour, and the title bar grows an update
+button as soon as one exists. The same state is shown in **Settings → About** and
+**Help → About**.
 
-## Cut a release
+## Automatic releases
 
-1. Bump the desktop version:
+Push to `main` and the `Auto release` workflow ships the change:
 
-   ```powershell
-   # edit packages/desktop/package.json
-   # 0.1.0 -> 0.1.1 for a fix, 0.2.0 for features
-   ```
+1. It reads the newest `v*` tag and the desktop version, then takes the next patch
+   version (`0.2.0` → `0.2.1`).
+2. It writes that version into `packages/desktop/package.json` **for the build
+   only**; the file is not committed back.
+3. It runs `pnpm typecheck` and `pnpm test`, fetches the pinned FFmpeg bundle, and
+   builds the NSIS installer.
+4. It publishes the installer, blockmap, `latest.yml`, and `SHA256SUMS.txt` to a
+   new GitHub Release, which is what installed apps download.
 
-2. Commit and push the version:
+Notes:
 
-   ```powershell
-   git add packages/desktop/package.json
-   git commit -m "release: v0.1.1"
-   git push origin main
-   ```
+- Only app changes trigger a release. Markdown, `docs/`, and `.github/` edits are
+  ignored by the workflow.
+- Add `[skip release]` to a commit message to push to `main` without publishing.
+- The GitHub repository is public, so installed apps download updates without a
+  token. If it ever becomes private, the updater needs an embedded token and that
+  token is extractable from the app — prefer keeping releases public.
+- Builds are unsigned, so Windows SmartScreen may warn on the first install. Code
+  signing can be added later with `CSC_LINK` and `CSC_KEY_PASSWORD`.
 
-3. Tag the same version and push the tag:
+## Deliberate major or minor releases
 
-   ```powershell
-   git tag v0.1.1
-   git push origin v0.1.1
-   ```
+Patch versions are automatic. For a feature or breaking release, bump the version
+by hand, commit it, and push a matching tag:
 
-The `Release` workflow then:
+```powershell
+# edit packages/desktop/package.json: 0.2.3 -> 0.3.0
+git add packages/desktop/package.json
+git commit -m "release: v0.3.0"
+git push origin main
+git tag v0.3.0
+git push origin v0.3.0
+```
 
-- installs dependencies with the frozen lockfile
-- runs typecheck and the full test suite
-- checks that the tag matches `packages/desktop/package.json`
-- builds the NSIS installer with the bundled FFmpeg
-- publishes the installer, blockmap, and `latest.yml` to GitHub Releases
-- attaches `SHA256SUMS.txt`
+The `Release` workflow then verifies the tag matches the package version, runs the
+tests, and publishes that exact version. The next automatic release continues from
+`v0.3.1`.
 
 ## Publish manually
 
@@ -41,19 +53,27 @@ If the workflow is unavailable, build locally and upload the same files:
 
 ```powershell
 pnpm --filter @xuemint/desktop build:win
-gh release create v0.1.1 `
-  "packages/desktop/release/Xuemint-Studio-Setup-0.1.1-x64.exe" `
-  "packages/desktop/release/Xuemint-Studio-Setup-0.1.1-x64.exe.blockmap" `
+gh release create v0.2.1 `
+  "packages/desktop/release/Xuemint-Studio-Setup-0.2.1-x64.exe" `
+  "packages/desktop/release/Xuemint-Studio-Setup-0.2.1-x64.exe.blockmap" `
   "packages/desktop/release/latest.yml" `
-  --title "Xuemint Studio v0.1.1" `
+  --title "Xuemint Studio v0.2.1" `
   --notes "Release notes" `
   --latest
 ```
 
-`latest.yml` must be attached to the published (non-draft) release, or installed apps will not see the update.
+`latest.yml` must be attached to the published (non-draft) release, or installed
+apps will not see the update.
 
-## Updating users
+## What users see
 
-Installed apps check for updates shortly after launch and every four hours. The updater downloads the new installer in the background, verifies it against the SHA-512 in `latest.yml`, and offers **Restart and install**. User projects live in `Videos/Xuemint` and are not touched by an update.
+- **Title bar** — `Update to v0.2.1` while a release is waiting, a progress pill
+  while it downloads, then `Restart to update`. The restart confirmation is the
+  only dialog; everything else is in the app.
+- **Settings → About** — the running version, the platform, the update status, and
+  a `Check for updates` button.
+- **Help → Check for updates…** — a menu check that still reports "up to date" and
+  connection failures with a native dialog.
 
-The build is currently unsigned, so Windows may show a SmartScreen warning. Code signing can be added later with `CSC_LINK` and `CSC_KEY_PASSWORD` in the release workflow.
+User projects live in `Videos/Xuemint` and are not touched by an update. The
+updater verifies the installer against the SHA-512 in `latest.yml` before it runs.

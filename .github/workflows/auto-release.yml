@@ -1,0 +1,102 @@
+name: Auto release
+
+# Every push to main becomes an update. The workflow bumps the patch version from
+# the newest release tag, builds the Windows installer, and publishes it with
+# latest.yml, which is what the in-app update button reads.
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Add [skip release] to a commit message to push without shipping a build.
+    if: "!contains(github.event.head_commit.message, '[skip release]')"
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Work out the next version
+        id: next
+        shell: pwsh
+        run: |
+          git fetch --tags --force --quiet
+          $current = [version](Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version
+          $latest = $current
+          foreach ($tag in @(git tag --list 'v*')) {
+            $clean = $tag.TrimStart('v')
+            if ($clean -match '^\d+\.\d+\.\d+$') {
+              $parsed = [version]$clean
+              if ($parsed -gt $latest) { $latest = $parsed }
+            }
+          }
+          $next = '{0}.{1}.{2}' -f $latest.Major, $latest.Minor, ($latest.Build + 1)
+          "version=$next" >> $env:GITHUB_OUTPUT
+          "tag=v$next" >> $env:GITHUB_OUTPUT
+          Write-Host "Publishing v$next"
+
+      - name: Set the build version
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          node -e "const fs=require('fs');const p='packages/desktop/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')"
+          Write-Host "Building $((Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version)"
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - name: Fetch the pinned FFmpeg bundle
+        run: pnpm --filter @xuemint/desktop fetch:ffmpeg
+
+      - name: Put FFmpeg on PATH
+        shell: pwsh
+        run: echo "$PWD/packages/desktop/resources/ffmpeg/win32-x64/bin" >> $env:GITHUB_PATH
+
+      - name: Build and publish the Windows installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm --filter @xuemint/desktop publish:win
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version
+          $files = Get-ChildItem "packages/desktop/release/Xuemint-Studio-Setup-$version-x64.exe*" |
+            Where-Object { $_.Name -notlike "*.blockmap" }
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLower()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -Encoding ascii packages/desktop/release/SHA256SUMS.txt
+
+      - name: Attach checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload ${{ steps.next.outputs.tag }} "packages/desktop/release/SHA256SUMS.txt" --clobber

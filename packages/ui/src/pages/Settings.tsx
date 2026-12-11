@@ -11,6 +11,7 @@ import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
 import { hashForRoute, settingsReturnRoute, type Route } from '../app/useHashRoute.js';
 import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
+import { updateActionLabel, updateStatusLine, useUpdates, versionLabel } from '../app/updates.js';
 import { PluginsSettings } from './PluginsSettings.js';
 import { SettingsSection } from './SettingsSection.js';
 
@@ -35,7 +36,7 @@ type SettingsBody = {
   acp: AcpAgent[];
 };
 
-type SectionId = 'appearance' | 'providers' | 'approval' | 'plugins' | 'agents';
+type SectionId = 'appearance' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
 
 const SECTIONS: ReadonlyArray<{ id: SectionId; label: string; icon: IconName }> = [
   { id: 'appearance', label: 'Appearance', icon: 'sun' },
@@ -43,7 +44,18 @@ const SECTIONS: ReadonlyArray<{ id: SectionId; label: string; icon: IconName }> 
   { id: 'approval', label: 'Approval', icon: 'lock' },
   { id: 'plugins', label: 'Plugins', icon: 'puzzle' },
   { id: 'agents', label: 'ACP agents', icon: 'wire' },
+  { id: 'about', label: 'About', icon: 'info' },
 ];
+
+/** Enough to tell a Windows download from a macOS one without a native call. */
+function platformLabel(): string {
+  const platform = typeof window === 'undefined' ? undefined : window.xuemint?.platform;
+  const name = platform === 'darwin' ? 'macOS' : platform === 'linux' ? 'Linux' : platform === 'win32' ? 'Windows' : 'Browser preview';
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (name === 'Browser preview') return name;
+  const arch = /arm64|aarch64/i.test(agent) ? 'arm64' : 'x64';
+  return `${name} · ${arch}`;
+}
 
 function providerInitials(draft: ProviderDraft): string {
   const source = draft.label.trim() === '' ? draft.id.trim() : draft.label.trim();
@@ -67,6 +79,16 @@ export function Settings({ client }: { client: StudioApi }) {
   const [activeSection, setActiveSection] = useState<SectionId>('appearance');
   const [returnRoute] = useState<Route>(settingsReturnRoute);
   const { theme, setTheme } = useTheme();
+  const update = useUpdates();
+  const version = update.state?.currentVersion ?? null;
+  const updateStatus = update.state?.status ?? 'unsupported';
+  const updateBusy = updateStatus === 'checking' || updateStatus === 'downloading';
+
+  function runUpdateAction(): void {
+    if (updateStatus === 'ready') update.install();
+    else if (updateStatus === 'available') update.download();
+    else update.check();
+  }
   const scroller = useRef<HTMLElement>(null);
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
   const [service, setService] = useState('custom');
@@ -500,6 +522,48 @@ export function Settings({ client }: { client: StudioApi }) {
 
                   <div className="settings__group-actions settings__group-actions--start">
                     <Button onClick={() => setAcp((current) => [...current, { name: '', command: '', args: [] }])}><Icon name="plus" size={12} /> Add ACP agent</Button>
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  id="about"
+                  icon="info"
+                  title="About"
+                  description="The build you are running, and how it keeps itself current."
+                  aside={<span className="settings__count">{versionLabel(version)}</span>}
+                >
+                  <dl className="about-build">
+                    <div className="about-build__row">
+                      <dt>Version</dt>
+                      <dd><code>{versionLabel(version)}</code></dd>
+                    </div>
+                    <div className="about-build__row">
+                      <dt>Platform</dt>
+                      <dd>{platformLabel()}</dd>
+                    </div>
+                    <div className="about-build__row">
+                      <dt>Updates</dt>
+                      <dd className="about-build__status">{updateStatusLine(update.state)}</dd>
+                    </div>
+                  </dl>
+
+                  <p className="settings__hint">
+                    Updates are published to GitHub Releases and install when the app restarts. Projects stay in your
+                    Videos folder and are never touched.
+                  </p>
+
+                  <div className="settings__group-actions settings__group-actions--start">
+                    <Button
+                      variant={updateStatus === 'ready' ? 'primary' : undefined}
+                      disabled={!update.supported || updateBusy}
+                      onClick={runUpdateAction}
+                    >
+                      <Icon name={updateStatus === 'ready' ? 'refresh' : 'import'} size={12} />
+                      {updateActionLabel(update.state)}
+                    </Button>
+                    {update.supported ? null : (
+                      <span className="about-build__note">Open the installed app to receive updates.</span>
+                    )}
                   </div>
                 </SettingsSection>
               </>

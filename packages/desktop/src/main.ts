@@ -19,7 +19,7 @@ import { BrowserController } from './browser/controller.js';
 import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
 import { studioRoot, studioUiDir } from './paths.js';
-import { initUpdater } from './updater.js';
+import { initUpdater, checkForUpdatesQuietly, downloadUpdate, installUpdate, updateState } from './updater.js';
 import { clampBounds, readBounds, writeBounds, type Bounds } from './window-state.js';
 
 const BACKGROUND = '#08090a';
@@ -166,6 +166,29 @@ function registerIpc(root: string, origin: string): void {
   ipcMain.handle('xuemint:version', (event) => {
     assertCaller(event);
     return app.getVersion();
+  });
+
+  ipcMain.handle('xuemint:update-state', (event) => {
+    assertCaller(event);
+    return updateState();
+  });
+
+  ipcMain.handle('xuemint:update-check', async (event) => {
+    assertCaller(event);
+    await checkForUpdatesQuietly();
+    return updateState();
+  });
+
+  ipcMain.handle('xuemint:update-download', async (event) => {
+    assertCaller(event);
+    await downloadUpdate();
+    return updateState();
+  });
+
+  ipcMain.handle('xuemint:update-install', async (event) => {
+    assertCaller(event);
+    await installUpdate();
+    return updateState();
   });
 
   ipcMain.handle('xuemint:titlebar-theme', (event, raw: unknown) => {

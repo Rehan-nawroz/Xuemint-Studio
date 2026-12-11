@@ -38,6 +38,30 @@ const browser = {
   },
 };
 
+type UpdateStatus = 'unsupported' | 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error';
+
+type UpdateState = {
+  status: UpdateStatus;
+  currentVersion: string;
+  version: string | null;
+  notes: string;
+  percent: number | null;
+  error: string | null;
+  checkedAt: number | null;
+};
+
+const updates = {
+  state: (): Promise<UpdateState> => ipcRenderer.invoke('xuemint:update-state') as Promise<UpdateState>,
+  check: (): Promise<UpdateState> => ipcRenderer.invoke('xuemint:update-check') as Promise<UpdateState>,
+  download: (): Promise<UpdateState> => ipcRenderer.invoke('xuemint:update-download') as Promise<UpdateState>,
+  install: (): Promise<UpdateState> => ipcRenderer.invoke('xuemint:update-install') as Promise<UpdateState>,
+  onEvent: (listener: (state: UpdateState) => void): (() => void) => {
+    const wrapped = (_event: IpcRendererEvent, state: UpdateState): void => listener(state);
+    ipcRenderer.on('xuemint:update-event', wrapped);
+    return () => ipcRenderer.removeListener('xuemint:update-event', wrapped);
+  },
+};
+
 const bridge = {
   reveal: (path: string): Promise<void> => ipcRenderer.invoke('xuemint:reveal', path) as Promise<void>,
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('xuemint:open-external', url) as Promise<void>,
@@ -45,6 +69,7 @@ const bridge = {
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('xuemint:pick-files') as Promise<string[]>,
   version: (): Promise<string> => ipcRenderer.invoke('xuemint:version') as Promise<string>,
   setTitleBarTheme: (theme: 'dark' | 'light'): Promise<void> => ipcRenderer.invoke('xuemint:titlebar-theme', theme) as Promise<void>,
+  updates,
   browser,
   platform: process.platform,
 };

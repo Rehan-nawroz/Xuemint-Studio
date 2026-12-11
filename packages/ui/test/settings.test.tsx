@@ -94,4 +94,12 @@ describe('Settings', () => {
     const saved = fake.calls.find((entry) => entry.path === 'api/settings');
     expect(saved?.body).toMatchObject({ approveDestructive: true, acp: [{ name: 'Mira', command: '', args: [] }] });
   });
+
+  it('shows the running build in About and explains that the preview cannot update', async () => {
+    const fake = fakeClient();
+    render(<Settings client={fake.client} />);
+    expect((await screen.findAllByText('Development build')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /check for updates/i })).toBeDisabled();
+    expect(screen.getByText(/open the installed app to receive updates/i)).toBeInTheDocument();
+  });
 });

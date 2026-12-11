@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { BrandOrb } from './brand/BrandOrb.js';
 import { Icon } from './Icon.js';
+import { useUpdates, versionLabel } from '../app/updates.js';
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Space', 'Play or pause'],
@@ -24,6 +25,7 @@ const SHORTCUTS: Array<[string, string]> = [
 ];
 
 export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onClose: () => void }) {
+  const version = useUpdates().state?.currentVersion ?? null;
   useEffect(() => {
     const escape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose();
@@ -55,6 +57,7 @@ export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onC
           <div className="about">
             <BrandOrb size={44} />
             <p>A quiet, local editing room for films, cuts and captions. Everything stays on this machine.</p>
+            <p className="about__version">Version {versionLabel(version)}</p>
             <p className="about__note">Technical preview · revision-safe · no cloud upload.</p>
           </div>
         )}

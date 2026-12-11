@@ -1,6 +1,7 @@
 import { Icon } from '../components/Icon.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BrandOrb } from '../components/brand/BrandOrb.js';
+import { UpdatePill } from './UpdatePill.js';
 
 export function StudioTitleBar({
   context,
@@ -24,6 +25,7 @@ export function StudioTitleBar({
       {badge === undefined ? null : <span className="badge">{badge}</span>}
       <span className="titlebar__spacer" />
       {meta === undefined ? null : <span className="titlebar__meta">{meta}</span>}
+      <UpdatePill />
       <ThemeToggle />
       <a
         className="icon-button"
