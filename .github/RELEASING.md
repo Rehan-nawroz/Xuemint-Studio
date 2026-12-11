@@ -18,6 +18,10 @@ Push to `main` and the `Auto release` workflow ships the change:
 4. It publishes the installer, blockmap, `latest.yml`, and `SHA256SUMS.txt` to a
    new GitHub Release, which is what installed apps download.
 
+The build itself runs `electron-builder --publish never`; the workflow then creates the
+release once with `gh release create --latest`. electron-builder's own GitHub publisher
+races itself and creates two releases for the same tag, so it is not used in CI.
+
 Notes:
 
 - The test suite encodes scratch clips with `libx264`, so the workflow installs a
@@ -51,10 +55,10 @@ The `Release` workflow then verifies the tag matches the package version, runs t
 tests, and publishes that exact version. The next automatic release continues from
 `v0.3.1`.
 
-Both workflows replace the body of the new GitHub release with
-`.github/releases/<tag>.md` when that file exists, so the release page reads as a real
-changelog instead of the builder's placeholder. Write the notes with the version, then
-ship them with the tag. `docs/` is ignored by git, so the notes live under `.github/`.
+Both workflows read `.github/releases/<tag>.md` when it exists and pass it to
+`gh release create --notes-file`, so the release page reads as a real changelog. Write
+the notes with the version, then ship them with the tag. `docs/` is ignored by git, so
+the notes live under `.github/`.
 
 ## Publish manually
 

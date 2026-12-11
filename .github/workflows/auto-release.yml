@@ -84,10 +84,8 @@ jobs:
         shell: pwsh
         run: echo "$PWD/packages/desktop/resources/ffmpeg/win32-x64/bin" >> $env:GITHUB_PATH
 
-      - name: Build and publish the Windows installer
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm --filter @xuemint/desktop publish:win
+      - name: Build the Windows installer
+        run: pnpm --filter @xuemint/desktop build:win
 
       - name: Write checksums
         shell: pwsh
@@ -101,22 +99,34 @@ jobs:
           }
           $lines | Set-Content -Encoding ascii packages/desktop/release/SHA256SUMS.txt
 
-      - name: Attach checksums
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ steps.next.outputs.tag }} "packages/desktop/release/SHA256SUMS.txt" --clobber
-
-      # The body of the GitHub release is the release notes the app links to.
-      # A tagged notes file wins; without one the builder's body stays.
-      - name: Apply the release notes
+      # electron-builder's publisher creates the release twice for one tag, so the
+      # build runs without it and the release is created here, once. Its body is the
+      # tagged notes file when one exists.
+      - name: Publish the GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.next.outputs.tag }}
+          VERSION: ${{ steps.next.outputs.version }}
         run: |
+          $assets = @(
+            "packages/desktop/release/Xuemint-Studio-Setup-$env:VERSION-x64.exe",
+            "packages/desktop/release/Xuemint-Studio-Setup-$env:VERSION-x64.exe.blockmap",
+            "packages/desktop/release/latest.yml",
+            "packages/desktop/release/SHA256SUMS.txt"
+          )
+          $title = "Xuemint Studio $env:TAG"
           $notes = ".github/releases/$env:TAG.md"
-          if (Test-Path $notes) {
-            gh release edit $env:TAG --title "Xuemint Studio $env:TAG" --notes-file $notes
+          gh release view $env:TAG --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @assets --clobber
+            if (Test-Path $notes) {
+              gh release edit $env:TAG --title $title --notes-file $notes --latest
+            } else {
+              gh release edit $env:TAG --title $title --latest
+            }
+          } elseif (Test-Path $notes) {
+            gh release create $env:TAG @assets --title $title --notes-file $notes --latest
           } else {
-            Write-Host "No notes file at $notes; keeping the generated body."
+            gh release create $env:TAG @assets --title $title --generate-notes --latest
           }
