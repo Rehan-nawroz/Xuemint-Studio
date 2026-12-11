@@ -92,15 +92,46 @@ describe('project home', () => {
     expect(screen.getByText('Demo')).toBeInTheDocument();
   });
 
-  it('asks for the project name before deleting it', async () => {
+  it('confirms with a yes/no dialog before deleting a project', async () => {
     const user = userEvent.setup();
     const remove = vi.fn(async () => undefined);
     render(<Home client={fakeClient({ projects: [summary()], del: remove })} />);
     await screen.findByText('Trip');
     await user.click(screen.getByRole('button', { name: /delete trip/i }));
+
     const dialog = screen.getByRole('dialog', { name: /delete project/i });
-    await user.type(within(dialog).getByLabelText(/to confirm/i), 'Trip');
+    expect(dialog).toHaveTextContent(/are you sure you want to delete/i);
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^cancel$/i })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: /^delete$/i })).toBeEnabled();
+
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
     expect(remove).toHaveBeenCalledWith('api/projects/trip');
+  });
+
+  it('closes the delete dialog without deleting on cancel', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn(async () => undefined);
+    render(<Home client={fakeClient({ projects: [summary()], del: remove })} />);
+    await screen.findByText('Trip');
+    await user.click(screen.getByRole('button', { name: /delete trip/i }));
+
+    await user.click(within(screen.getByRole('dialog', { name: /delete project/i })).getByRole('button', { name: /^cancel$/i }));
+
+    expect(screen.queryByRole('dialog', { name: /delete project/i })).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('closes the delete dialog on Escape', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn(async () => undefined);
+    render(<Home client={fakeClient({ projects: [summary()], del: remove })} />);
+    await screen.findByText('Trip');
+    await user.click(screen.getByRole('button', { name: /delete trip/i }));
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: /delete project/i })).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
   });
 });

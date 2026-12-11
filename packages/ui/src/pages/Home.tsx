@@ -347,19 +347,30 @@ function DeleteDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onCancel();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [onCancel]);
+
   return (
-    <div className="scrim">
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="Delete project">
+    <div className="scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
+      <div
+        className="dialog dialog--confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delete project"
+        aria-describedby="delete-confirm-copy"
+      >
         <h2 className="dialog__title">Delete “{project.name}”?</h2>
-        <p className="dialog__hint">The film moves to the Studio trash; nothing is erased.</p>
-        <label className="field" htmlFor="confirm-name">
-          <span>Type {project.name} to confirm</span>
-          <input id="confirm-name" value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus />
-        </label>
+        <p className="dialog__hint" id="delete-confirm-copy">
+          Are you sure you want to delete this film? It moves to the Studio trash, and nothing is erased.
+        </p>
         <div className="dialog__actions">
           <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="danger" disabled={typed !== project.name} onClick={onConfirm}>
+          <Button variant="danger" onClick={onConfirm} autoFocus>
             Delete
           </Button>
         </div>

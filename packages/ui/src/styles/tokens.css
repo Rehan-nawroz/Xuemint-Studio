@@ -189,6 +189,8 @@ input[type='file'] { color: var(--muted); }
   background: var(--surface); box-shadow: var(--shadow);
 }
 .dialog--help { width: min(540px, 100%); }
+/* A yes/no question needs less room than a form. */
+.dialog--confirm { width: min(380px, 100%); }
 .dialog__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dialog__title { font-size: 17px; letter-spacing: -0.015em; }
 .dialog__hint { color: var(--muted); font-size: 12px; line-height: 1.55; }
