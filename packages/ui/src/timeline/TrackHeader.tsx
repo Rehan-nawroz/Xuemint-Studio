@@ -3,6 +3,9 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Icon, type IconName } from '../components/Icon.js';
 
+const KIND_NAME: Record<Track['kind'], string> = { video: 'Video', audio: 'Audio', caption: 'Text' };
+const KIND_ICON: Record<Track['kind'], IconName> = { video: 'film', audio: 'music', caption: 'captions' };
+
 export function TrackHeader({
   track,
   index,
@@ -16,7 +19,7 @@ export function TrackHeader({
   height?: number;
   onMenu?: (x: number, y: number) => void;
 }) {
-  const kind = track.kind[0]!.toUpperCase() + track.kind.slice(1);
+  const kind = KIND_NAME[track.kind];
   const label = track.name === '' ? `${kind} ${index + 1}` : track.name;
   const update = (field: 'locked' | 'hidden' | 'muted'): void => {
     void store.getState().apply([{ op: 'track.update', args: { trackId: track.id, [field]: !track[field] } }]);
@@ -29,8 +32,11 @@ export function TrackHeader({
   const buttons: Array<{ field: 'locked' | 'hidden' | 'muted'; icon: IconName; name: string }> = [
     { field: 'locked', icon: track.locked ? 'lock' : 'unlock', name: `Lock ${label}` },
     { field: 'hidden', icon: track.hidden ? 'eyeOff' : 'eye', name: `Hide ${label}` },
-    { field: 'muted', icon: track.muted ? 'volumeOff' : 'volume', name: `Mute ${label}` },
   ];
+  // A caption track carries no sound, so muting it would be a dead control.
+  if (track.kind !== 'caption') {
+    buttons.push({ field: 'muted', icon: track.muted ? 'volumeOff' : 'volume', name: `Mute ${label}` });
+  }
   return (
     <div
       className={`track-header${track.locked ? ' track-header--locked' : ''}`}
@@ -38,13 +44,13 @@ export function TrackHeader({
       style={{ height }}
       onContextMenu={(event) => openMenu(event)}
     >
-      <span className={`track-header__kind track-header__kind--${track.kind}`} aria-hidden="true">
-        {track.kind.slice(0, 1).toUpperCase()}
-      </span>
       <span className="track-header__name" title={label}>
         {label}
       </span>
-      <div className="track-header__buttons">
+      <div className="track-header__icons">
+        <span className={`track-header__kind track-header__kind--${track.kind}`} aria-hidden="true">
+          <Icon name={KIND_ICON[track.kind]} size={13} />
+        </span>
         {buttons.map((button) => (
           <button
             key={button.field}
@@ -55,7 +61,7 @@ export function TrackHeader({
             aria-pressed={track[button.field]}
             onClick={() => update(button.field)}
           >
-            <Icon name={button.icon} size={12} />
+            <Icon name={button.icon} size={13} />
           </button>
         ))}
         <button
