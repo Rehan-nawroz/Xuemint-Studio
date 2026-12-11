@@ -95,20 +95,22 @@ try {
   if (actualArchive !== lock.archiveSha256) {
     throw new Error(`Archive has ${actualArchive}, expected ${lock.archiveSha256}.`);
   }
-  const archivePath = join(work, 'bundle');
+  const archiveName = lock.url.endsWith('.zip') ? 'bundle.zip' : 'bundle';
+  const archivePath = join(work, archiveName);
   await writeFile(archivePath, archive);
   const extract = join(work, 'extract');
   await mkdir(extract, { recursive: true });
   /* bsdtar on Windows treats an absolute `C:\...` argument as a remote host. */
   if (lock.url.endsWith('.zip')) {
     try {
-      execFileSync('unzip', ['-oq', 'bundle', '-d', 'extract'], { cwd: work, stdio: 'inherit' });
+      execFileSync('unzip', ['-oq', archiveName, '-d', 'extract'], { cwd: work, stdio: 'inherit' });
     } catch {
       if (platform !== 'win32') throw new Error('zip extraction needs unzip on PATH.');
-      execFileSync('powershell.exe', ['-NoProfile', '-Command', "Expand-Archive -LiteralPath bundle -DestinationPath extract -Force"], { cwd: work, stdio: 'inherit' });
+      /* Expand-Archive reads the extension, so the archive must keep its .zip name. */
+      execFileSync('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${archiveName}' -DestinationPath 'extract' -Force`], { cwd: work, stdio: 'inherit' });
     }
   } else {
-    execFileSync('tar', ['-xf', 'bundle', '-C', 'extract'], { cwd: work, stdio: 'inherit' });
+    execFileSync('tar', ['-xf', archiveName, '-C', 'extract'], { cwd: work, stdio: 'inherit' });
   }
   const files = await walk(extract);
   const found = [];
