@@ -9,9 +9,9 @@
 Type a sentence. Watch the timeline build itself. Stay the director.</p>
 
 <p align="center">
-  <a href="https://github.com/Rehan-nawroz/xuemint/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/xuemint?label=download&color=D6336C" alt="Download the latest release" /></a>
+  <a href="https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/Xuemint-Studio?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
-  <img src="https://img.shields.io/badge/tests-854_passing-brightgreen" alt="Tests: 854 passing" />
+  <img src="https://img.shields.io/badge/tests-906_passing-brightgreen" alt="Tests: 906 passing" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9" />
@@ -73,7 +73,7 @@ That is our answer to *Agents of Change*: take something slow, manual, and expen
 
 ### The agent edits, live
 
-One prompt in the chat panel; the agent lays the clips on the beat, grades every shot, adds motion, places the title card, and reports what it did. The timeline below is the result of that single turn.
+One prompt in the chat panel; the agent lays the five shots on the beat, grades them cool, places the title card, lifts a lower third over the larches, and trims the music bed to picture. The timeline below is the result of that single turn.
 
 ![The Xuemint Editor agent completing an edit in the chat panel](assets/screenshots/chat-agent.png)
 
@@ -211,7 +211,7 @@ public/      Preview media and brand identity sources
 
 ### Install the Windows build
 
-Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/xuemint/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
+Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
 
 Windows may show a SmartScreen warning because the current build is not code-signed yet. Choose **More info → Run anyway** if you trust the download.
 
@@ -250,7 +250,7 @@ The renderer builds an FFmpeg filtergraph from the project document — trims, s
 
 ## Quality and testing
 
-The whole suite runs green: **854 tests across 133 files** (unit, component, server, MCP, render, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
+The whole suite runs green: **906 tests across 141 files** (unit, component, server, MCP, render, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
 
 ```bash
 pnpm typecheck      # types across the workspace
