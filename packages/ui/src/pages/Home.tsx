@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { BrandOrb } from '../components/brand/BrandOrb.js';
-import { Button } from '../components/Button.js';
+import { DeleteConfirmCard } from '../components/DeleteConfirmCard.js';
 import { GithubButton } from '../components/GithubButton.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
@@ -326,8 +326,8 @@ export function Home({ client }: { client: StudioApi }) {
       />
 
       {pendingDelete !== null ? (
-        <DeleteDialog
-          project={pendingDelete}
+        <DeleteConfirmCard
+          name={pendingDelete.name}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => void remove(pendingDelete)}
         />
@@ -338,43 +338,3 @@ export function Home({ client }: { client: StudioApi }) {
   );
 }
 
-function DeleteDialog({
-  project,
-  onCancel,
-  onConfirm,
-}: {
-  project: ProjectSummary;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  useEffect(() => {
-    const escape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onCancel();
-    };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [onCancel]);
-
-  return (
-    <div className="scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
-      <div
-        className="dialog dialog--confirm"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Delete project"
-        aria-describedby="delete-confirm-copy"
-      >
-        <h2 className="dialog__title">Delete “{project.name}”?</h2>
-        <p className="dialog__hint" id="delete-confirm-copy">
-          Are you sure you want to delete this film? It moves to the Studio trash, and nothing is erased.
-        </p>
-        <div className="dialog__actions">
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="danger" onClick={onConfirm} autoFocus>
-            Delete
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}

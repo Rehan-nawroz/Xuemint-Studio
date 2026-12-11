@@ -33,6 +33,11 @@
   --clip-caption: #82612f;
   --clip-caption-line: #b38a4b;
   --clip-text: #ffffff;
+  --lane: #0a0b0d;
+  --lane-alt: #0e0f12;
+  --lane-hover: #14161a;
+  --lane-line: #1d2025;
+  --lane-head: #101114;
   --scroll: #34373b;
   --shadow: 0 16px 44px rgba(0, 0, 0, 0.6);
   --radius: 6px;
@@ -74,6 +79,11 @@
   --clip-caption: #8a6430;
   --clip-caption-line: #6a4d26;
   --clip-text: #ffffff;
+  --lane: #f4f3ef;
+  --lane-alt: #edebe6;
+  --lane-hover: #e7e4de;
+  --lane-line: #dcdad4;
+  --lane-head: #faf9f6;
   --scroll: #c3c2bd;
   --shadow: 0 16px 44px rgba(35, 33, 30, 0.16);
 }
@@ -189,8 +199,6 @@ input[type='file'] { color: var(--muted); }
   background: var(--surface); box-shadow: var(--shadow);
 }
 .dialog--help { width: min(540px, 100%); }
-/* A yes/no question needs less room than a form. */
-.dialog--confirm { width: min(380px, 100%); }
 .dialog__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dialog__title { font-size: 17px; letter-spacing: -0.015em; }
 .dialog__hint { color: var(--muted); font-size: 12px; line-height: 1.55; }
