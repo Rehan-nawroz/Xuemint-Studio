@@ -40,12 +40,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Fetch the pinned FFmpeg bundle
-        run: pnpm --filter @xuemint/desktop fetch:ffmpeg
-
-      - name: Put FFmpeg on PATH
-        shell: pwsh
-        run: echo "$PWD/packages/desktop/resources/ffmpeg/win32-x64/bin" >> $env:GITHUB_PATH
+      # The packaged FFmpeg is LGPL (h264_mf / libopenh264). Test fixtures encode
+      # scratch clips with libx264, so the suite needs a GPL build of its own.
+      - name: Install FFmpeg for the test suite
+        run: choco install ffmpeg --yes --no-progress
 
       - run: pnpm typecheck
 
@@ -59,6 +57,13 @@ jobs:
           if ($tag -ne $version) {
             throw "Tag $tag does not match packages/desktop/package.json version $version."
           }
+
+      - name: Fetch the pinned FFmpeg bundle
+        run: pnpm --filter @xuemint/desktop fetch:ffmpeg
+
+      - name: Put FFmpeg on PATH
+        shell: pwsh
+        run: echo "$PWD/packages/desktop/resources/ffmpeg/win32-x64/bin" >> $env:GITHUB_PATH
 
       - name: Build and publish the Windows installer
         env:
@@ -81,3 +86,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload $env:RELEASE_TAG "packages/desktop/release/SHA256SUMS.txt" --clobber
+
+      - name: Apply the release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = ".github/releases/$env:RELEASE_TAG.md"
+          if (Test-Path $notes) {
+            gh release edit $env:RELEASE_TAG --title "Xuemint Studio $env:RELEASE_TAG" --notes-file $notes
+          } else {
+            Write-Host "No notes file at $notes; keeping the generated body."
+          }

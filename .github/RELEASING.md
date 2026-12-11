@@ -20,6 +20,10 @@ Push to `main` and the `Auto release` workflow ships the change:
 
 Notes:
 
+- The test suite encodes scratch clips with `libx264`, so the workflow installs a
+  GPL FFmpeg on the runner before `pnpm test`. The FFmpeg that ships inside the app is
+  the pinned LGPL bundle (`h264_mf` / `libopenh264`) and is fetched after the tests,
+  next to the build.
 - Only app changes trigger a release. Markdown, `docs/`, and `.github/` edits are
   ignored by the workflow.
 - Add `[skip release]` to a commit message to push to `main` without publishing.
@@ -46,6 +50,11 @@ git push origin v0.3.0
 The `Release` workflow then verifies the tag matches the package version, runs the
 tests, and publishes that exact version. The next automatic release continues from
 `v0.3.1`.
+
+Both workflows replace the body of the new GitHub release with
+`.github/releases/<tag>.md` when that file exists, so the release page reads as a real
+changelog instead of the builder's placeholder. Write the notes with the version, then
+ship them with the tag. `docs/` is ignored by git, so the notes live under `.github/`.
 
 ## Publish manually
 

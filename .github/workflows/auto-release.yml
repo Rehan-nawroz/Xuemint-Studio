@@ -68,6 +68,11 @@ jobs:
           node -e "const fs=require('fs');const p='packages/desktop/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')"
           Write-Host "Building $((Get-Content packages/desktop/package.json -Raw | ConvertFrom-Json).version)"
 
+      # The packaged FFmpeg is LGPL (h264_mf / libopenh264). Test fixtures encode
+      # scratch clips with libx264, so the suite needs a GPL build of its own.
+      - name: Install FFmpeg for the test suite
+        run: choco install ffmpeg --yes --no-progress
+
       - run: pnpm typecheck
 
       - run: pnpm test
@@ -100,3 +105,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload ${{ steps.next.outputs.tag }} "packages/desktop/release/SHA256SUMS.txt" --clobber
+
+      # The body of the GitHub release is the release notes the app links to.
+      # A tagged notes file wins; without one the builder's body stays.
+      - name: Apply the release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          $notes = ".github/releases/$env:TAG.md"
+          if (Test-Path $notes) {
+            gh release edit $env:TAG --title "Xuemint Studio $env:TAG" --notes-file $notes
+          } else {
+            Write-Host "No notes file at $notes; keeping the generated body."
+          }
