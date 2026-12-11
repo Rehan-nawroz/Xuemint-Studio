@@ -767,6 +767,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   <ConflictBanner store={store} />
                   <TimelineDock
                     store={store}
+                    dir={dir}
                     onSplit={split}
                     onDelete={remove}
                     onUndo={() => void store.getState().undo()}
