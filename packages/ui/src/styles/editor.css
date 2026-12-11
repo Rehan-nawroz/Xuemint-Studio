@@ -410,7 +410,11 @@
 .timeline-head__zoom { display: flex; align-items: center; gap: 1px; margin-left: auto; }
 .timeline-head__zoom .icon-button { width: 24px; height: 24px; }
 .timeline-head__zoom span { min-width: 34px; color: var(--muted); font: 10px/1 var(--font-mono); text-align: center; }
-.timeline { position: relative; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--lane); scrollbar-width: thin; scrollbar-color: var(--line-strong) var(--surface-sunken); }
+/* The dock draws its own draggable horizontal bar, so the native one is
+   zeroed out here. Leaving scrollbar-width at auto keeps the ::-webkit rules
+   in charge; setting it to thin would hand both axes back to the platform and
+   bring a second bar back. */
+.timeline { position: relative; flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--lane); scrollbar-width: auto; scrollbar-color: auto; }
 .timeline::-webkit-scrollbar { width: 10px; height: 0; }
 .timeline::-webkit-scrollbar-track { border-left: 1px solid var(--line); background: var(--surface-sunken); }
 .timeline::-webkit-scrollbar-thumb { border: 2px solid var(--surface-sunken); background: var(--line-strong); }
