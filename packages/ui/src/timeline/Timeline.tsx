@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useState, useEffect, useRef, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { Asset, Clip, Track } from '@xuemint/schema';
@@ -6,6 +6,7 @@ import type { EditorState } from '../store/editor.js';
 import { TIMELINE_BASE_PPS, TIMELINE_HEADER_WIDTH, timelineLayout } from './model.js';
 import { draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';
 import { trackKindForAsset } from '../media/media-fit.js';
+import { formatTimecode } from '../preview/timecode.js';
 import { useClipDrag } from './useClipDrag.js';
 import { ClipView } from './ClipView.js';
 import { TrackHeader } from './TrackHeader.js';
@@ -17,12 +18,14 @@ const BASE_PPS = TIMELINE_BASE_PPS;
 
 export function Timeline({
   store,
+  dir,
   trackHeight = DEFAULT_ROW_HEIGHT,
   onTrackMenu,
   onEmptyMenu,
   onAssetDrop,
 }: {
   store: StoreApi<EditorState>;
+  dir?: string;
   trackHeight?: number;
   onTrackMenu?: (trackId: string, x: number, y: number) => void;
   onEmptyMenu?: (x: number, y: number) => void;
@@ -87,14 +90,24 @@ export function Timeline({
   if (project === null) return null;
   const layout = timelineLayout(project, view);
   const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
+  const assets = new Map(project.assets.map((asset) => [asset.id, asset] as const));
   const moving = drag.drag?.mode === 'move' ? drag.drag : null;
 
   return (
     <>
-      <div className="timeline" id="timeline" role="region" aria-label="Timeline" ref={scroller}>
+      <div className="timeline" id="timeline" role="region" aria-label="Timeline" ref={scroller} style={{ '--timeline-header': `${HEADER_WIDTH}px` } as CSSProperties}>
         <div className="timeline__content" style={{ width: layout.contentWidth }}>
-          <Ruler layout={layout} headerWidth={HEADER_WIDTH} onSeek={seek} />
-          <div className="timeline__body" ref={body} style={{ height: project.tracks.length * trackHeight }}>
+          <div className="timeline__top">
+            <div className="timeline__clock">
+              <span className="timeline__clock-value">{formatTimecode(playhead, project.fps)}</span>
+            </div>
+            <Ruler layout={layout} headerWidth={HEADER_WIDTH} onSeek={seek} />
+          </div>
+          <div
+            className="timeline__body"
+            ref={body}
+            style={{ height: project.tracks.length * trackHeight }}
+          >
             {project.tracks.map((track, index) => {
               const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
               return (
@@ -153,6 +166,8 @@ export function Timeline({
                       clip={clip}
                       track={track}
                       store={store}
+                      dir={dir}
+                      asset={clip.assetId === null ? undefined : assets.get(clip.assetId)}
                       drag={drag.drag}
                       down={drag.down}
                       move={drag.move}
