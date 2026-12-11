@@ -7,7 +7,6 @@ import { clipFor } from '../app/useShortcuts.js';
 import { Icon } from '../components/Icon.js';
 import { FlyoutMenu, type MenuPoint } from '../components/FlyoutMenu.js';
 import type { MenuItem } from '../app/menu.js';
-import { formatTimecode } from '../preview/timecode.js';
 import { fitTimelineZoom } from './model.js';
 import { Timeline } from './Timeline.js';
 import { TrackManagerDialog } from './TrackManagerDialog.js';
@@ -17,6 +16,7 @@ const HEIGHTS: Record<TrackHeight, number> = { compact: 40, standard: 56, tall: 
 
 export function TimelineDock({
   store,
+  dir,
   onSplit,
   onDelete,
   onUndo,
@@ -27,6 +27,7 @@ export function TimelineDock({
   onNudge,
 }: {
   store: StoreApi<EditorState>;
+  dir?: string;
   onSplit?: () => void;
   onDelete?: () => void;
   onUndo?: () => void;
@@ -179,7 +180,6 @@ export function TimelineDock({
             <Icon name="music" size={13} />
           </button>
         </div>
-        <span className="timeline-head__time" title="Timeline duration">{formatTimecode(duration, project.fps)}</span>
         <div className="timeline-head__zoom" aria-label="Timeline zoom">
           <button type="button" className="icon-button" aria-label="Fit timeline" title="Fit timeline" onClick={() => {
             const width = document.querySelector<HTMLElement>('#timeline')?.clientWidth ?? window.innerWidth;
@@ -198,6 +198,7 @@ export function TimelineDock({
       </header>
       <Timeline
         store={store}
+        dir={dir}
         trackHeight={HEIGHTS[height]}
         onTrackMenu={(trackId, x, y) => openAt(x, y, trackId)}
         onEmptyMenu={(x, y) => openAt(x, y)}
