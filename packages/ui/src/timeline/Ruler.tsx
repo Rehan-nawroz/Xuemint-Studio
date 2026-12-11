@@ -13,10 +13,9 @@ export function Ruler({
     <div
       className="ruler"
       role="presentation"
-      style={{ marginLeft: headerWidth, width: layout.contentWidth - headerWidth }}
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
-        onSeek((event.clientX - rect.left) / (layout.ticks[1]?.x !== undefined ? layout.ticks[1].x - layout.ticks[0]!.x : 100));
+        onSeek(Math.max(0, (event.clientX - rect.left) / layout.pixelsPerSecond));
       }}
     >
       <span className="ruler__playhead" style={{ left: layout.playheadX - headerWidth }} aria-hidden="true" />
@@ -25,9 +24,8 @@ export function Ruler({
           key={tick.at}
           className={tick.major ? 'ruler__tick ruler__tick--major' : 'ruler__tick'}
           style={{ left: tick.x - headerWidth }}
-        >
-          {tick.major ? `${tick.at}s` : ''}
-        </span>
+          data-label={tick.label ? `${tick.at}s` : undefined}
+        />
       ))}
     </div>
   );
