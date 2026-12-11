@@ -1,6 +1,6 @@
 import { durationOf, type Project } from '@xuemint/schema';
 
-export const TIMELINE_HEADER_WIDTH = 120;
+export const TIMELINE_HEADER_WIDTH = 176;
 export const TIMELINE_BASE_PPS = 100;
 
 export type TimelineView = {
@@ -26,10 +26,24 @@ export type TrackRow = { trackId: string; top: number; height: number; clips: Cl
 
 export type TimelineLayout = {
   rows: TrackRow[];
-  ticks: Array<{ at: number; x: number; major: boolean }>;
+  ticks: Array<{ at: number; x: number; major: boolean; label: boolean }>;
   playheadX: number;
   contentWidth: number;
+  pixelsPerSecond: number;
 };
+
+/** Ticks and labels need room, so both their spacings follow the zoom. */
+const TICK_ROOM = 16;
+const LABEL_ROOM = 58;
+const TICK_STEPS = [0.25, 0.5, 1, 5, 10, 30, 60, 120, 300, 600];
+const LABEL_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+
+function stepFor(steps: number[], room: number, pixelsPerSecond: number): number {
+  for (const step of steps) {
+    if (step * pixelsPerSecond >= room) return step;
+  }
+  return steps[steps.length - 1]!;
+}
 
 function labelOf(project: Project, clipId: string, text: string | null, assetId: string | null): string {
   if (text !== null) return text;
@@ -54,12 +68,17 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   }));
 
   const visibleSeconds = Math.max(duration, (view.width - view.headerWidth + view.scrollLeft) / view.pixelsPerSecond);
+  const tickStep = stepFor(TICK_STEPS, TICK_ROOM, view.pixelsPerSecond);
+  const every =
+    LABEL_STEPS.find((step) => step % tickStep === 0 && step * view.pixelsPerSecond >= LABEL_ROOM) ??
+    Math.ceil(LABEL_ROOM / view.pixelsPerSecond / tickStep) * tickStep;
   const ticks: TimelineLayout['ticks'] = [];
-  for (let at = 0; at <= Math.ceil(visibleSeconds); at += 1) {
+  for (let at = 0; at <= Math.ceil(visibleSeconds); at += tickStep) {
     ticks.push({
       at,
       x: view.headerWidth + at * view.pixelsPerSecond - view.scrollLeft,
       major: at % 5 === 0,
+      label: at % every === 0,
     });
   }
 
@@ -68,6 +87,7 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
     ticks,
     playheadX: view.headerWidth + (view.playhead ?? 0) * view.pixelsPerSecond - view.scrollLeft,
     contentWidth: Math.max(view.width, view.headerWidth + duration * view.pixelsPerSecond + 80),
+    pixelsPerSecond: view.pixelsPerSecond,
   };
 }
 
