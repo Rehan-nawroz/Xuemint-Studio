@@ -1,4 +1,4 @@
-name: Auto release
+﻿name: Auto release
 
 # Every push to main becomes an update. The workflow bumps the patch version from
 # the newest release tag, builds the Windows installer, and publishes it with
@@ -77,7 +77,7 @@ jobs:
 
       - run: pnpm test
 
-      - name: Fetch the pinned FFmpeg bundle
+      - name: Fetch the locked FFmpeg bundle
         run: pnpm --filter @xuemint/desktop fetch:ffmpeg
 
       - name: Put FFmpeg on PATH

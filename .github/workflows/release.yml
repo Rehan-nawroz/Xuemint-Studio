@@ -1,4 +1,4 @@
-name: Release
+﻿name: Release
 
 on:
   push:
@@ -58,7 +58,7 @@ jobs:
             throw "Tag $tag does not match packages/desktop/package.json version $version."
           }
 
-      - name: Fetch the pinned FFmpeg bundle
+      - name: Fetch the locked FFmpeg bundle
         run: pnpm --filter @xuemint/desktop fetch:ffmpeg
 
       - name: Put FFmpeg on PATH
