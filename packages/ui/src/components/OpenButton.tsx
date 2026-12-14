@@ -11,6 +11,8 @@
  * its shadow tail spilling over the delete button or the next row; the stack
  * steps are kept, just set closer together.
  */
+import { useT } from '../i18n/index.js';
+
 export function OpenButton({
   label,
   onClick,
@@ -19,9 +21,10 @@ export function OpenButton({
   label: string;
   onClick: () => void;
 }) {
+  const t = useT();
   return (
     <button type="button" className="film-open" aria-label={label} title={label} onClick={onClick}>
-      Open
+      {t('common.open')}
     </button>
   );
 }

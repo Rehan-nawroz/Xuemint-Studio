@@ -1,7 +1,21 @@
 import type { CaptionStyle, Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 import { Field } from './Field.js';
+
+const PRESET_KEYS: Record<string, MessageKey> = {
+  Clean: 'inspector.presetClean',
+  Bold: 'inspector.presetBold',
+  Box: 'inspector.presetBox',
+  Top: 'inspector.presetTop',
+};
+
+const FIELD_KEYS: Record<'locked' | 'hidden' | 'muted', MessageKey> = {
+  locked: 'inspector.locked',
+  hidden: 'inspector.hidden',
+  muted: 'inspector.muted',
+};
 
 /* A track preset replaces the whole look, so switching back clears weight, case and box leftovers. */
 const PRESETS: Record<string, CaptionStyle> = {
@@ -88,30 +102,34 @@ const PRESETS: Record<string, CaptionStyle> = {
 };
 
 export function TrackSection({ track, store }: { track: Track; store: StoreApi<EditorState> }) {
+  const t = useT();
   const update = (args: Record<string, unknown>): void => {
     void store.getState().apply([{ op: 'track.update', args: { trackId: track.id, ...args } }]);
   };
   return (
-    <section className="inspector__section" aria-label="Track">
-      <h3>Track</h3>
-      <Field label="Track name" value={track.name} onCommit={(name) => update({ name: String(name) })} />
+    <section className="inspector__section" aria-label={t('inspector.track')}>
+      <h3>{t('inspector.track')}</h3>
+      <Field label={t('inspector.trackName')} value={track.name} onCommit={(name) => update({ name: String(name) })} />
       <div className="field-row">
         {(['locked', 'hidden', 'muted'] as const).map((field) => (
           <label key={field} className="check">
             <input type="checkbox" checked={track[field]} onChange={() => update({ [field]: !track[field] })} />
-            {field[0]!.toUpperCase() + field.slice(1)}
+            {t(FIELD_KEYS[field])}
           </label>
         ))}
       </div>
       {track.kind === 'caption' ? (
         <div className="presets">
-          <span className="field__label">Caption preset</span>
+          <span className="field__label">{t('inspector.captionPreset')}</span>
           <div className="presets__buttons">
-            {Object.entries(PRESETS).map(([name, style]) => (
-              <button key={name} type="button" aria-label={`Use ${name} captions`} onClick={() => update({ caption: style })}>
-                {name}
-              </button>
-            ))}
+            {Object.entries(PRESETS).map(([name, style]) => {
+              const label = PRESET_KEYS[name] === undefined ? name : t(PRESET_KEYS[name]);
+              return (
+                <button key={name} type="button" aria-label={t('inspector.captionPresetAria', { name: label })} onClick={() => update({ caption: style })}>
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : null}

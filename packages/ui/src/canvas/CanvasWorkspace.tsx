@@ -12,6 +12,7 @@ import { newId, type Asset, type Board, type BoardEdge, type BoardNode } from '@
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { ASSET_DRAG_TEXT, assetDragType, draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';
 import type { EditorState } from '../store/editor.js';
 import { useTask } from '../tasks/useTask.js';
@@ -25,6 +26,30 @@ type Pan = { startX: number; startY: number; x: number; y: number };
 
 /** The one field each card kind edits in place on double-click. */
 const EDIT_FIELDS = { note: 'text', asset: 'caption', image: 'caption', voice: 'caption', link: 'title', shot: 'title' } as const;
+
+const KIND_LABELS = {
+  note: 'canvas.kindNote',
+  asset: 'canvas.kindAsset',
+  link: 'canvas.kindLink',
+  shot: 'canvas.kindShot',
+  image: 'canvas.kindImage',
+  voice: 'canvas.kindVoice',
+} as const;
+
+const STATUS_LABELS = {
+  idea: 'canvas.statusIdea',
+  ready: 'canvas.statusReady',
+  shot: 'canvas.statusShot',
+  done: 'canvas.statusDone',
+} as const;
+
+const COLOR_LABELS = {
+  neutral: 'canvas.colorNeutral',
+  amber: 'canvas.colorAmber',
+  blue: 'canvas.colorBlue',
+  green: 'canvas.colorGreen',
+  rose: 'canvas.colorRose',
+} as const;
 
 function primaryText(node: BoardNode): string {
   switch (node.kind) {
@@ -50,6 +75,7 @@ export function CanvasWorkspace({
   onInsertAsset: (asset: Asset) => void;
 }) {
   const project = useStore(store, (state) => state.project);
+  const t = useT();
   const [board, setBoard] = useState<Board | null>(null);
   const [selected, setSelected] = useState<Selection>(null);
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
@@ -655,31 +681,31 @@ export function CanvasWorkspace({
         <div className="canvas-notices">
           {conflict ? (
             <div className="canvas-banner" role="alert">
-              <span>The board changed in another window. Reload to keep both versions safe.</span>
-              <Button onClick={reload}>Reload</Button>
+              <span>{t('canvas.boardChanged')}</span>
+              <Button onClick={reload}>{t('common.reload')}</Button>
             </div>
           ) : null}
           {job === null ? null : (
             <div className="canvas-job" role="status">
               <span>{job.message}</span>
-              {job.kind === 'image' ? <Button onClick={() => void task.cancel()}>Cancel generation</Button> : null}
+              {job.kind === 'image' ? <Button onClick={() => void task.cancel()}>{t('canvas.cancelGeneration')}</Button> : null}
             </div>
           )}
           {error === null ? null : <p className="canvas-error" role="alert">{error}</p>}
           {wiring ? (
-            <p className="canvas-hint" role="status">{wireFrom === null ? 'Pick a source node to connect from.' : 'Pick a target node to connect to.'}</p>
+            <p className="canvas-hint" role="status">{wireFrom === null ? t('canvas.pickSourceNode') : t('canvas.pickTargetNode')}</p>
           ) : null}
         </div>
 {picking ? (
-        <div className="canvas-picker" role="dialog" aria-label={pickTarget === null ? 'Add media to the canvas' : 'Attach media to shot'}>
+        <div className="canvas-picker" role="dialog" aria-label={pickTarget === null ? t('canvas.addMediaDialog') : t('canvas.attachMediaToShot')}>
           <header className="canvas-picker__head">
-            <strong>{pickTarget === null ? 'Add media' : 'Attach media to shot'}</strong>
-            <button type="button" className="icon-button" aria-label="Close media picker" onClick={closePicker}>
+            <strong>{pickTarget === null ? t('canvas.addMedia') : t('canvas.attachMediaToShot')}</strong>
+            <button type="button" className="icon-button" aria-label={t('canvas.closeMediaPicker')} onClick={closePicker}>
               <Icon name="close" size={12} />
             </button>
           </header>
           {(pickTarget === null ? project.assets : project.assets.filter((asset) => asset.kind !== 'audio')).length === 0 ? (
-            <p className="canvas-picker__empty">{pickTarget === null ? 'Import media into the project first.' : 'No pictures in this project yet. Import one in the Media workspace.'}</p>
+            <p className="canvas-picker__empty">{pickTarget === null ? t('canvas.importFirst') : t('canvas.noPictures')}</p>
           ) : (
             <div className="canvas-picker__grid">
               {(pickTarget === null ? project.assets : project.assets.filter((asset) => asset.kind !== 'audio')).map((asset) => {
@@ -689,7 +715,7 @@ export function CanvasWorkspace({
                     key={asset.id}
                     type="button"
                     className="canvas-picker__item"
-                    aria-label={pickTarget === null ? `Add ${name} to canvas` : `Attach ${name} to shot`}
+                    aria-label={pickTarget === null ? t('canvas.addToCanvasAria', { name }) : t('canvas.attachToShotAria', { name })}
                     onClick={() => pickTarget === null ? addAssetNode(asset) : attachPicture(pickTarget, asset)}
                   >
                     {asset.kind === 'audio' ? (
@@ -707,33 +733,33 @@ export function CanvasWorkspace({
         </div>
       ) : null}
       {generating === null ? null : (
-        <div className="canvas-picker canvas-generate" role="dialog" aria-label={generating === 'image' ? 'Generate an image' : 'Generate a voice-over'}>
+        <div className="canvas-picker canvas-generate" role="dialog" aria-label={generating === 'image' ? t('canvas.generateImageTitle') : t('canvas.generateVoiceTitle')}>
           <header className="canvas-picker__head">
-            <strong>{generating === 'image' ? (generationTarget === null ? 'Generate an image' : 'Generate an image for this shot') : 'Generate a voice-over'}</strong>
-            <button type="button" className="icon-button" aria-label="Close generation" onClick={closeGeneration}>
+            <strong>{generating === 'image' ? (generationTarget === null ? t('canvas.generateImageTitle') : t('canvas.generateShotImage')) : t('canvas.generateVoiceTitle')}</strong>
+            <button type="button" className="icon-button" aria-label={t('canvas.closeGeneration')} onClick={closeGeneration}>
               <Icon name="close" size={12} />
             </button>
           </header>
           {generating === 'image' ? (
             <>
-              <label>Prompt<textarea aria-label="Image prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Describe the frame you want" /></label>
-              <label>Size<select aria-label="Image size" value={imageSize} onChange={(event) => setImageSize(event.target.value as typeof imageSize)}><option value="1024x1024">Square</option><option value="1024x1536">Portrait</option><option value="1536x1024">Landscape</option></select></label>
-              <p className="canvas-generate__notice">Your provider may charge for this request.</p>
-              <label className="canvas-generate__confirm"><input type="checkbox" aria-label="Confirm image cost" checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> I understand this request may cost money.</label>
+              <label>{t('canvas.prompt')}<textarea aria-label={t('canvas.imagePromptAria')} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={t('canvas.promptPlaceholder')} /></label>
+              <label>{t('canvas.size')}<select aria-label={t('canvas.sizeAria')} value={imageSize} onChange={(event) => setImageSize(event.target.value as typeof imageSize)}><option value="1024x1024">{t('canvas.square')}</option><option value="1024x1536">{t('canvas.portrait')}</option><option value="1536x1024">{t('canvas.landscape')}</option></select></label>
+              <p className="canvas-generate__notice">{t('canvas.mayCharge')}</p>
+              <label className="canvas-generate__confirm"><input type="checkbox" aria-label={t('canvas.confirmImageCost')} checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> {t('canvas.understandCost')}</label>
               <div className="canvas-generate__actions">
-                <Button onClick={generateImage} disabled={!costConfirmed || prompt.trim() === '' || job !== null}>Generate image</Button>
-                <Button onClick={closeGeneration}>Cancel</Button>
+                <Button onClick={generateImage} disabled={!costConfirmed || prompt.trim() === '' || job !== null}>{t('canvas.generateImage')}</Button>
+                <Button onClick={closeGeneration}>{t('common.cancel')}</Button>
               </div>
             </>
           ) : (
             <>
-              <label>Text<textarea aria-label="Voice text" value={speech} onChange={(event) => setSpeech(event.target.value)} placeholder="Write the lines to speak" /></label>
-              <label>Voice<input aria-label="Voice" value={voice} onChange={(event) => setVoice(event.target.value)} placeholder="alloy" /></label>
-              <p className="canvas-generate__notice">Your provider may charge for this request.</p>
-              <label className="canvas-generate__confirm"><input type="checkbox" aria-label="Confirm voice cost" checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> I understand this request may cost money.</label>
+              <label>{t('canvas.text')}<textarea aria-label={t('canvas.voiceTextAria')} value={speech} onChange={(event) => setSpeech(event.target.value)} placeholder={t('canvas.speechPlaceholder')} /></label>
+              <label>{t('canvas.voice')}<input aria-label={t('canvas.voiceAria')} value={voice} onChange={(event) => setVoice(event.target.value)} placeholder={t('canvas.voicePlaceholder')} /></label>
+              <p className="canvas-generate__notice">{t('canvas.mayCharge')}</p>
+              <label className="canvas-generate__confirm"><input type="checkbox" aria-label={t('canvas.confirmVoiceCost')} checked={costConfirmed} onChange={(event) => setCostConfirmed(event.target.checked)} /> {t('canvas.understandCost')}</label>
 <div className="canvas-generate__actions">
-                <Button onClick={generateVoice} disabled={!costConfirmed || speech.trim() === '' || job !== null}>Generate voice-over</Button>
-                <Button onClick={closeGeneration}>Cancel</Button>
+                <Button onClick={generateVoice} disabled={!costConfirmed || speech.trim() === '' || job !== null}>{t('canvas.generateVoiceOver')}</Button>
+                <Button onClick={closeGeneration}>{t('common.cancel')}</Button>
               </div>
             </>
           )}
@@ -793,26 +819,26 @@ export function CanvasWorkspace({
                   onDragLeave={dropPictureTarget(node) ? (event) => pictureDragLeave(event, node.id) : undefined}
                   onDrop={dropPictureTarget(node) ? (event) => pictureDrop(event, node.id) : undefined}
                   role="group"
-                  aria-label={`${node.kind} node`}
+                  aria-label={t('canvas.nodeAria', { kind: node.kind })}
                 >
                   <header className="canvas-node__head">
                     <Icon name={node.kind === 'note' ? 'text' : node.kind === 'asset' ? 'film' : node.kind === 'link' ? 'open' : node.kind === 'voice' ? 'volume' : 'snapshot'} size={12} />
-                    <span>{node.kind}</span>
-                    {(node.kind === 'image' || node.kind === 'voice') && node.assetId === null ? <em className="canvas-node__pending">Not generated</em> : null}
-                    {missing ? <em className="canvas-node__missing">Missing media</em> : null}
+                    <span>{t(KIND_LABELS[node.kind])}</span>
+                    {(node.kind === 'image' || node.kind === 'voice') && node.assetId === null ? <em className="canvas-node__pending">{t('canvas.notGenerated')}</em> : null}
+                    {missing ? <em className="canvas-node__missing">{t('canvas.missingMedia')}</em> : null}
                   </header>
                   {node.kind === 'note' ? (editing?.id === node.id ? editControl(node) : <p>{node.text}</p>) : null}
                   {node.kind === 'asset' ? (
                     <div className="canvas-node__asset">
                       {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.assetId}</strong>}
-                      <span>{missing ? 'The media file is no longer in this project.' : asset?.path}</span>
+                      <span>{missing ? t('canvas.mediaGone') : asset?.path}</span>
                     </div>
                   ) : null}
                   {node.kind === 'image' ? (
                     <div className="canvas-node__image">
                       {asset !== undefined && node.assetId !== null ? <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + node.assetId + '/thumb'} alt="" loading="lazy" draggable={false} /> : null}
                       {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.prompt}</strong>}
-                      {node.assetId === null ? <span>No picture yet — drop one on this card.</span> : null}
+                      {node.assetId === null ? <span>{t('canvas.noPictureYet')}</span> : null}
                       <span>{node.size}</span>
                     </div>
                   ) : null}
@@ -820,7 +846,7 @@ export function CanvasWorkspace({
                     <div className="canvas-node__voice">
                       <Icon name="volume" size={20} />
                       {editing?.id === node.id ? editControl(node) : <strong>{node.caption || node.text}</strong>}
-                      <span>{asset?.path ?? 'No audio yet'}</span>
+                      <span>{asset?.path ?? t('canvas.noAudioYet')}</span>
                     </div>
                   ) : null}
                   {node.kind === 'link' ? (
@@ -832,28 +858,28 @@ export function CanvasWorkspace({
                   ) : null}
                   {node.kind === 'shot' ? (
                     <div className="canvas-node__shot">
-                      <div className="canvas-node__shot-frame" data-filled={asset !== undefined} title="Drop a picture here to attach it">
+                      <div className="canvas-node__shot-frame" data-filled={asset !== undefined} title={t('canvas.dropPicture')}>
                         {asset !== undefined ? (
                           <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + asset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
                         ) : (
-                          <span className="canvas-node__shot-empty"><Icon name="image" size={14} /> No image yet</span>
+                          <span className="canvas-node__shot-empty"><Icon name="image" size={14} /> {t('canvas.noImageYet')}</span>
                         )}
                         <span
                           className="canvas-node__shot-actions"
                           onPointerDown={(event) => event.stopPropagation()}
                           onDoubleClick={(event) => event.stopPropagation()}
                         >
-                          <button type="button" className="canvas-node__shot-button" aria-label="Attach image to shot" onClick={() => openPicker(node.id)}>
-                            {asset === undefined ? 'Attach' : 'Replace'}
+                          <button type="button" className="canvas-node__shot-button" aria-label={t('canvas.attachImageToShot')} onClick={() => openPicker(node.id)}>
+                            {asset === undefined ? t('canvas.attach') : t('canvas.replace')}
                           </button>
-                          <button type="button" className="canvas-node__shot-button" aria-label="Generate image for shot" disabled={job !== null} onClick={() => generateForShot(node.id)}>
-                            Generate
+                          <button type="button" className="canvas-node__shot-button" aria-label={t('canvas.generateImageForShot')} disabled={job !== null} onClick={() => generateForShot(node.id)}>
+                            {t('canvas.generate')}
                           </button>
                         </span>
                       </div>
                       <div className="canvas-node__shot-copy">
                         {editing?.id === node.id ? editControl(node) : <strong>{node.title}</strong>}
-                        <span className={`canvas-status canvas-status--${node.status}`}>{node.status}</span>
+                        <span className={`canvas-status canvas-status--${node.status}`}>{t(STATUS_LABELS[node.status])}</span>
                         {node.description === '' ? null : <p>{node.description}</p>}
                       </div>
                     </div>
@@ -865,73 +891,73 @@ export function CanvasWorkspace({
           </div>
           {board !== null && board.nodes.length === 0 ? (
             <div className="canvas-empty">
-              <h2>Start with a thought</h2>
-              <p>Add notes, media, links and shots, then wire them into a plan.</p>
+              <h2>{t('canvas.emptyTitle')}</h2>
+              <p>{t('canvas.emptyDesc')}</p>
               <div>
-                <Button variant="primary" onClick={createNote}>Add note</Button>
-                <Button onClick={createShot}>Add shot</Button>
+                <Button variant="primary" onClick={createNote}>{t('canvas.addNote')}</Button>
+                <Button onClick={createShot}>{t('canvas.addShot')}</Button>
               </div>
             </div>
           ) : null}
         </div>
-        <div className="canvas-rail" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
-          <button type="button" className="canvas-rail__button" aria-label="Add note" title="Add note" onClick={createNote}>
+        <div className="canvas-rail" role="toolbar" aria-label={t('canvas.toolsAria')} aria-orientation="vertical">
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.addNote')} title={t('canvas.addNote')} onClick={createNote}>
             <Icon name="text" size={16} />
           </button>
-          <button type="button" className="canvas-rail__button" aria-label="Add media" title="Add media" aria-expanded={picking} onClick={() => openPicker()}>
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.addMedia')} title={t('canvas.addMedia')} aria-expanded={picking} onClick={() => openPicker()}>
             <Icon name="film" size={16} />
           </button>
-          <button type="button" className="canvas-rail__button" aria-label="Add link" title="Add link" onClick={createLink}>
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.addLink')} title={t('canvas.addLink')} onClick={createLink}>
             <Icon name="globe" size={16} />
           </button>
-          <button type="button" className="canvas-rail__button" aria-label="Add shot" title="Add shot" onClick={createShot}>
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.addShot')} title={t('canvas.addShot')} onClick={createShot}>
             <Icon name="snapshot" size={16} />
           </button>
           <span className="canvas-rail__divider" aria-hidden="true" />
-          <button type="button" className="canvas-rail__button" aria-label="Generate image" title="Generate image" disabled={job !== null} onClick={() => openGeneration('image')}>
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.generateImage')} title={t('canvas.generateImage')} disabled={job !== null} onClick={() => openGeneration('image')}>
             <Icon name="image" size={16} />
           </button>
-          <button type="button" className="canvas-rail__button" aria-label="Generate voice" title="Generate voice" disabled={job !== null} onClick={() => openGeneration('voice')}>
+          <button type="button" className="canvas-rail__button" aria-label={t('canvas.generateVoice')} title={t('canvas.generateVoice')} disabled={job !== null} onClick={() => openGeneration('voice')}>
             <Icon name="volume" size={16} />
           </button>
           <button
             type="button"
             className="canvas-rail__button"
-            aria-label={wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
-            title={wiring ? (wireFrom === null ? 'Pick a source' : 'Pick a target') : 'Connect'}
+            aria-label={wiring ? (wireFrom === null ? t('canvas.pickSource') : t('canvas.pickTarget')) : t('canvas.connect')}
+            title={wiring ? (wireFrom === null ? t('canvas.pickSource') : t('canvas.pickTarget')) : t('canvas.connect')}
             aria-pressed={wiring}
             onClick={() => { setWiring(!wiring); setWireFrom(null); }}
           >
             <Icon name="wire" size={16} />
           </button>
           <span className="canvas-rail__divider" aria-hidden="true" />
-          <button type="button" className="canvas-rail__button canvas-rail__button--danger" aria-label="Delete" title="Delete selection" disabled={selected === null} onClick={removeSelected}>
+          <button type="button" className="canvas-rail__button canvas-rail__button--danger" aria-label={t('canvas.deleteSelection')} title={t('canvas.deleteSelection')} disabled={selected === null} onClick={removeSelected}>
             <Icon name="trash" size={16} />
           </button>
         </div>
         <div className="canvas-dock">
           <div className="canvas-dock__group">
-            <button type="button" className="canvas-dock__button" onClick={undo} disabled={past.length === 0} aria-label="Undo board" title="Undo (Ctrl Z)">
+            <button type="button" className="canvas-dock__button" onClick={undo} disabled={past.length === 0} aria-label={t('canvas.undoBoard')} title={t('canvas.undoTitle')}>
               <Icon name="undo" size={14} />
             </button>
-            <button type="button" className="canvas-dock__button" onClick={redo} disabled={future.length === 0} aria-label="Redo board" title="Redo (Ctrl Shift Z)">
+            <button type="button" className="canvas-dock__button" onClick={redo} disabled={future.length === 0} aria-label={t('canvas.redoBoard')} title={t('canvas.redoTitle')}>
               <Icon name="redo" size={14} />
             </button>
           </div>
           <div className="canvas-dock__group">
-            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(0.9)} aria-label="Zoom out" title="Zoom out">
+            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(0.9)} aria-label={t('canvas.zoomOut')} title={t('canvas.zoomOut')}>
               <Icon name="minus" size={14} />
             </button>
             <span className="canvas-dock__zoom">{Math.round(viewport.zoom * 100)}%</span>
-            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(1.1)} aria-label="Zoom in" title="Zoom in">
+            <button type="button" className="canvas-dock__button" onClick={() => zoomBy(1.1)} aria-label={t('canvas.zoomIn')} title={t('canvas.zoomIn')}>
               <Icon name="plus" size={14} />
             </button>
-            <button type="button" className="canvas-dock__fit" onClick={fit} title="Fit board to view">Fit</button>
+            <button type="button" className="canvas-dock__fit" onClick={fit} title={t('canvas.fitBoard')}>{t('common.fit')}</button>
           </div>
-          <span className="canvas-dock__status">{conflict ? 'Out of date' : saving ? 'Saving…' : 'Saved'}</span>
+          <span className="canvas-dock__status">{conflict ? t('canvas.outOfDate') : saving ? t('common.saving') : t('common.saved')}</span>
         </div>
-        <aside className="canvas-panel" aria-label="Canvas side panel">
-          <div className="canvas-panel__tabs" role="tablist" aria-label="Canvas panels">
+        <aside className="canvas-panel" aria-label={t('canvas.inspectorAria')}>
+          <div className="canvas-panel__tabs" role="tablist" aria-label={t('canvas.panelsAria')}>
             <button
               type="button"
               role="tab"
@@ -941,7 +967,7 @@ export function CanvasWorkspace({
               className="canvas-panel__tab"
               onClick={() => setPanel('inspector')}
             >
-              Inspector
+              {t('canvas.tabInspector')}
             </button>
             <button
               type="button"
@@ -952,58 +978,58 @@ export function CanvasWorkspace({
               className="canvas-panel__tab"
               onClick={() => setPanel('media')}
             >
-              Media
+              {t('media.title')}
             </button>
           </div>
           {panel === 'inspector' ? (
           <div className="canvas-inspector" role="tabpanel" id="canvas-panel-inspector" aria-labelledby="canvas-tab-inspector">
-          {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">Select a node or wire. Double-click a card to edit its text in place.</p> : null}
+          {selectedNode === null && selectedEdge === null ? <p className="canvas-inspector__empty">{t('canvas.inspectorEmpty')}</p> : null}
           {selectedNode?.kind === 'note' ? (
             <>
-              <label>Text<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>
-              <label>Color<select value={selectedNode.color} onChange={(event) => updateSelected({ color: event.target.value })}>{['neutral', 'amber', 'blue', 'green', 'rose'].map((color) => <option key={color}>{color}</option>)}</select></label>
+              <label>{t('canvas.text')}<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>
+              <label>{t('canvas.color')}<select value={selectedNode.color} onChange={(event) => updateSelected({ color: event.target.value })}>{(['neutral', 'amber', 'blue', 'green', 'rose'] as const).map((color) => <option key={color} value={color}>{t(COLOR_LABELS[color])}</option>)}</select></label>
             </>
           ) : null}
           {selectedNode?.kind === 'asset' ? (
             <>
-              <label>Caption<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
-              <p className="canvas-inspector__meta">{assets.get(selectedNode.assetId)?.path ?? 'Missing from the project.'}</p>
-              <Button onClick={() => { const asset = assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={!assets.has(selectedNode.assetId)}>Add to timeline</Button>
+              <label>{t('canvas.caption')}<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
+              <p className="canvas-inspector__meta">{assets.get(selectedNode.assetId)?.path ?? t('canvas.missingFromProject')}</p>
+              <Button onClick={() => { const asset = assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={!assets.has(selectedNode.assetId)}>{t('canvas.addToTimeline')}</Button>
             </>
           ) : null}
           {selectedNode?.kind === 'link' ? (
             <>
-              <label>Title<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
-              <label>URL<input value={selectedNode.url} onChange={(event) => updateSelected({ url: event.target.value })} /></label>
-              <label>Description<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
+              <label>{t('canvas.title')}<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
+              <label>{t('canvas.url')}<input value={selectedNode.url} onChange={(event) => updateSelected({ url: event.target.value })} /></label>
+              <label>{t('canvas.description')}<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
             </>
           ) : null}
           {selectedNode?.kind === 'shot' ? (
             <>
-              <label>Title<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
-              <label>Status<select value={selectedNode.status} onChange={(event) => updateSelected({ status: event.target.value })}>{['idea', 'ready', 'shot', 'done'].map((status) => <option key={status}>{status}</option>)}</select></label>
-              <label>Description<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
+              <label>{t('canvas.title')}<input value={selectedNode.title} onChange={(event) => updateSelected({ title: event.target.value })} /></label>
+              <label>{t('canvas.status')}<select value={selectedNode.status} onChange={(event) => updateSelected({ status: event.target.value })}>{(['idea', 'ready', 'shot', 'done'] as const).map((status) => <option key={status} value={status}>{t(STATUS_LABELS[status])}</option>)}</select></label>
+              <label>{t('canvas.description')}<textarea value={selectedNode.description} onChange={(event) => updateSelected({ description: event.target.value })} /></label>
               <div className="canvas-shot">
                 <div className="canvas-shot__frame" data-filled={shotAsset !== undefined}>
                   {shotAsset !== undefined ? (
                     <img src={'api/projects/' + encodeURIComponent(dir) + '/assets/' + shotAsset.id + '/thumb'} alt="" loading="lazy" draggable={false} />
                   ) : (
-                    <span><Icon name="image" size={16} /> No image yet</span>
+                    <span><Icon name="image" size={16} /> {t('canvas.noImageYet')}</span>
                   )}
                 </div>
                 <p className="canvas-inspector__meta">
                   {selectedNode.assetId === null
-                    ? 'Attach a picture, or generate one from the description.'
-                    : shotAsset?.path ?? 'That picture is no longer in this project.'}
+                    ? t('canvas.attachPictureHint')
+                    : shotAsset?.path ?? t('canvas.pictureGone')}
                 </p>
                 <div className="canvas-inspector__row">
-                  <Button onClick={() => openPicker(selectedNode.id)}>{selectedNode.assetId === null ? 'Attach image' : 'Replace image'}</Button>
-                  <Button onClick={() => generateForShot(selectedNode.id)} disabled={job !== null}>Generate image</Button>
+                  <Button onClick={() => openPicker(selectedNode.id)}>{selectedNode.assetId === null ? t('canvas.attachImage') : t('canvas.replaceImage')}</Button>
+                  <Button onClick={() => generateForShot(selectedNode.id)} disabled={job !== null}>{t('canvas.generateImage')}</Button>
                 </div>
                 {selectedNode.assetId === null ? null : (
                   <div className="canvas-inspector__row">
-                    <Button onClick={() => { if (shotAsset !== undefined) onInsertAsset(shotAsset); }} disabled={shotAsset === undefined}>Add to timeline</Button>
-                    <Button onClick={() => updateSelected({ assetId: null })}>Clear image</Button>
+                    <Button onClick={() => { if (shotAsset !== undefined) onInsertAsset(shotAsset); }} disabled={shotAsset === undefined}>{t('canvas.addToTimeline')}</Button>
+                    <Button onClick={() => updateSelected({ assetId: null })}>{t('canvas.clearImage')}</Button>
                   </div>
                 )}
               </div>
@@ -1011,35 +1037,35 @@ export function CanvasWorkspace({
           ) : null}
           {selectedNode?.kind === 'image' ? (
             <>
-              <label>Prompt<textarea value={selectedNode.prompt} onChange={(event) => updateSelected({ prompt: event.target.value })} /></label>
-              <label>Size<select value={selectedNode.size} onChange={(event) => updateSelected({ size: event.target.value })}>{['1024x1024', '1024x1536', '1536x1024'].map((size) => <option key={size}>{size}</option>)}</select></label>
-              <label>Caption<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
-              <p className="canvas-inspector__meta">{selectedNode.assetId === null ? 'No image generated yet.' : assets.get(selectedNode.assetId)?.path ?? 'Missing from the project.'}</p>
-              <Button onClick={() => { const asset = selectedNode.assetId === null ? undefined : assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={selectedNode.assetId === null || !assets.has(selectedNode.assetId)}>Add to timeline</Button>
+              <label>{t('canvas.prompt')}<textarea value={selectedNode.prompt} onChange={(event) => updateSelected({ prompt: event.target.value })} /></label>
+              <label>{t('canvas.size')}<select value={selectedNode.size} onChange={(event) => updateSelected({ size: event.target.value })}>{['1024x1024', '1024x1536', '1536x1024'].map((size) => <option key={size}>{size}</option>)}</select></label>
+              <label>{t('canvas.caption')}<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
+              <p className="canvas-inspector__meta">{selectedNode.assetId === null ? t('canvas.noImageGenerated') : assets.get(selectedNode.assetId)?.path ?? t('canvas.missingFromProject')}</p>
+              <Button onClick={() => { const asset = selectedNode.assetId === null ? undefined : assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={selectedNode.assetId === null || !assets.has(selectedNode.assetId)}>{t('canvas.addToTimeline')}</Button>
             </>
           ) : null}
           {selectedNode?.kind === 'voice' ? (
             <>
-              <label>Text<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>
-              <label>Voice<input value={selectedNode.voice} onChange={(event) => updateSelected({ voice: event.target.value })} /></label>
-              <label>Caption<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
-              <p className="canvas-inspector__meta">{selectedNode.assetId === null ? 'No voice-over generated yet.' : assets.get(selectedNode.assetId)?.path ?? 'Missing from the project.'}</p>
-              <Button onClick={() => { const asset = selectedNode.assetId === null ? undefined : assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={selectedNode.assetId === null || !assets.has(selectedNode.assetId)}>Add to timeline</Button>
+              <label>{t('canvas.text')}<textarea value={selectedNode.text} onChange={(event) => updateSelected({ text: event.target.value })} /></label>
+              <label>{t('canvas.voice')}<input value={selectedNode.voice} onChange={(event) => updateSelected({ voice: event.target.value })} /></label>
+              <label>{t('canvas.caption')}<input value={selectedNode.caption} onChange={(event) => updateSelected({ caption: event.target.value })} /></label>
+              <p className="canvas-inspector__meta">{selectedNode.assetId === null ? t('canvas.noVoiceGenerated') : assets.get(selectedNode.assetId)?.path ?? t('canvas.missingFromProject')}</p>
+              <Button onClick={() => { const asset = selectedNode.assetId === null ? undefined : assets.get(selectedNode.assetId); if (asset !== undefined) onInsertAsset(asset); }} disabled={selectedNode.assetId === null || !assets.has(selectedNode.assetId)}>{t('canvas.addToTimeline')}</Button>
             </>
           ) : null}
           {selectedEdge === null ? null : (
             <>
-              <label>Wire label<input value={selectedEdge.label} onChange={(event) => patchEdge({ label: event.target.value })} /></label>
+              <label>{t('canvas.wireLabel')}<input value={selectedEdge.label} onChange={(event) => patchEdge({ label: event.target.value })} /></label>
               <p className="canvas-inspector__meta">{selectedEdge.from} → {selectedEdge.to}</p>
             </>
           )}
-          {selected === null ? null : <Button variant="danger" onClick={removeSelected}>Delete selection</Button>}
+          {selected === null ? null : <Button variant="danger" onClick={removeSelected}>{t('canvas.deleteSelection')}</Button>}
           </div>
           ) : (
           <div className="canvas-inspector canvas-media" role="tabpanel" id="canvas-panel-media" aria-labelledby="canvas-tab-media">
-            <p className="canvas-media__hint">Drag a picture onto a shot or image card to attach it, or click one to add it to the board.</p>
+            <p className="canvas-media__hint">{t('canvas.mediaTabHint')}</p>
             {project.assets.length === 0 ? (
-              <p className="canvas-media__empty">No media in this project yet. Import files in the Media workspace.</p>
+              <p className="canvas-media__empty">{t('canvas.noMedia')}</p>
             ) : (
               <div className="canvas-media__grid">
                 {project.assets.map((asset) => {
@@ -1051,7 +1077,7 @@ export function CanvasWorkspace({
                       draggable
                       role="button"
                       tabIndex={0}
-                      aria-label={`${name}. Drag onto the board, or press Enter to add it.`}
+                      aria-label={t('canvas.dragOntoBoard', { name })}
                       onDragStart={(event) => {
                         event.dataTransfer.setData(assetDragType(asset.kind), asset.id);
                         event.dataTransfer.setData(ASSET_DRAG_TEXT, `xuemint:${asset.id}`);

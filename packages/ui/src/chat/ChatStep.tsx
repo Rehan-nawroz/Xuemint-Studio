@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon, type IconName } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { toolTitle } from './tool-label.js';
 import type { ChatItem } from './useChat.js';
 
@@ -18,11 +19,18 @@ function stepIcon(name: string, running: boolean, failed: boolean): IconName {
  */
 export function ChatStep({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const running = item.status === 'running';
   const failed = item.status === 'failed';
   const dotted = item.call.name.replaceAll('_', '.');
   const detail = item.summary !== '' && item.summary !== item.call.name && item.summary !== dotted ? item.summary : '';
-  const state = running ? 'Working' : failed ? 'Failed' : item.risk === 'read' || item.revision === null ? 'Done' : `rev ${item.revision}`;
+  const state = running
+    ? t('chat.working')
+    : failed
+      ? t('chat.failed')
+      : item.risk === 'read' || item.revision === null
+        ? t('chat.done')
+        : t('common.revShort', { rev: item.revision });
   const expandable = detail !== '';
 
   const head = (
@@ -39,7 +47,7 @@ export function ChatStep({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }
   return (
     <article
       className={`chat-step chat-step--${item.risk}${failed ? ' chat-step--failed' : ''}`}
-      aria-label={`Tool ${item.call.name}`}
+      aria-label={t('chat.toolAria', { name: item.call.name })}
     >
       {expandable ? (
         <button
@@ -58,9 +66,9 @@ export function ChatStep({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }
       {failed && item.error !== undefined ? <p className="chat-step__error">{item.error}</p> : null}
       {open ? (
         <dl className="chat-step__detail">
-          <dt>Step</dt>
+          <dt>{t('chat.step')}</dt>
           <dd>{dotted}</dd>
-          <dt>State</dt>
+          <dt>{t('chat.state')}</dt>
           <dd>{state}</dd>
         </dl>
       ) : null}

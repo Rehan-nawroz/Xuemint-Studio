@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
+import { useT } from '../i18n/index.js';
 import { fieldLabel, initialFields, propertiesOf, requestInput, type FieldValue } from './action-input.js';
 import type { InstalledPlugin, JsonProperty, PluginAction } from './types.js';
 
@@ -81,18 +82,19 @@ export function PluginActions({
   const [results, setResults] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const t = useT();
 
   if (!plugin.enabled) {
     return (
       <div className="plugin-unavailable">
-        <h3>Actions are paused</h3>
-        <p>Enable this plugin in the Access tab to use its actions.</p>
+        <h3>{t('plugin.actionsPaused')}</h3>
+        <p>{t('plugin.actionsPausedHint')}</p>
       </div>
     );
   }
 
   if (plugin.actions.length === 0) {
-    return <p className="plugin-unavailable">This plugin has no actions.</p>;
+    return <p className="plugin-unavailable">{t('plugin.noActions')}</p>;
   }
 
   async function run(action: PluginAction): Promise<void> {
@@ -108,7 +110,7 @@ export function PluginActions({
         { dir, input, ...(action.requiresConfirmation ? { confirm: confirmed[key] === true } : {}) },
       );
       setResults((current) => ({ ...current, [key]: JSON.stringify(answer.result, null, 2) }));
-      setNotice(`${action.title} finished.`);
+      setNotice(t('plugin.actionFinished', { title: action.title }));
       await onChanged();
     } catch (failure) {
       setError(describeError(failure));
@@ -120,11 +122,11 @@ export function PluginActions({
   return (
     <div className="plugin-actions">
       <div className="plugin-actions__lead">
-        <h3>Actions</h3>
+        <h3>{t('plugin.actionsTab')}</h3>
         <p>
           {dir === undefined
-            ? 'Open a film to use this action.'
-            : 'Run this plugin against the open film. Results are saved into the project history.'}
+            ? t('plugin.actionsLeadOpen')
+            : t('plugin.actionsLead')}
         </p>
       </div>
       {error === null ? null : <p className="plugin-alert plugin-alert--error" role="alert">{error}</p>}
@@ -145,7 +147,7 @@ export function PluginActions({
               <span className="plugin-action__effect">{action.effects.join(' · ')}</span>
             </header>
             {action.available ? null : (
-              <p className="plugin-alert">Missing access: {action.missingPermissions.join(', ')}.</p>
+              <p className="plugin-alert">{t('plugin.missingAccess', { permissions: action.missingPermissions.join(', ') })}</p>
             )}
             {properties.length === 0 ? null : (
               <div className="plugin-action__fields">
@@ -172,7 +174,7 @@ export function PluginActions({
                     checked={confirmed[key] === true}
                     onChange={(event) => setConfirmed((current) => ({ ...current, [key]: event.target.checked }))}
                   />
-                  <span>I reviewed this {action.effects.includes('spend') ? 'spending' : 'sending'} action.</span>
+                  <span>{action.effects.includes('spend') ? t('plugin.reviewSpend') : t('plugin.reviewSend')}</span>
                 </label>
               ) : null}
               <Button
@@ -180,12 +182,12 @@ export function PluginActions({
                 disabled={disabled || (action.requiresConfirmation && confirmed[key] !== true)}
                 onClick={() => void run(action)}
               >
-                {busy === key ? 'Running…' : 'Run action'}
+                {busy === key ? t('plugin.running') : t('plugin.runAction')}
               </Button>
             </div>
-            {dir === undefined ? <p className="plugin-action__hint">Open a film to use this action.</p> : null}
+            {dir === undefined ? <p className="plugin-action__hint">{t('plugin.actionsLeadOpen')}</p> : null}
             {results[key] === undefined ? null : (
-              <pre className="plugin-action__result" aria-label={`${action.title} result`}>{results[key]}</pre>
+              <pre className="plugin-action__result" aria-label={t('plugin.actionResultAria', { title: action.title })}>{results[key]}</pre>
             )}
           </section>
         );

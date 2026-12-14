@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { PluginReadme } from './PluginReadme.js';
 import { PluginAccess } from './PluginAccess.js';
 import { PluginActions } from './PluginActions.js';
 import { catalogAssetUrl } from './catalog-asset.js';
 import {
-  CATEGORY_LABELS,
-  PERMISSION_LABELS,
+  CATEGORY_LABEL_KEYS,
+  PERMISSION_LABEL_KEYS,
   type CatalogDetailResponse,
   type CatalogPlugin,
   type CatalogView,
@@ -23,10 +24,10 @@ function githubUrl(repository: string, commit: string, path: string): string {
   return `https://github.com/${repository}/blob/${commit}/${path}`;
 }
 
-function dateOf(value: string | undefined): string {
-  if (value === undefined) return 'Unknown';
+function dateOf(value: string | undefined, fallback: string): string {
+  if (value === undefined) return fallback;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unknown';
+  if (Number.isNaN(date.getTime())) return fallback;
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -55,6 +56,7 @@ export function PluginDetail({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
+  const t = useT();
   const [tab, setTab] = useState<DetailTab>('details');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +66,7 @@ export function PluginDetail({
     if (plugin !== undefined && detail === undefined) void onLoadDetail();
   }, [detail, onLoadDetail, plugin]);
 
-  const name = plugin?.name ?? installed?.name ?? plugin?.id ?? 'Plugin';
+  const name = plugin?.name ?? installed?.name ?? plugin?.id ?? t('plugin.fallbackName');
   const id = plugin?.id ?? installed?.id ?? '';
   const version = plugin?.version ?? installed?.version ?? '';
   const description = plugin?.description ?? installed?.description ?? '';
@@ -94,7 +96,7 @@ export function PluginDetail({
     try {
       await client.post<InstallResponse>(`api/plugin-catalog/${encodeURIComponent(plugin.id)}/install`);
       await onChanged();
-      setNotice(`${plugin.name} installed. Review its access to enable it.`);
+      setNotice(t('plugin.installedNotice', { name: plugin.name }));
       setTab('access');
     } catch (failure) {
       setError(describeError(failure));
@@ -111,7 +113,7 @@ export function PluginDetail({
     try {
       const answer = await client.post<UpdateResponse>(`api/plugin-catalog/${encodeURIComponent(installed.id)}/update`);
       await onChanged();
-      setNotice(answer.updated ? `${name} updated. Review its access.` : `${name} is already up to date.`);
+      setNotice(answer.updated ? t('plugin.updatedNotice', { name }) : t('plugin.upToDateNotice', { name }));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -122,13 +124,13 @@ export function PluginDetail({
   const primary =
     installed === undefined ? (
       <Button variant="primary" disabled={busy} onClick={() => void install()}>
-        {busy ? 'Installing…' : 'Install plugin'}
+        {busy ? t('plugin.installing') : t('plugin.install')}
       </Button>
     ) : !installed.enabled ? (
-      <Button variant="primary" onClick={() => setTab('access')}>Review access</Button>
+      <Button variant="primary" onClick={() => setTab('access')}>{t('plugin.reviewAccess')}</Button>
     ) : (
       <Button variant="primary" disabled={dir === undefined} onClick={() => setTab('actions')}>
-        {dir === undefined ? 'Open a film to use actions' : 'Open actions'}
+        {dir === undefined ? t('plugin.openFilmForActions') : t('plugin.openActions')}
       </Button>
     );
 
@@ -145,16 +147,16 @@ export function PluginDetail({
           </span>
           <div className="plugin-hero__text">
             <div className="plugin-hero__eyebrow">
-              <span>{CATEGORY_LABELS[category]}</span>
+              <span>{t(CATEGORY_LABEL_KEYS[category])}</span>
               <span>·</span>
               <span>v{version}</span>
-              {sourceOfficial ? <span className="plugin-badge plugin-badge--official">Official</span> : null}
-              {unverified ? <span className="plugin-badge plugin-badge--warning">Unverified</span> : null}
+              {sourceOfficial ? <span className="plugin-badge plugin-badge--official">{t('plugin.badgeOfficial')}</span> : null}
+              {unverified ? <span className="plugin-badge plugin-badge--warning">{t('plugin.badgeUnverified')}</span> : null}
             </div>
             <h1>{name}</h1>
             <p>{description}</p>
             <div className="plugin-hero__publisher">
-              {plugin?.publisher.name ?? installed?.author?.name ?? 'Unknown publisher'}
+              {plugin?.publisher.name ?? installed?.author?.name ?? t('plugin.unknownPublisher')}
               {repository === undefined ? null : (
                 <>
                   {' · '}
@@ -166,20 +168,20 @@ export function PluginDetail({
         </div>
         <div className="plugin-hero__actions">
           {primary}
-          {updateAvailable ? <Button disabled={busy} onClick={() => void update()}>{busy ? 'Updating…' : 'Update'}</Button> : null}
-          <Button onClick={onClose} aria-label="Close plugin details"><Icon name="close" size={13} /></Button>
+          {updateAvailable ? <Button disabled={busy} onClick={() => void update()}>{busy ? t('plugin.updating') : t('plugin.update')}</Button> : null}
+          <Button onClick={onClose} aria-label={t('plugin.closeDetails')}><Icon name="close" size={13} /></Button>
         </div>
       </header>
 
       {unverified ? (
         <p className="plugin-alert plugin-alert--warning">
-          <strong>Unverified source — use at your own risk.</strong> This plugin was installed from a public repository outside the official catalog.
+          <strong>{t('plugin.unverifiedSource')}</strong> {t('plugin.unverifiedBody')}
         </p>
       ) : null}
       {error === null ? null : <p className="plugin-alert plugin-alert--error" role="alert">{error}</p>}
       {notice === null ? null : <p className="plugin-alert" role="status">{notice}</p>}
 
-      <div className="plugin-tabs" role="tablist" aria-label={`${name} sections`}>
+      <div className="plugin-tabs" role="tablist" aria-label={t('plugin.sectionsAria', { name })}>
         {(['details', 'actions', 'access'] as const).map((entry) => (
           <button
             key={entry}
@@ -191,7 +193,7 @@ export function PluginDetail({
             className={`plugin-tabs__tab${tab === entry ? ' is-active' : ''}`}
             onClick={() => setTab(entry)}
           >
-            {entry === 'details' ? 'Details' : entry === 'actions' ? 'Actions' : 'Access'}
+            {entry === 'details' ? t('plugin.details') : entry === 'actions' ? t('plugin.actionsTab') : t('plugin.accessTab')}
             {entry === 'actions' && installed !== undefined ? <span>{installed.actions.length}</span> : null}
           </button>
         ))}
@@ -203,45 +205,45 @@ export function PluginDetail({
             <>
               {plugin === undefined ? (
                 installed?.remote === undefined ? (
-                  <p className="plugin-unavailable">This plugin is installed from a local folder. Its readme is available in the plugin folder.</p>
+                  <p className="plugin-unavailable">{t('plugin.localReadme')}</p>
                 ) : (
                   <div className="plugin-unavailable">
-                    <p>The catalog is unavailable, so this readme could not be loaded.</p>
+                    <p>{t('plugin.readmeUnavailable')}</p>
                     <a
                       className="button"
                       href={`https://github.com/${installed.remote.repository}/tree/${installed.remote.commit}`}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Open on GitHub
+                      {t('plugin.openOnGithub')}
                     </a>
                   </div>
                 )
               ) : detailLoading && detail === undefined ? (
-                <p className="plugin-unavailable">Reading the plugin readme…</p>
+                <p className="plugin-unavailable">{t('plugin.readingReadme')}</p>
               ) : detailError !== null ? (
                 <div className="plugin-alert plugin-alert--error" role="alert">
                   <p>{detailError}</p>
-                  <Button onClick={() => void onLoadDetail()}>Try again</Button>
-                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">Open on GitHub</a>
+                  <Button onClick={() => void onLoadDetail()}>{t('plugin.tryAgain')}</Button>
+                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">{t('plugin.openOnGithub')}</a>
                 </div>
               ) : readme === null ? (
                 <div className="plugin-unavailable">
-                  <p>{detail?.plugin.readmeError ?? 'This plugin has no readme.'}</p>
-                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">Open on GitHub</a>
+                  <p>{detail?.plugin.readmeError ?? t('plugin.noReadme')}</p>
+                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">{t('plugin.openOnGithub')}</a>
                 </div>
               ) : (
                 <PluginReadme readme={readme} repository={catalog.repository} commit={commit} path={readmePath} />
               )}
               {screenshots.length === 0 ? null : (
-                <section className="plugin-gallery" aria-label="Screenshots">
-                  <h3>Screenshots</h3>
+                <section className="plugin-gallery" aria-label={t('plugin.screenshots')}>
+                  <h3>{t('plugin.screenshots')}</h3>
                   <div className="plugin-gallery__grid">
                     {screenshots.map((screenshot) => (
                       <img
                         key={screenshot}
                         src={catalogAssetUrl(catalog.repository, commit, screenshot)}
-                        alt={`${name} screenshot`}
+                        alt={t('plugin.screenshotAlt', { name })}
                         loading="lazy"
                       />
                     ))}
@@ -254,8 +256,8 @@ export function PluginDetail({
           {tab === 'actions' ? (
             installed === undefined ? (
               <div className="plugin-unavailable">
-                <h3>Install this plugin first</h3>
-                <p>Its actions become available after installation and access approval.</p>
+                <h3>{t('plugin.installFirst')}</h3>
+                <p>{t('plugin.installFirstBody')}</p>
               </div>
             ) : (
               <PluginActions client={client} plugin={installed} dir={dir} onChanged={onChanged} />
@@ -265,15 +267,15 @@ export function PluginDetail({
           {tab === 'access' ? (
             installed === undefined ? (
               <div className="plugin-access">
-                <h3>Access</h3>
-                <p>Installing adds this plugin to the workspace. Nothing runs until you approve its permissions and enable it.</p>
+                <h3>{t('plugin.accessTab')}</h3>
+                <p>{t('plugin.accessIntro')}</p>
                 <ul className="plugin-permissions">
-                  {permissions.length === 0 ? <li>No special access requested.</li> : permissions.map((permission) => (
-                    <li key={permission}>{PERMISSION_LABELS[permission]} <code>{permission}</code></li>
+                  {permissions.length === 0 ? <li>{t('plugin.noAccessRequested')}</li> : permissions.map((permission) => (
+                    <li key={permission}>{t(PERMISSION_LABEL_KEYS[permission])} <code>{permission}</code></li>
                   ))}
                 </ul>
                 {plugin === undefined ? null : (
-                  <Button variant="primary" disabled={busy} onClick={() => void install()}>{busy ? 'Installing…' : 'Install plugin'}</Button>
+                  <Button variant="primary" disabled={busy} onClick={() => void install()}>{busy ? t('plugin.installing') : t('plugin.install')}</Button>
                 )}
               </div>
             ) : (
@@ -282,40 +284,40 @@ export function PluginDetail({
           ) : null}
         </div>
 
-        <aside className="plugin-detail__meta" aria-label="Plugin metadata">
-          <h2>Details</h2>
+        <aside className="plugin-detail__meta" aria-label={t('plugin.metadataAria')}>
+          <h2>{t('plugin.details')}</h2>
           <dl>
-            <div><dt>Version</dt><dd>{version}</dd></div>
+            <div><dt>{t('plugin.version')}</dt><dd>{version}</dd></div>
             {plugin?.minAppVersion === undefined ? null : (
-              <div><dt>Requires</dt><dd>Xuemint Studio {plugin.minAppVersion} or newer</dd></div>
+              <div><dt>{t('plugin.requires')}</dt><dd>{t('plugin.requiresVersion', { version: plugin.minAppVersion })}</dd></div>
             )}
-            <div><dt>Category</dt><dd>{CATEGORY_LABELS[category]}</dd></div>
-            <div><dt>{installed === undefined ? 'Catalog checked' : 'Installed'}</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt)}</dd></div>
-            <div><dt>License</dt><dd>{license ?? 'Not declared'}</dd></div>
-            <div><dt>Publisher</dt><dd>{plugin?.publisher.name ?? installed?.author?.name ?? 'Unknown'}</dd></div>
+            <div><dt>{t('plugin.category')}</dt><dd>{t(CATEGORY_LABEL_KEYS[category])}</dd></div>
+            <div><dt>{installed === undefined ? t('plugin.catalogChecked') : t('plugin.installedDate')}</dt><dd>{dateOf(installed?.installedAt ?? catalog.fetchedAt, t('plugin.unknown'))}</dd></div>
+            <div><dt>{t('plugin.license')}</dt><dd>{license ?? t('plugin.notDeclared')}</dd></div>
+            <div><dt>{t('plugin.publisher')}</dt><dd>{plugin?.publisher.name ?? installed?.author?.name ?? t('plugin.unknown')}</dd></div>
             {repository === undefined ? null : (
               <div>
-                <dt>Repository</dt>
+                <dt>{t('plugin.repository')}</dt>
                 <dd><a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer">{repository}</a></dd>
               </div>
             )}
-            <div><dt>Source</dt><dd>{unverified ? 'Unverified GitHub source' : sourceOfficial ? 'Xuemint Official' : 'Local folder'}</dd></div>
+            <div><dt>{t('plugin.source')}</dt><dd>{unverified ? t('plugin.sourceUnverified') : sourceOfficial ? t('plugin.sourceOfficial') : t('plugin.sourceLocal')}</dd></div>
           </dl>
           {licensePath === undefined || repository === undefined ? null : (
             <a className="plugin-detail__license" href={githubUrl(repository, commit, licensePath)} target="_blank" rel="noreferrer">
-              Read the license
+              {t('plugin.readLicense')}
             </a>
           )}
           <div className="plugin-detail__permission-list">
-            <h3>Permissions</h3>
-            {permissions.length === 0 ? <p>None requested.</p> : (
+            <h3>{t('plugin.permissions')}</h3>
+            {permissions.length === 0 ? <p>{t('plugin.noneRequested')}</p> : (
               <ul>
-                {permissions.map((permission) => <li key={permission}>{PERMISSION_LABELS[permission]}</li>)}
+                {permissions.map((permission) => <li key={permission}>{t(PERMISSION_LABEL_KEYS[permission])}</li>)}
               </ul>
             )}
           </div>
           {installed?.remote === undefined ? null : (
-            <Button disabled={busy} onClick={() => void update()}>{busy ? 'Checking…' : 'Check for updates'}</Button>
+            <Button disabled={busy} onClick={() => void update()}>{busy ? t('plugin.checking') : t('plugin.checkForUpdates')}</Button>
           )}
         </aside>
       </div>

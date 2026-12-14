@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { ChatStep } from './ChatStep.js';
 import { Markdown } from './Markdown.js';
-import { EDITOR, STARTERS } from './persona.js';
+import { editorIntro, editorName, starters } from './persona.js';
 import type { ChatItem } from './useChat.js';
 
 export function MessageList({
@@ -16,6 +17,7 @@ export function MessageList({
 }) {
   const list = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
+  const t = useT();
 
   /* Follow new output only while the reader is already at the end of the thread. */
   useEffect(() => {
@@ -27,11 +29,11 @@ export function MessageList({
   if (items.length === 0) {
     return (
       <div className="chat-intro">
-        <p className="chat-intro__eyebrow">Companion</p>
-        <h4>{EDITOR.name}</h4>
-        <p className="chat-intro__copy">{EDITOR.intro}</p>
+        <p className="chat-intro__eyebrow">{t('chat.companion')}</p>
+        <h4>{editorName(t)}</h4>
+        <p className="chat-intro__copy">{editorIntro(t)}</p>
         <div className="chat-intro__prompts">
-          {STARTERS.map((prompt) => (
+          {starters(t).map((prompt) => (
             <button
               key={prompt}
               type="button"
@@ -72,7 +74,7 @@ export function MessageList({
                         key={`${item.id}_${at}`}
                         className="chat-shot"
                         src={`data:${picture.mime};base64,${picture.data}`}
-                        alt={item.pictures !== undefined && item.pictures.length > 1 ? `Attached picture ${at + 1}` : 'Attached picture'}
+                        alt={item.pictures !== undefined && item.pictures.length > 1 ? t('chat.attachedPictureN', { n: at + 1 }) : t('chat.attachedPicture')}
                       />
                     ))}
                   </div>

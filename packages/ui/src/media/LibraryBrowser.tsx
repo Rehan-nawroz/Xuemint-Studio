@@ -3,6 +3,7 @@ import type { Asset } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 
 type LibraryItem = {
   id: string;
@@ -28,6 +29,7 @@ export function LibraryBrowser({
   client: StudioApi;
   onImported: (asset: Asset) => void;
 }) {
+  const t = useT();
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -77,19 +79,19 @@ export function LibraryBrowser({
   }
 
   return (
-    <section className="library" aria-label="Free library">
+    <section className="library" aria-label={t('media.tabFree')}>
       <div className="library__filters">
         <label className="media-pool__search">
           <Icon name="search" size={13} />
           <input
             type="search"
             value={query}
-            placeholder="Search the free library"
-            aria-label="Search the free library"
+            placeholder={t('media.searchFreePlaceholder')}
+            aria-label={t('media.searchFreePlaceholder')}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <div className="library__kinds" role="group" aria-label="Media type">
+        <div className="library__kinds" role="group" aria-label={t('media.typeAria')}>
           {(['all', 'image', 'video', 'audio'] as const).map((value) => (
             <button
               key={value}
@@ -98,16 +100,16 @@ export function LibraryBrowser({
               aria-pressed={kind === value}
               onClick={() => setKind(value)}
             >
-              {value === 'all' ? 'All' : value === 'image' ? 'Stills' : value === 'video' ? 'Clips' : 'Audio'}
+              {value === 'all' ? t('common.all') : value === 'image' ? t('media.stills') : value === 'video' ? t('media.clips') : t('track.audio')}
             </button>
           ))}
         </div>
       </div>
       {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
       {items === null ? (
-        <p className="media-pool__empty">Reading the free library...</p>
+        <p className="media-pool__empty">{t('media.readingFree')}</p>
       ) : filtered.length === 0 ? (
-        <p className="media-pool__empty">No free media matches that search.</p>
+        <p className="media-pool__empty">{t('media.noFreeMatch')}</p>
       ) : (
         <div className="library__grid">
           {filtered.map((item) => (
@@ -116,7 +118,7 @@ export function LibraryBrowser({
               type="button"
               className="library__card"
               aria-pressed={selected === item.id}
-              aria-label={`Preview ${item.name}`}
+              aria-label={t('media.previewNamed', { name: item.name })}
               onClick={() => setSelected((current) => (current === item.id ? null : item.id))}
             >
               {item.kind === 'audio' ? (
@@ -134,14 +136,14 @@ export function LibraryBrowser({
                 <img src={`api/library/${item.id}/file`} alt="" loading="lazy" />
               )}
               <span className="library__card-name">{item.name}</span>
-              <span className="library__card-meta">{item.kind === 'audio' ? 'Audio' : item.kind === 'video' ? 'Clip' : 'Still'}</span>
+              <span className="library__card-meta">{item.kind === 'audio' ? t('track.audio') : item.kind === 'video' ? t('media.clip') : t('media.still')}</span>
             </button>
           ))}
         </div>
       )}
       {chosen === null ? null : (
-        <aside className="library__detail" aria-label={`${chosen.name} details`}>
-          <button type="button" className="library__close" aria-label="Close preview" onClick={() => setSelected(null)}>
+        <aside className="library__detail" aria-label={t('media.detailsAria', { name: chosen.name })}>
+          <button type="button" className="library__close" aria-label={t('media.closePreview')} onClick={() => setSelected(null)}>
             <Icon name="close" size={12} />
           </button>
           <div className="library__preview">
@@ -165,7 +167,7 @@ export function LibraryBrowser({
               disabled={importing !== null || added.has(chosen.id)}
               onClick={() => void add(chosen)}
             >
-              {added.has(chosen.id) ? 'In this project' : importing === chosen.id ? 'Importing...' : 'Import to project'}
+              {added.has(chosen.id) ? t('media.inProject') : importing === chosen.id ? t('common.importing') : t('media.importToProject')}
             </button>
           </div>
         </aside>

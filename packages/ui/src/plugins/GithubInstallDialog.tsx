@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { PluginReadme } from './PluginReadme.js';
-import { PERMISSION_LABELS, type GithubPreview, type InstallResponse } from './types.js';
+import { PERMISSION_LABEL_KEYS, type GithubPreview, type InstallResponse } from './types.js';
 
 export function GithubInstallDialog({
   client,
@@ -14,6 +15,7 @@ export function GithubInstallDialog({
   onInstalled: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const t = useT();
   const [url, setUrl] = useState('');
   const [preview, setPreview] = useState<GithubPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,13 +59,13 @@ export function GithubInstallDialog({
 
   return (
     <div className="scrim">
-      <div className="dialog plugin-github" role="dialog" aria-modal="true" aria-label="Install from GitHub">
+      <div className="dialog plugin-github" role="dialog" aria-modal="true" aria-label={t('plugin.installFromGithub')}>
         <header className="dialog__header">
           <div>
-            <p className="plugin-eyebrow">External source</p>
-            <h2 className="dialog__title">Install from GitHub</h2>
+            <p className="plugin-eyebrow">{t('plugin.externalSource')}</p>
+            <h2 className="dialog__title">{t('plugin.installFromGithub')}</h2>
           </div>
-          <Button onClick={onClose} disabled={busy}>Close</Button>
+          <Button onClick={onClose} disabled={busy}>{t('common.close')}</Button>
         </header>
         <form
           className="plugin-github__form"
@@ -73,7 +75,7 @@ export function GithubInstallDialog({
           }}
         >
           <label className="field">
-            <span>Repository URL</span>
+            <span>{t('plugin.repositoryUrl')}</span>
             <span className="plugin-github__url">
               <input
                 value={url}
@@ -81,9 +83,9 @@ export function GithubInstallDialog({
                 placeholder="https://github.com/owner/repository"
                 autoFocus
               />
-              <Button type="submit" disabled={busy || url.trim() === ''}>{busy && preview === null ? 'Checking…' : 'Preview'}</Button>
+              <Button type="submit" disabled={busy || url.trim() === ''}>{busy && preview === null ? t('plugin.checking') : t('plugin.preview')}</Button>
             </span>
-            <small>Public repositories only. You can also paste a link to a plugin folder.</small>
+            <small>{t('plugin.publicReposOnly')}</small>
           </label>
         </form>
 
@@ -92,7 +94,7 @@ export function GithubInstallDialog({
         {preview === null ? (
           <div className="plugin-github__empty">
             <Icon name="puzzle" size={24} />
-            <p>Preview the source before anything is downloaded.</p>
+            <p>{t('plugin.previewHint')}</p>
           </div>
         ) : (
           <div className="plugin-github__preview">
@@ -102,34 +104,34 @@ export function GithubInstallDialog({
                 <p>{preview.repository} · v{preview.manifest.version}</p>
               </div>
               <span className={`plugin-badge ${preview.verified ? 'plugin-badge--official' : 'plugin-badge--warning'}`}>
-                {preview.verified ? 'Official' : 'Unverified'}
+                {preview.verified ? t('plugin.badgeOfficial') : t('plugin.badgeUnverified')}
               </span>
             </div>
             {preview.verified ? null : (
               <p className="plugin-alert plugin-alert--warning">
-                Unverified source — use at your own risk. This plugin comes from a public repository that is not the official catalog.
+                {t('plugin.unverifiedSource')} {t('plugin.unverifiedGithubBody')}
               </p>
             )}
             <dl className="plugin-github__facts">
-              <div><dt>Repository</dt><dd>{preview.repository}</dd></div>
-              <div><dt>Folder</dt><dd>{preview.path}</dd></div>
-              <div><dt>License</dt><dd>{preview.license ?? 'Not declared'}</dd></div>
-              <div><dt>Commit</dt><dd><code>{preview.commit.slice(0, 10)}</code></dd></div>
+              <div><dt>{t('plugin.repository')}</dt><dd>{preview.repository}</dd></div>
+              <div><dt>{t('plugin.folder')}</dt><dd>{preview.path}</dd></div>
+              <div><dt>{t('plugin.license')}</dt><dd>{preview.license ?? t('plugin.notDeclared')}</dd></div>
+              <div><dt>{t('plugin.commit')}</dt><dd><code>{preview.commit.slice(0, 10)}</code></dd></div>
             </dl>
             <div className="plugin-github__permissions">
-              <h4>Requests</h4>
+              <h4>{t('plugin.requests')}</h4>
               {preview.manifest.permissions.length === 0 ? (
-                <p>No special access.</p>
+                <p>{t('plugin.noSpecialAccess')}</p>
               ) : (
                 <ul>
                   {preview.manifest.permissions.map((permission) => (
-                    <li key={permission}>{PERMISSION_LABELS[permission]}</li>
+                    <li key={permission}>{t(PERMISSION_LABEL_KEYS[permission])}</li>
                   ))}
                 </ul>
               )}
             </div>
             {preview.readme === null ? (
-              preview.readmeError === undefined ? null : <p className="plugin-alert">The readme could not be read: {preview.readmeError}</p>
+              preview.readmeError === undefined ? null : <p className="plugin-alert">{t('plugin.readmeError', { error: preview.readmeError })}</p>
             ) : (
               <div className="plugin-github__readme">
                 <PluginReadme
@@ -142,9 +144,9 @@ export function GithubInstallDialog({
             )}
             <div className="plugin-github__buttons">
               <Button variant="primary" disabled={busy} onClick={() => void install()}>
-                {busy ? 'Installing…' : preview.verified ? 'Install plugin' : 'Install anyway'}
+                {busy ? t('plugin.installing') : preview.verified ? t('plugin.install') : t('plugin.installAnyway')}
               </Button>
-              <Button disabled={busy} onClick={onClose}>Cancel</Button>
+              <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
             </div>
           </div>
         )}

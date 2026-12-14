@@ -3,6 +3,7 @@ import type { Asset } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 
 type StockPhoto = {
   id: string;
@@ -22,6 +23,7 @@ export function StockBrowser({
   client: StudioApi;
   onImported: (asset: Asset) => void;
 }) {
+  const t = useT();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -57,7 +59,7 @@ export function StockBrowser({
       await client.put('api/stock/key', { key: keyDraft.trim() });
       setConfigured(true);
       setKeyDraft('');
-      setNotice('The stock key is stored for this Studio.');
+      setNotice(t('media.stockKeyStored'));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -72,7 +74,7 @@ export function StockBrowser({
       await client.del('api/stock/key');
       setConfigured(false);
       setResults(null);
-      setNotice('The stock key was removed.');
+      setNotice(t('media.stockKeyRemoved'));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -83,7 +85,7 @@ export function StockBrowser({
   async function search(event: React.FormEvent): Promise<void> {
     event.preventDefault();
     if (query.trim().length < 2) {
-      setError('Search for a stock image with two to eighty characters.');
+      setError(t('media.stockQueryHint'));
       return;
     }
     setSearching(true);
@@ -105,7 +107,7 @@ export function StockBrowser({
     try {
       const reply = await client.post<{ asset: Asset }>(`api/projects/${encodeURIComponent(dir)}/stock/${photo.id}`);
       onImported(reply.asset);
-      setNotice(`Imported ${photo.name}.`);
+      setNotice(t('media.importedNamed', { name: photo.name }));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -122,7 +124,7 @@ export function StockBrowser({
       const reply = await client.post<{ asset: Asset }>(`api/projects/${encodeURIComponent(dir)}/assets/import-url`, { url: url.trim() });
       onImported(reply.asset);
       setUrl('');
-      setNotice('Imported the file from the web address.');
+      setNotice(t('media.importedFromWeb'));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -130,39 +132,39 @@ export function StockBrowser({
     }
   }
 
-  if (configured === null) return <p className="media-pool__empty">Reading connected sources...</p>;
+  if (configured === null) return <p className="media-pool__empty">{t('media.readingConnected')}</p>;
 
   return (
-    <section className="stock" aria-label="Connected sources">
+    <section className="stock" aria-label={t('media.connectedSources')}>
       <div className="stock__web">
-        <h3>From a web address</h3>
-        <p>Download one public image, clip, or audio file into this project.</p>
+        <h3>{t('media.fromWebAddress')}</h3>
+        <p>{t('media.fromWebDesc')}</p>
         <form className="stock__row" onSubmit={(event) => void addUrl(event)}>
           <input
             type="url"
             value={url}
             required
             placeholder="https://..."
-            aria-label="Media address"
+            aria-label={t('media.mediaAddress')}
             onChange={(event) => setUrl(event.target.value)}
           />
           <button type="submit" className="button button--primary" disabled={webBusy}>
-            {webBusy ? 'Downloading...' : 'Import'}
+            {webBusy ? t('media.downloading') : t('common.import')}
           </button>
         </form>
       </div>
       <div className="stock__key">
-        <h3>Stock library</h3>
+        <h3>{t('media.stockLibrary')}</h3>
         {configured ? (
           <div className="stock__connected">
-            <p>A key is connected. Search licensed stills below.</p>
+            <p>{t('media.stockConnected')}</p>
             <button type="button" className="button button--ghost" disabled={saving} onClick={() => void clearKey()}>
-              Remove key
+              {t('media.removeKey')}
             </button>
           </div>
         ) : (
           <form onSubmit={(event) => void saveKey(event)}>
-            <p>Add an API key for the stock photo service. It is stored only in this Studio's settings.</p>
+            <p>{t('media.stockSetup')}</p>
             <div className="stock__row">
               <input
                 type="password"
@@ -170,12 +172,12 @@ export function StockBrowser({
                 required
                 minLength={8}
                 autoComplete="off"
-                placeholder="Stock API key"
-                aria-label="Stock API key"
+                placeholder={t('media.stockKeyPlaceholder')}
+                aria-label={t('media.stockKeyPlaceholder')}
                 onChange={(event) => setKeyDraft(event.target.value)}
               />
               <button type="submit" className="button button--primary" disabled={saving}>
-                {saving ? 'Saving...' : 'Connect'}
+                {saving ? t('common.saving') : t('media.connect')}
               </button>
             </div>
           </form>
@@ -188,20 +190,20 @@ export function StockBrowser({
             <input
               type="search"
               value={query}
-              placeholder="Search stock stills"
-              aria-label="Search stock stills"
+              placeholder={t('media.searchStock')}
+              aria-label={t('media.searchStock')}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
           <button type="submit" className="button button--primary" disabled={searching}>
-            {searching ? 'Searching...' : 'Search'}
+            {searching ? t('common.searching') : t('common.search')}
           </button>
         </form>
       ) : null}
       {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
       {notice === null ? null : <p className="media-pool__notice">{notice}</p>}
       {results === null ? null : results.length === 0 ? (
-        <p className="media-pool__empty">No stock stills match that search.</p>
+        <p className="media-pool__empty">{t('media.noStockMatch')}</p>
       ) : (
         <div className="stock__grid">
           {results.map((photo) => (
@@ -213,11 +215,11 @@ export function StockBrowser({
                 <button
                   type="button"
                   className="button button--ghost"
-                  aria-label={`Import ${photo.name}`}
+                  aria-label={t('media.importNamed', { name: photo.name })}
                   disabled={importing !== null}
                   onClick={() => void add(photo)}
                 >
-                  {importing === photo.id ? 'Importing...' : 'Import'}
+                  {importing === photo.id ? t('common.importing') : t('common.import')}
                 </button>
               </div>
             </article>

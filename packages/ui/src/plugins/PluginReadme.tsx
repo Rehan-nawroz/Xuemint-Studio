@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import { useT } from '../i18n/index.js';
 
 const README_UI_LIMIT = 200_000;
 
@@ -94,6 +95,7 @@ function picture(src: string | undefined, alt: string | undefined, repository: s
 }
 
 export function PluginReadme({ readme, repository, commit, path }: PluginReadmeProps) {
+  const t = useT();
   const truncated = readme.length > README_UI_LIMIT;
   const text = truncated ? readme.slice(0, README_UI_LIMIT) : readme;
   const directory = path === '.' ? '' : path;
@@ -105,7 +107,7 @@ export function PluginReadme({ readme, repository, commit, path }: PluginReadmeP
     },
     img: ({ src, alt }) => picture(src, alt, repository, commit, directory),
   }), [commit, directory, repository]);
-  if (text.trim() === '') return <p className="plugin-readme-empty">No readme yet.</p>;
+  if (text.trim() === '') return <p className="plugin-readme-empty">{t('plugin.noReadme')}</p>;
   return (
     <div className="plugin-readme">
       <ReactMarkdown
@@ -117,7 +119,7 @@ export function PluginReadme({ readme, repository, commit, path }: PluginReadmeP
       </ReactMarkdown>
       {truncated && (
         <p className="plugin-readme-more">
-          This readme is long. <a href={`https://github.com/${repository}/blob/${commit}/${encodePath(path === '.' ? '' : path)}/README.md`} target="_blank" rel="noopener noreferrer">Open on GitHub</a>.
+          {t('plugin.readmeLong')} <a href={`https://github.com/${repository}/blob/${commit}/${encodePath(path === '.' ? '' : path)}/README.md`} target="_blank" rel="noopener noreferrer">{t('plugin.openOnGithub')}</a>.
         </p>
       )}
     </div>

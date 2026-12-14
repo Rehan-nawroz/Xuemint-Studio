@@ -1,13 +1,18 @@
-/** The voice of the assistant in the chat surface; the server prompt carries the same name. */
-export const EDITOR = {
-  name: 'Xuemint Editor',
-  tagline: 'Edits this film with you',
-  intro:
-    'I can cut, grade, caption, plan on the canvas and render this film. Tell me what you want, or start with one of these.',
-};
+import type { Translator } from '../i18n/index.js';
 
-export const STARTERS: readonly string[] = [
-  'Tighten the opening and add a title',
-  'Grade it warm and cinematic',
-  'Plan a shot list on the canvas',
-];
+/** The voice of the assistant in the chat surface; the server prompt carries the same name. */
+export function editorName(t: Translator): string {
+  return t('chat.editorName');
+}
+
+export function editorTagline(t: Translator): string {
+  return t('chat.editorTagline');
+}
+
+export function editorIntro(t: Translator): string {
+  return t('chat.editorIntro');
+}
+
+export function starters(t: Translator): readonly string[] {
+  return [t('chat.starter1'), t('chat.starter2'), t('chat.starter3')];
+}

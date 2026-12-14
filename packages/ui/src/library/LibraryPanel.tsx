@@ -5,6 +5,7 @@ import type { Asset } from '@xuemint/schema';
 import type { EditorState, Op, Selection } from '../store/editor.js';
 import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import {
   CAPTION_PRESETS,
   CATEGORY_ORDER,
@@ -206,6 +207,7 @@ export function LibraryPanel({
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
+  const t = useT();
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState<string[]>(() => readFavorites(section));
@@ -401,7 +403,7 @@ export function LibraryPanel({
                 </div>
               </div>
             ))}
-            {visible.length === 0 ? <p className="creative__empty">Nothing matches that search.</p> : null}
+            {visible.length === 0 ? <p className="creative__empty">{t('library.noMatch')}</p> : null}
           </div>
         </>
       )}
@@ -412,12 +414,13 @@ export function LibraryPanel({
 /* ---- audio: the film's sound, one click to place ---- */
 
 function AudioSection({ project, onInsert }: { project: EditorState['project']; onInsert: (asset: Asset) => void }) {
+  const t = useT();
   const audio = (project?.assets ?? []).filter((asset) => asset.kind === 'audio');
   if (audio.length === 0) {
     return (
       <div className="creative__empty">
-        <p>No audio in this film yet.</p>
-        <p className="creative__hint">Import sound from Media, or ask chat for a voice-over.</p>
+        <p>{t('library.noAudio')}</p>
+        <p className="creative__hint">{t('library.noAudioHint')}</p>
       </div>
     );
   }

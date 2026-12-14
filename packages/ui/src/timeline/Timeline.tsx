@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type CSSProperties, type DragEvent as Reac
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { Asset, Clip, Track } from '@xuemint/schema';
+import { useT } from '../i18n/index.js';
 import type { EditorState } from '../store/editor.js';
 import { TIMELINE_BASE_PPS, TIMELINE_HEADER_WIDTH, timelineLayout } from './model.js';
 import { draggedAssetId, draggedAssetKind } from '../media/asset-drag.js';
@@ -31,6 +32,7 @@ export function Timeline({
   onEmptyMenu?: (x: number, y: number) => void;
   onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
 }) {
+  const t = useT();
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
@@ -95,7 +97,7 @@ export function Timeline({
 
   return (
     <>
-      <div className="timeline" id="timeline" role="region" aria-label="Timeline" ref={scroller} style={{ '--timeline-header': `${HEADER_WIDTH}px` } as CSSProperties}>
+      <div className="timeline" id="timeline" role="region" aria-label={t('timeline.title')} ref={scroller} style={{ '--timeline-header': `${HEADER_WIDTH}px` } as CSSProperties}>
         <div className="timeline__content" style={{ width: layout.contentWidth }}>
           <div className="timeline__top">
             <div className="timeline__clock">
@@ -188,6 +190,7 @@ export function Timeline({
 }
 
 function TimelineScrollbar({ scroller, contentWidth }: { scroller: RefObject<HTMLDivElement | null>; contentWidth: number }) {
+  const t = useT();
   const track = useRef<HTMLDivElement | null>(null);
   const thumb = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ pointerId: number; startX: number; startLeft: number } | null>(null);
@@ -299,7 +302,7 @@ function TimelineScrollbar({ scroller, contentWidth }: { scroller: RefObject<HTM
           role="scrollbar"
           tabIndex={0}
           aria-controls="timeline"
-          aria-label="Timeline scroll"
+          aria-label={t('timeline.scrollAria')}
           aria-orientation="horizontal"
           aria-valuemin={0}
           aria-valuemax={100}

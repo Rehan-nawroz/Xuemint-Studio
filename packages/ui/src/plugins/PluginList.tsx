@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { catalogAssetUrl, isOfficialRepository } from './catalog-asset.js';
 import {
-  CATEGORY_LABELS,
+  CATEGORY_LABEL_KEYS,
   type CatalogPlugin,
   type CatalogView,
   type InstalledPlugin,
@@ -39,6 +40,7 @@ function updateAvailable(plugin: CatalogPlugin, installed: InstalledPlugin | und
 }
 
 export function PluginList(props: PluginListProps) {
+  const t = useT();
   const { catalog, installed, view, query, category, selectedId } = props;
   const byId = useMemo(() => new Map(installed.map((plugin) => [plugin.id, plugin])), [installed]);
   const official = isOfficialRepository(catalog.repository);
@@ -62,7 +64,7 @@ export function PluginList(props: PluginListProps) {
 
   return (
     <div className="plugin-browser">
-      <div className="plugin-browser__tabs" role="tablist" aria-label="Plugin views">
+      <div className="plugin-browser__tabs" role="tablist" aria-label={t('plugin.viewsAria')}>
         <button
           type="button"
           role="tab"
@@ -70,7 +72,7 @@ export function PluginList(props: PluginListProps) {
           className={`plugin-browser__tab${view === 'explore' ? ' is-active' : ''}`}
           onClick={() => props.onViewChange('explore')}
         >
-          Explore
+          {t('plugin.explore')}
         </button>
         <button
           type="button"
@@ -79,7 +81,7 @@ export function PluginList(props: PluginListProps) {
           className={`plugin-browser__tab${view === 'installed' ? ' is-active' : ''}`}
           onClick={() => props.onViewChange('installed')}
         >
-          Installed
+          {t('plugin.installed')}
           {installed.length === 0 ? null : <span className="plugin-browser__count">{installed.length}</span>}
         </button>
       </div>
@@ -89,33 +91,33 @@ export function PluginList(props: PluginListProps) {
         <input
           type="search"
           value={query}
-          aria-label="Search plugins"
-          placeholder="Search plugins"
+          aria-label={t('plugin.searchPlaceholder')}
+          placeholder={t('plugin.searchPlaceholder')}
           onChange={(event) => props.onQueryChange(event.target.value)}
         />
         {query === '' ? null : (
-          <button type="button" aria-label="Clear search" onClick={() => props.onQueryChange('')}>
+          <button type="button" aria-label={t('plugin.clearSearch')} onClick={() => props.onQueryChange('')}>
             <Icon name="close" size={11} />
           </button>
         )}
       </label>
 
       <label className="plugin-browser__category">
-        <span className="sr-only">Category</span>
+        <span className="sr-only">{t('plugin.categoryAria')}</span>
         <select value={category} onChange={(event) => props.onCategoryChange(event.target.value as PluginCategory | 'all')}>
           {CATEGORIES.map((entry) => (
             <option key={entry} value={entry}>
-              {entry === 'all' ? 'All categories' : CATEGORY_LABELS[entry]}
+              {entry === 'all' ? t('plugin.allCategories') : t(CATEGORY_LABEL_KEYS[entry])}
             </option>
           ))}
         </select>
       </label>
 
-      <div className="plugin-browser__list" role="group" aria-label={view === 'explore' ? 'Official plugins' : 'Installed plugins'}>
+      <div className="plugin-browser__list" role="group" aria-label={view === 'explore' ? t('plugin.officialPluginsAria') : t('plugin.installedPluginsAria')}>
         {rows.length === 0 ? (
           <div className="plugin-browser__empty">
             <Icon name="puzzle" size={22} />
-            <p>{query === '' ? (view === 'installed' ? 'No plugins installed yet.' : 'No plugins in this view yet.') : 'No plugins match this search.'}</p>
+            <p>{query === '' ? (view === 'installed' ? t('plugin.emptyInstalled') : t('plugin.emptyView')) : t('plugin.emptySearch')}</p>
           </div>
         ) : (
           rows.map((row) => {
@@ -143,13 +145,13 @@ export function PluginList(props: PluginListProps) {
                 <span className="plugin-browser__body">
                   <span className="plugin-browser__title">
                     <strong>{name}</strong>
-                    {rowOfficial ? <span className="plugin-badge plugin-badge--official">Official</span> : null}
-                    {row.installed !== undefined ? <span className="plugin-badge plugin-badge--installed">Installed</span> : null}
-                    {update ? <span className="plugin-badge plugin-badge--update">Update</span> : null}
+                    {rowOfficial ? <span className="plugin-badge plugin-badge--official">{t('plugin.badgeOfficial')}</span> : null}
+                    {row.installed !== undefined ? <span className="plugin-badge plugin-badge--installed">{t('plugin.badgeInstalled')}</span> : null}
+                    {update ? <span className="plugin-badge plugin-badge--update">{t('plugin.badgeUpdate')}</span> : null}
                   </span>
                   <span className="plugin-browser__description">{description}</span>
                   <span className="plugin-browser__meta">
-                    {CATEGORY_LABELS[row.catalog?.category ?? row.installed!.category]} · v{row.catalog?.version ?? row.installed!.version}
+                    {t(CATEGORY_LABEL_KEYS[row.catalog?.category ?? row.installed!.category])} · v{row.catalog?.version ?? row.installed!.version}
                   </span>
                 </span>
                 <Icon className="plugin-browser__chevron" name="chevron" size={12} />

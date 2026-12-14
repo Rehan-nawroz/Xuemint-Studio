@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
+import { formatShortDate, getLocale, useT } from '../i18n/index.js';
 import type { ChatSummary } from './state.js';
 
 /** A short "when" is enough to tell two conversations apart in a narrow panel. */
-function when(iso: string): string {
+function when(iso: string, t: ReturnType<typeof useT>): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return '';
   const minutes = Math.round((Date.now() - time) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return t('chat.justNow');
+  if (minutes < 60) return t('chat.minutesAgo', { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('chat.hoursAgo', { n: hours });
   const days = Math.round(hours / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days}d ago`;
-  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (days === 1) return t('chat.yesterday');
+  if (days < 7) return t('chat.daysAgo', { n: days });
+  return formatShortDate(iso, getLocale());
 }
 
 /**
@@ -41,6 +42,7 @@ export function ChatHistory({
   const root = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const first = useRef<HTMLButtonElement | null>(null);
+  const t = useT();
 
   useEffect(() => {
     if (!open) return;
@@ -81,7 +83,7 @@ export function ChatHistory({
         className="chat-history__trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Chat history: ${title}`}
+        aria-label={`${t('chat.historyAria')}: ${title}`}
         title={title}
         onClick={() => setOpen((value) => !value)}
       >
@@ -90,7 +92,7 @@ export function ChatHistory({
       </button>
 
       {open ? (
-        <div className="chat-history__menu" role="menu" aria-label="Chat history">
+        <div className="chat-history__menu" role="menu" aria-label={t('chat.historyAria')}>
           <button
             ref={first}
             type="button"
@@ -100,7 +102,7 @@ export function ChatHistory({
             onClick={() => choose(onNew)}
           >
             <Icon name="plus" size={11} />
-            New chat
+            {t('chat.newChat')}
           </button>
 
           {chats.length === 0 ? null : <span className="chat-history__rule" role="separator" />}
@@ -118,18 +120,18 @@ export function ChatHistory({
                 onClick={() => choose(() => onOpen(chat.id))}
               >
                 <span className="chat-history__name">{chat.title}</span>
-                <span className="chat-history__when">{when(chat.at)}</span>
+                <span className="chat-history__when">{when(chat.at, t)}</span>
               </button>
             ))}
             {active === null ? (
               <span className="chat-history__row chat-history__row--fresh" aria-current="true">
-                <span className="chat-history__name">New AI chat</span>
-                <span className="chat-history__when">not saved yet</span>
+                <span className="chat-history__name">{t('chat.newAiChat')}</span>
+                <span className="chat-history__when">{t('chat.notSavedYet')}</span>
               </span>
             ) : null}
           </div>
 
-          {disabled ? <p className="chat-history__note">Wait for this turn to finish.</p> : null}
+          {disabled ? <p className="chat-history__note">{t('chat.waitForTurn')}</p> : null}
         </div>
       ) : null}
     </div>

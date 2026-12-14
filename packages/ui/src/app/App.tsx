@@ -37,6 +37,7 @@ import { StudioMenu } from './StudioMenu.js';
 import type { Menu } from './menu.js';
 import { StudioTitleBar } from './StudioTitleBar.js';
 import { useTheme } from './theme.js';
+import { usePlural, useT } from '../i18n/index.js';
 import { clipFor, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
 import { closeGapOps, pasteClipArgs, rippleDeleteOps } from './edit-actions.js';
 import { readRecentProjects, rememberRecentProject, type RecentProject } from './recent.js';
@@ -92,6 +93,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const zoom = useStore(store, (state) => state.zoom);
   const notice = useStore(store, (state) => state.notice);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
+  const t = useT();
+  const plural = usePlural();
   const [workspace, setWorkspace] = useState<WorkspaceSection>(readWorkspaceSection);
   const [dockWidth, setDockWidth] = useState(readDockWidth);
   const [chatWidth, setChatWidth] = useState(readChatWidth);
@@ -209,7 +212,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (current === null) return;
     const plan = buildMediaInsert(current, asset, target, state.playhead, match);
     if (plan === null) {
-      state.notify('error', 'That track cannot accept this media.');
+      state.notify('error', t('toast.trackCannotAccept'));
       return;
     }
     void state.apply(plan.ops).then((saved) => {
@@ -235,7 +238,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (current === null || assets.length === 0) return;
     const plan = buildMediaBatchInsert(current, assets, {}, state.playhead);
     if (plan === null) {
-      state.notify('error', 'Those assets cannot share one drop target.');
+      state.notify('error', t('toast.assetsCannotShareTarget'));
       return;
     }
     void state.apply(plan.ops).then((saved) => {
@@ -268,7 +271,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (found === null) return;
     const track = trackOf(store.getState().project!, found.clip.id);
     if (track?.locked === true) {
-      store.getState().notify('error', 'Unlock the track before cutting its clips.');
+      store.getState().notify('error', t('toast.unlockCut'));
       return;
     }
     setClipboard(found);
@@ -281,7 +284,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (clipboard === null || document === null) return;
     const target = pasteTrackFor(document, clipboard.trackId, clipboard.clip);
     if (target === undefined) {
-      state.notify('error', 'No unlocked track of the right kind is available for this paste.');
+      state.notify('error', t('toast.noUnlockedPaste'));
       return;
     }
     const id = newId('clp');
@@ -297,7 +300,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (found === null) return;
     const track = trackOf(store.getState().project!, found.clip.id);
     if (track?.locked === true) {
-      store.getState().notify('error', 'Unlock the track before duplicating its clips.');
+      store.getState().notify('error', t('toast.unlockDuplicate'));
       return;
     }
     void store.getState().apply([{ op: 'clip.duplicate', args: { clipId: found.clip.id } }]);
@@ -309,7 +312,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (state.project === null || found === null) return;
     const track = trackOf(state.project, found.clip.id);
     if (track?.locked === true) {
-      state.notify('error', 'Unlock the track before ripple deleting its clips.');
+      state.notify('error', t('toast.unlockRipple'));
       return;
     }
     const ops = rippleDeleteOps(state.project, found.clip.id);
@@ -322,12 +325,12 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (state.project === null || found === null) return;
     const track = trackOf(state.project, found.clip.id);
     if (track?.locked === true) {
-      state.notify('error', 'Unlock the track before closing its gaps.');
+      state.notify('error', t('toast.unlockGap'));
       return;
     }
     const ops = closeGapOps(state.project, found.clip.id);
     if (ops.length === 0) {
-      state.notify('info', 'There is no gap before the selected clip.');
+      state.notify('info', t('toast.noGapBefore'));
       return;
     }
     void state.apply(ops);
@@ -339,7 +342,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     if (state.project === null || found === null) return;
     const track = trackOf(state.project, found.clip.id);
     if (track?.locked === true) {
-      state.notify('error', 'Unlock the track before nudging its clips.');
+      state.notify('error', t('toast.unlockNudge'));
       return;
     }
     const op: 'clip.slip' | 'clip.slide' | 'clip.roll' = kind === 'slip' ? 'clip.slip' : kind === 'slide' ? 'clip.slide' : 'clip.roll';
@@ -348,7 +351,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   }
   function saveProject(): void {
     if (store.getState().project === null) return;
-    store.getState().notify('info', 'All changes are saved locally.');
+    store.getState().notify('info', t('toast.allSaved'));
   }
 
   function goToFrame(direction: -1 | 1): void {
@@ -399,18 +402,18 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       try {
         await document.exitFullscreen();
       } catch {
-        store.getState().notify('error', 'Could not leave full screen.');
+        store.getState().notify('error', t('toast.couldNotLeaveFs'));
       }
       return;
     }
     if (typeof dock.requestFullscreen !== 'function') {
-      store.getState().notify('error', 'Full screen is unavailable in this window.');
+      store.getState().notify('error', t('toast.fsUnavailable'));
       return;
     }
     try {
       await dock.requestFullscreen();
     } catch {
-      store.getState().notify('error', 'Full screen is unavailable in this window.');
+      store.getState().notify('error', t('toast.fsUnavailable'));
     }
   }
 
@@ -422,7 +425,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       rememberRecentProject({ dir: project.dir, name: project.name });
       window.location.hash = `#/p/${encodeURIComponent(project.dir)}`;
     } catch (failure) {
-      store.getState().notify('error', `Could not create a new film. ${describeError(failure)}`);
+      store.getState().notify('error', t('toast.couldNotCreateFilm', { error: describeError(failure) }));
     } finally {
       setCreating(false);
     }
@@ -504,24 +507,24 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   useShortcuts(store, commands);
 
   const goToItems = [
-    { label: 'Previous frame', disabled: project === null, onSelect: () => goToFrame(-1) },
-    { label: 'Next frame', disabled: project === null, onSelect: () => goToFrame(1) },
+    { label: t('menu.prevFrame'), disabled: project === null, onSelect: () => goToFrame(-1) },
+    { label: t('menu.nextFrame'), disabled: project === null, onSelect: () => goToFrame(1) },
     { separator: true as const },
-    { label: 'Previous edit', disabled: project === null, onSelect: () => goToEdit(-1) },
-    { label: 'Next edit', disabled: project === null, onSelect: () => goToEdit(1) },
-    { label: 'Previous second', disabled: project === null, onSelect: () => goToSecond(-1) },
-    { label: 'Next second', disabled: project === null, onSelect: () => goToSecond(1) },
+    { label: t('menu.prevEdit'), disabled: project === null, onSelect: () => goToEdit(-1) },
+    { label: t('menu.nextEdit'), disabled: project === null, onSelect: () => goToEdit(1) },
+    { label: t('menu.prevSecond'), disabled: project === null, onSelect: () => goToSecond(-1) },
+    { label: t('menu.nextSecond'), disabled: project === null, onSelect: () => goToSecond(1) },
     { separator: true as const },
-    { label: 'Selected clip start', disabled: clip === undefined, onSelect: () => goToClip('start') },
-    { label: 'Selected clip end', disabled: clip === undefined, onSelect: () => goToClip('end') },
+    { label: t('menu.clipStart'), disabled: clip === undefined, onSelect: () => goToClip('start') },
+    { label: t('menu.clipEnd'), disabled: clip === undefined, onSelect: () => goToClip('end') },
     { separator: true as const },
-    { label: 'Project beginning', disabled: project === null, onSelect: () => goToProject('start') },
-    { label: 'Project end', disabled: project === null, onSelect: () => goToProject('end') },
+    { label: t('menu.projectStart'), disabled: project === null, onSelect: () => goToProject('start') },
+    { label: t('menu.projectEnd'), disabled: project === null, onSelect: () => goToProject('end') },
   ];
 
   const recentItems =
     recent.length === 0
-      ? [{ label: 'No recent films yet', disabled: true }]
+      ? [{ label: t('menu.noRecentFilms'), disabled: true }]
       : recent.map((entry) => ({
           label: entry.name,
           radio: true,
@@ -534,65 +537,65 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const menus: Menu[] = [
     {
       id: 'file',
-      label: 'File',
+      label: t('menu.file'),
       items: [
-        { label: 'New film', shortcut: 'Ctrl N', disabled: creating, onSelect: () => void newProject() },
+        { label: t('menu.newFilm'), shortcut: 'Ctrl N', disabled: creating, onSelect: () => void newProject() },
         { separator: true },
-        { label: 'Open film…', shortcut: 'Ctrl O', onSelect: openProject },
-        { label: 'Open recent', submenu: recentItems },
+        { label: t('menu.openFilm'), shortcut: 'Ctrl O', onSelect: openProject },
+        { label: t('menu.openRecent'), submenu: recentItems },
         { separator: true },
-        { label: 'Import media…', shortcut: 'Ctrl I', disabled: project === null, onSelect: importMedia },
-        { label: 'Export…', shortcut: 'Ctrl E', disabled: project === null, onSelect: () => setSideTab('export') },
+        { label: t('menu.importMedia'), shortcut: 'Ctrl I', disabled: project === null, onSelect: importMedia },
+        { label: t('menu.exportEllipsis'), shortcut: 'Ctrl E', disabled: project === null, onSelect: () => setSideTab('export') },
         { separator: true },
-        { label: 'Save project', shortcut: 'Ctrl S', disabled: project === null, onSelect: saveProject },
-        { label: 'Project settings…', disabled: project === null, onSelect: projectSettings },
+        { label: t('menu.saveProject'), shortcut: 'Ctrl S', disabled: project === null, onSelect: saveProject },
+        { label: t('menu.projectSettings'), disabled: project === null, onSelect: projectSettings },
         { separator: true },
-        { label: 'Preferences…', shortcut: 'Ctrl ⇧ ,', onSelect: preferences },
-        { label: 'Keyboard shortcuts', shortcut: 'Ctrl Alt K', onSelect: () => setHelp('shortcuts') },
+        { label: t('menu.preferencesEllipsis'), shortcut: 'Ctrl ⇧ ,', onSelect: preferences },
+        { label: t('menu.keyboardShortcuts'), shortcut: 'Ctrl Alt K', onSelect: () => setHelp('shortcuts') },
         { separator: true },
-        { label: 'Return to project library', onSelect: returnToLibrary },
+        { label: t('menu.returnToLibrary'), onSelect: returnToLibrary },
       ],
     },
     {
       id: 'edit',
-      label: 'Edit',
+      label: t('menu.edit'),
       items: [
-        { label: 'Undo', shortcut: 'Ctrl Z', disabled: project === null, onSelect: () => void store.getState().undo() },
+        { label: t('menu.undo'), shortcut: 'Ctrl Z', disabled: project === null, onSelect: () => void store.getState().undo() },
         {
-          label: 'Redo',
+          label: t('menu.redo'),
           shortcut: 'Ctrl Y',
           disabled: project === null,
           onSelect: () => void store.getState().redo(),
         },
         { separator: true },
-        { label: 'Cut', shortcut: 'Ctrl X', disabled: clip === undefined || locked, onSelect: cut },
-        { label: 'Copy', shortcut: 'Ctrl C', disabled: clip === undefined, onSelect: copy },
-        { label: 'Paste', shortcut: 'Ctrl V', disabled: !canPaste, onSelect: paste },
-        { label: 'Duplicate', shortcut: 'Ctrl D', disabled: clip === undefined || locked, onSelect: duplicate },
+        { label: t('menu.cut'), shortcut: 'Ctrl X', disabled: clip === undefined || locked, onSelect: cut },
+        { label: t('menu.copy'), shortcut: 'Ctrl C', disabled: clip === undefined, onSelect: copy },
+        { label: t('menu.paste'), shortcut: 'Ctrl V', disabled: !canPaste, onSelect: paste },
+        { label: t('menu.duplicate'), shortcut: 'Ctrl D', disabled: clip === undefined || locked, onSelect: duplicate },
         { separator: true },
-        { label: 'Delete', shortcut: 'Del', disabled: !canDelete, onSelect: remove },
-        { label: 'Ripple delete', shortcut: '⇧ Del', disabled: !canDelete, onSelect: rippleDelete },
-        { label: 'Close gap', shortcut: 'Alt Del', disabled: !canCloseGap, onSelect: closeGap },
+        { label: t('menu.delete'), shortcut: 'Del', disabled: !canDelete, onSelect: remove },
+        { label: t('menu.rippleDelete'), shortcut: '⇧ Del', disabled: !canDelete, onSelect: rippleDelete },
+        { label: t('menu.closeGap'), shortcut: 'Alt Del', disabled: !canCloseGap, onSelect: closeGap },
       ],
     },
     {
       id: 'view',
-      label: 'View',
+      label: t('menu.view'),
       items: [
-        { label: playing ? 'Pause' : 'Play', shortcut: 'Space', disabled: project === null, onSelect: play },
-        { label: 'Stop', shortcut: 'Ctrl /', disabled: project === null, onSelect: stop },
+        { label: playing ? t('menu.pause') : t('menu.play'), shortcut: 'Space', disabled: project === null, onSelect: play },
+        { label: t('menu.stop'), shortcut: 'Ctrl /', disabled: project === null, onSelect: stop },
         { separator: true },
-        { label: 'Go to', disabled: project === null, submenu: goToItems },
+        { label: t('menu.goTo'), disabled: project === null, submenu: goToItems },
         { separator: true },
-        { label: fullscreen ? 'Restore' : 'Full screen', shortcut: 'Alt Enter', disabled: project === null, onSelect: () => void toggleFullscreen() },
+        { label: fullscreen ? t('menu.restore') : t('menu.fullscreen'), shortcut: 'Alt Enter', disabled: project === null, onSelect: () => void toggleFullscreen() },
         { separator: true },
-        { label: 'Safe zones', checked: safeZones, onSelect: () => setSafeZones((value) => !value) },
-        { label: 'Transparency grid', checked: grid, onSelect: () => setGrid((value) => !value) },
+        { label: t('menu.safeZones'), checked: safeZones, onSelect: () => setSafeZones((value) => !value) },
+        { label: t('menu.transparencyGrid'), checked: grid, onSelect: () => setGrid((value) => !value) },
         { separator: true },
         {
-          label: 'Timeline zoom',
+          label: t('menu.timelineZoom'),
           submenu: [
-            { label: 'Fit', onSelect: fitTimeline },
+            { label: t('common.fit'), onSelect: fitTimeline },
             { separator: true },
             ...ZOOM_PRESETS.map((percent) => ({
               label: `${percent}%`,
@@ -603,20 +606,20 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           ],
         },
         { separator: true },
-        { label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', onSelect: toggle },
+        { label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'), onSelect: toggle },
       ],
     },
     {
       id: 'tools',
-      label: 'Tools',
-      items: [{ label: 'Plugins', onSelect: () => showWorkspace('plugins') }],
+      label: t('menu.tools'),
+      items: [{ label: t('menu.plugins'), onSelect: () => showWorkspace('plugins') }],
     },
     {
       id: 'help',
-      label: 'Help',
+      label: t('menu.help'),
       items: [
-        { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
+        { label: t('menu.keyboardShortcuts'), onSelect: () => setHelp('shortcuts') },
+        { label: t('menu.about'), onSelect: () => setHelp('about') },
       ],
     },
   ];
@@ -625,51 +628,51 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     <div className="studio studio--editor">
       <SkipLink />
       <StudioTitleBar
-        context={project?.name ?? (status === 'error' ? 'Project' : 'Opening project…')}
-        badge={project === null ? undefined : `Rev ${project.revision}`}
+        context={project?.name ?? (status === 'error' ? t('editor.project') : t('editor.openingProject'))}
+        badge={project === null ? undefined : t('common.revShort', { rev: project.revision })}
         meta={project === null ? undefined : `${project.width}×${project.height}`}
       />
       <StudioMenu menus={menus} />
-      <div className="toolbar" role="toolbar" aria-label="Editor tools">
-        <a className="toolbar__button" href="#/" title="Project library">
+      <div className="toolbar" role="toolbar" aria-label={t('editor.toolsAria')}>
+        <a className="toolbar__button" href="#/" title={t('menu.projectLibrary')}>
           <Icon name="library" />
-          <span className="toolbar__label">Library</span>
+          <span className="toolbar__label">{t('editor.library')}</span>
         </a>
         <span className="toolbar__divider" aria-hidden="true" />
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().undo()} title="Undo (Ctrl Z)">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().undo()} title={t('editor.undoTitle')}>
           <Icon name="undo" />
-          <span className="toolbar__label">Undo</span>
+          <span className="toolbar__label">{t('menu.undo')}</span>
         </button>
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().redo()} title="Redo (Ctrl Y)">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => void store.getState().redo()} title={t('editor.redoTitle')}>
           <Icon name="redo" />
-          <span className="toolbar__label">Redo</span>
+          <span className="toolbar__label">{t('menu.redo')}</span>
         </button>
         <span className="toolbar__divider" aria-hidden="true" />
-        <button type="button" className="toolbar__button" disabled={!canSplit} onClick={split} title="Split at playhead (S)">
+        <button type="button" className="toolbar__button" disabled={!canSplit} onClick={split} title={t('editor.splitTitle')}>
           <Icon name="split" />
-          <span className="toolbar__label">Split</span>
+          <span className="toolbar__label">{t('editor.split')}</span>
         </button>
-        <button type="button" className="toolbar__button" disabled={!canDelete} onClick={remove} title="Delete selected clip">
+        <button type="button" className="toolbar__button" disabled={!canDelete} onClick={remove} title={t('editor.deleteClipTitle')}>
           <Icon name="trash" />
-          <span className="toolbar__label">Delete</span>
+          <span className="toolbar__label">{t('common.delete')}</span>
         </button>
         <span className="toolbar__divider" aria-hidden="true" />
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={addTitle} title="Add title at the playhead">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={addTitle} title={t('editor.addTitleTitle')}>
           <Icon name="text" />
-          <span className="toolbar__label">Text</span>
+          <span className="toolbar__label">{t('editor.text')}</span>
         </button>
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title="Add audio from this computer">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title={t('editor.addAudioTitle')}>
           <Icon name="music" />
-          <span className="toolbar__label">Audio</span>
+          <span className="toolbar__label">{t('editor.audio')}</span>
         </button>
-        <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title="Import media">
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title={t('editor.importMediaTitle')}>
           <Icon name="import" />
-          <span className="toolbar__label">Import</span>
+          <span className="toolbar__label">{t('common.import')}</span>
         </button>
         <span className="toolbar__spacer" />
         <button type="button" className="toolbar__button toolbar__button--primary" disabled={project === null} onClick={() => setSideTab('export')}>
           <Icon name="export" />
-          Export
+          {t('common.export')}
         </button>
       </div>
 
@@ -677,23 +680,23 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <main className="editor-state" id="editor-main" tabIndex={-1}>
           <div className="editor-state__card" role="alert">
             <Icon name="film" size={22} />
-            <h1>Project unavailable</h1>
-            <p>{notice?.message ?? `Could not open ${dir}.`}</p>
-            <a className="button" href="#/">Back to project library</a>
+            <h1>{t('editor.unavailable')}</h1>
+            <p>{notice?.message ?? t('editor.couldNotOpen', { dir })}</p>
+            <a className="button" href="#/">{t('editor.backToLibrary')}</a>
           </div>
         </main>
       ) : project === null ? (
         <main className="editor-state" id="editor-main" tabIndex={-1}>
           <div className="editor-state__card" role="status">
             <span className="loading-dot" aria-hidden="true" />
-            <h1>Opening project…</h1>
-            <p>Reading the latest local revision.</p>
+            <h1>{t('editor.openingProject')}</h1>
+            <p>{t('editor.readingRevision')}</p>
           </div>
         </main>
       ) : (
         <>
           <main className="editor" id="editor-main" tabIndex={-1}>
-            <h1 className="sr-only">{project.name} editor</h1>
+            <h1 className="sr-only">{t('editor.editorSrHeading', { name: project.name })}</h1>
             {workspace === 'plugins' ? (
               <div className="editor__plugins">
                 <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
@@ -701,7 +704,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                   client={client}
                   dir={dir}
                   onBack={() => showWorkspace('media')}
-                  backLabel="Back to film"
+                  backLabel={t('settings.backToFilm')}
                 />
               </div>
             ) : workspace === 'canvas' ? (
@@ -720,7 +723,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                 <div className="editor__docks" style={{ '--dock-width': `${panelWidth}px` } as React.CSSProperties}>
                   <aside
                     className="dock dock--media"
-                    aria-label="Media"
+                    aria-label={t('editor.mediaAria')}
                     data-testid="media-placeholder"
                   >
                     <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
@@ -747,20 +750,20 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                       ) : null}
                     </div>
                   </aside>
-                  <section className="dock dock--stage" aria-label="Player" data-testid="stage-placeholder">
+                  <section className="dock dock--stage" aria-label={t('editor.player')} data-testid="stage-placeholder">
                     <header className="dock__head">
-                      <span className="dock__title">Player</span>
-                      <span className="dock__meta">{project.width} × {project.height} · {project.fps} fps</span>
+                      <span className="dock__title">{t('editor.player')}</span>
+                      <span className="dock__meta"><bdi>{project.width} × {project.height} · {t('common.fps', { fps: project.fps })}</bdi></span>
                     </header>
                     <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
                     <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
                   </section>
-                  <aside className="dock dock--inspector" aria-label="Inspector and panels" data-testid="inspector-placeholder">
+                  <aside className="dock dock--inspector" aria-label={t('editor.panelsAria')} data-testid="inspector-placeholder">
                     <div
                       className="dock__resizer"
                       role="separator"
                       aria-orientation="vertical"
-                      aria-label="Resize panels"
+                      aria-label={t('editor.resizePanelsAria')}
                       onPointerDown={startDockResize}
                       onPointerMove={moveDockResize}
                       onPointerUp={endDockResize}
@@ -777,7 +780,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     />
                   </aside>
                 </div>
-                <section className="timeline-dock" data-testid="timeline-placeholder" aria-label="Timeline dock">
+                <section className="timeline-dock" data-testid="timeline-placeholder" aria-label={t('editor.timelineDockAria')}>
                   <ConflictBanner store={store} />
                   <TimelineDock
                     store={store}
@@ -797,16 +800,16 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <StatusBar
             left={
               <>
-                <span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Local project</span>
-                <span>{project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}</span>
-                <span>{clips} {clips === 1 ? 'clip' : 'clips'}</span>
+                <span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />{t('app.localProject')}</span>
+                <span>{plural('common.track', project.tracks.length)}</span>
+                <span>{plural('common.clip', clips)}</span>
               </>
             }
             right={
               <>
-                <span>{project.width}×{project.height}</span>
-                <span>{project.fps} fps</span>
-                <span>Revision {project.revision}</span>
+                <span><bdi>{project.width}×{project.height}</bdi></span>
+                <span><bdi>{t('common.fps', { fps: project.fps })}</bdi></span>
+                <span>{t('common.revision', { rev: project.revision })}</span>
               </>
             }
           />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Asset, Project } from '@xuemint/schema';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { mediaFitLabel, mismatchCopy, projectFitLabel } from './media-fit.js';
 
 export type MediaFitChoice = 'match' | 'keep';
@@ -15,6 +16,7 @@ export function MediaMismatchDialog({
   project: Project;
   onChoose: (choice: MediaFitChoice, skip: boolean) => void;
 }) {
+  const t = useT();
   const [skip, setSkip] = useState(false);
   const close = (choice: MediaFitChoice): void => onChoose(choice, skip);
 
@@ -32,27 +34,27 @@ export function MediaMismatchDialog({
     <div className="scrim">
       <div className="dialog media-fit" role="dialog" aria-modal="true" aria-labelledby="media-fit-title" aria-describedby="media-fit-copy">
         <header className="media-fit__head">
-          <h2 className="media-fit__title" id="media-fit-title">Xuemint Studio</h2>
+          <h2 className="media-fit__title" id="media-fit-title">{t('app.name')}</h2>
           <button
             type="button"
             className="icon-button media-fit__close"
-            aria-label="Close"
-            title="Keep current settings"
+            aria-label={t('common.close')}
+            title={t('media.mismatchKeep')}
             onClick={() => close('keep')}
           >
             <Icon name="close" size={14} />
           </button>
         </header>
-        <p className="media-fit__copy" id="media-fit-copy">{mismatchCopy(project, asset)}</p>
+        <p className="media-fit__copy" id="media-fit-copy">{mismatchCopy(project, asset, t)}</p>
         <div className="media-fit__choices">
           <div className="media-fit__choice">
-            <span className="media-fit__eyebrow">Match to media</span>
+            <span className="media-fit__eyebrow">{t('media.mismatchMatch')}</span>
             <Button variant="primary" className="media-fit__button" onClick={() => close('match')} autoFocus>
-              {mediaFitLabel(asset)}
+              <bdi>{mediaFitLabel(asset, t)}</bdi>
             </Button>
           </div>
           <div className="media-fit__choice">
-            <span className="media-fit__eyebrow">Keep current settings</span>
+            <span className="media-fit__eyebrow">{t('media.mismatchKeep')}</span>
             <Button className="media-fit__button" onClick={() => close('keep')}>
               {projectFitLabel(project)}
             </Button>
@@ -60,7 +62,7 @@ export function MediaMismatchDialog({
         </div>
         <label className="check media-fit__remember">
           <input type="checkbox" checked={skip} onChange={(event) => setSkip(event.target.checked)} />
-          <span>Don't show this again</span>
+          <span>{t('media.mismatchDontShow')}</span>
         </label>
       </div>
     </div>

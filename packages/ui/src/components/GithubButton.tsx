@@ -1,6 +1,8 @@
 // From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/wonderful-yak-52
 // MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
 
+import { useT } from '../i18n/index.js';
+
 /**
  * Link out to the repository, drawn as a small framed GitHub mark. The plate
  * behind the glyph swings out on hover, so the tile tips rather than just
@@ -10,14 +12,15 @@
 const REPOSITORY = 'https://github.com/Rehan-nawroz/Xuemint-Studio';
 
 export function GithubButton({ className }: { className?: string }) {
+  const t = useT();
   return (
     <a
       className={`github-button${className === undefined ? '' : ` ${className}`}`}
       href={REPOSITORY}
       target="_blank"
       rel="noreferrer"
-      aria-label="Xuemint Studio on GitHub"
-      title="Xuemint Studio on GitHub"
+      aria-label={t('app.githubAria')}
+      title={t('app.githubAria')}
     >
       <span className="github-button__glyph" aria-hidden="true">
         <svg fill="white" viewBox="0 0 496 512" height="1.6em" focusable="false">

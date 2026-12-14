@@ -4,6 +4,7 @@ import type { StoreApi } from 'zustand';
 import { durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { createClock } from './clock.js';
 import { formatTimecode } from './timecode.js';
 
@@ -20,6 +21,7 @@ export function Transport({
   const seek = useStore(store, (state) => state.seek);
   const toggle = useStore(store, (state) => state.toggle);
   const stop = useStore(store, (state) => state.stop);
+  const t = useT();
   const duration = project === null ? 0 : durationOf(project);
   const fps = project?.fps ?? 30;
   const progress = duration <= 0 ? 0 : Math.min(100, Math.max(0, (playhead / duration) * 100));
@@ -41,13 +43,13 @@ export function Transport({
   return (
     <div className="transport">
       <div className="transport__scrub-row">
-        <span className="transport__time transport__time--current" aria-label="Current time">
+        <span className="transport__time transport__time--current" aria-label={t('transport.currentTime')}>
           {formatTimecode(playhead, fps)}
         </span>
         <input
           className="transport__scrub"
           type="range"
-          aria-label="Playhead"
+          aria-label={t('transport.playhead')}
           min={0}
           max={Math.max(duration, step)}
           step={step}
@@ -57,23 +59,23 @@ export function Transport({
           disabled={duration <= 0}
           onChange={(event) => seek(Number(event.target.value))}
         />
-        <span className="transport__time transport__time--total" aria-label="Total time">
+        <span className="transport__time transport__time--total" aria-label={t('transport.totalTime')}>
           {formatTimecode(duration, fps)}
         </span>
       </div>
       <div className="transport__row">
         <div className="transport__controls">
-          <button type="button" className="transport__button" aria-label="Go to start" title="Go to start" onClick={() => seek(0)}>
+          <button type="button" className="transport__button" aria-label={t('transport.goToStart')} title={t('transport.goToStart')} onClick={() => seek(0)}>
             <Icon name="skipBack" size={14} />
           </button>
-          <button type="button" className="transport__button transport__button--prev" aria-label="Previous frame" title="Previous frame (←)" onClick={() => jump(-step)}>
+          <button type="button" className="transport__button transport__button--prev" aria-label={t('menu.prevFrame')} title={t('transport.prevFrameTitle')} onClick={() => jump(-step)}>
             <Icon name="chevron" size={14} />
           </button>
           <button
             type="button"
             className="transport__play"
-            aria-label={playing ? 'Pause' : 'Play'}
-            title={playing ? 'Pause (Space)' : 'Play (Space)'}
+            aria-label={playing ? t('menu.pause') : t('menu.play')}
+            title={playing ? t('transport.pauseTitle') : t('transport.playTitle')}
             disabled={duration <= 0}
             onClick={() => {
               if (!playing && playhead >= duration) seek(0);
@@ -82,21 +84,21 @@ export function Transport({
           >
             <Icon name={playing ? 'pause' : 'play'} size={15} />
           </button>
-          <button type="button" className="transport__button transport__button--next" aria-label="Next frame" title="Next frame (→)" onClick={() => jump(step)}>
+          <button type="button" className="transport__button transport__button--next" aria-label={t('menu.nextFrame')} title={t('transport.nextFrameTitle')} onClick={() => jump(step)}>
             <Icon name="chevron" size={14} />
           </button>
-          <button type="button" className="transport__button" aria-label="Go to end" title="Go to end" onClick={() => seek(duration)}>
+          <button type="button" className="transport__button" aria-label={t('transport.goToEnd')} title={t('transport.goToEnd')} onClick={() => seek(duration)}>
             <Icon name="skipForward" size={14} />
           </button>
         </div>
-        <span className="transport__fps" title="Project frame rate">{fps} fps</span>
+        <span className="transport__fps" title={t('transport.fpsTitle')}>{t('common.fps', { fps })}</span>
         <div className="transport__right">
-          <span className="transport__fit">Fit</span>
+          <span className="transport__fit">{t('common.fit')}</span>
           <button
             type="button"
             className="transport__button"
-            aria-label="Full screen player"
-            title="Full screen (Alt Enter)"
+            aria-label={t('transport.fullscreenAria')}
+            title={t('transport.fullscreenTitle')}
             disabled={onFullscreen === undefined}
             onClick={onFullscreen}
           >

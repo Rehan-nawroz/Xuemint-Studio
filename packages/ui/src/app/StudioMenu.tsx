@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { hasSubmenu, isSeparator, type Menu, type MenuItem } from './menu.js';
 
 type FocusRequest = { path: number[]; seq: number };
@@ -19,6 +20,7 @@ function actionsIn(list: HTMLElement): HTMLButtonElement[] {
 }
 
 export function StudioMenu({ menus }: { menus: Menu[] }) {
+  const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const [submenu, setSubmenu] = useState<number[]>([]);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
@@ -200,7 +202,7 @@ export function StudioMenu({ menus }: { menus: Menu[] }) {
   }
 
   return (
-    <nav className="menubar" aria-label="Main menu" ref={bar}>
+    <nav className="menubar" aria-label={t('menu.mainAria')} ref={bar}>
       {menus.map((menu) => {
         const expanded = open === menu.id;
         return (

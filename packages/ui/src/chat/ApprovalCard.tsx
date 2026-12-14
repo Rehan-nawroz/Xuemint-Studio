@@ -1,4 +1,5 @@
 import type { ChatCall } from './transport.js';
+import { useT } from '../i18n/index.js';
 
 function idsOf(call: ChatCall): string[] {
   try {
@@ -32,10 +33,11 @@ export function ApprovalCard({
   onApply: () => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const ids = idsOf(call);
   return (
-    <section className="approval" aria-label="Approval needed">
-      <h3>Approval needed</h3>
+    <section className="approval" aria-label={t('chat.approvalNeeded')}>
+      <h3>{t('chat.approvalNeeded')}</h3>
       <p>{summary}</p>
       <code>{call.name}</code>
       {ids.length === 0 ? null : (
@@ -44,8 +46,8 @@ export function ApprovalCard({
         </ul>
       )}
       <div className="approval__actions">
-        <button type="button" className="button button--danger" onClick={onApply}>Apply anyway</button>
-        <button type="button" className="button" onClick={onCancel}>Cancel</button>
+        <button type="button" className="button button--danger" onClick={onApply}>{t('chat.applyAnyway')}</button>
+        <button type="button" className="button" onClick={onCancel}>{t('common.cancel')}</button>
       </div>
     </section>
   );

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
-import { PERMISSION_LABELS, type InstalledPlugin, type PluginPermission } from './types.js';
+import { useT } from '../i18n/index.js';
+import { PERMISSION_LABEL_KEYS, type InstalledPlugin, type PluginPermission } from './types.js';
 
 export function PluginAccess({
   client,
@@ -12,6 +13,7 @@ export function PluginAccess({
   plugin: InstalledPlugin;
   onChanged: () => Promise<void>;
 }) {
+  const t = useT();
   const [grants, setGrants] = useState<PluginPermission[]>(plugin.granted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function PluginAccess({
     try {
       await client.put(`api/plugins/${encodeURIComponent(plugin.id)}`, { enabled, granted: grants });
       await onChanged();
-      setNotice(enabled ? `${plugin.name} is enabled.` : `${plugin.name} is disabled.`);
+      setNotice(t(enabled ? 'plugin.enabledNotice' : 'plugin.disabledNotice', { name: plugin.name }));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -64,11 +66,8 @@ export function PluginAccess({
   return (
     <div className="plugin-access">
       <div className="plugin-access__lead">
-        <h3>Access</h3>
-        <p>
-          A plugin runs its own JavaScript on this computer and receives only the access approved here. Write actions can
-          change files; spend and send actions ask for confirmation each time.
-        </p>
+        <h3>{t('plugin.accessTab')}</h3>
+        <p>{t('plugin.accessLead')}</p>
       </div>
 
       {plugin.error === undefined ? null : <p className="plugin-alert plugin-alert--error" role="alert">{plugin.error}</p>}
@@ -76,10 +75,10 @@ export function PluginAccess({
       {notice === null ? null : <p className="plugin-alert" role="status">{notice}</p>}
 
       {plugin.permissions.length === 0 ? (
-        <p className="plugin-access__empty">This plugin asks for no special access.</p>
+        <p className="plugin-access__empty">{t('plugin.noAccessRequested')}</p>
       ) : (
         <fieldset className="plugin-access__permissions">
-          <legend>Requested permissions</legend>
+          <legend>{t('plugin.requestedPermissions')}</legend>
           {plugin.permissions.map((permission) => (
             <label key={permission} className="plugin-access__permission">
               <input
@@ -89,41 +88,41 @@ export function PluginAccess({
                 onChange={() => toggle(permission)}
               />
               <span>
-                <strong>{PERMISSION_LABELS[permission]}</strong>
+                <strong>{t(PERMISSION_LABEL_KEYS[permission])}</strong>
                 <code>{permission}</code>
               </span>
             </label>
           ))}
-          {complete ? null : <p className="plugin-alert">Every requested permission must be approved before this plugin can run.</p>}
+          {complete ? null : <p className="plugin-alert">{t('plugin.mustApproveAll')}</p>}
         </fieldset>
       )}
 
       {plugin.networkHosts === undefined || plugin.networkHosts.length === 0 ? null : (
         <div className="plugin-access__hosts">
-          <h4>Network hosts</h4>
+          <h4>{t('plugin.networkHosts')}</h4>
           <p>{plugin.networkHosts.join(', ')}</p>
         </div>
       )}
 
       <div className="plugin-access__buttons">
         {plugin.enabled ? (
-          <Button disabled={busy} onClick={() => void save(false)}>Disable</Button>
+          <Button disabled={busy} onClick={() => void save(false)}>{t('plugin.disable')}</Button>
         ) : (
-          <Button variant="primary" disabled={busy || !complete} onClick={() => void save(true)}>Enable</Button>
+          <Button variant="primary" disabled={busy || !complete} onClick={() => void save(true)}>{t('plugin.enable')}</Button>
         )}
         {plugin.enabled && changed ? (
-          <Button disabled={busy || !complete} onClick={() => void save(true)}>Update access</Button>
+          <Button disabled={busy || !complete} onClick={() => void save(true)}>{t('plugin.updateAccess')}</Button>
         ) : null}
         {removing ? (
           <>
-            <Button variant="danger" disabled={busy} onClick={() => void remove()}>Confirm remove</Button>
-            <Button disabled={busy} onClick={() => setRemoving(false)}>Keep</Button>
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>{t('plugin.confirmRemove')}</Button>
+            <Button disabled={busy} onClick={() => setRemoving(false)}>{t('plugin.keep')}</Button>
           </>
         ) : (
-          <Button disabled={busy} onClick={() => setRemoving(true)}>Remove</Button>
+          <Button disabled={busy} onClick={() => setRemoving(true)}>{t('plugin.remove')}</Button>
         )}
       </div>
-      <p className="plugin-access__remove">Removing a plugin deletes its installed files. Plugin data stays on this computer.</p>
+      <p className="plugin-access__remove">{t('plugin.removeHint')}</p>
     </div>
   );
 }

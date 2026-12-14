@@ -3,6 +3,7 @@ import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import type { BrowserBounds, BrowserSnapshot, BrowserTabState } from '../bridge.js';
 
 const EMPTY: BrowserSnapshot = { tabs: [], activeTabId: null, visible: false };
@@ -20,6 +21,7 @@ export function BrowserPanel({
   client?: StudioApi;
   active?: boolean;
 }) {
+  const t = useT();
   const bridge = window.xuemint?.browser;
   const viewport = useRef<HTMLDivElement>(null);
   const creating = useRef(false);
@@ -177,7 +179,7 @@ export function BrowserPanel({
         screenshot,
       });
       setSaveOpen(false);
-      setSaved(screenshot === null && includeShot ? 'Saved the link; no screenshot was available.' : 'Saved to Canvas.');
+      setSaved(screenshot === null && includeShot ? t('browser.savedNoShot') : t('browser.savedToCanvas'));
     } catch (cause) {
       setMessage(describeError(cause));
     } finally {
@@ -187,11 +189,11 @@ export function BrowserPanel({
 
   if (bridge === undefined) {
     return (
-      <section className="browser-panel" aria-label="Browser">
+      <section className="browser-panel" aria-label={t('browser.title')}>
         <div className="browser-panel__empty">
           <Icon name="globe" size={20} />
-          <h3>Research beside the cut</h3>
-          <p>Open the desktop app to browse reference pages in isolated tabs and save what you find to Canvas.</p>
+          <h3>{t('browser.researchTitle')}</h3>
+          <p>{t('browser.researchDesc')}</p>
         </div>
       </section>
     );
@@ -200,8 +202,8 @@ export function BrowserPanel({
   const notice = message ?? activeTab?.error ?? null;
 
   return (
-    <section className="browser-panel" aria-label="Browser">
-      <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
+    <section className="browser-panel" aria-label={t('browser.title')}>
+      <div className="browser-tabs" role="tablist" aria-label={t('browser.tabsAria')}>
         {snapshot.tabs.map((tab) => (
           <div key={tab.id} className={`browser-tab${tab.id === activeTab?.id ? ' browser-tab--active' : ''}`}>
             <button
@@ -213,7 +215,7 @@ export function BrowserPanel({
               onClick={() => selectTab(tab)}
             >
               {tab.loading ? (
-                <span className="browser-tab__spinner" aria-label="Loading" />
+                <span className="browser-tab__spinner" aria-label={t('common.loading')} />
               ) : tab.favicon !== null ? (
                 <img className="browser-tab__icon" src={tab.favicon} alt="" referrerPolicy="no-referrer" />
               ) : (
@@ -221,12 +223,12 @@ export function BrowserPanel({
               )}
               <span>{tab.title}</span>
             </button>
-            <button type="button" className="browser-tab__close" aria-label={`Close ${tab.title}`} onClick={() => closeTab(tab)}>
+            <button type="button" className="browser-tab__close" aria-label={t('browser.closeTab', { title: tab.title })} onClick={() => closeTab(tab)}>
               <Icon name="close" size={10} />
             </button>
           </div>
         ))}
-        <button type="button" className="browser-tabs__new" aria-label="New tab" title="New tab" onClick={newTab}>
+        <button type="button" className="browser-tabs__new" aria-label={t('browser.newTab')} title={t('browser.newTab')} onClick={newTab}>
           <Icon name="plus" size={12} />
         </button>
       </div>
@@ -234,10 +236,10 @@ export function BrowserPanel({
       {activeTab === null ? (
         <div className="browser-panel__empty">
           <Icon name="globe" size={20} />
-          <h3>Start a reference tab</h3>
-          <p>Open a page in its own isolated session. Nothing is shared with the Studio or another tab.</p>
+          <h3>{t('browser.startTabTitle')}</h3>
+          <p>{t('browser.startTabDesc')}</p>
           <Button onClick={newTab}>
-            <Icon name="plus" /> New tab
+            <Icon name="plus" /> {t('browser.newTab')}
           </Button>
         </div>
       ) : (
@@ -246,8 +248,8 @@ export function BrowserPanel({
             <button
               type="button"
               className="browser-toolbar__button"
-              aria-label="Back"
-              title="Back"
+              aria-label={t('browser.back')}
+              title={t('browser.back')}
               disabled={!activeTab.canGoBack}
               onClick={() => void bridge.back(activeTab.id)}
             >
@@ -256,8 +258,8 @@ export function BrowserPanel({
             <button
               type="button"
               className="browser-toolbar__button"
-              aria-label="Forward"
-              title="Forward"
+              aria-label={t('browser.forward')}
+              title={t('browser.forward')}
               disabled={!activeTab.canGoForward}
               onClick={() => void bridge.forward(activeTab.id)}
             >
@@ -266,8 +268,8 @@ export function BrowserPanel({
             <button
               type="button"
               className="browser-toolbar__button"
-              aria-label={activeTab.loading ? 'Stop loading' : 'Reload'}
-              title={activeTab.loading ? 'Stop loading' : 'Reload'}
+              aria-label={activeTab.loading ? t('browser.stopLoading') : t('browser.reload')}
+              title={activeTab.loading ? t('browser.stopLoading') : t('browser.reload')}
               onClick={() => void (activeTab.loading ? bridge.stop(activeTab.id) : bridge.reload(activeTab.id))}
             >
               <Icon name={activeTab.loading ? 'close' : 'refresh'} size={13} />
@@ -281,9 +283,9 @@ export function BrowserPanel({
             >
               <Icon name="lock" size={11} />
               <input
-                aria-label="Address"
+                aria-label={t('browser.addressAria')}
                 value={address}
-                placeholder="Enter a web address"
+                placeholder={t('browser.addressPlaceholder')}
                 spellCheck={false}
                 onChange={(event) => {
                   setEditing(true);
@@ -296,8 +298,8 @@ export function BrowserPanel({
             <button
               type="button"
               className="browser-toolbar__button"
-              aria-label="Open in system browser"
-              title="Open in system browser"
+              aria-label={t('browser.openSystem')}
+              title={t('browser.openSystem')}
               disabled={activeTab.url === ''}
               onClick={() => void window.xuemint?.openExternal(activeTab.url)}
             >
@@ -306,8 +308,8 @@ export function BrowserPanel({
             <button
               type="button"
               className="browser-toolbar__button"
-              aria-label="Save reference to Canvas"
-              title="Save reference to Canvas"
+              aria-label={t('browser.saveToCanvas')}
+              title={t('browser.saveToCanvas')}
               disabled={activeTab.url === ''}
               onClick={() => {
                 setSaveOpen((open) => !open);
@@ -319,17 +321,17 @@ export function BrowserPanel({
           </div>
 
           {saveOpen ? (
-            <div className="browser-save" aria-label="Save reference">
-              <span className="browser-save__title">Save to Canvas</span>
+            <div className="browser-save" aria-label={t('browser.saveReference')}>
+              <span className="browser-save__title">{t('browser.saveHeading')}</span>
               <label className="browser-save__check">
                 <input type="checkbox" checked={includeShot} onChange={(event) => setIncludeShot(event.target.checked)} />
-                Include screenshot
+                {t('browser.includeScreenshot')}
               </label>
               <Button variant="ghost" onClick={() => setSaveOpen(false)} disabled={saving}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button variant="primary" onClick={() => void saveReference()} disabled={saving}>
-                {saving ? 'Saving…' : 'Save reference'}
+                {saving ? t('common.saving') : t('browser.saveReference')}
               </Button>
             </div>
           ) : null}
@@ -342,26 +344,26 @@ export function BrowserPanel({
           {saved !== null ? <div className="browser-notice browser-notice--ok">{saved}</div> : null}
 
           <div className="browser-viewport" ref={viewport} data-testid="browser-viewport">
-            {activeTab.url === '' ? <p className="browser-viewport__hint">Enter a web address to begin.</p> : null}
+            {activeTab.url === '' ? <p className="browser-viewport__hint">{t('browser.enterAddress')}</p> : null}
           </div>
         </>
       )}
 
       {confirmClear ? (
         <div className="browser-clear">
-          <span>Close every tab and clear site data?</span>
+          <span>{t('browser.clearConfirm')}</span>
           <Button variant="ghost" onClick={() => setConfirmClear(false)}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="danger" onClick={() => void clearData()}>
-            Clear data
+            {t('browser.clearData')}
           </Button>
         </div>
       ) : (
         <div className="browser-panel__footer">
-          <span className="browser-panel__sandbox">Sandboxed · separate session</span>
+          <span className="browser-panel__sandbox">{t('browser.sandboxed')}</span>
           <button type="button" className="browser-panel__clear" onClick={() => setConfirmClear(true)}>
-            Clear browsing data
+            {t('browser.clearBrowsingData')}
           </button>
         </div>
       )}

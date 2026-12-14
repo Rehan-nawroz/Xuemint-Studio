@@ -1,5 +1,6 @@
 import type { Asset } from '@xuemint/schema';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { ASSET_DRAG_TEXT, assetDragType } from './asset-drag.js';
 
 export function AssetCard({
@@ -22,6 +23,7 @@ export function AssetCard({
   onCanvas?: () => void;
   onRemove: () => void;
 }) {
+  const t = useT();
   const name = asset.path.split('/').at(-1) ?? asset.id;
   return (
     <article
@@ -61,9 +63,9 @@ export function AssetCard({
         <span className="asset-card__meta">{asset.kind}{asset.duration === null ? '' : ` · ${asset.duration.toFixed(1)}s`}</span>
       </div>
       <div className="asset-card__actions">
-        <button type="button" className="asset-card__add" disabled={disabled} aria-label={`Add ${name} to timeline`} title={`Add ${name} to timeline`} onClick={onAdd}>
+        <button type="button" className="asset-card__add" disabled={disabled} aria-label={t('media.addToTimeline', { name })} title={t('media.addToTimeline', { name })} onClick={onAdd}>
           <Icon name="plus" size={12} />
-          Add
+          {t('common.add')}
         </button>
         {onCanvas === undefined ? null : (
           <button type="button" className="icon-button" disabled={disabled} aria-label={`Send ${name} to canvas`} title={`Send ${name} to canvas`} onClick={onCanvas}>

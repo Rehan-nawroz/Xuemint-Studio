@@ -54,7 +54,7 @@
   --shadow: 0 16px 44px rgba(0, 0, 0, 0.6);
   --radius: 6px;
   --radius-lg: 10px;
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Yu Gothic UI', 'Meiryo', 'Nirmala UI', 'Noto Sans Arabic', 'Noto Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 }
 

@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import { durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
+import { useT } from '../i18n/index.js';
 import { stageAudio, stageModel, type StageLayer } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
@@ -60,6 +61,7 @@ export function Stage({
   const apply = useStore(store, (state) => state.apply);
   const select = useStore(store, (state) => state.select);
   const selection = useStore(store, (state) => state.selection);
+  const t = useT();
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -243,7 +245,7 @@ export function Stage({
   }
 
   return (
-    <div className="stage" role="region" aria-label="Stage">
+    <div className="stage" role="region" aria-label={t('stage.aria')}>
       <div
         ref={setBox}
         className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}

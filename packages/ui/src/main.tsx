@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app/App.js';
 import { LoadingScreen } from './components/LoadingScreen.js';
 import { initTheme } from './app/theme.js';
+import { initLocale } from './i18n/index.js';
 import type {} from './bridge.js';
 import './styles/fonts.css';
 import './styles/tokens.css';
@@ -16,6 +17,7 @@ import './styles/media-fit.css';
 if (window.xuemint?.platform !== undefined) document.documentElement.dataset.shell = 'desktop';
 
 initTheme();
+initLocale();
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html is missing its #root element.');

@@ -9,6 +9,7 @@ import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
+import { LOCALE_LIST, LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.js';
 import { hashForRoute, settingsReturnRoute, type Route } from '../app/useHashRoute.js';
 import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
 import { updateActionLabel, updateStatusLine, useUpdates, versionLabel } from '../app/updates.js';
@@ -36,15 +37,16 @@ type SettingsBody = {
   acp: AcpAgent[];
 };
 
-type SectionId = 'appearance' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
+type SectionId = 'appearance' | 'language' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
 
-const SECTIONS: ReadonlyArray<{ id: SectionId; label: string; icon: IconName }> = [
-  { id: 'appearance', label: 'Appearance', icon: 'sun' },
-  { id: 'providers', label: 'Providers', icon: 'globe' },
-  { id: 'approval', label: 'Approval', icon: 'lock' },
-  { id: 'plugins', label: 'Plugins', icon: 'puzzle' },
-  { id: 'agents', label: 'ACP agents', icon: 'wire' },
-  { id: 'about', label: 'About', icon: 'info' },
+const SECTIONS: ReadonlyArray<{ id: SectionId; labelKey: MessageKey; icon: IconName }> = [
+  { id: 'appearance', labelKey: 'settings.navAppearance', icon: 'sun' },
+  { id: 'language', labelKey: 'settings.navLanguage', icon: 'globe' },
+  { id: 'providers', labelKey: 'settings.navProviders', icon: 'globe' },
+  { id: 'approval', labelKey: 'settings.navApproval', icon: 'lock' },
+  { id: 'plugins', labelKey: 'settings.navPlugins', icon: 'puzzle' },
+  { id: 'agents', labelKey: 'settings.navAgents', icon: 'wire' },
+  { id: 'about', labelKey: 'settings.navAbout', icon: 'info' },
 ];
 
 /** Enough to tell a Windows download from a macOS one without a native call. */
@@ -78,6 +80,8 @@ export function Settings({ client }: { client: StudioApi }) {
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>('appearance');
   const [returnRoute] = useState<Route>(settingsReturnRoute);
+  const { locale, setLocale } = useLocale();
+  const t = useT();
   const { theme, setTheme } = useTheme();
   const update = useUpdates();
   const version = update.state?.currentVersion ?? null;
@@ -126,7 +130,7 @@ export function Settings({ client }: { client: StudioApi }) {
       };
       await client.put(`api/providers/${encodeURIComponent(draft.id)}`, body);
       setDrafts((current) => current.map((entry) => (entry.id === draft.id ? { ...entry, apiKey: '', hasSecret: entry.hasSecret || draft.apiKey !== '' } : entry)));
-      setSaved(`Saved ${draft.label}.`);
+      setSaved(t('settings.savedProvider', { label: draft.label }));
     } catch (failure) {
       setError(describeError(failure));
     }
@@ -150,7 +154,7 @@ export function Settings({ client }: { client: StudioApi }) {
       setSettings((current) => current === null ? current : { ...current, defaultProvider: current.defaultProvider ?? fresh.id });
       setFresh({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
       setService('custom');
-      setSaved(`Added ${added.label}.`);
+      setSaved(t('settings.addedProvider', { label: added.label }));
     } catch (failure) {
       setError(describeError(failure));
     }
@@ -186,7 +190,7 @@ export function Settings({ client }: { client: StudioApi }) {
         approveDestructive: settings.approveDestructive,
         acp,
       });
-      setSaved('Settings saved.');
+      setSaved(t('settings.savedSettings'));
     } catch (failure) {
       setError(describeError(failure));
     }
@@ -212,44 +216,44 @@ export function Settings({ client }: { client: StudioApi }) {
   const menus: Menu[] = [
     {
       id: 'file',
-      label: 'File',
+      label: t('menu.file'),
       items: [
-        { label: 'Project library', onSelect: () => { window.location.hash = '#/'; } },
+        { label: t('menu.projectLibrary'), onSelect: () => { window.location.hash = '#/'; } },
       ],
     },
     {
       id: 'view',
-      label: 'View',
+      label: t('menu.view'),
       items: [
-        { label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', onSelect: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+        { label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'), onSelect: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
       ],
     },
     {
       id: 'help',
-      label: 'Help',
+      label: t('menu.help'),
       items: [
-        { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
+        { label: t('menu.keyboardShortcuts'), onSelect: () => setHelp('shortcuts') },
+        { label: t('menu.about'), onSelect: () => setHelp('about') },
       ],
     },
   ];
 
   return (
     <div className="studio">
-      <SkipLink target="main" label="Skip to settings" />
-      <StudioTitleBar context="Settings" settingsCurrent />
+      <SkipLink target="main" label={t('settings.skip')} />
+      <StudioTitleBar context={t('settings.title')} settingsCurrent />
       <StudioMenu menus={menus} />
       <main className="settings" id="main" tabIndex={-1} ref={scroller} onScroll={trackSection}>
         <header className="settings__header">
           <div>
-            <span className="settings__eyebrow">Studio preferences</span>
-            <h1>Settings</h1>
-            <p>Choose providers, approval, and how the Studio looks.</p>
+            <span className="settings__eyebrow">{t('settings.eyebrow')}</span>
+            <h1>{t('settings.title')}</h1>
+            <p>{t('settings.subtitle')}</p>
           </div>
           <a
             className="settings__close"
             href={hashForRoute(returnRoute)}
-            aria-label="Close settings"
+            aria-label={t('settings.closeAria')}
             title={closeSettingsTitle(returnRoute)}
           >
             <Icon name="close" size={15} />
@@ -257,8 +261,8 @@ export function Settings({ client }: { client: StudioApi }) {
         </header>
 
         <div className="settings__layout">
-          <nav className="settings__nav" aria-label="Settings sections">
-            <span className="settings__nav-label">On this page</span>
+          <nav className="settings__nav" aria-label={t('settings.navAria')}>
+            <span className="settings__nav-label">{t('settings.onThisPage')}</span>
             {SECTIONS.map((section) => (
               <button
                 key={section.id}
@@ -268,19 +272,20 @@ export function Settings({ client }: { client: StudioApi }) {
                 onClick={() => showSection(section.id)}
               >
                 <Icon name={section.icon} size={14} />
-                <span>{section.label}</span>
+                <span>{t(section.labelKey)}</span>
+                {section.id === 'language' ? <span className="settings__nav-count">{LOCALES[locale].short}</span> : null}
                 {section.id === 'providers' && drafts.length > 0 ? <span className="settings__nav-count">{drafts.length}</span> : null}
                 {section.id === 'agents' && acp.length > 0 ? <span className="settings__nav-count">{acp.length}</span> : null}
               </button>
             ))}
-            <p className="settings__nav-note"><Icon name="lock" size={11} /> Keys stay on this machine.</p>
+            <p className="settings__nav-note"><Icon name="lock" size={11} /> {t('settings.keysNote')}</p>
           </nav>
 
           <div className="settings__content">
             {settings === null && error !== null ? <p className="settings__error" role="alert">{error}</p> : null}
 
             {settings === null && error === null ? (
-              <p className="settings__empty">Loading settings…</p>
+              <p className="settings__empty">{t('settings.loading')}</p>
             ) : null}
 
             {settings === null ? null : (
@@ -288,23 +293,23 @@ export function Settings({ client }: { client: StudioApi }) {
                 <SettingsSection
                   id="appearance"
                   icon="sun"
-                  title="Appearance"
-                  description="Use a light cutting room or a dim one. The choice follows you between visits."
+                  title={t('settings.appearanceTitle')}
+                  description={t('settings.appearanceDesc')}
                 >
-                  <div className="theme-choice" role="group" aria-label="Theme">
+                  <div className="theme-choice" role="group" aria-label={t('settings.themeAria')}>
                     <button type="button" className="theme-choice__option" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
                       <span className="theme-choice__swatch theme-choice__swatch--dark" aria-hidden="true" />
                       <span className="theme-choice__copy">
-                        <strong>Dark</strong>
-                        <span>Dim cutting room</span>
+                        <strong>{t('theme.dark')}</strong>
+                        <span>{t('theme.darkDesc')}</span>
                       </span>
                       {theme === 'dark' ? <Icon name="check" size={13} /> : null}
                     </button>
                     <button type="button" className="theme-choice__option" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>
                       <span className="theme-choice__swatch theme-choice__swatch--light" aria-hidden="true" />
                       <span className="theme-choice__copy">
-                        <strong>Light</strong>
-                        <span>Light cutting room</span>
+                        <strong>{t('theme.light')}</strong>
+                        <span>{t('theme.lightDesc')}</span>
                       </span>
                       {theme === 'light' ? <Icon name="check" size={13} /> : null}
                     </button>
@@ -312,23 +317,49 @@ export function Settings({ client }: { client: StudioApi }) {
                 </SettingsSection>
 
                 <SettingsSection
+                  id="language"
+                  icon="globe"
+                  title={t('settings.languageTitle')}
+                  description={t('settings.languageDesc')}
+                  aside={<span className="settings__count">{LOCALES[locale].nativeName}</span>}
+                >
+                  <div className="lang-grid" role="group" aria-label={t('settings.languageAria')}>
+                    {LOCALE_LIST.map((entry) => (
+                      <button
+                        key={entry.code}
+                        type="button"
+                        className="lang-card"
+                        aria-pressed={locale === entry.code}
+                        onClick={() => setLocale(entry.code)}
+                      >
+                        <span className="lang-card__copy" lang={entry.code} dir={entry.dir}>
+                          <strong>{entry.nativeName}</strong>
+                          <span>{entry.englishName}</span>
+                        </span>
+                        <span className="lang-card__badge">{entry.short}</span>
+                      </button>
+                    ))}
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
                   id="providers"
                   icon="globe"
-                  title="Providers"
-                  description="Connect the models that write, revise, and review your films."
-                  aside={<span className="settings__count">{drafts.length === 0 ? 'None configured' : `${drafts.length} configured`}</span>}
+                  title={t('settings.providersTitle')}
+                  description={t('settings.providersDesc')}
+                  aside={<span className="settings__count">{drafts.length === 0 ? t('settings.noneConfigured') : t('settings.countConfigured', { count: drafts.length })}</span>}
                 >
                   {drafts.length === 0 ? (
-                    <p className="settings__empty"><Icon name="info" size={14} /> No provider is configured. Add one below.</p>
+                    <p className="settings__empty"><Icon name="info" size={14} /> {t('settings.noProviderEmpty')}</p>
                   ) : null}
 
                   {drafts.length === 0 ? null : (
                     <label className="field settings__default">
-                      <span>Default provider</span>
+                      <span>{t('settings.defaultProvider')}</span>
                       <select value={settings.defaultProvider ?? drafts[0]!.id} onChange={(event) => setSettings({ ...settings, defaultProvider: event.target.value })}>
                         {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.label}</option>)}
                       </select>
-                      <span className="field__hint">Used when a new conversation starts.</span>
+                      <span className="field__hint">{t('settings.defaultProviderHint')}</span>
                     </label>
                   )}
 
@@ -343,47 +374,47 @@ export function Settings({ client }: { client: StudioApi }) {
                               <p className="settings__group-meta">
                                 <code>{draft.id}</code>
                                 <span className="settings__dot" aria-hidden="true" />
-                                <span>{draft.kind === 'anthropic' ? 'Anthropic' : 'OpenAI-compatible'}</span>
+                                <span>{draft.kind === 'anthropic' ? t('settings.anthropic') : t('settings.openaiCompatible')}</span>
                               </p>
                             </div>
                           </div>
-                          {draft.hasSecret ? <span className="badge">Key saved</span> : <span className="settings__key-missing">No key</span>}
+                          {draft.hasSecret ? <span className="badge">{t('settings.keySaved')}</span> : <span className="settings__key-missing">{t('settings.noKey')}</span>}
                         </header>
 
                         <div className="settings__fields">
                           <label className="field">
-                            <span>Label</span>
+                            <span>{t('settings.label')}</span>
                             <input value={draft.label} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, label: event.target.value } : entry))} />
                           </label>
                           <label className="field">
-                            <span>Kind</span>
+                            <span>{t('settings.kind')}</span>
                             <select value={draft.kind} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, kind: event.target.value as ProviderView['kind'] } : entry))}>
-                              <option value="openai">OpenAI-compatible</option>
-                              <option value="anthropic">Anthropic</option>
+                              <option value="openai">{t('settings.openaiCompatible')}</option>
+                              <option value="anthropic">{t('settings.anthropic')}</option>
                             </select>
                           </label>
                           <label className="field">
-                            <span>Model</span>
+                            <span>{t('settings.model')}</span>
                             <input value={draft.model} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, model: event.target.value } : entry))} />
                           </label>
                           <label className="field">
-                            <span>Image model</span>
+                            <span>{t('settings.imageModel')}</span>
                             <input
-                              placeholder="Defaults to the model above"
+                              placeholder={t('settings.imageModelPlaceholder')}
                               value={draft.imageModel ?? ''}
                               onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, imageModel: event.target.value } : entry))}
                             />
                           </label>
                           <label className="field field--wide">
-                            <span>Base URL</span>
+                            <span>{t('settings.baseUrl')}</span>
                             <input value={draft.baseUrl} onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, baseUrl: event.target.value } : entry))} />
                           </label>
                           <label className="field field--wide">
-                            <span>API key</span>
+                            <span>{t('settings.apiKey')}</span>
                             <input
                               type="password"
                               autoComplete="off"
-                              placeholder={draft.hasSecret ? 'Saved key — leave blank to keep' : 'Paste a key'}
+                              placeholder={draft.hasSecret ? t('settings.savedKeyPlaceholder') : t('settings.pasteKey')}
                               value={draft.apiKey}
                               onChange={(event) => setDrafts((current) => current.map((entry) => entry.id === draft.id ? { ...entry, apiKey: event.target.value } : entry))}
                             />
@@ -391,7 +422,7 @@ export function Settings({ client }: { client: StudioApi }) {
                         </div>
 
                         <div className="settings__group-actions">
-                          <Button onClick={() => void saveProvider(draft)}>Save provider</Button>
+                          <Button onClick={() => void saveProvider(draft)}>{t('settings.saveProvider')}</Button>
                         </div>
                       </article>
                     ))}
@@ -401,45 +432,45 @@ export function Settings({ client }: { client: StudioApi }) {
                     <div className="settings__add-head">
                       <span className="settings__add-icon" aria-hidden="true"><Icon name="plus" size={14} /></span>
                       <div>
-                        <h3>Add provider</h3>
-                        <p>Pick a service, paste its key, and the endpoint is filled in. Custom takes any OpenAI-compatible or Anthropic URL.</p>
+                        <h3>{t('settings.addProviderTitle')}</h3>
+                        <p>{t('settings.addProviderDesc')}</p>
                       </div>
                     </div>
 
                     <div className="settings__fields">
                       <div className="field field--wide">
-                        <span>Service</span>
-                        <select aria-label="Service" value={service} onChange={(event) => chooseService(event.target.value)}>
+                        <span>{t('settings.servicePreset')}</span>
+                        <select aria-label={t('settings.servicePreset')} value={service} onChange={(event) => chooseService(event.target.value)}>
                           {PROVIDER_PRESETS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-                          <option value="custom">Custom / local endpoint</option>
+                          <option value="custom">{t('settings.customEndpoint')}</option>
                         </select>
                         <span className="field__hint">
                           {preset === undefined
-                            ? 'Any OpenAI-compatible or Anthropic endpoint.'
-                            : <>{preset.note} <a href={preset.keyUrl} target="_blank" rel="noreferrer">Get a key</a></>}
+                            ? t('settings.anyEndpoint')
+                            : <>{preset.note} <a href={preset.keyUrl} target="_blank" rel="noreferrer">{t('settings.getKey')}</a></>}
                         </span>
                       </div>
                       <label className="field">
-                        <span>Provider id</span>
+                        <span>{t('settings.providerId')}</span>
                         <input value={fresh.id} onChange={(event) => setFresh({ ...fresh, id: event.target.value })} />
-                        <span className="field__hint">Lowercase, no spaces. Cannot be changed later.</span>
+                        <span className="field__hint">{t('settings.providerIdHint')}</span>
                       </label>
-                      <label className="field"><span>Label</span><input value={fresh.label} onChange={(event) => setFresh({ ...fresh, label: event.target.value })} /></label>
+                      <label className="field"><span>{t('settings.label')}</span><input value={fresh.label} onChange={(event) => setFresh({ ...fresh, label: event.target.value })} /></label>
                       <label className="field">
-                        <span>Kind</span>
+                        <span>{t('settings.kind')}</span>
                         <select value={fresh.kind} onChange={(event) => setFresh({ ...fresh, kind: event.target.value as ProviderView['kind'], baseUrl: event.target.value === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1' })}>
-                          <option value="openai">OpenAI-compatible</option>
-                          <option value="anthropic">Anthropic</option>
+                          <option value="openai">{t('settings.openaiCompatible')}</option>
+                          <option value="anthropic">{t('settings.anthropic')}</option>
                         </select>
                       </label>
                       <label className="field">
-                        <span>Model</span>
+                        <span>{t('settings.model')}</span>
                         <input value={fresh.model} onChange={(event) => setFresh({ ...fresh, model: event.target.value })} />
-                        <span className="field__hint">Starting model; pick another in the chat model menu.</span>
+                        <span className="field__hint">{t('settings.modelHint')}</span>
                       </label>
-                      <label className="field"><span>Image model</span><input placeholder="Optional" value={fresh.imageModel ?? ''} onChange={(event) => setFresh({ ...fresh, imageModel: event.target.value })} /></label>
-                      <label className="field field--wide"><span>Base URL</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
-                      <label className="field field--wide"><span>New API key</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
+                      <label className="field"><span>{t('settings.imageModel')}</span><input placeholder={t('settings.optional')} value={fresh.imageModel ?? ''} onChange={(event) => setFresh({ ...fresh, imageModel: event.target.value })} /></label>
+                      <label className="field field--wide"><span>{t('settings.baseUrl')}</span><input value={fresh.baseUrl} onChange={(event) => setFresh({ ...fresh, baseUrl: event.target.value })} /></label>
+                      <label className="field field--wide"><span>{t('settings.newApiKey')}</span><input type="password" autoComplete="off" value={fresh.apiKey} onChange={(event) => setFresh({ ...fresh, apiKey: event.target.value })} /></label>
                     </div>
 
                     <div className="settings__group-actions">
@@ -447,7 +478,7 @@ export function Settings({ client }: { client: StudioApi }) {
                         disabled={fresh.id.trim() === '' || fresh.label.trim() === '' || fresh.model.trim() === '' || fresh.baseUrl.trim() === ''}
                         onClick={() => void addProvider()}
                       >
-                        <Icon name="plus" size={12} /> Add provider
+                        <Icon name="plus" size={12} /> {t('settings.addProvider')}
                       </Button>
                     </div>
                   </div>
@@ -456,13 +487,13 @@ export function Settings({ client }: { client: StudioApi }) {
                 <SettingsSection
                   id="approval"
                   icon="lock"
-                  title="Approval"
-                  description="Choose how much the agent can change without stopping to ask."
+                  title={t('settings.approvalTitle')}
+                  description={t('settings.approvalDesc')}
                 >
                   <label className="settings__switch">
                     <span className="settings__switch-copy">
-                      <strong>Approve destructive changes</strong>
-                      <span>Apply destructive edits without a confirmation step.</span>
+                      <strong>{t('settings.approveDestructive')}</strong>
+                      <span>{t('settings.approveDestructiveHint')}</span>
                     </span>
                     <input
                       type="checkbox"
@@ -471,7 +502,7 @@ export function Settings({ client }: { client: StudioApi }) {
                     />
                     <span className="settings__switch-track" aria-hidden="true" />
                   </label>
-                  <p className="settings__hint">A full project replacement always asks, even when this is on.</p>
+                  <p className="settings__hint">{t('settings.approvalHint')}</p>
                 </SettingsSection>
 
                 <PluginsSettings />
@@ -479,11 +510,11 @@ export function Settings({ client }: { client: StudioApi }) {
                 <SettingsSection
                   id="agents"
                   icon="wire"
-                  title="ACP agents"
-                  description="Local agents that can join a review room over the Agent Client Protocol."
-                  aside={<span className="settings__count">{acp.length === 0 ? 'None registered' : `${acp.length} registered`}</span>}
+                  title={t('settings.agentsTitle')}
+                  description={t('settings.agentsDescLong')}
+                  aside={<span className="settings__count">{acp.length === 0 ? t('settings.noneRegistered') : t('settings.registeredCount', { count: acp.length })}</span>}
                 >
-                  {acp.length === 0 ? <p className="settings__empty"><Icon name="info" size={14} /> No agent is registered.</p> : null}
+                  {acp.length === 0 ? <p className="settings__empty"><Icon name="info" size={14} /> {t('settings.noAgent')}</p> : null}
 
                   <div className="settings__list">
                     {acp.map((agent, index) => (
@@ -492,24 +523,24 @@ export function Settings({ client }: { client: StudioApi }) {
                           <div className="settings__group-title">
                             <span className="settings__mark" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                             <div>
-                              <h3>{agent.name.trim() === '' ? `Agent ${String(index + 1).padStart(2, '0')}` : agent.name}</h3>
-                              <p className="settings__group-meta">Agent Client Protocol</p>
+                              <h3>{agent.name.trim() === '' ? t('settings.agentN', { n: String(index + 1).padStart(2, '0') }) : agent.name}</h3>
+                              <p className="settings__group-meta">{t('settings.agentProtocol')}</p>
                             </div>
                           </div>
-                          <Button variant="danger" onClick={() => setAcp((current) => current.filter((_, at) => at !== index))}>Remove agent</Button>
+                          <Button variant="danger" onClick={() => setAcp((current) => current.filter((_, at) => at !== index))}>{t('settings.removeAgent')}</Button>
                         </header>
 
                         <div className="settings__fields">
                           <label className="field">
-                            <span>Agent name</span>
+                            <span>{t('settings.agentName')}</span>
                             <input value={agent.name} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, name: event.target.value } : entry))} />
                           </label>
                           <label className="field">
-                            <span>Agent command</span>
+                            <span>{t('settings.agentCommand')}</span>
                             <input value={agent.command} onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, command: event.target.value } : entry))} />
                           </label>
                           <label className="field field--wide">
-                            <span>Agent arguments</span>
+                            <span>{t('settings.agentArgs')}</span>
                             <input
                               value={agent.args.join(' ')}
                               onChange={(event) => setAcp((current) => current.map((entry, at) => at === index ? { ...entry, args: event.target.value.split(/\s+/).filter(Boolean) } : entry))}
@@ -521,35 +552,34 @@ export function Settings({ client }: { client: StudioApi }) {
                   </div>
 
                   <div className="settings__group-actions settings__group-actions--start">
-                    <Button onClick={() => setAcp((current) => [...current, { name: '', command: '', args: [] }])}><Icon name="plus" size={12} /> Add ACP agent</Button>
+                    <Button onClick={() => setAcp((current) => [...current, { name: '', command: '', args: [] }])}><Icon name="plus" size={12} /> {t('settings.addAgent')}</Button>
                   </div>
                 </SettingsSection>
 
                 <SettingsSection
                   id="about"
                   icon="info"
-                  title="About"
-                  description="The build you are running, and how it keeps itself current."
+                  title={t('settings.aboutTitle')}
+                  description={t('settings.aboutDesc')}
                   aside={<span className="settings__count">{versionLabel(version)}</span>}
                 >
                   <dl className="about-build">
                     <div className="about-build__row">
-                      <dt>Version</dt>
+                      <dt>{t('settings.version')}</dt>
                       <dd><code>{versionLabel(version)}</code></dd>
                     </div>
                     <div className="about-build__row">
-                      <dt>Platform</dt>
+                      <dt>{t('settings.platform')}</dt>
                       <dd>{platformLabel()}</dd>
                     </div>
                     <div className="about-build__row">
-                      <dt>Updates</dt>
+                      <dt>{t('settings.updates')}</dt>
                       <dd className="about-build__status">{updateStatusLine(update.state)}</dd>
                     </div>
                   </dl>
 
                   <p className="settings__hint">
-                    Updates are published to GitHub Releases and install when the app restarts. Projects stay in your
-                    Videos folder and are never touched.
+                    {t('settings.updatesHint')}
                   </p>
 
                   <div className="settings__group-actions settings__group-actions--start">
@@ -562,7 +592,7 @@ export function Settings({ client }: { client: StudioApi }) {
                       {updateActionLabel(update.state)}
                     </Button>
                     {update.supported ? null : (
-                      <span className="about-build__note">Open the installed app to receive updates.</span>
+                      <span className="about-build__note">{t('settings.installedOnly')}</span>
                     )}
                   </div>
                 </SettingsSection>
@@ -578,15 +608,15 @@ export function Settings({ client }: { client: StudioApi }) {
             role={error === null ? 'status' : 'alert'}
             aria-live="polite"
           >
-            {error ?? saved ?? 'Provider cards save on their own. Defaults, approval, and agents save with Save settings.'}
+            {error ?? saved ?? t('settings.footerHint')}
           </p>
-          <Button variant="primary" onClick={() => void saveSettings()}>Save settings</Button>
+          <Button variant="primary" onClick={() => void saveSettings()}>{t('settings.saveSettings')}</Button>
         </footer>
       )}
 
       <StatusBar
-        left={<><span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Local settings</span><span>API keys stay on this machine</span></>}
-        right={<span>Xuemint Studio</span>}
+        left={<><span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />{t('app.localSettings')}</span><span>{t('settings.statusKeysLocal')}</span></>}
+        right={<span>{t('app.name')}</span>}
       />
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
     </div>

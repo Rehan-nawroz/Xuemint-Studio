@@ -3,6 +3,7 @@ import type { Asset } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { describeError } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 
 type Provider = {
   id: string;
@@ -44,6 +45,7 @@ export function CloudBrowser({
   client: StudioApi;
   onImported: (asset: Asset) => void;
 }) {
+  const t = useT();
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [clientId, setClientId] = useState('');
@@ -77,14 +79,14 @@ export function CloudBrowser({
   async function openUrl(url: string): Promise<boolean> {
     const bridge = window.xuemint;
     if (bridge?.openExternal === undefined) {
-      setError('Open this Studio in the desktop app to sign in to a drive.');
+      setError(t('media.cloudDesktopSignIn'));
       return false;
     }
     try {
       await bridge.openExternal(url);
       return true;
     } catch {
-      setError('The sign-in page could not be opened.');
+      setError(t('media.cloudSignInFailed'));
       return false;
     }
   }
@@ -110,7 +112,7 @@ export function CloudBrowser({
       setProviders(reply.providers);
       setEditing(null);
       setClientSecret('');
-      setNotice(`${provider.label} is ready to connect.`);
+      setNotice(t('media.cloudAppReady', { name: provider.label }));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -125,7 +127,7 @@ export function CloudBrowser({
     try {
       const reply = await client.post<{ url: string }>(`api/cloud/${encodeURIComponent(provider.id)}/start`);
       if (await openUrl(reply.url)) {
-        setNotice(`Finish signing in to ${provider.label} in your browser. This panel updates when you return.`);
+        setNotice(t('media.cloudFinishSignIn', { name: provider.label }));
       }
     } catch (failure) {
       setError(describeError(failure));
@@ -147,7 +149,7 @@ export function CloudBrowser({
       });
       if (open === provider.id) setOpen(null);
       await loadProviders();
-      setNotice(`${provider.label} was disconnected.`);
+      setNotice(t('media.cloudDisconnected', { name: provider.label }));
     } catch (failure) {
       setError(describeError(failure));
     } finally {
@@ -207,7 +209,7 @@ export function CloudBrowser({
         `api/projects/${encodeURIComponent(dir)}/cloud/${encodeURIComponent(provider.id)}/${encodeURIComponent(file.id)}`,
       );
       onImported(reply.asset);
-      setNotice(`Imported ${file.name}.`);
+      setNotice(t('media.importedNamed', { name: file.name }));
     } catch (failure) {
       setError(describeError(failure));
       void loadProviders();
@@ -216,14 +218,14 @@ export function CloudBrowser({
     }
   }
 
-  if (providers === null) return <p className="media-pool__empty">Reading cloud drives...</p>;
+  if (providers === null) return <p className="media-pool__empty">{t('media.readingCloud')}</p>;
 
   return (
-    <section className="cloud" aria-label="Cloud drives">
+    <section className="cloud" aria-label={t('media.cloudDrives')}>
       <header className="cloud__head">
         <div>
-          <h3>Cloud drives</h3>
-          <p>Connect an account and import its images, clips, and audio into this project. Tokens stay in this Studio.</p>
+          <h3>{t('media.cloudDrives')}</h3>
+          <p>{t('media.cloudDesc')}</p>
         </div>
       </header>
       {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
@@ -236,7 +238,7 @@ export function CloudBrowser({
               <Icon name="folder" size={14} />
               <strong>{provider.label}</strong>
               <span className={provider.account === null ? 'cloud__state' : 'cloud__state cloud__state--on'}>
-                {provider.account === null ? 'Not connected' : `Connected as ${provider.account.label}`}
+                {provider.account === null ? t('media.notConnected') : t('media.connectedAs', { account: provider.account.label })}
               </span>
             </header>
             {provider.account === null ? (
@@ -245,7 +247,7 @@ export function CloudBrowser({
                   <form className="cloud__form" onSubmit={(event) => void saveApp(event, provider)}>
                     <p>{provider.secretHint}</p>
                     <label>
-                      Client ID
+                      {t('media.cloudClientId')}
                       <input
                         value={clientId}
                         required
@@ -255,7 +257,7 @@ export function CloudBrowser({
                       />
                     </label>
                     <label>
-                      Client secret (optional for public clients)
+                      {t('media.cloudClientSecret')}
                       <input
                         type="password"
                         value={clientSecret}
@@ -266,17 +268,17 @@ export function CloudBrowser({
                     </label>
                     <div className="cloud__actions">
                       <button type="submit" className="button button--primary" disabled={busy !== null}>
-                        {busy === `save:${provider.id}` ? 'Saving...' : 'Save application'}
+                        {busy === `save:${provider.id}` ? t('common.saving') : t('media.cloudSaveApp')}
                       </button>
                       <button type="button" className="button button--ghost" onClick={() => setEditing(null)}>
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                       <button
                         type="button"
                         className="cloud__link"
                         onClick={() => void openUrl(provider.docsUrl)}
                       >
-                        Create an OAuth app
+                        {t('media.cloudCreateApp')}
                       </button>
                     </div>
                   </form>
@@ -289,14 +291,14 @@ export function CloudBrowser({
                       onClick={() => (provider.configured ? void connect(provider) : beginEdit(provider))}
                     >
                       {busy === `connect:${provider.id}`
-                        ? 'Opening...'
+                        ? t('media.cloudOpening')
                         : provider.configured
-                          ? 'Connect'
-                          : 'Set up application'}
+                          ? t('media.connect')
+                          : t('media.cloudSetUpApp')}
                     </button>
                     {provider.configured ? (
                       <button type="button" className="button button--ghost" onClick={() => beginEdit(provider)}>
-                        Change application
+                        {t('media.cloudChangeApp')}
                       </button>
                     ) : null}
                     <button
@@ -304,7 +306,7 @@ export function CloudBrowser({
                       className="cloud__link"
                       onClick={() => void openUrl(provider.docsUrl)}
                     >
-                      Create an OAuth app
+                      {t('media.cloudCreateApp')}
                     </button>
                   </div>
                 )}
@@ -313,7 +315,7 @@ export function CloudBrowser({
               <>
                 <div className="cloud__actions">
                   <button type="button" className="button button--primary" onClick={() => browse(provider)}>
-                    {open === provider.id ? 'Hide files' : 'Browse files'}
+                    {open === provider.id ? t('media.hideFiles') : t('media.browseFiles')}
                   </button>
                   <button
                     type="button"
@@ -321,15 +323,15 @@ export function CloudBrowser({
                     disabled={busy !== null}
                     onClick={() => void disconnect(provider)}
                   >
-                    {busy === `disconnect:${provider.id}` ? 'Disconnecting...' : 'Disconnect'}
+                    {busy === `disconnect:${provider.id}` ? t('media.cloudDisconnecting') : t('media.disconnect')}
                   </button>
                 </div>
                 {open === provider.id ? (
                   <div className="cloud__files">
                     {listing === undefined || (listing.loading && listing.items.length === 0) ? (
-                      <p className="media-pool__empty">Loading files...</p>
+                      <p className="media-pool__empty">{t('common.loading')}</p>
                     ) : listing.items.length === 0 ? (
-                      <p className="media-pool__empty">No images, clips, or audio in this drive.</p>
+                      <p className="media-pool__empty">{t('media.cloudEmpty')}</p>
                     ) : (
                       listing.items.map((file) => (
                         <div key={file.id} className="cloud__file">
@@ -343,11 +345,11 @@ export function CloudBrowser({
                           <button
                             type="button"
                             className="button button--ghost"
-                            aria-label={`Import ${file.name}`}
+                            aria-label={t('media.importNamed', { name: file.name })}
                             disabled={busy !== null}
                             onClick={() => void importFile(provider, file)}
                           >
-                            {busy === `import:${provider.id}:${file.id}` ? 'Importing...' : 'Import'}
+                            {busy === `import:${provider.id}:${file.id}` ? t('common.importing') : t('common.import')}
                           </button>
                         </div>
                       ))
@@ -359,7 +361,7 @@ export function CloudBrowser({
                         disabled={listing.loading}
                         onClick={() => void loadFiles(provider, listing.next)}
                       >
-                        {listing.loading ? 'Loading...' : 'Load more files'}
+                        {listing.loading ? t('common.loading') : t('media.loadMoreFiles')}
                       </button>
                     ) : null}
                   </div>

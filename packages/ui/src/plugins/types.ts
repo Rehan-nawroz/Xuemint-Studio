@@ -153,6 +153,14 @@ export const CATEGORY_LABELS: Record<PluginCategory, string> = {
   utility: 'Utility',
 };
 
+export const CATEGORY_LABEL_KEYS = {
+  text: 'plugin.categoryText',
+  media: 'plugin.categoryMedia',
+  audio: 'plugin.categoryAudio',
+  workflow: 'plugin.categoryWorkflow',
+  utility: 'plugin.categoryUtility',
+} as const;
+
 export const PERMISSION_LABELS: Record<PluginPermission, string> = {
   'project.read': 'Read this film',
   'project.write': 'Change this film',
@@ -160,3 +168,11 @@ export const PERMISSION_LABELS: Record<PluginPermission, string> = {
   secrets: 'Use saved secrets',
   notifications: 'Show notifications',
 };
+
+export const PERMISSION_LABEL_KEYS = {
+  'project.read': 'plugin.permRead',
+  'project.write': 'plugin.permWrite',
+  network: 'plugin.permNetwork',
+  secrets: 'plugin.permSecrets',
+  notifications: 'plugin.permNotifications',
+} as const;

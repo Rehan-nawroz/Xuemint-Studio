@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { usePlural, useT } from '../i18n/index.js';
 import { GithubInstallDialog } from './GithubInstallDialog.js';
 import { PluginDetail } from './PluginDetail.js';
 import { PluginList, type PluginView } from './PluginList.js';
@@ -19,6 +20,8 @@ export function PluginsWorkspace({
   onBack: () => void;
   backLabel: string;
 }) {
+  const t = useT();
+  const plural = usePlural();
   const data = usePluginsData(client);
   const [view, setView] = useState<PluginView>('explore');
   const [query, setQuery] = useState('');
@@ -61,21 +64,21 @@ export function PluginsWorkspace({
   }
 
   return (
-    <section className="plugin-workspace" aria-label="Plugins">
+    <section className="plugin-workspace" aria-label={t('rail.plugins')}>
       <header className="plugin-workspace__header">
         <div className="plugin-workspace__heading">
-          <p className="plugin-eyebrow">Extension library</p>
-          <h1>Plugins</h1>
-          <p>Find tools that add actions to this film, the command line and connected agents.</p>
+          <p className="plugin-eyebrow">{t('plugin.extensionLibrary')}</p>
+          <h1>{t('rail.plugins')}</h1>
+          <p>{t('plugin.intro')}</p>
         </div>
         <div className="plugin-workspace__actions">
           <Button onClick={() => setGithubOpen(true)}>
             <Icon name="plus" size={13} />
-            Install from GitHub
+            {t('plugin.installFromGithub')}
           </Button>
           <Button
-            aria-label="Refresh plugin catalog"
-            title="Refresh plugin catalog"
+            aria-label={t('plugin.refreshCatalog')}
+            title={t('plugin.refreshCatalog')}
             disabled={data.refreshing}
             onClick={() => void data.refreshCatalog()}
           >
@@ -90,24 +93,24 @@ export function PluginsWorkspace({
 
       {catalog?.offline === true && catalog.commit !== '' ? (
         <p className="plugin-alert plugin-alert--warning">
-          Offline copy · {catalog.plugins.length} plugin{catalog.plugins.length === 1 ? '' : 's'} from the last check. Refresh when you are back online.
+          {plural('plugin.offline', catalog.plugins.length)}
         </p>
       ) : catalog?.stale === true ? (
-        <p className="plugin-alert">The catalog is older than usual. Refresh to check for new plugins.</p>
+        <p className="plugin-alert">{t('plugin.staleCatalog')}</p>
       ) : null}
       {data.error === null ? null : <p className="plugin-alert plugin-alert--error" role="alert">{data.error}</p>}
 
       {data.loading && data.overview === null ? (
         <div className="plugin-workspace__state">
           <Icon name="puzzle" size={26} />
-          <p>Loading plugins…</p>
+          <p>{t('plugin.loadingPlugins')}</p>
         </div>
       ) : catalog === undefined ? (
         <div className="plugin-workspace__state">
           <Icon name="puzzle" size={26} />
-          <h2>The plugin catalog is unavailable</h2>
-          <p>Check your connection and try again. Installed plugins stay on this computer.</p>
-          <Button onClick={() => void data.refreshCatalog()}>Try again</Button>
+          <h2>{t('plugin.catalogUnavailable')}</h2>
+          <p>{t('plugin.catalogUnavailableBody')}</p>
+          <Button onClick={() => void data.refreshCatalog()}>{t('plugin.tryAgain')}</Button>
         </div>
       ) : (
         <div className="plugin-workspace__layout">
@@ -129,9 +132,9 @@ export function PluginsWorkspace({
             {selectedId === null ? (
               <div className="plugin-workspace__welcome">
                 <span className="plugin-workspace__welcome-icon" aria-hidden="true"><Icon name="puzzle" size={30} /></span>
-                <h2>Choose a plugin</h2>
-                <p>Browse the official catalog or install from a public GitHub repository. You approve access before anything runs.</p>
-                <Button onClick={() => setGithubOpen(true)}>Install from GitHub</Button>
+                <h2>{t('plugin.choosePlugin')}</h2>
+                <p>{t('plugin.chooseBody')}</p>
+                <Button onClick={() => setGithubOpen(true)}>{t('plugin.installFromGithub')}</Button>
               </div>
             ) : (
               <PluginDetail

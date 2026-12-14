@@ -6,6 +6,7 @@ import type { EditorState } from '../store/editor.js';
 import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 
 const VOICES = ['alloy', 'ash', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'] as const;
 const USD_PER_MILLION_CHARACTERS = 15;
@@ -17,6 +18,7 @@ function costOf(characters: number): string {
 }
 
 export function VoiceDialog({ store, dir, onClose }: { store: StoreApi<EditorState>; dir: string; onClose: () => void }) {
+  const t = useT();
   const project = useStore(store, (state) => state.project);
   const [text, setText] = useState('');
   const [voice, setVoice] = useState<string>('alloy');
@@ -69,63 +71,63 @@ export function VoiceDialog({ store, dir, onClose }: { store: StoreApi<EditorSta
 
   return (
     <div className="scrim" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <div className="dialog voice-over" role="dialog" aria-modal="true" aria-label="Generate voice-over">
+      <div className="dialog voice-over" role="dialog" aria-modal="true" aria-label={t('voice.title')}>
         <header className="dialog__header">
-          <h2 className="dialog__title">Generate voice-over</h2>
-          <button type="button" className="icon-button" aria-label="Close" onClick={onClose} disabled={busy}>
+          <h2 className="dialog__title">{t('voice.title')}</h2>
+          <button type="button" className="icon-button" aria-label={t('common.close')} onClick={onClose} disabled={busy}>
             <Icon name="close" />
           </button>
         </header>
         {asset === null ? (
           <>
-            <p className="dialog__hint">The provider receives this text and returns an MP3 that becomes an audio asset in this project.</p>
+            <p className="dialog__hint">{t('voice.desc')}</p>
             <label className="field">
-              <span>Script</span>
+              <span>{t('voice.script')}</span>
               <textarea
-                aria-label="Voice-over script"
+                aria-label={t('voice.scriptAria')}
                 value={text}
                 maxLength={4096}
                 rows={5}
-                placeholder="Read this in the film…"
+                placeholder={t('voice.placeholder')}
                 onChange={(event) => setText(event.target.value)}
                 autoFocus
               />
             </label>
             <div className="field-row">
               <label className="field">
-                <span>Voice</span>
-                <select aria-label="Voice" value={voice} onChange={(event) => setVoice(event.target.value)}>
+                <span>{t('canvas.voice')}</span>
+                <select aria-label={t('canvas.voice')} value={voice} onChange={(event) => setVoice(event.target.value)}>
                   {VOICES.map((name) => <option key={name} value={name}>{name[0]?.toUpperCase()}{name.slice(1)}</option>)}
                 </select>
               </label>
               <div className="field">
-                <span>Characters</span>
-                <output className="voice-over__count" aria-label="Character count">{text.length} / 4096</output>
+                <span>{t('voice.characters')}</span>
+                <output className="voice-over__count" aria-label={t('voice.characterCountAria')}>{text.length} / 4096</output>
               </div>
             </div>
             <p className="voice-over__cost">
-              <span>Provider list price: $15.00 per million characters.</span>
-              <strong>Estimated cost: {costOf(text.length)}</strong>
+              <span>{t('voice.price')}</span>
+              <strong>{t('voice.estimatedCost', { cost: costOf(text.length) })}</strong>
             </p>
             <label className="check">
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-              I understand this sends the script to the provider and may incur a charge.
+              {t('voice.confirm')}
             </label>
             {error === null ? null : <p className="dialog__error" role="alert">{error}</p>}
             <div className="dialog__actions">
-              <Button onClick={onClose} disabled={busy}>Cancel</Button>
+              <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
               <Button variant="primary" onClick={() => void generate()} disabled={busy || text.trim() === '' || !confirmed}>
-                {busy ? 'Generating…' : 'Generate'}
+                {busy ? t('voice.generating') : t('canvas.generate')}
               </Button>
             </div>
           </>
         ) : (
           <>
-            <p className="voice-over__success"><Icon name="check" size={14} /> Voice-over ready as <code>{asset.path.split('/').at(-1)}</code>.</p>
+            <p className="voice-over__success"><Icon name="check" size={14} /> {t('voice.ready', { name: asset.path.split('/').at(-1) ?? '' })}</p>
             {error === null ? null : <p className="dialog__error" role="alert">{error}</p>}
             <div className="dialog__actions">
-              <Button onClick={onClose}>Close</Button>
-              <Button variant="primary" onClick={() => void addToTimeline()}>Add to timeline</Button>
+              <Button onClick={onClose}>{t('common.close')}</Button>
+              <Button variant="primary" onClick={() => void addToTimeline()}>{t('canvas.addToTimeline')}</Button>
             </div>
           </>
         )}

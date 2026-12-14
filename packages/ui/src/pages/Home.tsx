@@ -15,6 +15,7 @@ import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useTheme } from '../app/theme.js';
+import { useLocale, usePlural, useT, type MessageKey } from '../i18n/index.js';
 import {
   createFilm,
   DEFAULT_FILM_FORMAT,
@@ -22,6 +23,16 @@ import {
   filmFormatById,
   type FilmFormatId,
 } from '../app/film-formats.js';
+
+const FORMAT_KEYS: Record<FilmFormatId, MessageKey> = {
+  '16:9': 'format.widescreen',
+  '9:16': 'format.vertical',
+  '1:1': 'format.square',
+  '4:3': 'format.standard',
+  '4:5': 'format.portrait',
+  '21:9': 'format.ultrawide',
+  '3:4': 'format.tall',
+};
 
 function openProject(dir: string): void {
   window.location.hash = `#/p/${encodeURIComponent(dir)}`;
@@ -45,6 +56,9 @@ export function Home({ client }: { client: StudioApi }) {
   const formatTrigger = useRef<HTMLButtonElement | null>(null);
   const formatList = useRef<HTMLDivElement | null>(null);
   const { theme, toggle } = useTheme();
+  const t = useT();
+  const plural = usePlural();
+  const { locale } = useLocale();
 
   useEffect(() => {
     if (!formatOpen) return;
@@ -132,64 +146,67 @@ export function Home({ client }: { client: StudioApi }) {
   const menus: Menu[] = [
     {
       id: 'file',
-      label: 'File',
+      label: t('menu.file'),
       items: [
-        { label: 'New film', disabled: creating, onSelect: () => void create() },
+        { label: t('menu.newFilm'), disabled: creating, onSelect: () => void create() },
         { separator: true },
-        { label: 'Settings', onSelect: () => { window.location.hash = '#/settings'; } },
+        { label: t('common.settings'), onSelect: () => { window.location.hash = '#/settings'; } },
       ],
     },
     {
       id: 'view',
-      label: 'View',
+      label: t('menu.view'),
       items: [
         {
-          label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
+          label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'),
           onSelect: toggle,
         },
       ],
     },
     {
       id: 'help',
-      label: 'Help',
+      label: t('menu.help'),
       items: [
-        { label: 'Keyboard shortcuts', onSelect: () => setHelp('shortcuts') },
-        { label: 'About Xuemint Studio', onSelect: () => setHelp('about') },
+        { label: t('menu.keyboardShortcuts'), onSelect: () => setHelp('shortcuts') },
+        { label: t('menu.about'), onSelect: () => setHelp('about') },
       ],
     },
   ];
 
   const count = projects?.length ?? 0;
   const format = filmFormatById(formatId);
+  const morphWords = [t('home.morphCut'), t('home.morphEdit'), t('home.morphFilm'), t('home.morphTake')];
+  /* Chinese and Japanese build the headline without word spaces; the rest need one. */
+  const join = locale === 'zh' || locale === 'ja' ? '' : ' ';
 
   return (
     <div className="studio studio--home">
-      <SkipLink target="main" label="Skip to project library" />
-      <StudioTitleBar context="Project library" meta="Local studio" />
+      <SkipLink target="main" label={t('home.skipToLibrary')} />
+      <StudioTitleBar context={t('home.context')} meta={t('app.localStudio')} />
       <StudioMenu menus={menus} />
-      <div className="toolbar" role="toolbar" aria-label="Project actions">
+      <div className="toolbar" role="toolbar" aria-label={t('home.actionsAria')}>
         <button type="button" className="toolbar__button" disabled={creating} onClick={() => void create()}>
           <Icon name="plus" />
-          New film
+          {t('menu.newFilm')}
         </button>
         <a className="toolbar__button" href="#/settings">
           <Icon name="settings" />
-          Settings
+          {t('common.settings')}
         </a>
       </div>
 
       <main className="home" id="main" tabIndex={-1}>
-        <section className="start" aria-label="Start a film">
+        <section className="start" aria-label={t('home.startAria')}>
           <h1 className="start__headline">
-            Your next{' '}
-            <MorphText words={['cut', 'edit', 'film', 'take']} />
-            {' '}starts here.
+            {t('home.headlinePrefix')}{join}
+            <MorphText words={morphWords} />
+            {join}{t('home.headlineSuffix')}
           </h1>
           <p className="start__lede">
-            A quiet, local editing room for films, cuts and captions. Everything stays on this machine.
+            {t('home.lede')}
           </p>
           <div className="start__format" ref={formatRoot}>
-            <span className="start__format-label" id="film-format-label">Aspect ratio</span>
+            <span className="start__format-label" id="film-format-label">{t('home.aspectRatio')}</span>
             <button
               type="button"
               className="start__format-control"
@@ -208,7 +225,7 @@ export function Home({ client }: { client: StudioApi }) {
               <span className="start__format-mark" aria-hidden="true">
                 <span style={frameMark(format.width, format.height)} />
               </span>
-              <span className="start__format-value" id="film-format-value">{format.id} · {format.label}</span>
+              <span className="start__format-value" id="film-format-value">{format.id} · {t(FORMAT_KEYS[format.id])}</span>
               <Icon className="start__format-chevron" name="chevron" size={13} />
             </button>
             {formatOpen ? (
@@ -225,8 +242,8 @@ export function Home({ client }: { client: StudioApi }) {
                     <span className="start__format-mark" aria-hidden="true">
                       <span style={frameMark(option.width, option.height)} />
                     </span>
-                    <span className="start__format-option-name">{option.id} · {option.label}</span>
-                    <span className="start__format-option-size">{option.width}×{option.height}</span>
+                    <span className="start__format-option-name">{option.id} · {t(FORMAT_KEYS[option.id])}</span>
+                    <span className="start__format-option-size"><bdi>{option.width}×{option.height}</bdi></span>
                     {option.id === format.id ? <Icon name="check" size={12} /> : null}
                   </button>
                 ))}
@@ -235,7 +252,7 @@ export function Home({ client }: { client: StudioApi }) {
           </div>
           <div className="start__actions">
             <MohairButton
-              label={creating ? 'Creating' : 'New Film'}
+              label={creating ? t('home.creatingCta') : t('home.newFilmCta')}
               furColor="#d6336c"
               buttonWidth={760}
               buttonHeight={200}
@@ -254,44 +271,44 @@ export function Home({ client }: { client: StudioApi }) {
           <div className="start__links">
             <button type="button" onClick={() => setHelp('shortcuts')}>
               <Icon name="keyboard" />
-              Keyboard shortcuts
+              {t('menu.keyboardShortcuts')}
             </button>
             <button type="button" onClick={() => setHelp('about')}>
               <Icon name="info" />
-              About this preview
+              {t('home.aboutPreview')}
             </button>
           </div>
-          <p className="start__note">Projects live in this Studio.<br />Revision-safe · saved locally.</p>
+          <p className="start__note">{t('home.noteLine1')}<br />{t('home.noteLine2')}</p>
         </section>
 
-        <section className="recent" aria-label="Recent films">
+        <section className="recent" aria-label={t('home.recentFilms')}>
           <header className="recent__head">
             <div>
-              <h2>Recent films</h2>
-              <p>Pick up where you left off.</p>
+              <h2>{t('home.recentFilms')}</h2>
+              <p>{t('home.recentSubtitle')}</p>
             </div>
-            <span className="recent__count">{count} {count === 1 ? 'film' : 'films'}</span>
+            <span className="recent__count">{plural('common.film', count)}</span>
           </header>
 
           {error !== null ? <p className="home__error" role="alert">{error}</p> : null}
 
           {projects === null ? (
-            <p className="panel-hint">Loading projects…</p>
+            <p className="panel-hint">{t('home.loadingProjects')}</p>
           ) : projects.length === 0 ? (
             <div className="recent__empty">
               <BrandOrb size={44} animated={false} />
-              <p>No films yet. Start one from the left.</p>
+              <p>{t('home.emptyProjects')}</p>
             </div>
           ) : (
             <div className="projects__wrap">
               <table className="projects">
-                <caption className="sr-only">Recent films</caption>
+                <caption className="sr-only">{t('home.recentFilms')}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Modified</th>
-                    <th scope="col"><span className="sr-only">Actions</span></th>
+                    <th scope="col">{t('home.colName')}</th>
+                    <th scope="col">{t('home.colDuration')}</th>
+                    <th scope="col">{t('home.colModified')}</th>
+                    <th scope="col"><span className="sr-only">{t('home.colActions')}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -309,7 +326,7 @@ export function Home({ client }: { client: StudioApi }) {
           )}
 
           <p className="recent__note">
-            New here? Start a film, then add footage from the Media Pool. Nothing uploads to a cloud.
+            {t('home.statusLocal')}
           </p>
         </section>
       </main>
@@ -317,12 +334,12 @@ export function Home({ client }: { client: StudioApi }) {
       <StatusBar
         left={
           <>
-            <span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />Studio ready</span>
-            <span>{count} {count === 1 ? 'film' : 'films'}</span>
-            <span>Local only</span>
+            <span className="statusbar__ready"><span className="status-dot" aria-hidden="true" />{t('home.statusReady')}</span>
+            <span>{plural('common.film', count)}</span>
+            <span>{t('app.localStudio')}</span>
           </>
         }
-        right={<span>Technical preview</span>}
+        right={<span>{t('app.name')}</span>}
       />
 
       {pendingDelete !== null ? (

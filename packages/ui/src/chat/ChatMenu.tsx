@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 
 /**
  * The panel's "…" menu: the two things a chat can really do here — copy the
@@ -10,6 +11,7 @@ export function ChatMenu({ transcript }: { transcript: string }) {
   const [note, setNote] = useState<string | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const t = useT();
 
   useEffect(() => {
     if (!open) return;
@@ -40,9 +42,9 @@ export function ChatMenu({ transcript }: { transcript: string }) {
   async function copy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(transcript);
-      setNote('Copied');
+      setNote(t('chat.copied'));
     } catch {
-      setNote('Could not copy');
+      setNote(t('chat.couldNotCopy'));
     }
     setOpen(false);
   }
@@ -53,7 +55,7 @@ export function ChatMenu({ transcript }: { transcript: string }) {
         ref={trigger}
         type="button"
         className="chat-icon"
-        aria-label="Chat options"
+        aria-label={t('chat.optionsAria')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
@@ -61,12 +63,12 @@ export function ChatMenu({ transcript }: { transcript: string }) {
         <Icon name="dots" size={14} />
       </button>
       {open ? (
-        <div className="chat-menu__list" role="menu" aria-label="Chat options">
+        <div className="chat-menu__list" role="menu" aria-label={t('chat.optionsAria')}>
           <button type="button" className="chat-menu__item" role="menuitem" onClick={() => void copy()}>
-            <Icon name="import" size={11} /> Copy transcript
+            <Icon name="import" size={11} /> {t('chat.copyTranscript')}
           </button>
           <a className="chat-menu__item" role="menuitem" href="#/settings">
-            <Icon name="settings" size={11} /> Model and provider
+            <Icon name="settings" size={11} /> {t('chat.modelAndProvider')}
           </a>
         </div>
       ) : null}

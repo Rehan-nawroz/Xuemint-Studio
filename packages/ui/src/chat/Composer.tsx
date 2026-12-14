@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import type { ChatPicture } from './transport.js';
 
 type Draft = ChatPicture & { id: string; name: string; url: string };
@@ -80,6 +81,7 @@ export function Composer({
   const [pictures, setPictures] = useState<Draft[]>([]);
   const [suggest, setSuggest] = useState(false);
   const [dropping, setDropping] = useState(false);
+  const t = useT();
   const area = useRef<HTMLTextAreaElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
@@ -154,7 +156,7 @@ export function Composer({
         }}
       >
         {suggest ? (
-          <div className="chat-composer__menu" role="menu" aria-label="Starting points">
+          <div className="chat-composer__menu" role="menu" aria-label={t('chat.startingPoints')}>
             <button
               type="button"
               role="menuitem"
@@ -166,8 +168,8 @@ export function Composer({
               }}
             >
               <Icon name="image" size={12} />
-              Attach a picture
-              <em>{full ? 'four at most' : 'drop or paste too'}</em>
+              {t('chat.attachPicture')}
+              <em>{full ? t('chat.fourAtMost') : t('chat.dropOrPaste')}</em>
             </button>
             <span className="chat-composer__menu-rule" role="separator" />
             {starters.map((prompt) => (
@@ -189,7 +191,7 @@ export function Composer({
         ) : null}
 
         {pictures.length === 0 ? null : (
-          <ul className="chat-attach" aria-label="Attached pictures">
+          <ul className="chat-attach" aria-label={t('chat.attachedPictures')}>
             {pictures.map((picture) => (
               <li className="chat-attach__chip" key={picture.id}>
                 <img className="chat-attach__shot" src={picture.url} alt="" />
@@ -197,7 +199,7 @@ export function Composer({
                 <button
                   type="button"
                   className="chat-attach__remove"
-                  aria-label={`Remove ${picture.name}`}
+                  aria-label={t('chat.removePicture', { name: picture.name })}
                   disabled={busy}
                   onClick={() => remove(picture.id)}
                 >
@@ -212,12 +214,12 @@ export function Composer({
           <textarea
             id="chat-message"
             ref={area}
-            aria-label="Message"
+            aria-label={t('chat.message')}
             value={text}
             rows={1}
             disabled={busy}
-            placeholder={busy ? 'The editor is working…' : 'Ask anything, or drop images…'}
-            title="Enter to send · Shift+Enter for a new line · Paste or drop a picture"
+            placeholder={busy ? t('chat.workingPlaceholder') : t('chat.askPlaceholder')}
+            title={t('chat.composerTitle')}
             onChange={(event) => setText(event.target.value)}
             onPaste={(event) => {
               const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
@@ -237,7 +239,7 @@ export function Composer({
             <button
               type="button"
               className="chat-composer__add"
-              aria-label="Add a picture or a starting point"
+              aria-label={t('chat.addPicture')}
               aria-haspopup="menu"
               aria-expanded={suggest}
               disabled={busy}
@@ -265,7 +267,7 @@ export function Composer({
               <button
                 type="button"
                 className="chat-composer__send chat-composer__send--stop"
-                aria-label={stopping ? 'Stopping' : 'Stop'}
+                aria-label={stopping ? t('chat.stopping') : t('chat.stop')}
                 disabled={stopping}
                 onClick={onStop}
               >
@@ -275,7 +277,7 @@ export function Composer({
               <button
                 type="button"
                 className="chat-composer__send"
-                aria-label="Send"
+                aria-label={t('chat.send')}
                 disabled={text.trim() === '' && pictures.length === 0}
                 onClick={submit}
               >

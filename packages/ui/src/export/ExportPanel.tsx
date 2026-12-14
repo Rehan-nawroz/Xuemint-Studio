@@ -5,12 +5,14 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
 import { Button } from '../components/Button.js';
+import { useT } from '../i18n/index.js';
 import { VoiceDialog } from './VoiceDialog.js';
 
 
 export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
   const project = useStore(store, (state) => state.project);
   const playhead = useStore(store, (state) => state.playhead);
+  const t = useT();
   const [preset, setPreset] = useState('720p');
   const [loudness, setLoudness] = useState('');
   const [filename, setFilename] = useState('');
@@ -36,7 +38,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   function render(): void {
     setRangeError(null);
     if (rangeOn && (chosenRange === null || chosenRange.end <= chosenRange.start)) {
-      setRangeError('Set a range with an end after its start.');
+      setRangeError(t('export.rangeError'));
       return;
     }
     const lufs = loudness.trim() === '' ? undefined : Number(loudness);
@@ -57,32 +59,32 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       );
       setPoster(created.path);
     } catch (failure) {
-      setPosterError(failure instanceof Error ? failure.message : 'The poster failed.');
+      setPosterError(failure instanceof Error ? failure.message : t('export.posterFailed'));
     }
   }
 
   return (
-    <section className="export" aria-label="Export">
+    <section className="export" aria-label={t('common.export')}>
       <header className="export__head">
-        <h3>Render film</h3>
+        <h3>{t('export.title')}</h3>
         <span>MP4 · H.264</span>
       </header>
       <div className="field-row">
         <label className="field">
-          <span className="field__label">Preset</span>
+          <span className="field__label">{t('export.preset')}</span>
           <select className="field__input" value={preset} onChange={(changed) => setPreset(changed.target.value)}>
             <option value="1080p">1080p</option>
             <option value="720p">720p</option>
-            <option value="vertical-1080">Vertical 1080</option>
-            <option value="square-1080">Square 1080</option>
+            <option value="vertical-1080">{t('export.vertical1080')}</option>
+            <option value="square-1080">{t('export.square1080')}</option>
           </select>
         </label>
         <label className="field">
-          <span className="field__label">Loudness</span>
+          <span className="field__label">{t('export.loudness')}</span>
           <input
             className="field__input"
             type="number"
-            aria-label="Loudness"
+            aria-label={t('export.loudness')}
             placeholder="-14"
             value={loudness}
             onChange={(changed) => setLoudness(changed.target.value)}
@@ -103,32 +105,32 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
               }
             }}
           />
-          <span>Export a range</span>
+          <span>{t('export.exportRange')}</span>
         </label>
         {rangeOn ? (
           <div className="field-row">
             <label className="field">
-              <span className="field__label">In</span>
+              <span className="field__label">{t('export.in')}</span>
               <input
                 className="field__input"
                 type="number"
                 min={0}
                 max={duration}
                 step={1 / project.fps}
-                aria-label="Range in"
+                aria-label={t('export.rangeIn')}
                 value={rangeIn}
                 onChange={(changed) => setRangeIn(Number(changed.target.value))}
               />
             </label>
             <label className="field">
-              <span className="field__label">Out</span>
+              <span className="field__label">{t('export.out')}</span>
               <input
                 className="field__input"
                 type="number"
                 min={0}
                 max={duration}
                 step={1 / project.fps}
-                aria-label="Range out"
+                aria-label={t('export.rangeOut')}
                 value={rangeOut}
                 onChange={(changed) => setRangeOut(Number(changed.target.value))}
               />
@@ -137,34 +139,34 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
         ) : null}
         {rangeOn ? (
           <div className="export__range-actions">
-            <Button onClick={() => setRangeIn(Math.min(playhead, rangeOut))}>Set in</Button>
-            <Button onClick={() => setRangeOut(Math.max(playhead, rangeIn))}>Set out</Button>
-            <span>{span.toFixed(2)}s · {totalFrames} frames</span>
+            <Button onClick={() => setRangeIn(Math.min(playhead, rangeOut))}>{t('export.setIn')}</Button>
+            <Button onClick={() => setRangeOut(Math.max(playhead, rangeIn))}>{t('export.setOut')}</Button>
+            <span>{span.toFixed(2)}s · {totalFrames}</span>
           </div>
         ) : null}
         {rangeError === null ? null : <p className="export__error">{rangeError}</p>}
       </div>
       <label className="field">
-        <span className="field__label">Filename</span>
+        <span className="field__label">{t('export.filename')}</span>
         <input
           className="field__input"
-          aria-label="Filename"
+          aria-label={t('export.filename')}
           placeholder={`${project.name.toLowerCase()}-${preset}`}
           value={filename}
           onChange={(changed) => setFilename(changed.target.value)}
         />
       </label>
       <div className="export__actions">
-        <Button variant="primary" onClick={render} disabled={running}>Render</Button>
-        {running ? <Button onClick={() => void cancel()}>Cancel</Button> : null}
-        <Button onClick={() => void makePoster()}>Poster</Button>
-        <Button onClick={() => setVoiceOpen(true)}>Voice-over</Button>
+        <Button variant="primary" onClick={render} disabled={running}>{t('export.render')}</Button>
+        {running ? <Button onClick={() => void cancel()}>{t('common.cancel')}</Button> : null}
+        <Button onClick={() => void makePoster()}>{t('export.poster')}</Button>
+        <Button onClick={() => setVoiceOpen(true)}>{t('export.voiceOver')}</Button>
       </div>
       {progress === null ? null : (
         <div className="export__progress">
           <div
             role="progressbar"
-            aria-label="Render progress"
+            aria-label={t('export.render')}
             aria-valuemin={0}
             aria-valuemax={totalFrames}
             aria-valuenow={progress.frame}
@@ -173,7 +175,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
           </div>
           <p>
             {Math.min(100, Math.round((progress.frame / totalFrames) * 100))}%
-            {eta === null ? '' : ` · about ${eta}s left`}
+            {eta === null ? '' : t('export.etaLeft', { eta })}
           </p>
         </div>
       )}
@@ -181,14 +183,14 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
         <div className="export__done">
           <code>{done.path}</code>
           {window.xuemint === undefined ? null : (
-            <Button onClick={() => window.xuemint?.reveal(done.path)}>Reveal</Button>
+            <Button onClick={() => window.xuemint?.reveal(done.path)}>{t('export.reveal')}</Button>
           )}
         </div>
       )}
-      {event?.type === 'cancelled' ? <p className="export__note">Render cancelled.</p> : null}
+      {event?.type === 'cancelled' ? <p className="export__note">{t('export.cancelled')}</p> : null}
       {event?.type === 'error' ? <p className="export__error">{event.message}</p> : null}
       {error === null ? null : <p className="export__error">{error}</p>}
-      {poster === null ? null : <p className="export__done">Poster <code>{poster}</code></p>}
+      {poster === null ? null : <p className="export__done">{t('export.poster')} <code>{poster}</code></p>}
       {posterError === null ? null : <p className="export__error">{posterError}</p>}
       {voiceOpen ? <VoiceDialog store={store} dir={dir} onClose={() => setVoiceOpen(false)} /> : null}
     </section>

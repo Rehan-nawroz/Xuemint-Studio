@@ -7,12 +7,18 @@ import { clipFor } from '../app/useShortcuts.js';
 import { Icon } from '../components/Icon.js';
 import { FlyoutMenu, type MenuPoint } from '../components/FlyoutMenu.js';
 import type { MenuItem } from '../app/menu.js';
+import { usePlural, useT, type MessageKey } from '../i18n/index.js';
 import { fitTimelineZoom } from './model.js';
 import { Timeline } from './Timeline.js';
 import { TrackManagerDialog } from './TrackManagerDialog.js';
 
 type TrackHeight = 'compact' | 'standard' | 'tall';
 const HEIGHTS: Record<TrackHeight, number> = { compact: 40, standard: 56, tall: 84 };
+const HEIGHT_KEYS: Record<TrackHeight, MessageKey> = {
+  compact: 'timeline.heightCompact',
+  standard: 'timeline.heightStandard',
+  tall: 'timeline.heightTall',
+};
 
 export function TimelineDock({
   store,
@@ -45,6 +51,8 @@ export function TimelineDock({
   const [manager, setManager] = useState(false);
   const [menu, setMenu] = useState<{ point: MenuPoint; trackId?: string } | null>(null);
   const [nudgeMenu, setNudgeMenu] = useState<MenuPoint | null>(null);
+  const t = useT();
+  const plural = usePlural();
   if (project === null) return null;
 
   const duration = durationOf(project);
@@ -81,27 +89,27 @@ export function TimelineDock({
     if (ops.length > 0) void store.getState().apply(ops);
   };
   const heightItems: MenuItem[] = (Object.keys(HEIGHTS) as TrackHeight[]).map((preset) => ({
-    label: preset[0]!.toUpperCase() + preset.slice(1),
+    label: t(HEIGHT_KEYS[preset]),
     checked: height === preset,
     radio: true,
     onSelect: () => setHeight(preset),
   }));
   const items: MenuItem[] = [
-    { label: 'Add Video Track', onSelect: () => addTrack('video') },
-    { label: 'Add Audio Track', onSelect: () => addTrack('audio') },
-    { label: 'Add Caption Track', onSelect: () => addTrack('caption') },
+    { label: t('timeline.addVideoTrack'), onSelect: () => addTrack('video') },
+    { label: t('timeline.addAudioTrack'), onSelect: () => addTrack('audio') },
+    { label: t('timeline.addCaptionTrack'), onSelect: () => addTrack('caption') },
     { separator: true },
     {
-      label: 'Delete Selected Track',
+      label: t('timeline.deleteSelectedTrack'),
       disabled: deleteTarget === undefined || deleteTarget.locked,
       onSelect: deleteTrack,
     },
-    { label: 'Delete Empty Tracks', disabled: emptyTracks.length === 0, onSelect: deleteEmpty },
+    { label: t('timeline.deleteEmptyTracks'), disabled: emptyTracks.length === 0, onSelect: deleteEmpty },
     { separator: true },
-    { label: 'Adjust Track Height', submenu: heightItems },
-    { label: 'Open Track Manager', onSelect: () => setManager(true) },
+    { label: t('timeline.adjustTrackHeight'), submenu: heightItems },
+    { label: t('timeline.openTrackManager'), onSelect: () => setManager(true) },
     { separator: true },
-    { label: allLocked ? 'Unlock All Tracks' : 'Lock All Tracks', disabled: project.tracks.length === 0, onSelect: lockAll },
+    { label: allLocked ? t('timeline.unlockAllTracks') : t('timeline.lockAllTracks'), disabled: project.tracks.length === 0, onSelect: lockAll },
   ];
 
   const canNudge = clip !== undefined && !locked && onNudge !== undefined;
@@ -111,14 +119,14 @@ export function TimelineDock({
     onNudge?.(kind, direction);
   };
   const nudgeItems: MenuItem[] = [
-    { label: 'Slip left', shortcut: 'Alt ←', disabled: !canNudge, onSelect: () => runNudge('slip', -1) },
-    { label: 'Slip right', shortcut: 'Alt →', disabled: !canNudge, onSelect: () => runNudge('slip', 1) },
+    { label: t('timeline.slipLeft'), shortcut: 'Alt ←', disabled: !canNudge, onSelect: () => runNudge('slip', -1) },
+    { label: t('timeline.slipRight'), shortcut: 'Alt →', disabled: !canNudge, onSelect: () => runNudge('slip', 1) },
     { separator: true },
-    { label: 'Slide left', shortcut: 'Alt Shift ←', disabled: !canNudge, onSelect: () => runNudge('slide', -1) },
-    { label: 'Slide right', shortcut: 'Alt Shift →', disabled: !canNudge, onSelect: () => runNudge('slide', 1) },
+    { label: t('timeline.slideLeft'), shortcut: 'Alt Shift ←', disabled: !canNudge, onSelect: () => runNudge('slide', -1) },
+    { label: t('timeline.slideRight'), shortcut: 'Alt Shift →', disabled: !canNudge, onSelect: () => runNudge('slide', 1) },
     { separator: true },
-    { label: 'Roll left', shortcut: 'Ctrl Alt ←', disabled: !canNudge, onSelect: () => runNudge('roll', -1) },
-    { label: 'Roll right', shortcut: 'Ctrl Alt →', disabled: !canNudge, onSelect: () => runNudge('roll', 1) },
+    { label: t('timeline.rollLeft'), shortcut: 'Ctrl Alt ←', disabled: !canNudge, onSelect: () => runNudge('roll', -1) },
+    { label: t('timeline.rollRight'), shortcut: 'Ctrl Alt →', disabled: !canNudge, onSelect: () => runNudge('roll', 1) },
   ];
   return (
     <>
@@ -126,72 +134,72 @@ export function TimelineDock({
         <button
           type="button"
           className="timeline-head__options"
-          aria-label="Timeline options"
+          aria-label={t('timeline.options')}
           aria-haspopup="menu"
           aria-expanded={menu !== null}
-          title="Timeline options"
+          title={t('timeline.options')}
           onClick={(event) => openFrom(event)}
         >
           <Icon name="menu" size={14} />
         </button>
         <div className="timeline-head__title">
           <Icon name="split" size={13} />
-          <h2>Timeline</h2>
-          <span>{project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}</span>
+          <h2>{t('timeline.title')}</h2>
+          <span>{plural('common.track', project.tracks.length)}</span>
         </div>
         <button
           type="button"
           className="timeline-tool timeline-tool--nudge"
-          aria-label="Nudge selected clip"
+          aria-label={t('timeline.nudgeAria')}
           aria-haspopup="menu"
           aria-expanded={nudgeMenu !== null}
-          title="Slip, slide or roll the selected clip"
+          title={t('timeline.nudgeTitle')}
           disabled={!canNudge}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             setNudgeMenu({ x: rect.left, y: rect.bottom + 4 });
           }}
         >
-          Nudge
+          {t('timeline.nudge')}
         </button>
-        <div className="timeline-tools" role="toolbar" aria-label="Timeline tools">
-          <button type="button" className="timeline-tool timeline-tool--active" aria-label="Select tool" title="Select tool" aria-pressed="true">
+        <div className="timeline-tools" role="toolbar" aria-label={t('timeline.toolsAria')}>
+          <button type="button" className="timeline-tool timeline-tool--active" aria-label={t('timeline.selectTool')} title={t('timeline.selectTool')} aria-pressed="true">
             <Icon name="cursor" size={13} />
           </button>
           <span className="timeline-tools__divider" aria-hidden="true" />
-          <button type="button" className="timeline-tool" aria-label="Undo" title="Undo (Ctrl Z)" disabled={onUndo === undefined} onClick={onUndo}>
+          <button type="button" className="timeline-tool" aria-label={t('menu.undo')} title={t('editor.undoTitle')} disabled={onUndo === undefined} onClick={onUndo}>
             <Icon name="undo" size={13} />
           </button>
-          <button type="button" className="timeline-tool" aria-label="Redo" title="Redo (Ctrl Y)" disabled={onRedo === undefined} onClick={onRedo}>
+          <button type="button" className="timeline-tool" aria-label={t('menu.redo')} title={t('editor.redoTitle')} disabled={onRedo === undefined} onClick={onRedo}>
             <Icon name="redo" size={13} />
           </button>
           <span className="timeline-tools__divider" aria-hidden="true" />
-          <button type="button" className="timeline-tool" aria-label="Split selected clip" title="Split at playhead (S)" disabled={!canSplit || onSplit === undefined} onClick={onSplit}>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.splitSelected')} title={t('editor.splitTitle')} disabled={!canSplit || onSplit === undefined} onClick={onSplit}>
             <Icon name="split" size={13} />
           </button>
-          <button type="button" className="timeline-tool" aria-label="Delete clip" title="Delete selected clip" disabled={!canDelete || onDelete === undefined} onClick={onDelete}>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.deleteClip')} title={t('editor.deleteClipTitle')} disabled={!canDelete || onDelete === undefined} onClick={onDelete}>
             <Icon name="trash" size={13} />
           </button>
           <span className="timeline-tools__divider" aria-hidden="true" />
-          <button type="button" className="timeline-tool" aria-label="Add title" title="Add title at playhead" disabled={onAddTitle === undefined} onClick={onAddTitle}>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.addTitle')} title={t('timeline.addTitleAtPlayhead')} disabled={onAddTitle === undefined} onClick={onAddTitle}>
             <Icon name="text" size={13} />
           </button>
-          <button type="button" className="timeline-tool" aria-label="Import audio" title="Import media" disabled={onImportMedia === undefined} onClick={onImportMedia}>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.importAudio')} title={t('editor.importMediaTitle')} disabled={onImportMedia === undefined} onClick={onImportMedia}>
             <Icon name="music" size={13} />
           </button>
         </div>
-        <div className="timeline-head__zoom" aria-label="Timeline zoom">
-          <button type="button" className="icon-button" aria-label="Fit timeline" title="Fit timeline" onClick={() => {
+        <div className="timeline-head__zoom" aria-label={t('timeline.zoomAria')}>
+          <button type="button" className="icon-button" aria-label={t('timeline.fitTimeline')} title={t('timeline.fitTimeline')} onClick={() => {
             const width = document.querySelector<HTMLElement>('#timeline')?.clientWidth ?? window.innerWidth;
             store.getState().setZoom(fitTimelineZoom(duration, width));
           }}>
             <Icon name="fit" size={13} />
           </button>
-          <button type="button" className="icon-button" aria-label="Zoom out" onClick={() => store.getState().setZoom(zoom / 1.25)}>
+          <button type="button" className="icon-button" aria-label={t('timeline.zoomOut')} onClick={() => store.getState().setZoom(zoom / 1.25)}>
             <Icon name="minus" />
           </button>
           <span>{Math.round(zoom * 100)}%</span>
-          <button type="button" className="icon-button" aria-label="Zoom in" onClick={() => store.getState().setZoom(zoom * 1.25)}>
+          <button type="button" className="icon-button" aria-label={t('timeline.zoomIn')} onClick={() => store.getState().setZoom(zoom * 1.25)}>
             <Icon name="plus" />
           </button>
         </div>
@@ -209,7 +217,7 @@ export function TimelineDock({
           key={`nudge:${nudgeMenu.x}:${nudgeMenu.y}`}
           point={nudgeMenu}
           items={nudgeItems}
-          label="Nudge options"
+          label={t('timeline.nudgeOptions')}
           onClose={() => setNudgeMenu(null)}
         />
       )}
@@ -218,7 +226,7 @@ export function TimelineDock({
           key={`${menu.point.x}:${menu.point.y}:${menu.trackId ?? ''}`}
           point={menu.point}
           items={[...items, { separator: true as const }, ...nudgeItems]}
-          label="Timeline options"
+          label={t('timeline.options')}
           onClose={() => setMenu(null)}
         />
       )}

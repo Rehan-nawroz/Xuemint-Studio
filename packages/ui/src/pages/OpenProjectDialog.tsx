@@ -3,12 +3,7 @@ import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { Icon } from '../components/Icon.js';
-
-function opened(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
+import { formatShortDate, useLocale, usePlural, useT } from '../i18n/index.js';
 
 export function OpenProjectDialog({
   client,
@@ -24,6 +19,9 @@ export function OpenProjectDialog({
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const t = useT();
+  const plural = usePlural();
+  const { locale } = useLocale();
 
   useEffect(() => {
     let live = true;
@@ -58,19 +56,19 @@ export function OpenProjectDialog({
 
   return (
     <div className="scrim">
-      <div className="dialog dialog--picker" role="dialog" aria-modal="true" aria-label="Open film">
+      <div className="dialog dialog--picker" role="dialog" aria-modal="true" aria-label={t('openDialog.title')}>
         <header className="dialog__header">
-          <h2 className="dialog__title">Open film</h2>
-          <Button onClick={onClose}>Close</Button>
+          <h2 className="dialog__title">{t('openDialog.title')}</h2>
+          <Button onClick={onClose}>{t('common.close')}</Button>
         </header>
         <label className="picker__search">
           <Icon name="search" size={14} />
-          <input aria-label="Search films" placeholder="Search this studio" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+          <input aria-label={t('openDialog.searchAria')} placeholder={t('openDialog.searchPlaceholder')} value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
         </label>
         {error !== null ? <p className="dialog__error" role="alert">{error}</p> : null}
-        <div className="picker__list" role="listbox" aria-label="Films">
-          {projects === null ? <p className="panel-hint">Loading films…</p> : null}
-          {projects !== null && filtered.length === 0 ? <p className="panel-hint">No film matches that name.</p> : null}
+        <div className="picker__list" role="listbox" aria-label={t('openDialog.filmsAria')}>
+          {projects === null ? <p className="panel-hint">{t('openDialog.loading')}</p> : null}
+          {projects !== null && filtered.length === 0 ? <p className="panel-hint">{t('openDialog.empty')}</p> : null}
           {filtered.map((project) => (
             <button
               key={project.dir}
@@ -89,9 +87,9 @@ export function OpenProjectDialog({
               </span>
               <span className="picker__text">
                 <span className="picker__name">{project.name}</span>
-                <span className="picker__meta">{project.clips} {project.clips === 1 ? 'clip' : 'clips'} · {opened(project.updatedAt)}</span>
+                <span className="picker__meta">{plural('common.clip', project.clips)} · {formatShortDate(project.updatedAt, locale)}</span>
               </span>
-              {project.dir === currentDir ? <span className="badge">Open</span> : <Icon name="chevron" size={13} className="picker__arrow" />}
+              {project.dir === currentDir ? <span className="badge">{t('openDialog.openBadge')}</span> : <Icon name="chevron" size={13} className="picker__arrow" />}
             </button>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { newId, type Asset, type Project, type Track } from '@xuemint/schema';
+import type { Translator } from '../i18n/index.js';
 import type { Op } from '../store/editor.js';
 
 export type MediaTarget = { trackId?: string; start?: number };
@@ -50,7 +51,7 @@ export function mediaSettingsMismatch(project: Project, asset: Asset): boolean {
   return pixelsDiffer || fpsDiffer;
 }
 
-export function mismatchCopy(project: Project, asset: Asset): string {
+export function mismatchCopy(project: Project, asset: Asset, t: Translator): string {
   const pixelsDiffer =
     asset.width !== null &&
     asset.height !== null &&
@@ -58,15 +59,15 @@ export function mismatchCopy(project: Project, asset: Asset): string {
   const fps = assetFps(asset);
   const fpsDiffer = asset.kind === 'video' && fps !== null && differs(fps, project.fps);
   if (asset.kind === 'image') {
-    return "This image's resolution doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+    return t('media.mismatchImage');
   }
   if (fpsDiffer && !pixelsDiffer) {
-    return "This video's frame rate doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+    return t('media.mismatchFps');
   }
   if (pixelsDiffer && !fpsDiffer) {
-    return "This video's resolution doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+    return t('media.mismatchPixels');
   }
-  return "This video's resolution or frame rate doesn't match the project settings. Do you want to update the project settings to match the media parameters?";
+  return t('media.mismatchBoth');
 }
 
 function cleanFps(fps: number): string {
@@ -74,12 +75,12 @@ function cleanFps(fps: number): string {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0+$/, '');
 }
 
-export function mediaFitLabel(asset: Asset): string {
+export function mediaFitLabel(asset: Asset, t: Translator): string {
   const parts: string[] = [];
   if (asset.width !== null && asset.height !== null) parts.push(`${asset.width} × ${asset.height}`);
   const fps = assetFps(asset);
   if (asset.kind === 'video' && fps !== null) parts.push(`${cleanFps(fps)} fps`);
-  return parts.length === 0 ? 'Original media' : parts.join(' · ');
+  return parts.length === 0 ? t('media.originalMedia') : parts.join(' · ');
 }
 
 export function projectFitLabel(project: Project): string {

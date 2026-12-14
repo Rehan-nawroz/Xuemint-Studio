@@ -2,8 +2,9 @@ import type { Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 
-const KIND_NAME: Record<Track['kind'], string> = { video: 'Video', audio: 'Audio', caption: 'Text' };
+const KIND_KEY: Record<Track['kind'], MessageKey> = { video: 'track.video', audio: 'track.audio', caption: 'track.text' };
 const KIND_ICON: Record<Track['kind'], IconName> = { video: 'film', audio: 'music', caption: 'captions' };
 
 export function TrackHeader({
@@ -19,7 +20,8 @@ export function TrackHeader({
   height?: number;
   onMenu?: (x: number, y: number) => void;
 }) {
-  const kind = KIND_NAME[track.kind];
+  const t = useT();
+  const kind = t(KIND_KEY[track.kind]);
   const label = track.name === '' ? `${kind} ${index + 1}` : track.name;
   const update = (field: 'locked' | 'hidden' | 'muted'): void => {
     void store.getState().apply([{ op: 'track.update', args: { trackId: track.id, [field]: !track[field] } }]);
@@ -30,12 +32,12 @@ export function TrackHeader({
     onMenu?.(rect.left, rect.bottom + 4);
   };
   const buttons: Array<{ field: 'locked' | 'hidden' | 'muted'; icon: IconName; name: string }> = [
-    { field: 'locked', icon: track.locked ? 'lock' : 'unlock', name: `Lock ${label}` },
-    { field: 'hidden', icon: track.hidden ? 'eyeOff' : 'eye', name: `Hide ${label}` },
+    { field: 'locked', icon: track.locked ? 'lock' : 'unlock', name: t('track.lock', { label }) },
+    { field: 'hidden', icon: track.hidden ? 'eyeOff' : 'eye', name: t('track.hide', { label }) },
   ];
   // A caption track carries no sound, so muting it would be a dead control.
   if (track.kind !== 'caption') {
-    buttons.push({ field: 'muted', icon: track.muted ? 'volumeOff' : 'volume', name: `Mute ${label}` });
+    buttons.push({ field: 'muted', icon: track.muted ? 'volumeOff' : 'volume', name: t('track.mute', { label }) });
   }
   return (
     <div

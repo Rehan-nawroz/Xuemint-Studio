@@ -11,26 +11,27 @@ import { FilmPanel } from '../film/FilmPanel.js';
 import { BrowserPanel } from '../browser/BrowserPanel.js';
 import { Companion } from '../chat/Companion.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 
 export type SideTab = 'inspector' | 'captions' | 'history' | 'film' | 'browser' | 'chat' | 'export';
 
-const TABS: Array<{ id: Exclude<SideTab, 'chat'>; label: string; icon: IconName }> = [
-  { id: 'inspector', label: 'Inspector', icon: 'settings' },
-  { id: 'captions', label: 'Captions', icon: 'captions' },
-  { id: 'history', label: 'History', icon: 'history' },
-  { id: 'film', label: 'Film', icon: 'film' },
-  { id: 'browser', label: 'Browser', icon: 'globe' },
-  { id: 'export', label: 'Export', icon: 'export' },
+const TABS: Array<{ id: Exclude<SideTab, 'chat'>; labelKey: MessageKey; icon: IconName }> = [
+  { id: 'inspector', labelKey: 'sidePanel.inspector', icon: 'settings' },
+  { id: 'captions', labelKey: 'sidePanel.captions', icon: 'captions' },
+  { id: 'history', labelKey: 'sidePanel.history', icon: 'history' },
+  { id: 'film', labelKey: 'sidePanel.film', icon: 'film' },
+  { id: 'browser', labelKey: 'sidePanel.browser', icon: 'globe' },
+  { id: 'export', labelKey: 'sidePanel.export', icon: 'export' },
 ];
 
-const LABELS: Record<SideTab, string> = {
-  inspector: 'Inspector',
-  captions: 'Captions',
-  history: 'History',
-  film: 'Film',
-  browser: 'Browser',
-  chat: 'Chat',
-  export: 'Export',
+const LABEL_KEYS: Record<SideTab, MessageKey> = {
+  inspector: 'sidePanel.inspector',
+  captions: 'sidePanel.captions',
+  history: 'sidePanel.history',
+  film: 'sidePanel.film',
+  browser: 'sidePanel.browser',
+  chat: 'sidePanel.chat',
+  export: 'sidePanel.export',
 };
 
 export function SidePanel({
@@ -51,6 +52,7 @@ export function SidePanel({
   onSettings?: () => void;
 }) {
   /* Chat is not a tab: the companion toggles the pane and returns to the last panel. */
+  const t = useT();
   const lastTab = useRef<Exclude<SideTab, 'chat'>>('inspector');
   useEffect(() => {
     if (tab !== 'chat') lastTab.current = tab;
@@ -67,7 +69,7 @@ export function SidePanel({
       </div>
       <div className="side-panel__body">
         <div className="side-panel__base" hidden={tab === 'chat'}>
-          <div className="side-panel__tabs" role="tablist" aria-label="Editor panels">
+          <div className="side-panel__tabs" role="tablist" aria-label={t('sidePanel.aria')}>
             {TABS.map((entry) => (
               <button
                 key={entry.id}
@@ -79,7 +81,7 @@ export function SidePanel({
                 onClick={() => onTabChange(entry.id)}
               >
                 <Icon name={entry.icon} size={14} />
-                <span>{entry.label}</span>
+                <span>{t(entry.labelKey)}</span>
               </button>
             ))}
           </div>
@@ -87,7 +89,7 @@ export function SidePanel({
             className="side-panel__content"
             role="tabpanel"
             id={`panel-${tab}`}
-            aria-label={LABELS[tab]}
+            aria-label={t(LABEL_KEYS[tab])}
           >
             {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
             {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}

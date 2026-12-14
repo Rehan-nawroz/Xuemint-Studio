@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { TEXT_MAX, resolveTextStyle, type Clip, type ClipText, type TextAnimation, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import type { EditorState } from '../store/editor.js'
 import { Field } from './Field.js';
 
@@ -247,6 +248,7 @@ export function TextPanel({
   onDone: () => void;
 }) {
   const [tab, setTab] = useState<'basic' | 'animation'>('basic');
+  const t = useT();
   const draft = useTextDraft(store, clip.id, clip.text?.value ?? '');
   const text = clip.text;
   if (text === null) return null;
@@ -281,16 +283,16 @@ export function TextPanel({
   }
 
   return (
-    <section className="text-panel" aria-label="Text">
+    <section className="text-panel" aria-label={t('text.sectionAria')}>
       <header className="text-panel__head">
         <div>
-          <span className="text-panel__eyebrow">Text layer</span>
-          <h2 className="text-panel__title">Text</h2>
+          <span className="text-panel__eyebrow">{t('text.layer')}</span>
+          <h2 className="text-panel__title">{t('text.title')}</h2>
         </div>
         <button
           type="button"
           className="icon-button"
-          aria-label="Close text panel"
+          aria-label={t('text.closePanel')}
           onClick={() => {
             draft.flush();
             onDone();
@@ -303,11 +305,11 @@ export function TextPanel({
       <div className="text-panel__textbox">
         <textarea
           className="text-panel__textarea"
-          aria-label="Text content"
+          aria-label={t('text.contentAria')}
           value={draft.value}
           maxLength={TEXT_MAX}
           disabled={locked}
-          placeholder="Type your words"
+          placeholder={t('text.placeholder')}
           onChange={(event) => draft.edit(event.target.value)}
           onBlur={draft.flush}
         />
@@ -316,9 +318,9 @@ export function TextPanel({
         </span>
       </div>
 
-      {locked ? <p className="text-panel__locked">This track is locked. Unlock it to edit the text.</p> : null}
+      {locked ? <p className="text-panel__locked">{t('text.locked')}</p> : null}
 
-      <div className="text-panel__tabs" role="tablist" aria-label="Text settings">
+      <div className="text-panel__tabs" role="tablist" aria-label={t('text.settingsAria')}>
         <button
           type="button"
           role="tab"
@@ -326,7 +328,7 @@ export function TextPanel({
           className={`text-panel__tab${tab === 'basic' ? ' is-active' : ''}`}
           onClick={() => setTab('basic')}
         >
-          Basic
+          {t('text.tabBasic')}
         </button>
         <button
           type="button"
@@ -335,7 +337,7 @@ export function TextPanel({
           className={`text-panel__tab${tab === 'animation' ? ' is-active' : ''}`}
           onClick={() => setTab('animation')}
         >
-          Animation
+          {t('text.tabAnimation')}
         </button>
       </div>
 
@@ -344,10 +346,10 @@ export function TextPanel({
           <div className="text-panel__stack">
             <div className="text-panel__meta">
               <label className="field text-panel__font">
-                <span className="field__label">Font</span>
+                <span className="field__label">{t('text.font')}</span>
                 <select
                   className="field__input"
-                  aria-label="Font"
+                  aria-label={t('text.font')}
                   value={style.fontFamily}
                   onChange={(event) => commit({ fontFamily: event.target.value })}
                 >
@@ -364,7 +366,7 @@ export function TextPanel({
                 </select>
               </label>
               <Field
-                label="Size"
+                label={t('text.size')}
                 type="number"
                 value={style.fontSize}
                 min={8}
@@ -373,7 +375,7 @@ export function TextPanel({
                 onCommit={(value) => commit({ fontSize: Number(value) })}
               />
               <Field
-                label="Color"
+                label={t('text.color')}
                 type="color"
                 value={style.color}
                 onCommit={(value) => commit({ color: String(value) })}
@@ -381,11 +383,11 @@ export function TextPanel({
             </div>
 
             <div className="text-panel__tools">
-              <div className="text-panel__segmented" role="group" aria-label="Text style">
+              <div className="text-panel__segmented" role="group" aria-label={t('text.styleAria')}>
                 <button
                   type="button"
                   className="text-panel__tool text-panel__tool--bold"
-                  aria-label="Bold"
+                  aria-label={t('text.bold')}
                   aria-pressed={style.bold}
                   onClick={() => commit({ bold: !style.bold })}
                 >
@@ -394,7 +396,7 @@ export function TextPanel({
                 <button
                   type="button"
                   className="text-panel__tool text-panel__tool--italic"
-                  aria-label="Italic"
+                  aria-label={t('text.italic')}
                   aria-pressed={style.italic}
                   onClick={() => commit({ italic: !style.italic })}
                 >
@@ -403,7 +405,7 @@ export function TextPanel({
                 <button
                   type="button"
                   className="text-panel__tool text-panel__tool--underline"
-                  aria-label="Underline"
+                  aria-label={t('text.underline')}
                   aria-pressed={style.underline}
                   onClick={() => commit({ underline: !style.underline })}
                 >
@@ -412,20 +414,20 @@ export function TextPanel({
                 <button
                   type="button"
                   className="text-panel__tool text-panel__tool--case"
-                  aria-label="Uppercase"
+                  aria-label={t('text.uppercase')}
                   aria-pressed={style.uppercase}
                   onClick={() => commit({ uppercase: !style.uppercase })}
                 >
                   AA
                 </button>
               </div>
-              <div className="text-panel__segmented" role="group" aria-label="Text alignment">
+              <div className="text-panel__segmented" role="group" aria-label={t('text.alignAria')}>
                 {(['left', 'center', 'right'] as const).map((align) => (
                   <button
                     key={align}
                     type="button"
                     className="text-panel__tool"
-                    aria-label={`Align ${align}`}
+                    aria-label={align === 'left' ? t('text.alignLeft') : align === 'center' ? t('text.alignCenter') : t('text.alignRight')}
                     aria-pressed={text.align === align}
                     onClick={() => commit({ align })}
                   >
@@ -435,13 +437,13 @@ export function TextPanel({
               </div>
             </div>
 
-            <div className="text-panel__presets" role="group" aria-label="Text presets">
+            <div className="text-panel__presets" role="group" aria-label={t('text.presetsAria')}>
               {PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   className={`text-preset${isPresetActive(preset, current, presetSize(preset)) ? ' is-active' : ''}`}
-                  aria-label={`${preset.name} preset`}
+                  aria-label={t('text.presetAria', { name: preset.name })}
                   onClick={() => applyPreset(preset)}
                 >
                   <span className="text-preset__a" style={presetSample(preset.style)}>
@@ -452,10 +454,10 @@ export function TextPanel({
               ))}
             </div>
 
-            <Disclosure title="Transform" defaultOpen>
+            <Disclosure title={t('text.transform')} defaultOpen>
               <div className="text-panel__grid">
                 <Field
-                  label="Horizontal"
+                  label={t('text.horizontal')}
                   type="number"
                   value={Math.round((style.x ?? 0.5) * 1000) / 10}
                   min={0}
@@ -464,7 +466,7 @@ export function TextPanel({
                   onCommit={(value) => commit({ x: Number(value) / 100, y: style.y ?? defaultY })}
                 />
                 <Field
-                  label="Vertical"
+                  label={t('text.vertical')}
                   type="number"
                   value={Math.round((style.y ?? defaultY) * 1000) / 10}
                   min={0}
@@ -474,11 +476,11 @@ export function TextPanel({
                 />
               </div>
               <button type="button" className="button text-panel__wide" onClick={() => commit({ x: null, y: null })}>
-                Centre on frame
+                {t('text.centreOnFrame')}
               </button>
               <div className="text-panel__grid">
                 <Field
-                  label="Scale"
+                  label={t('text.scale')}
                   type="number"
                   value={clip.scale}
                   min={0.05}
@@ -487,7 +489,7 @@ export function TextPanel({
                   onCommit={(value) => updateClip({ scale: Number(value) })}
                 />
                 <Field
-                  label="Rotation"
+                  label={t('text.rotation')}
                   type="number"
                   value={clip.rotation}
                   min={-360}
@@ -496,7 +498,7 @@ export function TextPanel({
                   onCommit={(value) => updateClip({ rotation: Number(value) })}
                 />
                 <Field
-                  label="Opacity"
+                  label={t('text.opacity')}
                   type="number"
                   value={Math.round(clip.opacity * 100)}
                   min={0}
@@ -507,15 +509,15 @@ export function TextPanel({
               </div>
             </Disclosure>
 
-            <Disclosure title="Fill & outline">
-              <div className="text-panel__swatches" role="group" aria-label="Fill colors">
+            <Disclosure title={t('text.fillOutline')}>
+              <div className="text-panel__swatches" role="group" aria-label={t('text.fillColors')}>
                 {SWATCHES.map((hex) => (
                   <button
                     key={hex}
                     type="button"
                     className={`text-panel__swatch${style.color === hex ? ' is-active' : ''}`}
                     style={{ background: hex }}
-                    aria-label={`Fill ${hex}`}
+                    aria-label={t('text.fillAria', { hex })}
                     aria-pressed={style.color === hex}
                     onClick={() => commit({ color: hex })}
                   />
@@ -523,7 +525,7 @@ export function TextPanel({
               </div>
               <div className="text-panel__grid">
                 <Field
-                  label="Outline width"
+                  label={t('text.outlineWidth')}
                   type="number"
                   value={style.outlineWidth}
                   min={0}
@@ -532,13 +534,13 @@ export function TextPanel({
                   onCommit={(value) => commit({ outlineWidth: Number(value) })}
                 />
                 <Field
-                  label="Outline color"
+                  label={t('text.outlineColor')}
                   type="color"
                   value={style.outlineColor}
                   onCommit={(value) => commit({ outlineColor: String(value) })}
                 />
                 <Field
-                  label="Letter spacing"
+                  label={t('text.letterSpacing')}
                   type="number"
                   value={style.letterSpacing}
                   min={-20}
@@ -549,10 +551,10 @@ export function TextPanel({
               </div>
             </Disclosure>
 
-            <Disclosure title="Shadow">
+            <Disclosure title={t('text.shadow')}>
               <div className="text-panel__grid">
                 <Field
-                  label="Shadow"
+                  label={t('text.shadow')}
                   type="number"
                   value={style.shadow}
                   min={0}
@@ -561,7 +563,7 @@ export function TextPanel({
                   onCommit={(value) => commit({ shadow: Number(value) })}
                 />
                 <Field
-                  label="Shadow color"
+                  label={t('text.shadowColor')}
                   type="color"
                   value={style.shadowColor}
                   onCommit={(value) => commit({ shadowColor: String(value) })}
@@ -569,20 +571,20 @@ export function TextPanel({
               </div>
             </Disclosure>
 
-            <Disclosure title="Background">
+            <Disclosure title={t('text.background')}>
               <label className="check text-panel__check">
                 <input type="checkbox" checked={style.box} onChange={(event) => commit({ box: event.target.checked })} />
-                Background box
+                {t('text.backgroundBox')}
               </label>
               <div className="text-panel__grid">
                 <Field
-                  label="Box color"
+                  label={t('text.boxColor')}
                   type="color"
                   value={style.boxColor}
                   onCommit={(value) => commit({ boxColor: String(value) })}
                 />
                 <Field
-                  label="Box opacity"
+                  label={t('text.boxOpacity')}
                   type="number"
                   value={Math.round(style.boxOpacity * 100)}
                   min={0}
@@ -591,7 +593,7 @@ export function TextPanel({
                   onCommit={(value) => commit({ boxOpacity: Number(value) / 100 })}
                 />
                 <Field
-                  label="Box padding"
+                  label={t('text.boxPadding')}
                   type="number"
                   value={style.boxPadding}
                   min={0}
@@ -604,7 +606,7 @@ export function TextPanel({
           </div>
         ) : (
           <div className="text-panel__stack">
-            <div className="text-panel__animations" role="group" aria-label="Animation">
+            <div className="text-panel__animations" role="group" aria-label={t('text.animationAria')}>
               {ANIMATIONS.map((animation) => (
                 <button
                   key={animation.id}
@@ -620,7 +622,7 @@ export function TextPanel({
             </div>
             <div className="text-panel__grid">
               <Field
-                label="Fade in"
+                label={t('text.fadeIn')}
                 type="number"
                 value={clip.fadeIn}
                 min={0}
@@ -629,7 +631,7 @@ export function TextPanel({
                 onCommit={(value) => updateClip({ fadeIn: Number(value) })}
               />
               <Field
-                label="Fade out"
+                label={t('text.fadeOut')}
                 type="number"
                 value={clip.fadeOut}
                 min={0}
@@ -638,14 +640,14 @@ export function TextPanel({
                 onCommit={(value) => updateClip({ fadeOut: Number(value) })}
               />
             </div>
-            <p className="text-panel__hint">Entrance timing uses fade in; exit timing uses fade out. The preview and the final film share it.</p>
+            <p className="text-panel__hint">{t('text.timingHint')}</p>
           </div>
         )}
       </fieldset>
 
       <footer className="text-panel__footer">
         <button type="button" className="button" disabled={locked} onClick={resetStyle}>
-          Reset style
+          {t('text.resetStyle')}
         </button>
         <button
           type="button"
@@ -655,7 +657,7 @@ export function TextPanel({
             onDone();
           }}
         >
-          Done
+          {t('common.done')}
         </button>
       </footer>
     </section>

@@ -8,7 +8,8 @@ import { ChatWorking } from './ChatWorking.js';
 import { Composer } from './Composer.js';
 import { MessageList } from './MessageList.js';
 import { ChatModelMenu } from './ModelMenu.js';
-import { EDITOR, STARTERS } from './persona.js';
+import { editorName, starters } from './persona.js';
+import { usePlural, useT } from '../i18n/index.js';
 import type { ChatSnapshot, ChatSummary } from './state.js';
 import { toolTitle } from './tool-label.js';
 import { httpChatTransport, type ChatModelChoice, type ChatPicture, type ChatTransport } from './transport.js';
@@ -76,6 +77,8 @@ export function ChatPanel({
   const busy = chat.running || chat.pending !== null;
   const [elapsed, setElapsed] = useState(0);
   const attached = transport === undefined;
+  const t = useT();
+  const plural = usePlural();
 
   const loadChats = useCallback(async (): Promise<ChatSummary[] | null> => {
     if (client === undefined) return null;
@@ -203,7 +206,7 @@ export function ChatPanel({
   };
 
   const current = conversation !== null && conversation !== 'new' ? chats.find((entry) => entry.id === conversation) : undefined;
-  const title = current?.title ?? snapshotTitle ?? 'New AI chat';
+  const title = current?.title ?? snapshotTitle ?? t('chat.newAiChat');
 
   const activeTool = [...chat.items].reverse().find((item) => item.kind === 'tool' && item.status === 'running');
   const sawTool = chat.items.some((item) => item.kind === 'tool');
@@ -217,28 +220,28 @@ export function ChatPanel({
   const lastTool = fromEnd.findIndex((item) => item.kind === 'tool');
   const writing = lastText !== -1 && (lastTool === -1 || lastText < lastTool);
   const workingLabel = chat.stopping
-    ? 'Stopping…'
+    ? t('chat.stopping')
     : chat.pending !== null
-      ? 'Waiting for your approval'
+      ? t('chat.waitingApproval')
       : activeTool !== undefined && activeTool.kind === 'tool'
         ? `${toolTitle(activeTool.call.name, true)}…`
         : writing
-          ? 'Writing…'
+          ? t('chat.writing')
           : sawTool
-            ? 'Thinking about the next step…'
-            : 'Reading your request…';
+            ? t('chat.thinking')
+            : t('chat.readingRequest');
 
   /* The "…" menu can hand the whole conversation over as text. */
   const transcript = chat.items
     .map((item) =>
       item.kind === 'message'
-        ? `${item.role === 'user' ? 'You' : EDITOR.name}: ${item.content}`
-        : `Step (${toolTitle(item.call.name, false)}): ${item.summary}`,
+        ? `${item.role === 'user' ? t('chat.you') : editorName(t)}: ${item.content}`
+        : `${t('chat.step')} (${toolTitle(item.call.name, false)}): ${item.summary}`,
     )
     .join('\n\n');
 
   return (
-    <section className="chat-panel" aria-label="Chat">
+    <section className="chat-panel" aria-label={t('sidePanel.chat')}>
       <header className="chat-panel__bar">
         <ChatHistory
           chats={chats}
@@ -250,15 +253,15 @@ export function ChatPanel({
         />
         <span
           className="chat-chip"
-          title="The transcript stays in this project. Only your message goes to your provider."
+          title={t('chat.privateTitle')}
         >
-          <Icon name="lock" size={9} /> Private
+          <Icon name="lock" size={9} /> {t('chat.private')}
         </span>
-        {chat.revision === null ? null : <span className="chat-chip chat-chip--mono">rev {chat.revision}</span>}
+        {chat.revision === null ? null : <span className="chat-chip chat-chip--mono">{t('common.revShort', { rev: chat.revision })}</span>}
         <div className="chat-panel__tools">
           <ChatMenu transcript={transcript} />
           {onClose === undefined ? null : (
-            <button type="button" className="chat-icon" aria-label="Close the chat" onClick={onClose}>
+            <button type="button" className="chat-icon" aria-label={t('chat.closeChat')} onClick={onClose}>
               <Icon name="close" size={13} />
             </button>
           )}
@@ -269,7 +272,7 @@ export function ChatPanel({
       {chat.running ? <ChatWorking label={workingLabel} seconds={elapsed} /> : null}
       {!chat.running && failedSteps > 0 ? (
         <p className="chat-warning" role="status">
-          {failedSteps === 1 ? '1 step failed' : `${failedSteps} steps failed`} — check the steps above; the film may not match the summary.
+          {plural('chat.failedStep', failedSteps)}
         </p>
       ) : null}
       {chat.pending === null ? null : (
@@ -284,7 +287,7 @@ export function ChatPanel({
         <div className="chat-error" role="alert">
           <strong>{chat.error.code}</strong>
           <span>{chat.error.message}</span>
-          <button type="button" onClick={() => void chat.retry()}>Retry</button>
+          <button type="button" onClick={() => void chat.retry()}>{t('common.retry')}</button>
         </div>
       )}
 
@@ -294,14 +297,14 @@ export function ChatPanel({
         onSend={send}
         onStop={() => void chat.stop()}
         onStarter={send}
-        starters={STARTERS}
+        starters={starters(t)}
         model={
           client === undefined ? undefined : (
             <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} variant="pill" />
           )
         }
       />
-      <p className="chat-panel__foot">{EDITOR.name} can make mistakes. Review the cut before export.</p>
+      <p className="chat-panel__foot">{t('chat.disclaimer', { name: editorName(t) })}</p>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { BrandOrb } from '../components/brand/BrandOrb.js';
-import { EDITOR } from './persona.js';
+import { useT } from '../i18n/index.js';
 
 /** The orb's motion: it watches the cursor across the whole window, leans, blinks and floats. */
 const COMPANION_SPRITE = {
@@ -15,23 +15,24 @@ const COMPANION_SPRITE = {
  * and the copy beside it gives the assistant a name instead of a "Chat" label.
  */
 export function Companion({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const t = useT();
   return (
     <div className={`companion${open ? ' companion--open' : ''}`}>
       <button
         type="button"
         className="companion__stage"
-        aria-label={open ? 'Back to the last panel' : 'Chat with the editor'}
+        aria-label={open ? t('chat.backToLastPanel') : t('chat.chatWithEditor')}
         aria-pressed={open}
-        title={open ? 'Back to the last panel' : 'Talk to the editor'}
+        title={open ? t('chat.backToLastPanel') : t('chat.talkToEditor')}
         onClick={onToggle}
       >
         <span className="companion__halo" aria-hidden="true" />
         <BrandOrb size={84} className="companion__orb" sprite={COMPANION_SPRITE} />
       </button>
       <span className="companion__copy">
-        <span className="companion__eyebrow">Companion</span>
-        <span className="companion__name">{EDITOR.name}</span>
-        <span className="companion__status">{open ? 'In conversation' : EDITOR.tagline}</span>
+        <span className="companion__eyebrow">{t('chat.companion')}</span>
+        <span className="companion__name">{t('chat.editorName')}</span>
+        <span className="companion__status">{open ? t('chat.inConversation') : t('chat.editorTagline')}</span>
       </span>
     </div>
   );

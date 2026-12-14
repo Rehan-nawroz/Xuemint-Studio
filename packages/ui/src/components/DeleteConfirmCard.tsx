@@ -2,6 +2,7 @@
 // MIT License, Copyright (c) 0xnihilism (0xNihilist ), mahiatlinux (Maheswar Kumar)
 
 import { useEffect } from 'react';
+import { useT } from '../i18n/index.js';
 
 /**
  * The warning card that asks before a film goes to the trash.
@@ -22,6 +23,7 @@ export function DeleteConfirmCard({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const t = useT();
   useEffect(() => {
     const escape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onCancel();
@@ -36,7 +38,7 @@ export function DeleteConfirmCard({
         className="delete-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Delete project"
+        aria-label={t('deleteCard.title')}
         aria-describedby="delete-confirm-copy"
       >
         <div className="delete-card__header">
@@ -45,14 +47,14 @@ export function DeleteConfirmCard({
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
             </svg>
           </span>
-          <span className="delete-card__alert">Warning</span>
+          <span className="delete-card__alert">{t('deleteCard.warning')}</span>
         </div>
         <p className="delete-card__message" id="delete-confirm-copy">
-          Are you sure you want to delete “{name}”? It moves to the Studio trash, and nothing is erased.
+          {t('deleteCard.body', { name })}
         </p>
         <div className="delete-card__actions">
           <button type="button" className="delete-card__button delete-card__button--keep" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -60,7 +62,7 @@ export function DeleteConfirmCard({
             onClick={onConfirm}
             autoFocus
           >
-            Delete
+            {t('common.delete')}
           </button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import type { ChatModelChoice } from './transport.js';
 
 type ProviderSummary = {
@@ -44,8 +45,9 @@ export function ChatModelMenu({
   const trigger = useRef<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
   const loaded = useRef(new Set<string>());
+  const t = useT();
 
-  const label = choice?.model ?? (variant === 'pill' ? 'Auto' : 'Choose model');
+  const label = choice?.model ?? (variant === 'pill' ? t('chat.auto') : t('chat.chooseModel'));
   const provider = providers?.find((candidate) => candidate.id === (choice?.providerId ?? active));
 
   async function loadModels(id: string): Promise<void> {
@@ -143,8 +145,8 @@ export function ChatModelMenu({
         className={`chat-models__button${variant === 'pill' ? ' chat-models__button--pill' : ''}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Chat model: ${label}`}
-        title={choice === null && variant === 'pill' ? 'Auto: the model chosen in Settings' : label}
+        aria-label={t('chat.modelAria', { label })}
+        title={choice === null && variant === 'pill' ? t('chat.autoTitle') : label}
         disabled={disabled}
         onClick={toggle}
       >
@@ -163,14 +165,14 @@ export function ChatModelMenu({
             ...(position.top === null ? { bottom: position.bottom ?? 8 } : { top: position.top }),
           }}
           role="dialog"
-          aria-label="Choose chat model"
+          aria-label={t('chat.chooseModelAria')}
         >
           <header className="chat-models__head">
-            <strong>Model</strong>
+            <strong>{t('settings.model')}</strong>
             <button
               type="button"
               className="icon-button"
-              aria-label="Refresh models"
+              aria-label={t('chat.refreshModels')}
               disabled={active === null || loading !== null}
               onClick={() => {
                 if (active === null) return;
@@ -181,21 +183,21 @@ export function ChatModelMenu({
             >
               <Icon name="refresh" size={12} />
             </button>
-            <button type="button" className="icon-button" aria-label="Close model menu" onClick={() => setOpen(false)}>
+            <button type="button" className="icon-button" aria-label={t('chat.closeModelMenu')} onClick={() => setOpen(false)}>
               <Icon name="close" size={12} />
             </button>
           </header>
 
-          {providers === null ? <p className="chat-models__note">Reading providers…</p> : null}
+          {providers === null ? <p className="chat-models__note">{t('chat.readingProviders')}</p> : null}
           {providers !== null && providers.length === 0 ? (
-            <p className="chat-models__note">No provider is set up yet. Add one in <a href="#/settings">Settings</a>.</p>
+            <p className="chat-models__note">{t('chat.noProviderPrefix')}<a href="#/settings">{t('common.settings')}</a>.</p>
           ) : null}
 
           {providers !== null && providers.length > 0 ? (
             <>
               {providers.length > 1 ? (
                 <label className="chat-models__provider">
-                  Provider
+                  {t('chat.provider')}
                   <select
                     value={active ?? ''}
                     onChange={(event) => {
@@ -212,14 +214,14 @@ export function ChatModelMenu({
               )}
 
               {provider !== undefined && !provider.hasSecret ? (
-                <p className="chat-models__note">This provider has no key yet. Add it in <a href="#/settings">Settings</a>.</p>
+                <p className="chat-models__note">{t('chat.noKeyPrefix')}<a href="#/settings">{t('common.settings')}</a>.</p>
               ) : null}
-              {loading === active ? <p className="chat-models__note">Asking the provider for its models…</p> : null}
+              {loading === active ? <p className="chat-models__note">{t('chat.askingModels')}</p> : null}
               {error === null ? null : <p className="chat-models__error" role="alert">{error}</p>}
 
               {loading === active || error !== null ? null : (
                 <div className="chat-models__list">
-                  {list.length === 0 ? <p className="chat-models__note">This provider listed no models.</p> : null}
+                  {list.length === 0 ? <p className="chat-models__note">{t('chat.noModels')}</p> : null}
                   {list.map((model) => {
                     const selected = choice?.providerId === active && choice.model === model.id;
                     return (
@@ -238,7 +240,7 @@ export function ChatModelMenu({
                   })}
                 </div>
               )}
-              <p className="chat-models__hint">Only the model you pick is called; the key stays on this computer.</p>
+              <p className="chat-models__hint">{t('chat.modelKeyNote')}</p>
             </>
           ) : null}
         </div>,

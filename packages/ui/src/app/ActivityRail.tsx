@@ -1,23 +1,24 @@
 import type { IconName } from '../components/Icon.js';
 import { Icon } from '../components/Icon.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 import type { WorkspaceSection } from './workspace.js';
 
 /* The rail switches the left panel between the creative sections and the full workspaces. */
-const VIEWS: Array<{ id: WorkspaceSection; label: string; icon: IconName }> = [
-  { id: 'media', label: 'Media', icon: 'library' },
-  { id: 'audio', label: 'Audio', icon: 'music' },
-  { id: 'text', label: 'Text', icon: 'text' },
-  { id: 'stickers', label: 'Stickers', icon: 'image' },
-  { id: 'effects', label: 'Effects', icon: 'spark' },
-  { id: 'filters', label: 'Filters', icon: 'sun' },
-  { id: 'captions', label: 'Captions', icon: 'captions' },
-  { id: 'templates', label: 'Templates', icon: 'canvas' },
-  { id: 'adjustments', label: 'Adjustments', icon: 'sliders' },
+const VIEWS: Array<{ id: WorkspaceSection; labelKey: MessageKey; icon: IconName }> = [
+  { id: 'media', labelKey: 'rail.media', icon: 'library' },
+  { id: 'audio', labelKey: 'rail.audio', icon: 'music' },
+  { id: 'text', labelKey: 'rail.text', icon: 'text' },
+  { id: 'stickers', labelKey: 'rail.stickers', icon: 'image' },
+  { id: 'effects', labelKey: 'rail.effects', icon: 'spark' },
+  { id: 'filters', labelKey: 'rail.filters', icon: 'sun' },
+  { id: 'captions', labelKey: 'rail.captions', icon: 'captions' },
+  { id: 'templates', labelKey: 'rail.templates', icon: 'canvas' },
+  { id: 'adjustments', labelKey: 'rail.adjustments', icon: 'sliders' },
 ];
 
-const WORKSPACES: Array<{ id: WorkspaceSection; label: string; icon: IconName }> = [
-  { id: 'canvas', label: 'Canvas', icon: 'snapshot' },
-  { id: 'plugins', label: 'Plugins', icon: 'puzzle' },
+const WORKSPACES: Array<{ id: WorkspaceSection; labelKey: MessageKey; icon: IconName }> = [
+  { id: 'canvas', labelKey: 'rail.canvas', icon: 'snapshot' },
+  { id: 'plugins', labelKey: 'rail.plugins', icon: 'puzzle' },
 ];
 
 export function ActivityRail({
@@ -29,42 +30,50 @@ export function ActivityRail({
   onSelect: (section: WorkspaceSection) => void;
   onPreferences: () => void;
 }) {
+  const t = useT();
+  const prefsLabel = t('rail.preferences');
   return (
-    <nav className="activity-rail" aria-label="Editor workspaces">
+    <nav className="activity-rail" aria-label={t('rail.aria')}>
       <div className="activity-rail__group">
-        {VIEWS.map((view) => (
-          <button
-            key={view.id}
-            type="button"
-            className="activity-rail__button"
-            aria-label={view.label}
-            aria-pressed={section === view.id}
-            title={view.label}
-            onClick={() => onSelect(view.id)}
-          >
-            <Icon name={view.icon} size={18} />
-          </button>
-        ))}
+        {VIEWS.map((view) => {
+          const label = t(view.labelKey);
+          return (
+            <button
+              key={view.id}
+              type="button"
+              className="activity-rail__button"
+              aria-label={label}
+              aria-pressed={section === view.id}
+              title={label}
+              onClick={() => onSelect(view.id)}
+            >
+              <Icon name={view.icon} size={18} />
+            </button>
+          );
+        })}
       </div>
       <div className="activity-rail__group activity-rail__group--bottom">
-        {WORKSPACES.map((view) => (
-          <button
-            key={view.id}
-            type="button"
-            className="activity-rail__button"
-            aria-label={view.label}
-            aria-pressed={section === view.id}
-            title={view.label}
-            onClick={() => onSelect(view.id)}
-          >
-            <Icon name={view.icon} size={18} />
-          </button>
-        ))}
+        {WORKSPACES.map((view) => {
+          const label = t(view.labelKey);
+          return (
+            <button
+              key={view.id}
+              type="button"
+              className="activity-rail__button"
+              aria-label={label}
+              aria-pressed={section === view.id}
+              title={label}
+              onClick={() => onSelect(view.id)}
+            >
+              <Icon name={view.icon} size={18} />
+            </button>
+          );
+        })}
         <button
           type="button"
           className="activity-rail__button"
-          aria-label="Preferences"
-          title="Preferences"
+          aria-label={prefsLabel}
+          title={prefsLabel}
           onClick={onPreferences}
         >
           <Icon name="settings" size={17} />

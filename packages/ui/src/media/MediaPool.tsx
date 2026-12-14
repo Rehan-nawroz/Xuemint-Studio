@@ -6,6 +6,7 @@ import type { EditorState } from '../store/editor.js';
 import type { StudioApi } from '../api/client.js';
 import { AssetCard } from './AssetCard.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { CloudBrowser } from './CloudBrowser.js';
 import { LibraryBrowser } from './LibraryBrowser.js';
 import { StockBrowser } from './StockBrowser.js';
@@ -38,6 +39,7 @@ export function MediaPool({
   const folderRef = useRef<HTMLInputElement | null>(null);
   const { uploading, progress, error, cancelled, completed, total, currentName, startMany, cancel } = useUpload(dir, upload);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const t = useT();
   const [tab, setTab] = useState<MediaTab>('project');
   const [notice, setNotice] = useState<string | null>(null);
   if (project === null) return null;
@@ -107,15 +109,15 @@ export function MediaPool({
   }
 
   return (
-    <section className="media-pool" aria-label="Media pool">
+    <section className="media-pool" aria-label={t('media.poolAria')}>
       <header className="media-pool__header">
         <div className="media-pool__title">
           <Icon name="film" size={14} />
-          <h2>Media</h2>
+          <h2>{t('media.title')}</h2>
           <span className="media-pool__count">{project.assets.length}</span>
         </div>
       </header>
-      <div className="media-pool__tabs" role="tablist" aria-label="Media sources">
+      <div className="media-pool__tabs" role="tablist" aria-label={t('media.sourcesAria')}>
         {(['project', 'free', 'connected'] as const).map((value) => (
           <button
             key={value}
@@ -125,7 +127,7 @@ export function MediaPool({
             className="media-pool__tab"
             onClick={() => setTab(value)}
           >
-            {value === 'project' ? 'Project' : value === 'free' ? 'Free library' : 'Connected'}
+            {value === 'project' ? t('media.tabProject') : value === 'free' ? t('media.tabFree') : t('media.tabConnected')}
           </button>
         ))}
       </div>
@@ -135,22 +137,22 @@ export function MediaPool({
             <button
               type="button"
               className="media-pool__batch"
-              aria-label={`Add selected (${selected.size})`}
+              aria-label={t('media.addSelectedAria', { count: selected.size })}
               disabled={uploading || selected.size === 0}
               onClick={addSelected}
             >
-              Add ({selected.size})
+              {t('media.addCount', { count: selected.size })}
             </button>
             <label className="media-pool__upload">
               <Icon name="import" size={13} />
-              Import
+              {t('common.import')}
               <input
                 ref={uploadRef}
                 data-testid="media-input"
                 type="file"
                 multiple
                 accept="video/*,audio/*,image/*"
-                aria-label="Upload media"
+                aria-label={t('media.uploadAria')}
                 disabled={uploading}
                 onChange={(event) => {
                   const files = Array.from(event.target.files ?? []);
@@ -166,7 +168,7 @@ export function MediaPool({
               onClick={() => folderRef.current?.click()}
             >
               <Icon name="folder" size={13} />
-              Folder
+              {t('media.folder')}
             </button>
             <input
               ref={(node) => {
@@ -176,7 +178,7 @@ export function MediaPool({
               data-testid="media-folder-input"
               type="file"
               multiple
-              aria-label="Import a folder"
+              aria-label={t('media.folderAria')}
               disabled={uploading}
               hidden
               onChange={(event) => {
@@ -188,16 +190,16 @@ export function MediaPool({
           </div>
           {uploading ? (
             <div className="media-pool__progress">
-              <progress max={100} value={progress} aria-label="Upload progress" />
-              <span>{currentName === '' ? `${completed} of ${total}` : `${completed + 1} of ${total}: ${currentName}`}</span>
-              <button type="button" className="button button--ghost" onClick={cancel}>Cancel</button>
+              <progress max={100} value={progress} aria-label={t('media.uploadProgressAria')} />
+              <span>{currentName === '' ? t('media.progressCount', { completed, total }) : t('media.progressNamed', { current: completed + 1, total, name: currentName })}</span>
+              <button type="button" className="button button--ghost" onClick={cancel}>{t('common.cancel')}</button>
             </div>
           ) : null}
-          {cancelled ? <p className="media-pool__notice">Import cancelled. Files already added stay in the project.</p> : null}
+          {cancelled ? <p className="media-pool__notice">{t('media.importCancelled')}</p> : null}
           {error === null ? null : <p role="alert" className="media-pool__error">{error}</p>}
           {notice === null ? null : <p className="media-pool__notice">{notice}</p>}
           <div className="media-pool__assets">
-            {project.assets.length === 0 ? <p className="media-pool__empty">No media yet. Import a video, image or audio file.</p> : null}
+            {project.assets.length === 0 ? <p className="media-pool__empty">{t('media.empty')}</p> : null}
             {KINDS.map((kind) =>
               project.assets.filter((asset) => (kind === 'audio' ? asset.kind === 'audio' : asset.kind !== 'audio')).map((asset) => (
                 <AssetCard
@@ -216,11 +218,11 @@ export function MediaPool({
           </div>
         </>
       ) : tab === 'free' ? (
-        client === undefined ? <p className="media-pool__empty">The free library is unavailable.</p> : (
+        client === undefined ? <p className="media-pool__empty">{t('media.freeUnavailable')}</p> : (
           <LibraryBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
         )
       ) : client === undefined ? (
-        <p className="media-pool__empty">Connected sources are unavailable.</p>
+        <p className="media-pool__empty">{t('media.connectedUnavailable')}</p>
       ) : (
         <div className="media-pool__connected">
           <CloudBrowser dir={dir} client={client} onImported={(asset) => void imported(asset)} />
