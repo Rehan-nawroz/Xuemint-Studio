@@ -3,6 +3,7 @@ import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { LangFlag } from '../components/LangFlag.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { StatusBar } from '../app/StatusBar.js';
 import { StudioMenu } from '../app/StudioMenu.js';
@@ -332,6 +333,7 @@ export function Settings({ client }: { client: StudioApi }) {
                         aria-pressed={locale === entry.code}
                         onClick={() => setLocale(entry.code)}
                       >
+                        <LangFlag locale={entry.code} />
                         <span className="lang-card__copy" lang={entry.code} dir={entry.dir}>
                           <strong>{entry.nativeName}</strong>
                           <span>{entry.englishName}</span>

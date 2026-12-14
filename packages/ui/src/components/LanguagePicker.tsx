@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Icon } from './Icon.js';
+import { LangFlag } from './LangFlag.js';
 import { LOCALE_LIST, LOCALES, useLocale, useT, type Locale } from '../i18n/index.js';
 
-/** Compact language switcher for the studio title bar. */
+/** Language switcher for the studio title bar: a pill that opens a language menu. */
 export function LanguagePicker({ className }: { className?: string }) {
   const { locale, setLocale } = useLocale();
   const t = useT();
@@ -60,8 +61,9 @@ export function LanguagePicker({ className }: { className?: string }) {
         title={label}
         onClick={() => setOpen((was) => !was)}
       >
-        <Icon name="globe" size={14} />
-        <span className="lang-picker__code">{active.short}</span>
+        <LangFlag locale={locale} />
+        <span className="lang-picker__label" lang={active.code} dir={active.dir}>{active.nativeName}</span>
+        <Icon className="lang-picker__chevron" name="chevron" size={12} />
       </button>
       {open ? (
         <div
@@ -78,14 +80,14 @@ export function LanguagePicker({ className }: { className?: string }) {
               role="menuitemradio"
               aria-checked={entry.code === locale}
               className="lang-picker__option"
-              lang={entry.code}
               onClick={() => choose(entry.code)}
             >
+              <LangFlag locale={entry.code} />
               <span className="lang-picker__names" lang={entry.code} dir={entry.dir}>
                 <strong className="lang-picker__native">{entry.nativeName}</strong>
                 <span className="lang-picker__english">{entry.englishName}</span>
               </span>
-              {entry.code === locale ? <Icon name="check" size={12} /> : null}
+              {entry.code === locale ? <Icon className="lang-picker__check" name="check" size={12} /> : null}
             </button>
           ))}
         </div>
