@@ -13,7 +13,7 @@ Push to `main` and the `Auto release` workflow ships the change:
    version (`0.2.0` → `0.2.1`).
 2. It writes that version into `packages/desktop/package.json` **for the build
    only**; the file is not committed back.
-3. It runs `pnpm typecheck` and `pnpm test`, fetches the pinned FFmpeg bundle, and
+3. It runs `pnpm typecheck` and `pnpm test`, fetches the locked FFmpeg bundle, and
    builds the NSIS installer.
 4. It publishes the installer, blockmap, `latest.yml`, and `SHA256SUMS.txt` to a
    new GitHub Release, which is what installed apps download.
@@ -26,10 +26,19 @@ Notes:
 
 - The test suite encodes scratch clips with `libx264`, so the workflow installs a
   GPL FFmpeg on the runner before `pnpm test`. The FFmpeg that ships inside the app is
-  the pinned LGPL bundle (`h264_mf` / `libopenh264`) and is fetched after the tests,
+  the locked LGPL bundle (`h264_mf` / `libopenh264`) and is fetched after the tests,
   next to the build.
+- The FFmpeg bundle is fetched by `packages/desktop/scripts/fetch-ffmpeg.mjs` from
+  `packages/desktop/ffmpeg.lock.json`. Windows and Linux use FFmpeg-Builds' rolling
+  `latest` release, because the publisher prunes dated autobuilds after a few days and
+  a pinned URL eventually 404s every build. The lock names the publisher's
+  `checksums.sha256` for that release and the fetcher verifies the downloaded archive
+  against it; the macOS entry is still a dated archive with its own `archiveSha256`.
+  Run it by hand with `pnpm --filter @xuemint/desktop fetch:ffmpeg --check` to verify an
+  existing bundle, or with `--force` to download it again.
 - Only app changes trigger a release. Markdown, `docs/`, and `.github/` edits are
-  ignored by the workflow.
+  ignored by the workflow. A release's notes live in `.github/releases/<tag>.md` and
+  are read from the same commit as the build, so ship them with the app change.
 - Add `[skip release]` to a commit message to push to `main` without publishing.
 - The GitHub repository is public, so installed apps download updates without a
   token. If it ever becomes private, the updater needs an embedded token and that

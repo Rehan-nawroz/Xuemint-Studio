@@ -89,16 +89,22 @@ export async function resolveEncoder(ffmpegPath?: string): Promise<EncoderChoice
   return selectEncoder({ platform: process.platform, available: await availableEncoders(ffmpegPath) });
 }
 
-/** One executable in an LGPL bundle, with the digest its lock pins. */
-export type FfmpegBinary = { name: string; sha256: string };
+/** One executable in an LGPL bundle, with the digest its lock pins when it pins one. */
+export type FfmpegBinary = { name: string; sha256?: string };
 
 /** The lock entry for one platform and architecture. */
 export type FfmpegLock = {
   platform: string;
   arch: string;
   url: string;
-  /** SHA-256 of the downloaded archive, before extraction. */
-  archiveSha256: string;
+  /**
+   * SHA-256 of the downloaded archive, before extraction. Present only while the
+   * URL is a dated build; a rolling release pins through `checksumsUrl` instead,
+   * because the publisher rebuilds the archive in place.
+   */
+  archiveSha256?: string;
+  /** The publisher's checksum list for the same release, fetched at build time. */
+  checksumsUrl?: string;
   license: string;
   binaries?: FfmpegBinary[];
   /** A single-binary lock, and a top-level digest that overrides the per-file list. */
@@ -127,8 +133,10 @@ function defaultBinaries(platform: string): string[] {
 }
 
 /**
- * Fail closed unless every pinned binary is present and has the exact locked digest.
- * A modified lock (the checksum test) cannot pass because the digest comes from the lock.
+ * Fail closed unless every binary is present and, when the lock pins a digest,
+ * has exactly that digest. A modified lock (the checksum test) cannot pass
+ * because the digest comes from the lock. A rolling bundle carries no digest,
+ * so there the check is presence only.
  */
 export async function verifyBundle(lock: FfmpegLock, dir: string): Promise<void> {
   const binaries = lock.binaries?.length
@@ -143,8 +151,9 @@ export async function verifyBundle(lock: FfmpegLock, dir: string): Promise<void>
     } catch {
       throw new XuemintError('FFMPEG_MISSING', `The bundled ${binary.name} is missing.`, { file: binary.name });
     }
-    const actual = createHash('sha256').update(bytes).digest('hex');
     const expected = lock.sha256 ?? binary.sha256;
+    if (expected === undefined || expected === '') continue;
+    const actual = createHash('sha256').update(bytes).digest('hex');
     if (actual !== expected) {
       throw new XuemintError('FFMPEG_MISSING', `The bundled ${binary.name} does not match its locked checksum.`, {
         file: binary.name,

@@ -24,7 +24,7 @@ async function document(): Promise<FfmpegLockDocument> {
 }
 
 describe('ffmpeg.lock.json', () => {
-  it('pins only LGPL bundles and every binary digest', async () => {
+  it('pins only LGPL bundles and verifies every archive', async () => {
     const doc = await document();
     expect(doc.license).toMatch(/LGPL/);
     const entries = Object.values(doc.platforms);
@@ -32,10 +32,23 @@ describe('ffmpeg.lock.json', () => {
     for (const entry of entries) {
       expect(entry.license).toMatch(/LGPL/);
       expect(entry.url).toMatch(/^https:\/\//);
-      expect(entry.archiveSha256).toMatch(/^[0-9a-f]{64}$/);
+      /* A dated archive pins its own hash; a rolling one pins the publisher's list. */
+      expect(entry.archiveSha256 ?? entry.checksumsUrl).toBeDefined();
+      if (entry.archiveSha256 !== undefined) expect(entry.archiveSha256).toMatch(/^[0-9a-f]{64}$/);
+      if (entry.checksumsUrl !== undefined) expect(entry.checksumsUrl).toMatch(/^https:\/\//);
       expect(entry.binaries?.length).toBe(2);
-      for (const binary of entry.binaries ?? []) expect(binary.sha256).toMatch(/^[0-9a-f]{64}$/);
+      for (const binary of entry.binaries ?? []) {
+        if (binary.sha256 !== undefined) expect(binary.sha256).toMatch(/^[0-9a-f]{64}$/);
+      }
     }
+  });
+
+  it('checks a rolling bundle for presence when it pins no digest', async () => {
+    const dir = await temp();
+    await mkdir(join(dir, 'bin'), { recursive: true });
+    await writeFile(join(dir, 'bin', 'ffmpeg.exe'), 'any bytes at all');
+    await writeFile(join(dir, 'bin', 'ffprobe.exe'), 'any bytes at all');
+    await expect(verifyBundle(bundleFor(await document(), 'win32', 'x64'), dir)).resolves.toBeUndefined();
   });
 
   it('refuses a bundle whose checksum does not match', async () => {

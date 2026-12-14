@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 /*
- * Fetch one pinned LGPL ffmpeg bundle, verify the archive and the extracted
+ * Fetch one LGPL ffmpeg bundle, verify the archive and the extracted
  * binaries, and place ffmpeg, ffprobe and their licence beside the app.
  * Run `node scripts/fetch-ffmpeg.mjs --check` to verify an existing bundle.
+ *
+ * The lock may point at a publisher's rolling "latest" release: FFmpeg-Builds
+ * prunes its dated autobuilds after a few days, so a pinned URL eventually 404s
+ * every build. Instead of pinning an archive hash, the lock names the publisher's
+ * checksum file for the same release and verifies the download against it.
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -64,15 +69,19 @@ const REQUIRED_FILTERS = [
 
 async function verifyDir() {
   for (const binary of lock.binaries) {
+    const path = join(dest, binary.name);
     let bytes;
     try {
-      bytes = await readFile(join(dest, binary.name));
+      bytes = await readFile(path);
     } catch {
       throw new Error(`Missing ${binary.name} in ${dest}; run without --check to fetch it.`);
     }
-    const actual = digest(bytes);
-    if (actual !== binary.sha256) {
-      throw new Error(`${binary.name} has ${actual}, expected ${binary.sha256}.`);
+    /* A rolling release rebuilds its binaries, so a recorded hash is optional. */
+    if (typeof binary.sha256 === 'string' && binary.sha256 !== '') {
+      const actual = digest(bytes);
+      if (actual !== binary.sha256) {
+        throw new Error(`${binary.name} has ${actual}, expected ${binary.sha256}.`);
+      }
     }
   }
   /* Only a binary this machine can run can be asked what it carries. */
@@ -85,6 +94,48 @@ async function verifyDir() {
     }
   }
   process.stdout.write(`verified ${key} at ${dest}\n`);
+}
+
+/** Download with a couple of retries: a runner's first request to GitHub occasionally fails. */
+async function download(url) {
+  const attempts = 3;
+  let lastError = '';
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, { redirect: 'follow' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      if (attempt < attempts) await new Promise((done) => setTimeout(done, attempt * 1500));
+    }
+  }
+  throw new Error(`${url} could not be downloaded (${lastError}).`);
+}
+
+/** Read a sha256sum-style file into { "archive.zip": "<hash>" }. */
+function checksumsFrom(text) {
+  const table = new Map();
+  for (const line of text.split('\n')) {
+    const match = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i);
+    if (match !== null) table.set(basename(match[2].trim()), match[1].toLowerCase());
+  }
+  return table;
+}
+
+/**
+ * The expected archive hash: the lock's own hash when the bundle is pinned,
+ * otherwise this file's row in the publisher's checksum list. Null when the
+ * lock names neither.
+ */
+async function archiveDigest() {
+  if (typeof lock.archiveSha256 === 'string' && lock.archiveSha256 !== '') return lock.archiveSha256;
+  if (typeof lock.checksumsUrl !== 'string' || lock.checksumsUrl === '') return null;
+  const name = basename(new URL(lock.url).pathname);
+  const table = checksumsFrom((await download(lock.checksumsUrl)).toString('utf8'));
+  const hash = table.get(name);
+  if (hash === undefined) throw new Error(`${lock.checksumsUrl} lists no entry for ${name}.`);
+  return hash;
 }
 
 if (check) {
@@ -105,12 +156,20 @@ if (!force && await readdir(dest).catch(() => null) !== null) {
 const work = await mkdtemp(join(tmpdir(), 'xuemint-ffmpeg-'));
 try {
   process.stdout.write(`fetching ${lock.url}\n`);
-  const response = await fetch(lock.url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`Download failed with HTTP ${response.status}.`);
-  const archive = Buffer.from(await response.arrayBuffer());
+  const archive = await download(lock.url);
   const actualArchive = digest(archive);
-  if (actualArchive !== lock.archiveSha256) {
-    throw new Error(`Archive has ${actualArchive}, expected ${lock.archiveSha256}.`);
+  let expectedArchive = await archiveDigest();
+  if (expectedArchive !== null && actualArchive !== expectedArchive) {
+    /* A rolling release can be promoted between our two downloads; read the
+       checksum list again before calling the archive wrong. */
+    expectedArchive = await archiveDigest();
+    if (expectedArchive !== null && actualArchive !== expectedArchive) {
+      throw new Error(`Archive has ${actualArchive}, expected ${expectedArchive}.`);
+    }
+  }
+  if (expectedArchive === null) {
+    process.stdout.write(`warning: no published checksum for ${basename(lock.url)}\n`);
+    if (updateLock) lock.archiveSha256 = actualArchive;
   }
   const archiveName = lock.url.endsWith('.zip') ? 'bundle.zip' : 'bundle';
   const archivePath = join(work, archiveName);
@@ -151,7 +210,7 @@ try {
     const bytes = await readFile(hit);
     const actual = digest(bytes);
     if (updateLock) binary.sha256 = actual;
-    else if (actual !== binary.sha256) {
+    else if (typeof binary.sha256 === 'string' && binary.sha256 !== '' && actual !== binary.sha256) {
       throw new Error(`${binary.name} has ${actual}, expected ${binary.sha256}; rerun with --update-lock if this is a new pinned build.`);
     }
     found.push(hit);
