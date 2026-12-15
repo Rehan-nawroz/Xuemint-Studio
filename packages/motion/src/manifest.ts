@@ -1,5 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
@@ -137,20 +139,75 @@ ${compositions}
 `;
 }
 
+const BUNDLED_FONTS = [
+  { file: 'instrument-serif.woff2', family: 'Instrument Serif', style: 'normal', weight: '400' },
+  { file: 'instrument-serif-italic.woff2', family: 'Instrument Serif', style: 'italic', weight: '400' },
+  { file: 'instrument-sans.woff2', family: 'Instrument Sans', style: 'normal', weight: '400 700' },
+  { file: 'jetbrains-mono.woff2', family: 'JetBrains Mono', style: 'normal', weight: '400 700' },
+] as const;
+
+const BUNDLED_FONTS_DIR = fileURLToPath(new URL('../assets/fonts', import.meta.url));
+
+/**
+ * Loads the bundled OFL typefaces once before frame 0 so scenes never fall back to system Arial.
+ * Uses Remotion's delayRender/continueRender with a guarded catch so a missing font never hangs.
+ */
+export function fontsSource(): string {
+  const entries = BUNDLED_FONTS.map(
+    (font) =>
+      `  { family: ${JSON.stringify(font.family)}, file: ${JSON.stringify(`fonts/${font.file}`)}, style: ${JSON.stringify(font.style)}, weight: ${JSON.stringify(font.weight)} },`,
+  ).join('\n');
+  return `import { continueRender, delayRender, staticFile } from 'remotion';
+
+const FONTS = [
+${entries}
+] as const;
+
+if (typeof document !== 'undefined' && typeof FontFace !== 'undefined') {
+  const handle = delayRender('Loading bundled motion fonts');
+  Promise.all(
+    FONTS.map(async (entry) => {
+      const face = new FontFace(entry.family, \`url(\${staticFile(entry.file)}) format('woff2')\`, {
+        style: entry.style,
+        weight: entry.weight,
+      });
+      const loaded = await face.load();
+      document.fonts.add(loaded);
+    }),
+  )
+    .catch(() => undefined)
+    .finally(() => continueRender(handle));
+}
+`;
+}
+
 export function indexSource(): string {
-  return `import { registerRoot } from 'remotion';
+  return `import './fonts';
+import { registerRoot } from 'remotion';
 import { RemotionRoot } from './Root';
 
 registerRoot(RemotionRoot);
 `;
 }
 
-/** Rewrite the generated entry points so they always match the manifest the caller just saved. */
+/** Rewrite the generated entry points and stage bundled fonts so they always match the manifest. */
 export async function writeGeneratedSources(motionDir: string, manifest: Manifest): Promise<void> {
   const src = join(motionDir, 'src');
   await mkdir(src, { recursive: true });
+  await writeFile(join(src, 'fonts.ts'), fontsSource(), 'utf8');
   await writeFile(join(src, 'Root.tsx'), rootSource(manifest), 'utf8');
   await writeFile(join(src, 'index.ts'), indexSource(), 'utf8');
+  if (existsSync(BUNDLED_FONTS_DIR)) {
+    const targetFonts = join(motionDir, 'public', 'fonts');
+    await mkdir(targetFonts, { recursive: true });
+    for (const font of BUNDLED_FONTS) {
+      const from = join(BUNDLED_FONTS_DIR, font.file);
+      const to = join(targetFonts, font.file);
+      if (existsSync(from) && !existsSync(to)) {
+        await copyFile(from, to);
+      }
+    }
+  }
 }
 
 /** Where a composition's scene file lives, checked so a write can never escape the workspace. */

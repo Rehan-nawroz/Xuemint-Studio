@@ -7,6 +7,15 @@ const NAMED: Record<string, readonly [running: string, done: string]> = {
   canvas_read: ['Reading the canvas', 'Read the canvas'],
   canvas_apply: ['Updating the canvas', 'Updated the canvas'],
   asset_remove: ['Removing media', 'Removed media'],
+  web_read: ['Reading the website', 'Read the website'],
+  directory_inspect: ['Inspecting the software folder', 'Inspected the software folder'],
+  motion_init: ['Setting up motion graphics', 'Set up motion graphics'],
+  motion_write: ['Writing a motion scene', 'Wrote a motion scene'],
+  motion_list: ['Listing motion scenes', 'Listed the motion scenes'],
+  motion_stage: ['Staging a clip for motion', 'Staged a clip for motion'],
+  motion_render: ['Rendering the motion scene', 'Rendered the motion scene'],
+  voice_over: ['Recording the voice-over', 'Recorded the voice-over'],
+  image_generate: ['Generating an image', 'Generated an image'],
 };
 
 export function toolTitle(name: string, running: boolean): string {

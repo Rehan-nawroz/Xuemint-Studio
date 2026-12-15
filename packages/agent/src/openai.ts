@@ -8,6 +8,8 @@ export type OpenAiConfig = {
   apiKey: string;
   model: string;
   fetch?: typeof fetch;
+  /** How long the gateway may stay silent before the request counts as stalled. */
+  idleMs?: number;
 };
 
 type WireMessage = Record<string, unknown>;
@@ -115,43 +117,103 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** A stream that stops delivering bytes is dead; pass chunks on only while they keep coming. */
+async function* watched(body: ReadableStream<Uint8Array>, idleMs: number): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<'idle'>((resolve) => {
+        timer = setTimeout(() => resolve('idle'), idleMs);
+      });
+      const next = await Promise.race([
+        reader.read().then(
+          (read) => ({ read }) as const,
+          (error: unknown) => ({ failed: error }) as const,
+        ),
+        timeout.then(() => 'idle' as const),
+      ]);
+      if (timer !== undefined) clearTimeout(timer);
+      if (next === 'idle') {
+        /* A dead stream may never settle its pending read; let it go. */
+        void reader.cancel().catch(() => undefined);
+        throw stalledError(idleMs);
+      }
+      if ('failed' in next) throw next.failed;
+      if (next.read.done) break;
+      if (next.read.value !== undefined) yield next.read.value;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function stalledError(idleMs: number): XuemintError {
+  const seconds = Math.round(idleMs / 1000);
+  return new XuemintError('PROVIDER_ERROR', `The provider stopped answering for ${seconds}s.`, {});
+}
+
 export function openAiCompatible(config: OpenAiConfig): ModelProvider {
   const transport = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const endpoint = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
   /* A signing gateway refuses function calls replayed without their signature. */
   const requireSignatures = /generativelanguage\.googleapis\.com/i.test(config.baseUrl);
+  /* A gateway under load may accept a request and then go silent; the turn must not wait forever. */
+  const idleMs = config.idleMs ?? 120_000;
 
   return {
     id: config.id,
     async *complete(request): AsyncGenerator<ProviderEvent> {
       let response: Response | undefined;
       for (let attempt = 1; ; attempt += 1) {
+        const stall = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let stalled = false;
+        const arm = () => {
+          if (timer !== undefined) clearTimeout(timer);
+          timer = setTimeout(() => {
+            stalled = true;
+            stall.abort();
+          }, idleMs);
+        };
+        const disarm = () => {
+          if (timer !== undefined) clearTimeout(timer);
+          timer = undefined;
+        };
+        const signal =
+          request.signal === undefined ? stall.signal : AbortSignal.any([request.signal, stall.signal]);
         try {
-          response = await transport(endpoint, {
-            method: 'POST',
-            headers: {
-              authorization: `Bearer ${config.apiKey}`,
-              'content-type': 'application/json',
-              accept: 'text/event-stream',
-            },
-            body: JSON.stringify({
-              model: config.model,
-              messages: wireMessages(request.messages, requireSignatures),
-              tools: wireTools(request.tools),
-              stream: true,
-            }),
-            ...(request.signal === undefined ? {} : { signal: request.signal }),
-          });
-        } catch (error) {
-          /* A dropped connection is worth one more try; an abort is the person's own. */
-          if (attempt >= MAX_TRIES || request.signal?.aborted === true) throw error;
+          arm();
+          try {
+            response = await transport(endpoint, {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${config.apiKey}`,
+                'content-type': 'application/json',
+                accept: 'text/event-stream',
+              },
+              body: JSON.stringify({
+                model: config.model,
+                messages: wireMessages(request.messages, requireSignatures),
+                tools: wireTools(request.tools),
+                stream: true,
+              }),
+              signal,
+            });
+          } catch (error) {
+            /* A silent gateway holds nothing worth keeping; retry it like a dropped connection. */
+            if (request.signal?.aborted === true) throw error;
+            if (attempt >= MAX_TRIES) throw stalled ? stalledError(idleMs) : error;
+            await sleep(1500 * attempt, request.signal);
+            continue;
+          }
+          if (response.ok) break;
+          const body = await response.text();
+          if (!RETRYABLE_STATUS.has(response.status) || attempt >= MAX_TRIES) throw failure(response.status, body);
           await sleep(1500 * attempt, request.signal);
-          continue;
+        } finally {
+          disarm();
         }
-        if (response.ok) break;
-        const body = await response.text();
-        if (!RETRYABLE_STATUS.has(response.status) || attempt >= MAX_TRIES) throw failure(response.status, body);
-        await sleep(1500 * attempt, request.signal);
       }
       if (response === undefined) {
         throw new XuemintError('PROVIDER_ERROR', 'The provider never answered.', {});
@@ -164,7 +226,8 @@ export function openAiCompatible(config: OpenAiConfig): ModelProvider {
       let reason: 'stop' | 'tool-calls' | 'length' = 'stop';
       let finished = false;
 
-      for await (const event of parseSse(response.body as unknown as AsyncIterable<Uint8Array>)) {
+      /* Text may already have reached the screen; a stall from here on fails the turn instead of retrying. */
+      for await (const event of parseSse(watched(response.body, idleMs) as unknown as AsyncIterable<Uint8Array>)) {
         if (event.data === '[DONE]') break;
         let chunk: any;
         try {

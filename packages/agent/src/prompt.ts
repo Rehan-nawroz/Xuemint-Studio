@@ -1,6 +1,7 @@
-import { durationOf, type Clip, type Project, type Track } from '@xuemint/schema';
+import { durationOf, isSkillId, type Clip, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { skillLabel, skillPlaybook } from './skills.js';
 
-export type PromptInput = { project: Project; dir: string; revision: number };
+export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
 
 /* Persona and rules are the floor; the cut list is what yields when a turn has to fit somewhere. */
 const LIMIT = 8000;
@@ -77,6 +78,9 @@ function trackLine(track: Track): string {
 /** A bounded briefing: facts first, the cut itself next, then the playbook. */
 export function systemPrompt(input: PromptInput): string {
   const { project } = input;
+  /* An unknown id at the type boundary is dropped here, never briefed as if it were real. */
+  const skill = isSkillId(input.skill) ? input.skill : null;
+  const skillSection = skill === null ? '' : skillPlaybook(skill);
   const head = [
     PERSONA,
     '',
@@ -85,14 +89,19 @@ export function systemPrompt(input: PromptInput): string {
     `Canvas: ${project.width}x${project.height} at ${project.fps} fps, background ${project.background}`,
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
+    ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
     '',
     'The cut:',
   ].join('\n');
   const timeline = project.tracks.map(trackLine);
   const assets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
-  const tail = [PLAYBOOK, RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`].filter((part) => part !== '').join('\n\n');
+  const tail = [PLAYBOOK, skillSection, RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`]
+    .filter((part) => part !== '')
+    .join('\n\n');
   const fixed = `${head}\n\n${tail}`;
-  const room = Math.max(0, LIMIT - fixed.length - 2);
+  /* A skill playbook is added on top, so the cut list keeps the same room it has without one. */
+  const limit = LIMIT + skillSection.length;
+  const room = Math.max(0, limit - fixed.length - 2);
   let cut = timeline.join('\n');
   if (cut.length > room) cut = `${cut.slice(0, Math.max(0, room - 24))}\n- ... timeline truncated`;
   return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`;

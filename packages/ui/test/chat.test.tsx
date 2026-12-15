@@ -90,6 +90,32 @@ describe('ChatPanel', () => {
 expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
   });
 
+  it('retries the same turn without repeating the message bubble', async () => {
+    let attempt = 0;
+    const transport: ChatTransport = {
+      async start(_dir, _message, onEvent) {
+        attempt += 1;
+        if (attempt === 1) {
+          onEvent({ type: 'error', code: 'PROVIDER_ERROR', message: 'Busy.' });
+          return undefined;
+        }
+        onEvent({ type: 'text', delta: 'Here it is.' });
+        onEvent({ type: 'done', reason: 'stop', messages: [], revision: 1 });
+        return undefined;
+      },
+      async decide() {},
+      async cancel() {},
+    };
+    render(<ChatPanel dir="retry-trip" transport={transport} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/message/i), 'hello{Enter}');
+    const retry = await screen.findByRole('button', { name: /retry/i });
+    await user.click(retry);
+    expect(await screen.findByText('Here it is.')).toBeInTheDocument();
+    expect(screen.getAllByText('hello')).toHaveLength(1);
+    expect(attempt).toBe(2);
+  });
+
   it('fetches the provider model list and sends the chosen model with the turn', async () => {
     let picked: ChatModelChoice | undefined;
     const transport: ChatTransport = {
@@ -401,5 +427,84 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     await user.click(screen.getByLabelText(/add a picture or a starting point/i));
     expect(screen.getByRole('menuitem', { name: /attach a picture/i })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /attach a picture/i })).toHaveTextContent(/drop or paste/i);
+  });
+
+  it('picks a skill from the add menu, shows its chip and placeholder, and sends it with the turn', async () => {
+    window.localStorage.clear();
+    const calls: Array<{ message: string; choice: ChatModelChoice | undefined; chat: string | null | undefined; skill: string | null | undefined }> = [];
+    const transport: ChatTransport = {
+      async start(_dir, message, _onEvent, choice, chat, _pictures, skill) {
+        calls.push({ message, choice, chat, skill });
+        return undefined;
+      },
+      async decide() {},
+      async cancel() {},
+    };
+    render(<ChatPanel dir="skill-trip" transport={transport} />);
+    const user = userEvent.setup();
+    const box = screen.getByLabelText(/message/i);
+    expect(box.getAttribute('placeholder')).toMatch(/ask anything/i);
+
+    await user.click(screen.getByLabelText(/add a picture or a starting point/i));
+    const option = screen.getByRole('menuitemradio', { name: /integration promo/i });
+    expect(option).toHaveAttribute('aria-checked', 'false');
+    await user.click(option);
+
+    expect(screen.getByText('Skill')).toBeInTheDocument();
+    expect(screen.getByText('Integration promo')).toBeInTheDocument();
+    expect(screen.getByLabelText(/message/i)).toHaveAttribute(
+      'placeholder',
+      'Paste the website or folder, name the software to feature, then send.',
+    );
+
+    await user.type(screen.getByLabelText(/message/i), 'Gmail on https://omnirush.example{Enter}');
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ message: 'Gmail on https://omnirush.example', skill: 'integration-promo' });
+
+    /* The pick stays on for this film and is remembered when the panel comes back. */
+    expect(window.localStorage.getItem('xuemint.chat.skill.skill-trip')).toBe('integration-promo');
+    const again = render(<ChatPanel dir="skill-trip" transport={transport} />);
+    expect(screen.getAllByText('Integration promo').length).toBeGreaterThan(1);
+    again.unmount();
+
+    /* Dismissing the chip clears the skill for the next turn. */
+    await user.click(screen.getByRole('button', { name: /remove skill/i }));
+    expect(screen.queryByRole('button', { name: /remove skill/i })).toBeNull();
+    expect(window.localStorage.getItem('xuemint.chat.skill.skill-trip')).toBeNull();
+    await user.type(screen.getByLabelText(/message/i), 'just edit{Enter}');
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toMatchObject({ message: 'just edit', skill: null });
+  });
+
+  it('keeps skills per film and marks the active one in the menu', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('xuemint.chat.skill.film-a', 'integration-promo');
+    const fake = fakeChat();
+    render(<ChatPanel dir="film-a" transport={fake.transport} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText(/add a picture or a starting point/i));
+    expect(screen.getByRole('menuitemradio', { name: /integration promo/i })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: /integration promo/i })).toHaveTextContent(/research a product/i);
+  });
+
+  it('sends no skill field on a plain transport request', async () => {
+    const bodies: unknown[] = [];
+    const fetcher = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('data: {"type":"done","reason":"stop","messages":[],"revision":0}\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    }) as typeof fetch;
+    const { httpChatTransport } = await import('../src/chat/transport.js');
+    const push = httpChatTransport('', fetcher);
+    await push.start('trip', 'hello', () => undefined);
+    await push.start('trip', 'Gmail on host', () => undefined, undefined, undefined, undefined, 'integration-promo');
+    expect(bodies[0]).toEqual({ message: 'hello' });
+    expect(bodies[1]).toEqual({ message: 'Gmail on host', skill: 'integration-promo' });
   });
 });

@@ -1,3 +1,4 @@
+import type { SkillId } from '@xuemint/schema';
 import { StudioError } from '../api/client.js';
 
 export type ChatCall = { id: string; name: string; arguments: string };
@@ -27,6 +28,7 @@ export interface ChatTransport {
     choice?: ChatModelChoice,
     chat?: string | null,
     pictures?: ChatPicture[],
+    skill?: SkillId | null,
   ): Promise<string | undefined>;
   decide(dir: string, id: string, approved: boolean): Promise<void>;
   cancel(dir: string): Promise<void>;
@@ -87,7 +89,7 @@ async function failure(response: Response): Promise<StudioError> {
 export function httpChatTransport(base = '', fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)): ChatTransport {
   const headers = { 'x-xuemint-studio': '1', 'content-type': 'application/json' };
   return {
-    async start(dir, message, onEvent, choice, chat, pictures) {
+    async start(dir, message, onEvent, choice, chat, pictures, skill) {
       const response = await fetcher(`${base}api/projects/${encodeURIComponent(dir)}/chat`, {
         method: 'POST',
         credentials: 'same-origin',
@@ -97,6 +99,7 @@ export function httpChatTransport(base = '', fetcher: typeof fetch = (input, ini
           ...(choice === undefined ? {} : { providerId: choice.providerId, model: choice.model }),
           ...(pictures === undefined || pictures.length === 0 ? {} : { images: pictures }),
           ...(chat === undefined ? {} : { chat }),
+          ...(skill === undefined || skill === null ? {} : { skill }),
         }),
       });
       if (!response.ok) throw await failure(response);

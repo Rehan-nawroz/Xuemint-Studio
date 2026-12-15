@@ -89,6 +89,42 @@ describe('openAiCompatible', () => {
       details: { status: 401 },
     });
   });
+
+  it('fails the turn when the provider goes silent mid-stream', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n'));
+      },
+    });
+    const fake = (async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })) as typeof fetch;
+    const provider = openAiCompatible({ id: 'test', baseUrl: 'https://models.test/v1', apiKey: 'sk', model: 'gpt-test', fetch: fake, idleMs: 40 });
+    const events: ProviderEvent[] = [];
+    await expect(
+      (async () => {
+        for await (const event of provider.complete({ messages: [], tools: [] })) events.push(event);
+      })(),
+    ).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+    expect(events).toEqual([{ type: 'text', delta: 'Hel' }]);
+  });
+
+  it('keeps a stream alive while chunks keep arriving, even slowly', async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"a"}}]}\n\n'));
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"b"}}]}\n\n'));
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"c"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const fake = (async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })) as typeof fetch;
+    const provider = openAiCompatible({ id: 'test', baseUrl: 'https://models.test/v1', apiKey: 'sk', model: 'gpt-test', fetch: fake, idleMs: 80 });
+    const events = await collect(provider.complete({ messages: [], tools: [] }));
+    expect(events.filter((event) => event.type === 'text').map((event) => (event as { delta: string }).delta).join('')).toBe('abc');
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'stop' });
+  });
 });
 
 const SIGNED_CALL = [

@@ -665,8 +665,34 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
   border: 0; border-radius: 50%; background: transparent; color: var(--faint);
 }
 .chat-attach__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+/* The active skill: a small accent pill above the field that names the working method. */
+.chat-skill-chip {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%;
+  min-height: 28px; padding-inline-start: 4px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  color: var(--accent-ink);
+  font-size: 11.5px; line-height: 1;
+}
+.chat-skill-chip__icon {
+  display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px;
+  border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.chat-skill-chip__prefix {
+  flex: 0 0 auto; color: var(--muted);
+  font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.chat-skill-chip__name { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chat-skill-chip__remove {
+  display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px;
+  margin-inline-end: 2px;
+  border: 0; border-radius: 50%; background: transparent; color: currentColor; opacity: 0.7;
+}
+.chat-skill-chip__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 1; }
+.chat-skill-chip__remove:disabled { opacity: 0.4; }
 .chat-composer__menu {
-  position: absolute; left: 5px; bottom: calc(100% + 6px); z-index: 6;
+  position: absolute; inset-inline-start: 5px; bottom: calc(100% + 6px); z-index: 6;
   display: grid; gap: 1px; width: min(320px, calc(100% - 10px));
   max-height: 260px; padding: 5px; overflow-y: auto;
   border: 1px solid var(--line-strong); border-radius: 12px;
@@ -682,6 +708,18 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .chat-composer__menu-row:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
 .chat-composer__menu-row:disabled { opacity: 0.45; }
 .chat-composer__menu-rule { height: 1px; margin: 3px 5px; background: var(--line); }
+.chat-composer__menu-label {
+  padding: 4px 8px 2px; color: var(--faint);
+  font: 9.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+}
+.chat-composer__menu-row--skill { align-items: flex-start; padding-block: 7px; text-align: start; }
+.chat-composer__menu-row--skill > svg { margin-top: 2px; }
+.chat-composer__menu-copy { display: grid; gap: 3px; }
+.chat-composer__menu-copy strong { color: inherit; font-size: 12px; font-weight: 600; }
+.chat-composer__menu-copy small { color: var(--faint); font-size: 10.5px; line-height: 1.35; }
+.chat-composer__menu-row[aria-checked='true'] { background: var(--accent-soft); color: var(--text); }
+.chat-composer__menu-row[aria-checked='true'] > svg:first-child { color: var(--accent-ink); }
+.chat-composer__menu-row > svg.chat-composer__menu-check { margin-inline-start: auto; color: var(--accent-ink); }
 .chat-panel__foot {
   flex: 0 0 auto; padding: 7px 16px 10px;
   color: var(--faint); font-size: 9.5px; line-height: 1.4; text-align: center;

@@ -55,4 +55,52 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('canvas_read');
     expect(prompt).toContain('Finish in film terms');
   });
+
+  it('leaves the skill playbook out until a skill is chosen', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).not.toContain('Integration promo video');
+    expect(prompt).not.toContain('motion_stage');
+    expect(prompt).not.toContain('Skill:');
+  });
+
+  it('briefs the integration promo method when the skill is active, with the tools it needs', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'integration-promo' });
+    expect(prompt).toContain('Skill: integration-promo — Integration promo video');
+    expect(prompt).toContain('Active skill — Integration promo video');
+    expect(prompt).toContain('directory_inspect');
+    expect(prompt).toContain('web_read');
+    expect(prompt).toContain('motion_stage');
+    expect(prompt).toContain('motion_init');
+    expect(prompt).toContain('motion_write');
+    expect(prompt).toContain('motion_render');
+    expect(prompt).toContain('motion_score');
+    expect(prompt).toContain('film_inspect');
+    expect(prompt).toContain('Instrument Serif');
+    expect(prompt).toContain('project_render');
+    expect(prompt).toContain('Shot list for the person');
+    expect(prompt).toContain('pixel-wave');
+    expect(prompt).toContain('accent');
+  });
+
+  it('keeps the editor rules and the skill playbook when a skill turn has a crowded cut list', () => {
+    const clips = Array.from({ length: 300 }, (_unused, index) => ({
+      id: `clp_${String(index).padStart(3, '0')}`,
+      assetId: 'ast_a',
+      start: index * 4,
+      duration: 4,
+      in: 0,
+    }));
+    const crowded = parseProject({ ...project, tracks: [{ id: 'trk_v1', kind: 'video', clips }] });
+    const prompt = systemPrompt({ project: crowded, dir: 'trip', revision: 0, skill: 'integration-promo' });
+    expect(prompt).toContain('timeline truncated');
+    expect(prompt).toContain('Finish in film terms');
+    expect(prompt).toContain('Active skill — Integration promo video');
+    expect(prompt).toContain('project_render');
+  });
+
+  it('ignores an unknown skill id instead of guessing a playbook', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
+    expect(prompt).not.toContain('Active skill');
+    expect(prompt).not.toContain('Skill:');
+  });
 });

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -115,11 +115,12 @@ afterEach(async () => {
 });
 
 describe('motion tools', () => {
-  it('offers four tools, and only the list is a read', () => {
+  it('offers five tools, and only the list is a read', () => {
     const tools = motionTools(deps(stubBridge()));
-    expect(tools.map((tool) => tool.name)).toEqual(['motion_init', 'motion_write', 'motion_list', 'motion_render']);
+    expect(tools.map((tool) => tool.name)).toEqual(['motion_init', 'motion_write', 'motion_list', 'motion_stage', 'motion_render']);
     expect(tools.filter((tool) => tool.annotations.readOnlyHint === true).map((tool) => tool.name)).toEqual(['motion_list']);
     expect(tools.every((tool) => tool.annotations.destructiveHint !== true)).toBe(true);
+    expect(tools.find((tool) => tool.name === 'motion_stage')?.annotations.idempotentHint).toBe(true);
   });
 
   it('joins the same tool list as everything else', async () => {
@@ -149,6 +150,68 @@ describe('motion tools', () => {
     const bridge = stubBridge();
     const result = await call(bridge, 'motion_list', { project: dir });
     expect(result.revision).toBe(0);
+  });
+
+  it('stages a project asset into the motion public clips folder with the source extension', async () => {
+    const result = await call(stubBridge(), 'motion_stage', {
+      project: dir,
+      assetId: 'ast_a',
+      name: 'recorded-search',
+    });
+
+    expect(result.revision).toBe(0);
+    expect(data(result)).toMatchObject({
+      publicPath: 'clips/recorded-search.mp4',
+      assetId: 'ast_a',
+      kind: 'video',
+      seconds: 10,
+    });
+    const staged = await readFile(join(dir, 'motion', 'public', 'clips', 'recorded-search.mp4'), 'utf8');
+    expect(staged).toBe('not real media');
+  });
+
+  it('derives the staged file name from the asset id when no name is given and is safe to repeat', async () => {
+    const bridge = stubBridge();
+    const first = await call(bridge, 'motion_stage', { project: dir, assetId: 'ast_a' });
+    const second = await call(bridge, 'motion_stage', { project: dir, assetId: 'ast_a' });
+
+    expect(data(first).publicPath).toBe('clips/ast_a.mp4');
+    expect(data(second).publicPath).toBe('clips/ast_a.mp4');
+    const staged = await readFile(join(dir, 'motion', 'public', 'clips', 'ast_a.mp4'), 'utf8');
+    expect(staged).toBe('not real media');
+  });
+
+  it('sanitises a staged name and keeps the source extension exactly once', async () => {
+    const result = await call(stubBridge(), 'motion_stage', {
+      project: dir,
+      assetId: 'ast_a',
+      name: '../..//My Clip!.mp4',
+    });
+
+    expect(data(result).publicPath).toBe('clips/My-Clip-.mp4');
+    const staged = await readFile(join(dir, 'motion', 'public', 'clips', 'My-Clip-.mp4'), 'utf8');
+    expect(staged).toBe('not real media');
+  });
+
+  it('answers a missing asset with a coded failure and names what is available', async () => {
+    const result = await call(stubBridge(), 'motion_stage', { project: dir, assetId: 'ast_missing' });
+    expect(result).toMatchObject({ ok: false, code: 'ASSET_NOT_FOUND' });
+    if (!result.ok) {
+      expect(result.message).toContain('ast_missing');
+      expect(result.message).toContain('ast_a');
+    }
+  });
+
+  it('refuses an asset whose path leaves the project', async () => {
+    await writeFile(
+      join(dir, 'project.json'),
+      serializeProject({
+        ...document(),
+        assets: [{ id: 'ast_out', kind: 'video', path: '../outside.mp4', duration: 10, width: 320, height: 180 }],
+      }),
+    );
+    const result = await call(stubBridge(), 'motion_stage', { project: dir, assetId: 'ast_out' });
+    expect(result).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
 
   it('renders, imports the mp4 as an asset, and drops it at the end of the video track', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import type { SkillId } from '@xuemint/schema';
 import { describeError, StudioError } from '../api/client.js';
 import type { ChatSnapshot, ChatSnapshotItem } from './state.js';
 import type { ChatCall, ChatEvent, ChatModelChoice, ChatPicture, ChatRisk, ChatTransport } from './transport.js';
@@ -98,7 +99,7 @@ export type ChatState = {
   pending: PendingApproval | null;
   error: { code: string; message: string } | null;
   revision: number | null;
-  send(message: string, pictures?: ChatPicture[]): Promise<string | null>;
+  send(message: string, pictures?: ChatPicture[], skill?: SkillId | null): Promise<string | null>;
   decide(approved: boolean): Promise<void>;
   stop(): Promise<void>;
   retry(): Promise<void>;
@@ -124,8 +125,9 @@ export function useChat(
   const remoteRef = useRef(false);
   const localRef = useRef(false);
   const last = useRef('');
-  /* Retrying a turn that never answered sends the same picture along again. */
+  /* Retrying a turn that never answered sends the same picture and skill along again. */
   const lastPictures = useRef<ChatPicture[]>([]);
+  const lastSkill = useRef<SkillId | null>(null);
 
   const onEvent = useCallback((event: ChatEvent) => {
     if (event.type === 'text') {
@@ -205,30 +207,33 @@ export function useChat(
     setItems((current) => (wasRemote ? finishedItems(current, snapshot) : snapshotItems(snapshot)));
   }, []);
 
-  const send = useCallback(
-    async (message: string, pictures: ChatPicture[] = []): Promise<string | null> => {
+  const runTurn = useCallback(
+    async (message: string, pictures: ChatPicture[], skill: SkillId | null, appendUser: boolean): Promise<string | null> => {
       const text = message.trim();
       if ((text === '' && pictures.length === 0) || running || pending !== null) return null;
       localRef.current = true;
       last.current = text;
       lastPictures.current = pictures;
-      setItems((current) => [
-        ...current,
-        {
-          kind: 'message',
-          id: nextId('msg'),
-          role: 'user',
-          content: text,
-          ...(pictures.length === 0 ? {} : { pictures }),
-        },
-      ]);
+      lastSkill.current = skill;
+      if (appendUser) {
+        setItems((current) => [
+          ...current,
+          {
+            kind: 'message',
+            id: nextId('msg'),
+            role: 'user',
+            content: text,
+            ...(pictures.length === 0 ? {} : { pictures }),
+          },
+        ]);
+      }
       setError(null);
       setPending(null);
       setRunning(true);
       setStopping(false);
       setStartedAt(Date.now());
       try {
-        const created = await transport.start(dir, text, onEvent, choice ?? undefined, chat, pictures);
+        const created = await transport.start(dir, text, onEvent, choice ?? undefined, chat, pictures, skill);
         return created ?? null;
       } catch (failure) {
         setError(failureOf(failure));
@@ -242,6 +247,12 @@ export function useChat(
       }
     },
     [chat, choice, dir, onEvent, pending, running, transport],
+  );
+
+  const send = useCallback(
+    (message: string, pictures: ChatPicture[] = [], skill: SkillId | null = null): Promise<string | null> =>
+      runTurn(message, pictures, skill, true),
+    [runTurn],
   );
 
   const decide = useCallback(
@@ -271,10 +282,11 @@ export function useChat(
     }
   }, [dir, transport]);
 
+  /* Retrying re-sends the same turn; the message the person wrote stays on screen once. */
   const retry = useCallback(async () => {
     if (last.current === '' && lastPictures.current.length === 0) return;
-    await send(last.current, lastPictures.current);
-  }, [send]);
+    await runTurn(last.current, lastPictures.current, lastSkill.current, false);
+  }, [runTurn]);
 
   /** Switching conversations must not leave the last one's turns on screen. */
   const reset = useCallback(() => {

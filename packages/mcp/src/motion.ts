@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { copyFile, mkdir } from 'node:fs/promises';
+import { basename, extname, join, resolve, sep } from 'node:path';
 import { XuemintError, newId, type Project } from '@xuemint/schema';
 import { z } from 'zod';
 import type { MotionBridge, MotionRenderResult, MotionWorkspace } from '@xuemint/motion';
@@ -58,9 +59,16 @@ const WRITE = z
       .string()
       .min(1)
       .max(200_000)
-      .describe('The whole scene file: a React component exported by name. JSX needs `import React from "react"`.'),
+      .describe(
+        'The whole scene file: a React component exported by name, for example `export const OpenerScene = () => ...`. JSX needs `import React from "react"`. The manifest imports the component by name: the single component the file exports is adopted automatically, or pass `export` when the file exports more than one.',
+      ),
     src: z.string().min(1).max(200).optional().describe('Scene file under src/, for example `scenes/Burst.tsx`. Derived from the id when omitted.'),
-    export: z.string().min(1).max(120).optional().describe('The named export in that file. Derived from the id when omitted.'),
+    export: z
+      .string()
+      .min(1)
+      .max(120)
+      .optional()
+      .describe('The named export the generated root imports. Derived from the id when omitted; when the code exports one component under another name, that name is used instead.'),
     width: WIDTH,
     height: HEIGHT,
     fps: FPS,
@@ -70,6 +78,19 @@ const WRITE = z
   .strict();
 
 const LIST = z.object({ project: PROJECT }).strict();
+
+const STAGE = z
+  .object({
+    project: PROJECT,
+    assetId: z.string().min(1).max(120).describe('The project media asset to copy into the motion workspace, for example `ast_a`.'),
+    name: z
+      .string()
+      .min(1)
+      .max(80)
+      .optional()
+      .describe('File name for the staged clip, without a folder. Derived from the asset id when omitted.'),
+  })
+  .strict();
 
 const RENDER = z
   .object({
@@ -164,6 +185,71 @@ function listTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+/** A safe file name for the clip: a sanitised base name, a single source extension, no dots up front. */
+function clipFileName(given: string | undefined, assetId: string, ext: string): string {
+  const sanitize = (value: string): string =>
+    basename(value)
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/^\.+/, '');
+  let file = sanitize(given ?? '');
+  if (file === '') file = sanitize(assetId);
+  if (file === '') file = 'clip';
+  if (!file.toLowerCase().endsWith(ext.toLowerCase())) file += ext;
+  return file;
+}
+
+function stageTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'motion_stage',
+    title: 'motion.stage',
+    description:
+      "Copy a project media asset into the motion workspace's public folder so a scene can display it with `staticFile('clips/...')`, for example `<OffthreadVideo src={staticFile(result.data.publicPath)} />` or `<Img src={staticFile(result.data.publicPath)} />`. Call motion_init first so the workspace exists. Safe to repeat; the same asset lands at the same path and is overwritten with the same bytes.",
+    inputSchema: STAGE,
+    annotations: { title: 'motion.stage', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = STAGE.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const asset = project.assets.find((candidate) => candidate.id === parsed.assetId);
+        if (asset === undefined) {
+          const available = project.assets.map((candidate) => candidate.id).join(', ');
+          throw new XuemintError(
+            'ASSET_NOT_FOUND',
+            `No asset named "${parsed.assetId}".${available === '' ? ' The project has no assets.' : ` Available: ${available}.`}`,
+            { assetId: parsed.assetId },
+          );
+        }
+
+        const root = resolve(store.dir);
+        const source = resolve(root, asset.path);
+        if (!source.startsWith(root + sep)) {
+          throw new XuemintError('INVALID_ARGS', `Asset "${asset.id}" points outside the project.`, {
+            assetId: asset.id,
+          });
+        }
+
+        const ext = extname(source) === '' ? '.bin' : extname(source);
+        const file = clipFileName(parsed.name, asset.id, ext);
+        const directory = join(root, 'motion', 'public', 'clips');
+        await mkdir(directory, { recursive: true });
+        await copyFile(source, join(directory, file));
+
+        return {
+          ok: true,
+          revision: project.revision,
+          data: {
+            publicPath: `clips/${file}`,
+            assetId: asset.id,
+            kind: asset.kind,
+            seconds: asset.duration,
+            timeline: timelineOf(project),
+          },
+        };
+      });
+    },
+  };
+}
+
 /** The end of a track is where a new clip goes by default; anywhere else is refused as an overlap. */
 function endOfTrack(project: Project, trackId: string): number {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
@@ -248,7 +334,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
 
 /** Motion graphics join the same tool list as everything else; the model never learns a second surface. */
 export function motionTools(deps: ToolDeps): ToolDefinition[] {
-  return [initTool(deps), writeTool(deps), listTool(deps), renderTool(deps)];
+  return [initTool(deps), writeTool(deps), listTool(deps), stageTool(deps), renderTool(deps)];
 }
 
 export type { MotionBridge, MotionRenderResult, MotionWorkspace };

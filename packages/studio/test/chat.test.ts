@@ -174,6 +174,58 @@ describe('chat over HTTP', () => {
     expect(raw).toContain('Done.');
   });
 
+  it('keeps the steps already taken when an interrupted turn is retried', async () => {
+    /* Together these exceed the 24k context budget, which used to make a retry shed
+       the interrupted turn's tool results as old history. */
+    const notes = `START-${'kit '.repeat(4700)}-END`;
+    const more = `MORE-${'ink '.repeat(2200)}-MORE-END`;
+    await writeFile(join(film, 'notes.txt'), notes, 'utf8');
+    await writeFile(join(film, 'more.txt'), more, 'utf8');
+    let calls = 0;
+    provider = {
+      id: 'flaky',
+      async *complete(): AsyncGenerator<ProviderEvent> {
+        calls += 1;
+        if (calls === 1) {
+          yield callEvent('directory_inspect', { project: film, path: film, file: 'notes.txt' }, 'call_notes');
+          yield callEvent('directory_inspect', { project: film, path: film, file: 'more.txt' }, 'call_more');
+          yield { type: 'done', reason: 'tool-calls' };
+          return;
+        }
+        throw new Error('provider capacity is exhausted');
+      },
+    };
+    const failed = await collect(await post(target, 'api/projects/trip/chat', { message: 'read the notes' }));
+    expect(failed.at(-1)).toMatchObject({ type: 'error' });
+
+    const seen: Message[][] = [];
+    provider = {
+      id: 'back',
+      async *complete(request) {
+        seen.push([...request.messages]);
+        yield { type: 'text', delta: 'Read them.' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    const retried = await collect(await post(target, 'api/projects/trip/chat', { message: 'read the notes' }));
+    expect(retried.at(-1)).toMatchObject({ type: 'done' });
+
+    expect(seen).toHaveLength(1);
+    const sent = seen[0]!;
+    expect(sent.filter((message) => message.role === 'user' && message.content === 'read the notes')).toHaveLength(1);
+    const tools = sent.filter((message) => message.role === 'tool');
+    expect(tools).toHaveLength(2);
+    expect(tools.map((message) => message.content.length).every((length) => length > 8000)).toBe(true);
+    expect(tools.some((message) => message.content === '{"truncated":true}')).toBe(false);
+    expect(tools[0]?.content).toContain('-END');
+    expect(tools[1]?.content).toContain('-MORE-END');
+
+    /* The whole results are kept, not sliced, so later retries still see what the tools returned. */
+    const raw = await transcript(film);
+    expect(raw).toContain('-MORE-END');
+    expect(raw).not.toContain('{"truncated":true}');
+  });
+
   it('records a voice-over and places it after an approval', async () => {
     await call(target, 'PUT', 'api/providers/openai', {
       label: 'OpenAI',
@@ -433,5 +485,60 @@ describe('chat over HTTP', () => {
     expect(list.body.chats).toEqual([
       expect.objectContaining({ id: 'c_marked', title: 'A marked question' }),
     ]);
+  });
+
+  it('briefs the editor with the chosen skill and offers the research and motion tools', async () => {
+    const seen: Array<{ system: string; tools: string[] }> = [];
+    provider = {
+      id: 'inspect',
+      async *complete(request) {
+        const system = request.messages.find((message) => message.role === 'system')?.content ?? '';
+        seen.push({ system, tools: request.tools.map((tool) => tool.name) });
+        yield { type: 'text', delta: 'Ready.' };
+        yield { type: 'done', reason: 'stop' };
+      },
+    };
+    const plain = await post(target, 'api/projects/trip/chat', { message: 'hello' });
+    expect(plain.status).toBe(200);
+    await collect(plain);
+    expect(seen[0]!.system).not.toContain('Active skill — Integration promo video');
+    expect(seen[0]!.tools).toEqual(expect.arrayContaining(['web_read', 'directory_inspect', 'motion_init', 'motion_stage']));
+
+    const skilled = await post(target, 'api/projects/trip/chat', {
+      message: 'Gmail on https://omnirush.example',
+      chat: null,
+      skill: 'integration-promo',
+    });
+    expect(skilled.status).toBe(200);
+    await collect(skilled);
+    expect(seen[1]!.system).toContain('Skill: integration-promo — Integration promo video');
+    expect(seen[1]!.system).toContain('Active skill — Integration promo video');
+    expect(seen[1]!.system).toContain('web_read');
+    expect(seen[1]!.system).toContain('motion_stage');
+  });
+
+  it('refuses a skill this studio does not know', async () => {
+    const response = await post(target, 'api/projects/trip/chat', { message: 'hello', skill: 'made-up' });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('INVALID_ARGS');
+
+    const wrongType = await post(target, 'api/projects/trip/chat', { message: 'hello', skill: 7 });
+    expect(wrongType.status).toBe(400);
+    expect((await wrongType.json()).error.code).toBe('INVALID_ARGS');
+  });
+
+  it('calls research tools over chat without moving the timeline', async () => {
+    provider = scripted([
+      toolTurn(callEvent('web_read', { project: film, url: 'http://127.0.0.1/private' })),
+      textTurn('That address is private.'),
+    ]);
+    const events = await collect(await post(target, 'api/projects/trip/chat', { message: 'read it', skill: 'integration-promo' }));
+    const result = events.find((event) => event.type === 'tool-result');
+    expect(result).toBeTruthy();
+    const body = JSON.parse(result.content);
+    expect(body.ok).toBe(false);
+    expect(body.message).toMatch(/private|public|internal|local/i);
+    const read = await call(target, 'GET', 'api/projects/trip');
+    expect(read.body.project.revision).toBe(0);
   });
 });

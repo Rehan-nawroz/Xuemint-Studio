@@ -125,6 +125,61 @@ export function defaultExportName(id: string): string {
   return `${pascal === '' ? 'Scene' : pascal}Scene`;
 }
 
+/**
+ * The names a scene file exports. Enough to tell a component written under another name from
+ * one the generated root could never import; this is a textual check, not a parser.
+ */
+export function exportedNames(code: string): string[] {
+  const names = new Set<string>();
+  const declaration = /\bexport\s+(?:declare\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  for (const match of code.matchAll(declaration)) names.add(match[1]!);
+  const list = /\bexport\s*\{([^}]*)\}/g;
+  for (const match of code.matchAll(list)) {
+    for (const part of match[1]!.split(',')) {
+      const piece = part.trim();
+      if (piece === '') continue;
+      const alias = piece.split(/\s+as\s+/);
+      const name = (alias[1] ?? alias[0] ?? '').trim();
+      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/**
+ * The name the manifest should import for this file. An explicit or existing name is kept when
+ * the code exports it; a new scene whose code exports one component under another name adopts
+ * that name, so the generated root never points at `undefined`. Anything ambiguous is refused
+ * with the names the file does export.
+ */
+function exportNameFor(code: string, wanted: string, explicit: boolean): string {
+  const names = exportedNames(code);
+  if (names.includes(wanted)) return wanted;
+  const listed = names.length === 0 ? 'nothing' : names.join(', ');
+  if (explicit) {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `The scene code does not export "${wanted}". It exports ${listed}. Export "${wanted}" by name or pass export matching the code.`,
+      { export: wanted, exports: names },
+    );
+  }
+  if (names.length === 1) return names[0]!;
+  const components = names.filter((name) => /^[A-Z]/.test(name));
+  if (components.length === 1 && /\bexport\s+default\b/.test(code) === false) return components[0]!;
+  if (/\bexport\s+default\b/.test(code) && names.length === 0) {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      'The scene uses `export default`; the generated root imports a named export. Write `export const YourScene = () => ...` (or pass export).',
+      { exports: [] },
+    );
+  }
+  throw new XuemintError(
+    'INVALID_ARGS',
+    `The scene must have one named component export: the manifest expects "${wanted}", and the file exports ${listed}. Export "${wanted}" by name or pass export matching the code.`,
+    { export: wanted, exports: names },
+  );
+}
+
 function defaultSrc(id: string): string {
   const file = id
     .split(/[^a-zA-Z0-9]+/)
@@ -142,11 +197,17 @@ export async function writeComposition(motionDir: string, options: WriteComposit
   const manifest = await loadManifest(motionDir);
   const existing = manifest.compositions.find((composition) => composition.id === options.id);
 
+  const src = options.src ?? existing?.src ?? defaultSrc(options.id);
+  /* Check the path before the code so a scene that leaves src/ is refused for that reason. */
+  const file = scenePath(motionDir, src);
+  const wanted = options.export ?? existing?.export ?? defaultExportName(options.id);
+  const exportName = exportNameFor(options.code, wanted, options.export !== undefined);
+
   const props = options.props ?? existing?.props;
   const composition: Composition = {
     id: options.id,
-    src: options.src ?? existing?.src ?? defaultSrc(options.id),
-    export: options.export ?? existing?.export ?? defaultExportName(options.id),
+    src,
+    export: exportName,
     width: options.width ?? existing?.width ?? 1920,
     height: options.height ?? existing?.height ?? 1080,
     fps: options.fps ?? existing?.fps ?? 30,
@@ -154,7 +215,6 @@ export async function writeComposition(motionDir: string, options: WriteComposit
     ...(props === undefined ? {} : { props }),
   };
 
-  const file = scenePath(motionDir, composition.src);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, options.code, 'utf8');
 

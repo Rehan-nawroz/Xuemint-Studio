@@ -91,6 +91,7 @@ describe('the MCP surface', () => {
       'motion_init',
       'motion_list',
       'motion_render',
+      'motion_stage',
       'motion_write',
       'preset_apply',
       'project_apply',

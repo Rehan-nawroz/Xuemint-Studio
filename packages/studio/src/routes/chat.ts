@@ -1,4 +1,4 @@
-import { XuemintError } from '@xuemint/schema';
+import { XuemintError, isSkillId, type SkillId } from '@xuemint/schema';
 import { sendJson } from '../body.js';
 import type { Router } from '../router.js';
 import type { ChatService } from '../chat/service.js';
@@ -29,13 +29,21 @@ function imagesOf(value: unknown): Array<{ mime: string; data: string }> {
   });
 }
 
+/** A skill the composer picked, or null when the turn runs on the plain editor persona. */
+function skillOf(value: unknown): SkillId | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (!isSkillId(value)) throw new XuemintError('INVALID_ARGS', 'That is not a skill this studio knows.', {});
+  return value;
+}
+
 /** The chat transport: a POST starts one SSE turn; approvals resolve by id. */
 export function addChatRoutes(router: Router, chat: ChatService): void {
   router.add('POST', '/api/projects/:dir/chat', async ({ res, params, body }) => {
     const input =
       ((await body()) as
-        | { message?: unknown; providerId?: unknown; model?: unknown; chat?: unknown; images?: unknown }
+        | { message?: unknown; providerId?: unknown; model?: unknown; chat?: unknown; images?: unknown; skill?: unknown }
         | undefined) ?? {};
+    const skill = skillOf(input.skill);
     const images = imagesOf(input.images);
     const text = typeof input.message === 'string' ? input.message : '';
     if (text.length > 20000) {
@@ -69,6 +77,7 @@ export function addChatRoutes(router: Router, chat: ChatService): void {
       { ...(providerId === undefined ? {} : { providerId }), ...(model === undefined ? {} : { model }) },
       conversation,
       images,
+      skill,
     );
   });
   router.add('GET', '/api/projects/:dir/chat', async ({ res, params, url }) => {

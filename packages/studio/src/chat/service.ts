@@ -17,10 +17,12 @@ import {
 } from '@xuemint/agent';
 import { buildTools } from '@xuemint/mcp';
 import type { ProjectStore } from '@xuemint/core';
-import { XuemintError, type XuemintErrorCode } from '@xuemint/schema';
+import { XuemintError, isSkillId, type SkillId, type XuemintErrorCode } from '@xuemint/schema';
 import { renderProject } from '@xuemint/render';
 import type { PluginHost } from '@xuemint/plugins';
+import { craftTools } from './craft-tools.js';
 import { generateTools } from './generate-tools.js';
+import { researchTools } from './research-tools.js';
 import type { ImageGenerator, SpeechSynthesizer } from '../routes/generate.js';
 
 export type ProviderFactory = (id?: string, model?: string) => Promise<ModelProvider>;
@@ -100,7 +102,6 @@ function sendEvent(res: ServerResponse, event: unknown): void {
 
 const HISTORY_RECORDS = 200;
 const MAX_CONTEXT_CHARS = 24_000;
-const MAX_TOOL_CHARS = 2_000;
 const at = (): string => new Date().toISOString();
 
 /** Rebuild provider-valid turns; a persisted call keeps its assistant and tool pair. */
@@ -182,8 +183,10 @@ function toolResultOf(content: string): { ok: boolean; error?: string; revision?
   }
 }
 
+const READ_TOOLS = new Set(['project_read', 'canvas_read', 'web_read', 'directory_inspect', 'motion_list']);
+
 function riskOfTool(name: string): ChatRunTool['risk'] {
-  if (name === 'project_read' || name === 'canvas_read') return 'read';
+  if (READ_TOOLS.has(name)) return 'read';
   if (name.includes('remove') || name.includes('replace')) return 'destructive';
   return 'write';
 }
@@ -351,7 +354,12 @@ function chatPath(storeDir: string, id: string): string {
     selection: ChatModelSelection = {},
     chat: string | null | undefined = undefined,
     images: ChatImage[] = [],
+    skill: SkillId | null = null,
   ): Promise<void> {
+    /* The route checks this too; the service is the last gate before a playbook reaches the prompt. */
+    if (skill !== null && !isSkillId(skill)) {
+      throw new XuemintError('INVALID_ARGS', 'That is not a skill this studio knows.', { skill });
+    }
     if (this.active.has(dir) || this.starting.has(dir)) {
       throw new XuemintError('TURN_IN_PROGRESS', 'This project already has a turn running.', { dir });
     }
@@ -374,15 +382,19 @@ function chatPath(storeDir: string, id: string): string {
     const chosenProvider = selection.providerId ?? settings?.defaultProvider ?? settings?.providers[0]?.id;
     const providerConfig = settings?.providers.find((candidate) => candidate.id === chosenProvider);
     const requireSignatures = providerConfig?.baseUrl.toLowerCase().includes('generativelanguage.googleapis.com') === true;
+    /* A retry of a turn that stopped mid-way continues after the steps already taken: the
+       question is already the last user record, and repeating it here would push those steps
+       behind the context boundary, where they get shed as old history. */
+    const retrying = awaitsAnswer(records, message);
     const messages = trimMessages(
       [
-        { role: 'system', content: systemPrompt({ project, dir, revision: project.revision }) },
+        { role: 'system', content: systemPrompt({ project, dir, revision: project.revision, skill }) },
         ...historyOf(records, requireSignatures),
-        { role: 'user', content: message, ...(images.length === 0 ? {} : { images }) },
+        ...(retrying ? [] : [{ role: 'user' as const, content: message, ...(images.length === 0 ? {} : { images }) }]),
       ],
       { maxChars: MAX_CONTEXT_CHARS },
     ).messages;
-    if (!awaitsAnswer(records, message)) {
+    if (!retrying) {
       await log.append({ at: at(), role: 'user', content: message, ...(images.length === 0 ? {} : { images }) });
     }
     const controller = new AbortController();
@@ -422,6 +434,8 @@ function chatPath(storeDir: string, id: string): string {
         ...(this.deps.speak === undefined ? {} : { speak: this.deps.speak }),
         ...(this.deps.imagine === undefined ? {} : { imagine: this.deps.imagine }),
       }),
+      ...researchTools({ storeFor, root: this.deps.root }),
+      ...craftTools({ storeFor }),
     );
 
     const approve = (request: { id: string; call: Call; summary: string }): Promise<boolean> => {
@@ -498,8 +512,8 @@ function chatPath(storeDir: string, id: string): string {
             role: 'tool',
             callId: event.call.id,
             name: event.call.name,
-            arguments: event.call.arguments.slice(0, MAX_TOOL_CHARS),
-            content: event.content.slice(0, MAX_TOOL_CHARS),
+            arguments: event.call.arguments,
+            content: event.content,
             ...(event.call.extra === undefined ? {} : { extra: event.call.extra }),
           });
         }

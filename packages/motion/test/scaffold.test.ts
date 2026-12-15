@@ -117,6 +117,49 @@ describe('writeComposition', () => {
       writeComposition(dir, { id: 'burst', code: 'x', src: '../outside.tsx' }),
     ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
   });
+
+  it('adopts the single component the code exports when the id would name another', async () => {
+    const workspace = await writeComposition(dir, {
+      id: 'media1',
+      code: 'export const MediaScene1 = () => null;',
+    });
+    expect(workspace.compositions[0]).toMatchObject({ src: 'scenes/Media1.tsx', export: 'MediaScene1' });
+    expect(rootSource(await loadManifest(dir))).toContain('import { MediaScene1 } from \'./scenes/Media1\'');
+  });
+
+  it('picks the component out of a file that also exports helpers', async () => {
+    const workspace = await writeComposition(dir, {
+      id: 'media2',
+      code: 'export const accent = "#4F46E5";\nexport function helper() { return 1; }\nexport const Hero = () => null;',
+    });
+    expect(workspace.compositions[0]).toMatchObject({ export: 'Hero' });
+  });
+
+  it('honours an explicit export and refuses one the code does not have', async () => {
+    await expect(
+      writeComposition(dir, {
+        id: 'media3',
+        code: 'export const MediaScene3 = () => null;',
+        export: 'Media3Scene',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+
+    const workspace = await writeComposition(dir, {
+      id: 'media3',
+      code: 'export const MediaScene3 = () => null;',
+      export: 'MediaScene3',
+    });
+    expect(workspace.compositions[0]).toMatchObject({ export: 'MediaScene3' });
+  });
+
+  it('refuses ambiguous or default-only exports with the names it found', async () => {
+    await expect(
+      writeComposition(dir, { id: 'two', code: 'export const A = () => null;\nexport const B = () => null;' }),
+    ).rejects.toThrow(/exports A, B/);
+    await expect(
+      writeComposition(dir, { id: 'default-only', code: 'export default () => null;' }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+  });
 });
 
 describe('requireComposition', () => {

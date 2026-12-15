@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { SkillId } from '@xuemint/schema';
 import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
 import type { ChatPicture } from './transport.js';
+import { CHAT_SKILLS, skillOf } from './skills.js';
 
 type Draft = ChatPicture & { id: string; name: string; url: string };
 
@@ -68,6 +70,8 @@ export function Composer({
   onStarter,
   model,
   starters,
+  skill = null,
+  onSkillChange,
 }: {
   busy: boolean;
   stopping?: boolean;
@@ -76,6 +80,9 @@ export function Composer({
   onStarter?: (prompt: string) => void;
   model?: ReactNode;
   starters: readonly string[];
+  /** The working method riding with the next turns, when the person picked one. */
+  skill?: SkillId | null;
+  onSkillChange?: (skill: SkillId | null) => void;
 }) {
   const [text, setText] = useState('');
   const [pictures, setPictures] = useState<Draft[]>([]);
@@ -132,6 +139,12 @@ export function Composer({
   }
 
   const full = pictures.length >= MAX_PICTURES;
+  const active = skillOf(skill);
+  const placeholder = busy
+    ? t('chat.workingPlaceholder')
+    : active === undefined
+      ? t('chat.askPlaceholder')
+      : t(active.placeholder);
 
   return (
     <div className="chat-composer">
@@ -172,6 +185,32 @@ export function Composer({
               <em>{full ? t('chat.fourAtMost') : t('chat.dropOrPaste')}</em>
             </button>
             <span className="chat-composer__menu-rule" role="separator" />
+            <span className="chat-composer__menu-label" role="presentation">{t('chat.skills')}</span>
+            {CHAT_SKILLS.map((entry) => {
+              const selected = skill === entry.id;
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  className="chat-composer__menu-row chat-composer__menu-row--skill"
+                  disabled={busy}
+                  onClick={() => {
+                    setSuggest(false);
+                    onSkillChange?.(selected ? null : entry.id);
+                  }}
+                >
+                  <Icon name={entry.icon} size={12} />
+                  <span className="chat-composer__menu-copy">
+                    <strong>{t(entry.label)}</strong>
+                    <small>{t(entry.hint)}</small>
+                  </span>
+                  {selected ? <Icon name="check" size={11} className="chat-composer__menu-check" /> : null}
+                </button>
+              );
+            })}
+            <span className="chat-composer__menu-rule" role="separator" />
             {starters.map((prompt) => (
               <button
                 key={prompt}
@@ -189,6 +228,26 @@ export function Composer({
             ))}
           </div>
         ) : null}
+
+        {active === undefined ? null : (
+          <div className="chat-skill-chip">
+            <span className="chat-skill-chip__icon" aria-hidden="true">
+              <Icon name={active.icon} size={11} />
+            </span>
+            <span className="chat-skill-chip__prefix">{t('chat.skillActive')}</span>
+            <strong className="chat-skill-chip__name">{t(active.label)}</strong>
+            <button
+              type="button"
+              className="chat-skill-chip__remove"
+              aria-label={t('chat.clearSkill')}
+              title={t('chat.clearSkill')}
+              disabled={busy}
+              onClick={() => onSkillChange?.(null)}
+            >
+              <Icon name="close" size={9} />
+            </button>
+          </div>
+        )}
 
         {pictures.length === 0 ? null : (
           <ul className="chat-attach" aria-label={t('chat.attachedPictures')}>
@@ -218,7 +277,7 @@ export function Composer({
             value={text}
             rows={1}
             disabled={busy}
-            placeholder={busy ? t('chat.workingPlaceholder') : t('chat.askPlaceholder')}
+            placeholder={placeholder}
             title={t('chat.composerTitle')}
             onChange={(event) => setText(event.target.value)}
             onPaste={(event) => {

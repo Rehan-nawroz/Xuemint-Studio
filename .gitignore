@@ -16,3 +16,4 @@ packages/ui/playwright-report/
 packages/ui/e2e/fixtures/
 /tmp
 /demo-video
+/uploads

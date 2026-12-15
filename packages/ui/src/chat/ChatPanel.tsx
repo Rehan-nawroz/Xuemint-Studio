@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { SkillId } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
 import { ApprovalCard } from './ApprovalCard.js';
@@ -14,10 +15,13 @@ import type { ChatSnapshot, ChatSummary } from './state.js';
 import { toolTitle } from './tool-label.js';
 import { httpChatTransport, type ChatModelChoice, type ChatPicture, type ChatTransport } from './transport.js';
 import { useChat } from './useChat.js';
+import { skillOf } from './skills.js';
 
 const choiceKey = (dir: string): string => `xuemint.chat.model.${dir}`;
 /** `new` means the person asked for an empty chat; absent means "their latest one". */
 const chatKey = (dir: string): string => `xuemint.chat.open.${dir}`;
+/** The skill stays picked for this film until the person dismisses it. */
+const skillKey = (dir: string): string => `xuemint.chat.skill.${dir}`;
 
 function storedChoice(dir: string): ChatModelChoice | null {
   try {
@@ -56,6 +60,23 @@ function keepChat(dir: string, chat: string): void {
   }
 }
 
+function storedSkill(dir: string): SkillId | null {
+  try {
+    return skillOf(window.localStorage.getItem(skillKey(dir)))?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function keepSkill(dir: string, skill: SkillId | null): void {
+  try {
+    if (skill === null) window.localStorage.removeItem(skillKey(dir));
+    else window.localStorage.setItem(skillKey(dir), skill);
+  } catch {
+    // Storage refused: the pick still lasts for this session.
+  }
+}
+
 export function ChatPanel({
   dir,
   transport,
@@ -69,6 +90,7 @@ export function ChatPanel({
 }) {
   const fallback = useMemo(() => httpChatTransport(), []);
   const [choice, setChoice] = useState<ChatModelChoice | null>(() => storedChoice(dir));
+  const [skill, setSkill] = useState<SkillId | null>(() => storedSkill(dir));
   const [conversation, setConversation] = useState<string | null>(() => storedChat(dir));
   const [chats, setChats] = useState<ChatSummary[]>([]);
   /* The title the server reports, so a fresh conversation names itself before the list reloads. */
@@ -154,9 +176,10 @@ export function ChatPanel({
     return () => window.clearInterval(timer);
   }, [attached, client, dir, conversation, chat.remote, chat.restore]);
 
-  /* Each film keeps its own model choice; opening another film reads that film's pick. */
+  /* Each film keeps its own model choice and skill; opening another film reads that film's picks. */
   useEffect(() => {
     setChoice(storedChoice(dir));
+    setSkill(storedSkill(dir));
   }, [dir]);
 
   /* A second-by-second clock is the simplest proof that a turn is still alive. */
@@ -177,6 +200,11 @@ export function ChatPanel({
     keepChoice(dir, next);
   };
 
+  const chooseSkill = (next: SkillId | null): void => {
+    setSkill(next);
+    keepSkill(dir, next);
+  };
+
   const openConversation = (id: string): void => {
     if (id === conversation) return;
     setConversation(id);
@@ -195,7 +223,7 @@ export function ChatPanel({
 
   /* A turn may open a conversation; its id arrives with the stream, then the list catches up. */
   const send = (message: string, pictures?: ChatPicture[]): void => {
-    void chat.send(message, pictures).then((created) => {
+    void chat.send(message, pictures, skill).then((created) => {
       if (created !== null) {
         setConversation(created);
         setSnapshotTitle(null);
@@ -298,6 +326,8 @@ export function ChatPanel({
         onStop={() => void chat.stop()}
         onStarter={send}
         starters={starters(t)}
+        skill={skill}
+        onSkillChange={chooseSkill}
         model={
           client === undefined ? undefined : (
             <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} variant="pill" />

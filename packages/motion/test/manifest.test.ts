@@ -114,11 +114,21 @@ describe('generated sources', () => {
     expect(indexSource()).toContain('registerRoot(RemotionRoot);');
   });
 
-  it('writes both generated files together', async () => {
+  it('writes generated entry files and stages the bundled OFL fonts', async () => {
     await writeGeneratedSources(dir, one);
-    const { readFile } = await import('node:fs/promises');
+    const { readFile, stat } = await import('node:fs/promises');
     await expect(readFile(join(dir, 'src', 'Root.tsx'), 'utf8')).resolves.toContain('id="title"');
-    await expect(readFile(join(dir, 'src', 'index.ts'), 'utf8')).resolves.toContain('registerRoot');
+    await expect(readFile(join(dir, 'src', 'index.ts'), 'utf8')).resolves.toContain("import './fonts';");
+    await expect(readFile(join(dir, 'src', 'fonts.ts'), 'utf8')).resolves.toContain('Instrument Serif');
+    await expect(stat(join(dir, 'public', 'fonts', 'instrument-serif.woff2'))).resolves.toMatchObject({
+      size: expect.any(Number),
+    });
+    await expect(stat(join(dir, 'public', 'fonts', 'instrument-sans.woff2'))).resolves.toMatchObject({
+      size: expect.any(Number),
+    });
+    await expect(stat(join(dir, 'public', 'fonts', 'jetbrains-mono.woff2'))).resolves.toMatchObject({
+      size: expect.any(Number),
+    });
   });
 });
 
