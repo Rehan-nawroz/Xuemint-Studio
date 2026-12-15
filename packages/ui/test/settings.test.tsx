@@ -28,36 +28,46 @@ function fakeClient() {
   return { client, calls };
 }
 
+/** The page opens on Appearance; most settings live in another pane. */
+async function openPane(user: ReturnType<typeof userEvent.setup>, name: RegExp): Promise<void> {
+  await user.click(await screen.findByRole('tab', { name }));
+}
+
 describe('Settings', () => {
   it('masks a saved key and only sends it when changed', async () => {
     const fake = fakeClient();
+    const user = userEvent.setup();
     render(<Settings client={fake.client} />);
+    await openPane(user, /^Providers/);
     const key = await screen.findByLabelText('API key');
     expect(key.getAttribute('placeholder')).toMatch(/saved/i);
-    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    await user.click(screen.getByRole('button', { name: /save provider/i }));
     const first = fake.calls.find((entry) => entry.path === 'api/providers/openai');
     expect(first?.body).not.toHaveProperty('apiKey');
     expect(first?.body).not.toHaveProperty('imageModel');
-    await userEvent.setup().type(key, 'sk-new');
-    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    await user.type(key, 'sk-new');
+    await user.click(screen.getByRole('button', { name: /save provider/i }));
     const saved = fake.calls.filter((entry) => entry.path === 'api/providers/openai').at(-1);
     expect(saved?.body).toMatchObject({ apiKey: 'sk-new' });
   });
 
   it('saves an image model beside the chat model', async () => {
     const fake = fakeClient();
+    const user = userEvent.setup();
     render(<Settings client={fake.client} />);
+    await openPane(user, /^Providers/);
     const fields = await screen.findAllByLabelText('Image model');
-    await userEvent.setup().type(fields[0]!, 'image-test');
-    await userEvent.setup().click(screen.getByRole('button', { name: /save provider/i }));
+    await user.type(fields[0]!, 'image-test');
+    await user.click(screen.getByRole('button', { name: /save provider/i }));
     const saved = fake.calls.filter((entry) => entry.path === 'api/providers/openai').at(-1);
     expect(saved?.body).toMatchObject({ model: 'gpt-test', imageModel: 'image-test' });
   });
 
   it('fills a preset service so only the key is needed', async () => {
     const fake = fakeClient();
-    render(<Settings client={fake.client} />);
     const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await openPane(user, /^Providers/);
 
     await user.selectOptions(await screen.findByLabelText(/^Service/), 'gemini');
     expect(screen.getByLabelText(/^Provider id/)).toHaveValue('gemini');
@@ -76,8 +86,9 @@ describe('Settings', () => {
 
   it('renames a preset id when that provider already exists', async () => {
     const fake = fakeClient();
-    render(<Settings client={fake.client} />);
     const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await openPane(user, /^Providers/);
 
     await user.selectOptions(await screen.findByLabelText(/^Service/), 'openai');
 
@@ -86,18 +97,35 @@ describe('Settings', () => {
 
   it('saves the destructive switch and ACP agents', async () => {
     const fake = fakeClient();
+    const user = userEvent.setup();
     render(<Settings client={fake.client} />);
-    await userEvent.setup().click(await screen.findByLabelText(/approve destructive/i));
-    await userEvent.setup().click(screen.getByRole('button', { name: /add acp agent/i }));
-    await userEvent.setup().type(screen.getByLabelText(/agent name/i), 'Mira');
-    await userEvent.setup().click(screen.getByRole('button', { name: /save settings/i }));
+    await openPane(user, /^Approval/);
+    await user.click(await screen.findByLabelText(/approve destructive/i));
+    await openPane(user, /^ACP agents/);
+    await user.click(await screen.findByRole('button', { name: /add acp agent/i }));
+    await user.type(screen.getByLabelText(/agent name/i), 'Mira');
+    await user.click(screen.getByRole('button', { name: /save settings/i }));
     const saved = fake.calls.find((entry) => entry.path === 'api/settings');
     expect(saved?.body).toMatchObject({ approveDestructive: true, acp: [{ name: 'Mira', command: '', args: [] }] });
   });
 
+  it('switches pane with the keyboard', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await screen.findByRole('heading', { name: 'Appearance' });
+    const appearance = await screen.findByRole('tab', { name: /^Appearance/ });
+    appearance.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('tab', { name: /^Language/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'settings-tab-language');
+  });
+
   it('shows the running build in About and explains that the preview cannot update', async () => {
     const fake = fakeClient();
+    const user = userEvent.setup();
     render(<Settings client={fake.client} />);
+    await openPane(user, /^About/);
     expect((await screen.findAllByText('Development build')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /check for updates/i })).toBeDisabled();
     expect(screen.getByText(/open the installed app to receive updates/i)).toBeInTheDocument();

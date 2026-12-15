@@ -12,6 +12,7 @@ import './styles/editor.css';
 import './styles/loading.css';
 import './styles/plugins.css';
 import './styles/media-fit.css';
+import './styles/settings.css';
 
 // The desktop shell draws its own window controls inside the title bar.
 if (window.xuemint?.platform !== undefined) document.documentElement.dataset.shell = 'desktop';

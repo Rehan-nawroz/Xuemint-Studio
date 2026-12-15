@@ -130,9 +130,11 @@ describe('App routes', () => {
     window.location.hash = '#/settings';
     const api = client();
     api.get = async () => ({ providers: [], defaultProvider: undefined, approveDestructive: false, acp: [] }) as never;
+    const user = userEvent.setup();
     render(<App client={api} />);
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByText(/no provider is configured/i)).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: /^Providers/ }));
+    expect(await screen.findByText(/no provider is configured/i)).toBeInTheDocument();
   });
 
   it('closes settings back to the film it was opened from', async () => {
