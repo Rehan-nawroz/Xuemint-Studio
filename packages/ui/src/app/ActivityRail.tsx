@@ -9,7 +9,7 @@ const VIEWS: Array<{ id: WorkspaceSection; labelKey: MessageKey; icon: IconName 
   { id: 'audio', labelKey: 'rail.audio', icon: 'music' },
   { id: 'text', labelKey: 'rail.text', icon: 'text' },
   { id: 'stickers', labelKey: 'rail.stickers', icon: 'image' },
-  { id: 'effects', labelKey: 'rail.effects', icon: 'spark' },
+  { id: 'effects', labelKey: 'rail.effects', icon: 'film' },
   { id: 'filters', labelKey: 'rail.filters', icon: 'sun' },
   { id: 'captions', labelKey: 'rail.captions', icon: 'captions' },
   { id: 'templates', labelKey: 'rail.templates', icon: 'canvas' },

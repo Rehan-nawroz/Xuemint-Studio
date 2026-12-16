@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SkillId } from '@xuemint/schema';
 import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
+import { BrandOrb } from '../components/brand/BrandOrb.js';
 import { ApprovalCard } from './ApprovalCard.js';
 import { ChatHistory } from './ChatHistory.js';
 import { ChatMenu } from './ChatMenu.js';
@@ -9,7 +10,7 @@ import { ChatWorking } from './ChatWorking.js';
 import { Composer } from './Composer.js';
 import { MessageList } from './MessageList.js';
 import { ChatModelMenu } from './ModelMenu.js';
-import { editorName, starters } from './persona.js';
+import { editorIntro, editorName, starters } from './persona.js';
 import { usePlural, useT } from '../i18n/index.js';
 import type { ChatSnapshot, ChatSummary } from './state.js';
 import { toolTitle } from './tool-label.js';
@@ -95,6 +96,8 @@ export function ChatPanel({
   const [chats, setChats] = useState<ChatSummary[]>([]);
   /* The title the server reports, so a fresh conversation names itself before the list reloads. */
   const [snapshotTitle, setSnapshotTitle] = useState<string | null>(null);
+  /* While a saved transcript is on its way, keep the thread frame instead of flashing the hero. */
+  const [restoring, setRestoring] = useState(transport === undefined && storedChat(dir) !== 'new');
   const chat = useChat(dir, transport ?? fallback, choice, conversation === 'new' ? null : conversation ?? undefined);
   const busy = chat.running || chat.pending !== null;
   const [elapsed, setElapsed] = useState(0);
@@ -138,12 +141,16 @@ export function ChatPanel({
 
   /* A reload asks the server what happened while the window was gone. */
   useEffect(() => {
-    if (!attached || client === undefined || conversation === 'new') return;
+    if (!attached || client === undefined || conversation === 'new') {
+      setRestoring(false);
+      return;
+    }
     const path =
       conversation === null
         ? `api/projects/${encodeURIComponent(dir)}/chat`
         : `api/projects/${encodeURIComponent(dir)}/chat?chat=${encodeURIComponent(conversation)}`;
     let live = true;
+    setRestoring(true);
     client
       .get<ChatSnapshot>(path)
       .then((snapshot) => {
@@ -151,7 +158,10 @@ export function ChatPanel({
         if (snapshot.chat !== undefined) setSnapshotTitle(snapshot.chat.title);
         chat.restore(snapshot);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setRestoring(false);
+      });
     return () => {
       live = false;
     };
@@ -208,6 +218,7 @@ export function ChatPanel({
   const openConversation = (id: string): void => {
     if (id === conversation) return;
     setConversation(id);
+    setRestoring(true);
     setSnapshotTitle(null);
     keepChat(dir, id);
     chat.reset();
@@ -216,6 +227,7 @@ export function ChatPanel({
   const startConversation = (): void => {
     if (conversation === 'new') return;
     setConversation('new');
+    setRestoring(false);
     setSnapshotTitle(null);
     keepChat(dir, 'new');
     chat.reset();
@@ -268,17 +280,92 @@ export function ChatPanel({
     )
     .join('\n\n');
 
+  /* A fresh chat opens like an IDE prompt screen: the mark and the composer in the
+     middle, with the conversation bar only dropping in once a turn exists. */
+  const empty = chat.items.length === 0 && !chat.running && chat.pending === null && chat.error === null && !restoring;
+
+  const composer = (
+    <Composer
+      busy={busy}
+      stopping={chat.stopping}
+      onSend={send}
+      onStop={() => void chat.stop()}
+      onStarter={send}
+      starters={starters(t)}
+      skill={skill}
+      onSkillChange={chooseSkill}
+      model={
+        client === undefined ? undefined : (
+          <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} variant="pill" />
+        )
+      }
+    />
+  );
+
+  const history = (
+    <ChatHistory
+      chats={chats}
+      active={current?.id ?? null}
+      title={title}
+      disabled={busy}
+      onOpen={openConversation}
+      onNew={startConversation}
+    />
+  );
+
+  if (empty) {
+    return (
+      <section className="chat-panel chat-panel--empty" aria-label={t('sidePanel.chat')}>
+        <div className="chat-fresh">
+          <div className="chat-fresh__controls">
+            {chats.length === 0 ? null : history}
+            {onClose === undefined ? null : (
+              <button
+                type="button"
+                className="chat-icon"
+                aria-label={t('chat.closeChat')}
+                title={t('chat.closeChat')}
+                onClick={onClose}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            )}
+          </div>
+
+          <div className="chat-fresh__body">
+            <div className="chat-hero">
+              <span className="chat-hero__halo" aria-hidden="true" />
+              <BrandOrb className="chat-hero__orb" size={76} />
+              <h4 className="chat-hero__name">{editorName(t)}</h4>
+              <p className="chat-hero__copy">{editorIntro(t)}</p>
+            </div>
+
+            {composer}
+
+            <div className="chat-fresh__starters">
+              {starters(t).map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="chat-suggest chat-suggest--pill"
+                  onClick={() => send(prompt)}
+                  disabled={busy}
+                >
+                  <span>{prompt}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <p className="chat-panel__foot">{t('chat.disclaimer', { name: editorName(t) })}</p>
+      </section>
+    );
+  }
+
   return (
     <section className="chat-panel" aria-label={t('sidePanel.chat')}>
       <header className="chat-panel__bar">
-        <ChatHistory
-          chats={chats}
-          active={current?.id ?? null}
-          title={title}
-          disabled={busy}
-          onOpen={openConversation}
-          onNew={startConversation}
-        />
+        {history}
         <span
           className="chat-chip"
           title={t('chat.privateTitle')}
@@ -296,7 +383,7 @@ export function ChatPanel({
         </div>
       </header>
 
-      <MessageList items={chat.items} running={chat.running} onStarter={send} />
+      <MessageList items={chat.items} running={chat.running} />
       {chat.running ? <ChatWorking label={workingLabel} seconds={elapsed} /> : null}
       {!chat.running && failedSteps > 0 ? (
         <p className="chat-warning" role="status">
@@ -319,21 +406,7 @@ export function ChatPanel({
         </div>
       )}
 
-      <Composer
-        busy={busy}
-        stopping={chat.stopping}
-        onSend={send}
-        onStop={() => void chat.stop()}
-        onStarter={send}
-        starters={starters(t)}
-        skill={skill}
-        onSkillChange={chooseSkill}
-        model={
-          client === undefined ? undefined : (
-            <ChatModelMenu client={client} choice={choice} disabled={busy} onChoose={choose} variant="pill" />
-          )
-        }
-      />
+      {composer}
       <p className="chat-panel__foot">{t('chat.disclaimer', { name: editorName(t) })}</p>
     </section>
   );

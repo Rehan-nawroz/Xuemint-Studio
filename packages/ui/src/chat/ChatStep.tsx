@@ -7,7 +7,7 @@ import type { ChatItem } from './useChat.js';
 /** The row a step wears: an eye for reading, a pointer for editing, a spinner while it runs. */
 function stepIcon(name: string, running: boolean, failed: boolean): IconName {
   if (failed) return 'close';
-  if (running) return 'spark';
+  if (running) return 'cursor';
   if (name === 'project_read' || name === 'canvas_read') return 'eye';
   if (name === 'project_render') return 'film';
   return 'cursor';

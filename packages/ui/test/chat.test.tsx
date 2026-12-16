@@ -181,6 +181,36 @@ emit!({ type: 'done', reason: 'stop', messages: [], revision: 3 });
     expect(fake.started()).toBe(true);
   });
 
+  it('opens on the centered hero and brings the chat bar in once a turn starts', async () => {
+    const fake = fakeChat();
+    render(<ChatPanel dir="hero-trip" transport={fake.transport} onClose={() => undefined} />);
+
+    expect(document.querySelector('.chat-panel--empty')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /close the chat/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /chat options/i })).toBeNull();
+    expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
+
+    await userEvent.setup().type(screen.getByLabelText(/message/i), 'hello{Enter}');
+
+    expect(document.querySelector('.chat-panel--empty')).toBeNull();
+    expect(screen.getByRole('button', { name: /close the chat/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /chat options/i })).toBeInTheDocument();
+    expect(screen.getByText('hello')).toBeInTheDocument();
+  });
+
+  it('keeps conversation history reachable from the hero when this film has chats', async () => {
+    const client = {
+      get: async (path: string) =>
+        path.endsWith('/chats')
+          ? { chats: [{ id: 'c_old', title: 'Old question', at: new Date().toISOString() }] }
+          : { messages: [], revision: 0, chat: { id: 'c_old', title: 'Old question' } },
+    } as unknown as StudioApi;
+    render(<ChatPanel dir="hero-history" client={client} />);
+    await waitFor(() => expect(document.querySelector('.chat-panel--empty')).not.toBeNull());
+    const trigger = await screen.findByRole('button', { name: /chat history/i });
+    await waitFor(() => expect(trigger).toHaveTextContent('Old question'));
+  });
+
   it('opens a fresh reply bubble after a tool step', async () => {
     const fake = fakeChat();
     render(<ChatPanel dir="bubble-trip" transport={fake.transport} />);

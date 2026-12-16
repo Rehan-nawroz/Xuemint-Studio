@@ -53,7 +53,7 @@ const SECTIONS: ReadonlyArray<{ id: SectionId; labelKey: MessageKey; icon: IconN
   { id: 'providers', labelKey: 'settings.navProviders', icon: 'wire' },
   { id: 'approval', labelKey: 'settings.navApproval', icon: 'lock' },
   { id: 'plugins', labelKey: 'settings.navPlugins', icon: 'puzzle' },
-  { id: 'agents', labelKey: 'settings.navAgents', icon: 'spark' },
+  { id: 'agents', labelKey: 'settings.navAgents', icon: 'chat' },
   { id: 'about', labelKey: 'settings.navAbout', icon: 'info' },
 ];
 

@@ -201,7 +201,6 @@ export function Composer({
                     onSkillChange?.(selected ? null : entry.id);
                   }}
                 >
-                  <Icon name={entry.icon} size={12} />
                   <span className="chat-composer__menu-copy">
                     <strong>{t(entry.label)}</strong>
                     <small>{t(entry.hint)}</small>
@@ -231,9 +230,6 @@ export function Composer({
 
         {active === undefined ? null : (
           <div className="chat-skill-chip">
-            <span className="chat-skill-chip__icon" aria-hidden="true">
-              <Icon name={active.icon} size={11} />
-            </span>
             <span className="chat-skill-chip__prefix">{t('chat.skillActive')}</span>
             <strong className="chat-skill-chip__name">{t(active.label)}</strong>
             <button

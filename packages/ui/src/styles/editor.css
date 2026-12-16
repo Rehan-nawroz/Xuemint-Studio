@@ -551,24 +551,68 @@
 .chat-md pre code { padding: 0; background: transparent; font-size: 10.5px; }
 .chat-md hr { width: 100%; height: 1px; border: 0; background: var(--line); }
 
-/* First run: who is answering, and three ways to start. */
-.chat-intro { display: grid; flex: 1; align-content: safe center; gap: 6px; min-height: 0; padding: 10px 16px 14px; overflow-y: auto; }
-.chat-intro__eyebrow { color: var(--faint); font: 9px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
-.chat-intro h4 { margin: 0; color: var(--text); font-size: 14.5px; letter-spacing: -0.01em; }
-.chat-intro__copy { max-width: 62ch; margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.chat-intro__prompts { display: grid; gap: 6px; }
-.chat-suggest {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px;
-  border: 1px solid var(--line); border-radius: 9px;
-  background: var(--surface-sunken); color: var(--text-soft);
-  font-size: 11.5px; line-height: 1.4; text-align: left;
+/* A fresh chat: the mark and composer centered like an IDE prompt screen, and the
+   conversation bar dropping in above the thread once the first turn exists. */
+.chat-panel--empty { position: relative; }
+.chat-fresh {
+  position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0;
+  padding: 42px 16px 8px; overflow-y: auto; scrollbar-width: thin;
 }
-.chat-suggest span { flex: 1; min-width: 0; }
-.chat-suggest > svg:first-child { flex: 0 0 auto; color: var(--accent-ink); }
-.chat-suggest__go { flex: 0 0 auto; color: var(--faint); opacity: 0; transform: rotate(180deg); transition: opacity 0.15s ease; }
-.chat-suggest:hover:not(:disabled) { border-color: var(--accent-line); color: var(--text); }
-.chat-suggest:hover:not(:disabled) .chat-suggest__go { opacity: 1; }
+.chat-fresh__controls {
+  position: absolute; top: 9px; inset-inline-end: 9px; z-index: 3;
+  display: flex; align-items: center; gap: 2px;
+}
+.chat-fresh__controls .chat-history__trigger { color: var(--muted); font-weight: 500; }
+.chat-fresh__controls .chat-history__menu { inset-inline-start: auto; inset-inline-end: 0; }
+.chat-fresh__body {
+  display: grid; justify-items: center; gap: 14px;
+  width: 100%; max-width: 560px; margin: auto; padding: 12px 0;
+}
+.chat-hero { position: relative; display: grid; justify-items: center; gap: 7px; padding: 4px 0 2px; text-align: center; }
+.chat-hero__halo {
+  position: absolute; top: -34px; left: 50%; width: 210px; height: 150px;
+  transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 20%, transparent), transparent 78%);
+}
+.chat-hero__orb {
+  position: relative;
+  box-shadow:
+    0 18px 36px -20px rgba(0, 0, 0, 0.78),
+    0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+}
+.chat-hero__name {
+  margin: 5px 0 0; color: var(--text);
+  font-size: 21px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15;
+}
+.chat-hero__copy {
+  max-width: 44ch; margin: 0; color: var(--muted);
+  font-size: 12px; line-height: 1.6; text-wrap: balance;
+}
+.chat-panel--empty .chat-composer { width: 100%; padding: 0; }
+.chat-panel--empty .chat-composer__shell {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent),
+    0 20px 44px -30px rgba(0, 0, 0, 0.8);
+}
+.chat-panel--empty .chat-composer textarea { min-height: 56px; }
+.chat-fresh__starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; }
+.chat-suggest {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--text-soft);
+  font-size: 11px; line-height: 1.4; text-align: start;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.chat-suggest span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-suggest:hover:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
 .chat-suggest:disabled { opacity: 0.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-fresh__body { animation: chat-fresh-in 0.26s ease-out both; }
+  .chat-panel__bar { animation: chat-bar-in 0.24s ease-out both; }
+  .chat-thread { animation: chat-fresh-in 0.24s ease-out both; }
+}
+@keyframes chat-fresh-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes chat-bar-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 /* A turn in progress reads like one more step. */
 .chat-working { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin: 0 16px 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-sunken); color: var(--text-soft); font-size: 11px; }
@@ -677,16 +721,12 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 /* The active skill: a small accent pill above the field that names the working method. */
 .chat-skill-chip {
   display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%;
-  min-height: 28px; padding-inline-start: 4px;
+  min-height: 28px; padding-inline: 12px 4px;
   border-radius: 999px;
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent-line);
   color: var(--accent-ink);
   font-size: 11.5px; line-height: 1;
-}
-.chat-skill-chip__icon {
-  display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px;
-  border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .chat-skill-chip__prefix {
   flex: 0 0 auto; color: var(--muted);
@@ -722,13 +762,11 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
   font: 9.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
 }
 .chat-composer__menu-row--skill { align-items: flex-start; padding-block: 7px; text-align: start; }
-.chat-composer__menu-row--skill > svg { margin-top: 2px; }
 .chat-composer__menu-copy { display: grid; gap: 3px; }
 .chat-composer__menu-copy strong { color: inherit; font-size: 12px; font-weight: 600; }
 .chat-composer__menu-copy small { color: var(--faint); font-size: 10.5px; line-height: 1.35; }
 .chat-composer__menu-row[aria-checked='true'] { background: var(--accent-soft); color: var(--text); }
-.chat-composer__menu-row[aria-checked='true'] > svg:first-child { color: var(--accent-ink); }
-.chat-composer__menu-row > svg.chat-composer__menu-check { margin-inline-start: auto; color: var(--accent-ink); }
+.chat-composer__menu-row > svg.chat-composer__menu-check { flex: 0 0 auto; margin-top: 2px; margin-inline-start: auto; color: var(--accent-ink); }
 .chat-panel__foot {
   flex: 0 0 auto; padding: 7px 16px 10px;
   color: var(--faint); font-size: 9.5px; line-height: 1.4; text-align: center;

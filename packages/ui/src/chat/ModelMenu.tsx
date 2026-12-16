@@ -150,7 +150,6 @@ export function ChatModelMenu({
         disabled={disabled}
         onClick={toggle}
       >
-        {variant === 'pill' ? null : <Icon name="spark" size={11} />}
         <span>{label}</span>
         <Icon name="chevron" size={12} />
       </button>

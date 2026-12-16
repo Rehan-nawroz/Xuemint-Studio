@@ -1,11 +1,9 @@
 import { SKILL_IDS, type SkillId } from '@xuemint/schema';
-import type { IconName } from '../components/Icon.js';
 import type { MessageKey } from '../i18n/index.js';
 
 /** One working method the composer can hand the editor, laid over its usual editing persona. */
 export type ChatSkill = {
   id: SkillId;
-  icon: IconName;
   label: MessageKey;
   hint: MessageKey;
   placeholder: MessageKey;
@@ -13,7 +11,6 @@ export type ChatSkill = {
 
 const META: Record<SkillId, Omit<ChatSkill, 'id'>> = {
   'integration-promo': {
-    icon: 'spark',
     label: 'chat.skill.integrationPromo',
     hint: 'chat.skill.integrationPromoHint',
     placeholder: 'chat.skill.integrationPromoPlaceholder',

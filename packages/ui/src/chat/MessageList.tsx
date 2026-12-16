@@ -1,19 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
 import { ChatStep } from './ChatStep.js';
 import { Markdown } from './Markdown.js';
-import { editorIntro, editorName, starters } from './persona.js';
 import type { ChatItem } from './useChat.js';
 
 export function MessageList({
   items,
   running,
-  onStarter,
 }: {
   items: ChatItem[];
   running: boolean;
-  onStarter?: (prompt: string) => void;
 }) {
   const list = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
@@ -25,31 +21,6 @@ export function MessageList({
     if (element === null || !stick.current) return;
     element.scrollTop = element.scrollHeight;
   }, [items]);
-
-  if (items.length === 0) {
-    return (
-      <div className="chat-intro">
-        <p className="chat-intro__eyebrow">{t('chat.companion')}</p>
-        <h4>{editorName(t)}</h4>
-        <p className="chat-intro__copy">{editorIntro(t)}</p>
-        <div className="chat-intro__prompts">
-          {starters(t).map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="chat-suggest"
-              onClick={() => onStarter?.(prompt)}
-              disabled={running}
-            >
-              <Icon name="spark" size={11} />
-              <span>{prompt}</span>
-              <Icon name="arrowLeft" className="chat-suggest__go" size={12} />
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
