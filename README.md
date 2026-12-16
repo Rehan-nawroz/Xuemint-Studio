@@ -28,7 +28,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 
 Xuemint Studio is a desktop video editor — timeline, live preview, tracks, effects, filters, captions, and a real renderer that exports finished video — where **every editing action is also a tool an AI agent can call**. The agent doesn't click around a screen. It plans a cut, places clips, grades the picture, drops in a title, and renders, through a clean, revision-checked set of operations it can verify as it goes.
 
-It was built for **DevFest Pakistan 2026 Buildathon — *Agents of Change***, and it runs entirely on your machine: your key, your footage, your film.
+It runs entirely on your machine: your key, your footage, your film.
 
 ## Contents
 
@@ -54,7 +54,7 @@ Open any editing timeline today and you'll see the same thing: someone dragging 
 
 So we rebuilt that process around an agent. Not a toy, not a wrapper: a working editor where the agent does the editing and you stay the director. One sentence in, a finished film out — and every step the agent takes is visible, revision-checked, and undoable.
 
-That is our answer to *Agents of Change*: take something slow, manual, and expensive, and let an agent actually do the work.
+Xuemint Studio is our answer to that: take something slow, manual, and expensive, and let an agent actually do the work.
 
 ## What you can do
 
@@ -261,7 +261,7 @@ pnpm test:render    # real render pipeline checks
 
 ## The demo
 
-The Buildathon demo drives the same edit two ways — an external agent over MCP, then the in-app chat — from one prompt:
+This demo drives the same edit two ways — an external agent over MCP, then the in-app chat — from one prompt:
 
 > Make an intense edit on the theme **"THE WORLD IS YOURS"** — the energy of a hustler's anthem: dark, driven, triumphant. Use the video clips as the footage and the audio bed as the song underneath. Cut it hard and fast on the beat. Fade the film in at the top and fade it out at the end, picture and music leaving together. Grade it dark and punchy, give the shots motion so they breathe, and put **"THE WORLD IS YOURS"** on screen like a title card. Make the edit nearly perfect.
 
