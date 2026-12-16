@@ -106,12 +106,12 @@ export function SidePanel({
           </div>
         </div>
 
-        {tab === 'chat' ? (
-          <div className="side-panel__chat">
-            <ChatPanel dir={dir} client={client} onClose={toggleChat} />
-          </div>
-        ) : null}
       </div>
+      {tab === 'chat' ? (
+        <div className="side-panel__chat">
+          <ChatPanel dir={dir} client={client} onClose={toggleChat} />
+        </div>
+      ) : null}
     </div>
   );
 }

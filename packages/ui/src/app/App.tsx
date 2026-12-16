@@ -695,7 +695,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         </main>
       ) : (
         <>
-          <main className="editor" id="editor-main" tabIndex={-1}>
+          <main className={`editor${chatOpen ? ' editor--chat' : ''}`} id="editor-main" tabIndex={-1}>
             <h1 className="sr-only">{t('editor.editorSrHeading', { name: project.name })}</h1>
             {workspace === 'plugins' ? (
               <div className="editor__plugins">

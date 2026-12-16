@@ -111,12 +111,21 @@
 .transport__scrub:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
 .transport__scrub:disabled { cursor: default; opacity: 0.55; }
 
-.side-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-/* The panel under the companion: tabs and pages normally, the chat card when it is open. */
+.side-panel { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+/* The panel under the companion: tabs and pages normally, the full chat surface when it is open. */
 .side-panel__body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .side-panel__base { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .side-panel__base[hidden] { display: none; }
-.side-panel__chat { position: absolute; inset: 0; z-index: 2; display: flex; padding: 10px; background: var(--bg-deep); }
+/* Chat takes over the whole side panel, companion header included, edge to edge. */
+.side-panel__chat { position: absolute; inset: 0; z-index: 2; display: flex; padding: 0; background: var(--surface); }
+.side-panel__chat .chat-panel { border: 0; border-radius: 0; box-shadow: none; }
+/* Open chat owns the full right column, from the top of the docks down over
+   the timeline, so it reads as one tall side instead of stopping at the timeline. */
+@media (min-width: 901px) {
+  .editor--chat { position: relative; }
+  /* Above the timeline's own sticky ruler, headers and playhead layers. */
+  .editor--chat .dock--inspector { position: absolute; top: 0; right: 0; bottom: 0; z-index: 12; width: var(--dock-width); }
+}
 /* Tabs wrap instead of clipping: translated labels run longer than the English ones. */
 .side-panel__tabs { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .side-panel__tab { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 5px; min-width: 0; height: 32px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-raised); color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
