@@ -2,6 +2,7 @@
 .studio { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--bg); }
 
 .titlebar {
+  position: relative; z-index: 30;
   display: flex; flex: 0 0 38px; align-items: center; gap: 8px;
   padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--surface);
 }
@@ -55,6 +56,27 @@
   background: var(--accent-soft); transition: width 0.25s ease;
 }
 .titlebar__update--muted .titlebar__update-fill { background: var(--surface-sunken); }
+
+/* The update pill's lacquer surface: WebGL canvases sit over the CSS button body
+   and under its label/icon, so the goo can lunge past the title bar while the
+   pointer still clicks the real button. The host clips nothing. */
+.venom-pill-host { position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; }
+.venom-pill__canvas {
+  position: absolute; top: 50%; left: 50%; z-index: 1;
+  width: 560px; height: 220px; transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.venom-pill-host--disabled .venom-pill__canvas { opacity: 0.58; }
+.titlebar__update--goo,
+.titlebar__update--goo:hover:not(:disabled) {
+  border-color: transparent; background: transparent; color: var(--on-accent);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.32);
+}
+.titlebar__update--goo .titlebar__update-label,
+.titlebar__update--goo svg,
+.titlebar__update--goo .titlebar__update-fill { position: relative; z-index: 2; }
+.titlebar__update--goo .titlebar__update-fill,
+.titlebar__update--muted.titlebar__update--goo .titlebar__update-fill { background: rgba(255, 255, 255, 0.26); }
 
 .menubar { display: flex; flex: 0 0 30px; align-items: stretch; padding: 0 6px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
 .menubar__item { position: relative; display: flex; }

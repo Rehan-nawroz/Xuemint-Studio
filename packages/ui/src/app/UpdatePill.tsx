@@ -1,5 +1,6 @@
 import { Icon } from '../components/Icon.js';
 import { updateView, useUpdates } from './updates.js';
+import { VenomButton } from './VenomButton.js';
 
 /**
  * The update affordance lives in the title bar so a released build is one click
@@ -14,11 +15,11 @@ export function UpdatePill() {
   const act = view.action === 'download' ? updates.download : view.action === 'install' ? updates.install : view.action === 'retry' ? updates.check : undefined;
 
   return (
-    <button
-      type="button"
+    <VenomButton
       className={`titlebar__update titlebar__update--${view.tone}`}
+      tone={view.tone}
       title={view.title}
-      aria-label={view.title}
+      ariaLabel={view.title}
       disabled={act === undefined}
       onClick={act}
     >
@@ -27,6 +28,6 @@ export function UpdatePill() {
       )}
       <Icon name={view.icon} size={12} />
       <span className="titlebar__update-label">{view.label}</span>
-    </button>
+    </VenomButton>
   );
 }
