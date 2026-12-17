@@ -45,11 +45,12 @@ type SettingsBody = {
   acp: AcpAgent[];
 };
 
-type SectionId = 'appearance' | 'language' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
+type SectionId = 'appearance' | 'language' | 'workspace' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
 
 const SECTIONS: ReadonlyArray<{ id: SectionId; labelKey: MessageKey; icon: IconName }> = [
   { id: 'appearance', labelKey: 'settings.navAppearance', icon: 'sun' },
   { id: 'language', labelKey: 'settings.navLanguage', icon: 'globe' },
+  { id: 'workspace', labelKey: 'settings.navWorkspace', icon: 'folder' },
   { id: 'providers', labelKey: 'settings.navProviders', icon: 'wire' },
   { id: 'approval', labelKey: 'settings.navApproval', icon: 'lock' },
   { id: 'plugins', labelKey: 'settings.navPlugins', icon: 'puzzle' },
@@ -83,6 +84,9 @@ export function Settings({ client }: { client: StudioApi }) {
   const [settings, setSettings] = useState<SettingsBody | null>(null);
   const [drafts, setDrafts] = useState<ProviderDraft[]>([]);
   const [acp, setAcp] = useState<AcpAgent[]>([]);
+  const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceNote, setWorkspaceNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
@@ -104,6 +108,40 @@ export function Settings({ client }: { client: StudioApi }) {
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
   const [service, setService] = useState('custom');
   const preset = presetById(service);
+
+  useEffect(() => {
+    const workspace = typeof window === 'undefined' ? undefined : window.xuemint?.workspace;
+    if (workspace === undefined) return;
+    let live = true;
+    workspace
+      .root()
+      .then((info) => {
+        if (live) setWorkspaceRoot(info.root);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  /** Opens the native folder picker; the shell confirms and restarts to adopt the new folder. */
+  async function changeWorkspace(): Promise<void> {
+    const workspace = typeof window === 'undefined' ? undefined : window.xuemint?.workspace;
+    if (workspace === undefined || workspaceBusy) return;
+    setError(null);
+    setSaved(null);
+    setWorkspaceNote(null);
+    setWorkspaceBusy(true);
+    try {
+      const result = await workspace.choose();
+      setWorkspaceRoot(result.root);
+      if (result.changed) setWorkspaceNote(t('settings.workspaceRestarting'));
+    } catch (failure) {
+      setError(describeError(failure));
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  }
 
   useEffect(() => {
     let live = true;
@@ -341,6 +379,37 @@ export function Settings({ client }: { client: StudioApi }) {
                   ))}
                 </div>
               </SettingsGroup>
+            </SettingsPane>
+          ) : null}
+
+          {settings === null ? null : activeSection === 'workspace' ? (
+            <SettingsPane
+              id="workspace"
+              title={t('settings.workspaceTitle')}
+              description={t('settings.workspaceDesc')}
+            >
+              <SettingsGroup>
+                <SettingsRow
+                  label={t('settings.workspaceRootLabel')}
+                  description={
+                    workspaceRoot === null
+                      ? t('settings.workspaceDesktopOnly')
+                      : <code>{workspaceRoot}</code>
+                  }
+                  note={t('settings.workspaceRootHint')}
+                  stacked
+                >
+                  <Button
+                    disabled={workspaceBusy || (typeof window === 'undefined' ? undefined : window.xuemint?.workspace) === undefined}
+                    onClick={() => void changeWorkspace()}
+                  >
+                    <Icon name="folder" size={12} /> {t('settings.workspaceChange')}
+                  </Button>
+                </SettingsRow>
+              </SettingsGroup>
+              {workspaceNote === null ? null : (
+                <p className="settings-facts__hint" role="status">{workspaceNote}</p>
+              )}
             </SettingsPane>
           ) : null}
 

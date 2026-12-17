@@ -62,7 +62,16 @@ const updates = {
   },
 };
 
+type WorkspaceInfo = { root: string };
+type WorkspaceChoice = { root: string; changed: boolean; restarting: boolean };
+
+const workspace = {
+  root: (): Promise<WorkspaceInfo> => ipcRenderer.invoke('xuemint:workspace-root') as Promise<WorkspaceInfo>,
+  choose: (): Promise<WorkspaceChoice> => ipcRenderer.invoke('xuemint:workspace-choose') as Promise<WorkspaceChoice>,
+};
+
 const bridge = {
+  workspace,
   reveal: (path: string): Promise<void> => ipcRenderer.invoke('xuemint:reveal', path) as Promise<void>,
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('xuemint:open-external', url) as Promise<void>,
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('xuemint:pick-folder') as Promise<string | null>,

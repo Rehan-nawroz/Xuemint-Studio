@@ -56,7 +56,16 @@ export type UpdateBridge = {
   onEvent(listener: (state: UpdateState) => void): () => void;
 };
 
+export type WorkspaceInfo = { root: string };
+export type WorkspaceChoice = { root: string; changed: boolean; restarting: boolean };
+
+export type WorkspaceBridge = {
+  root(): Promise<WorkspaceInfo>;
+  choose(): Promise<WorkspaceChoice>;
+};
+
 export type XuemintBridge = {
+  workspace?: WorkspaceBridge;
   reveal(path: string): void | Promise<void>;
   openExternal(url: string): void | Promise<void>;
   pickFolder?(): Promise<string | null>;

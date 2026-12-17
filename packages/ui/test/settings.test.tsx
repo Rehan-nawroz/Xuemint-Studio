@@ -121,6 +121,34 @@ describe('Settings', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'settings-tab-language');
   });
 
+  it('shows the projects folder and adopts the one the shell picks', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    let picked = 0;
+    window.xuemint = {
+      reveal: () => undefined,
+      openExternal: () => undefined,
+      workspace: {
+        root: async () => ({ root: 'D:\\Xuemint Projects' }),
+        choose: async () => {
+          picked += 1;
+          return { root: 'E:\\Films', changed: true, restarting: true };
+        },
+      },
+    };
+    try {
+      render(<Settings client={fake.client} />);
+      await openPane(user, /^Projects folder/);
+      expect(await screen.findByText('D:\\Xuemint Projects')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /change folder/i }));
+      expect(picked).toBe(1);
+      expect(await screen.findByText('E:\\Films')).toBeInTheDocument();
+      expect(screen.getByText(/restarting xuemint studio/i)).toBeInTheDocument();
+    } finally {
+      delete window.xuemint;
+    }
+  });
+
   it('shows the running build in About and explains that the preview cannot update', async () => {
     const fake = fakeClient();
     const user = userEvent.setup();

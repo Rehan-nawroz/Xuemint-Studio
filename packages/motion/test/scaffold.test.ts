@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadManifest, rootSource } from '../src/manifest.js';
 import {
+  applySceneEdits,
   defaultExportName,
+  editComposition,
   listCompositions,
+  removeComposition,
   requireComposition,
   scaffold,
   writeComposition,
@@ -159,6 +162,94 @@ describe('writeComposition', () => {
     await expect(
       writeComposition(dir, { id: 'default-only', code: 'export default () => null;' }),
     ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+  });
+});
+
+describe('applySceneEdits', () => {
+  it('replaces one unique match and leaves the rest of the file alone', () => {
+    const source = 'const a = 1;\nconst b = 2;\n';
+    expect(applySceneEdits(source, [{ find: 'const b = 2;', replace: 'const b = 3;' }])).toBe('const a = 1;\nconst b = 3;\n');
+  });
+
+  it('applies edits in order so a later find sees an earlier replacement', () => {
+    const source = 'hello world';
+    const out = applySceneEdits(source, [
+      { find: 'hello', replace: 'goodbye' },
+      { find: 'goodbye world', replace: 'farewell' },
+    ]);
+    expect(out).toBe('farewell');
+  });
+
+  it('refuses a find that matches nothing and refuses an ambiguous find unless all is true', () => {
+    expect(() => applySceneEdits('const a = 1;', [{ find: 'const z = 9;', replace: '' }])).toThrow(/did not match/);
+    expect(() => applySceneEdits('x\nx\n', [{ find: 'x', replace: 'y' }])).toThrow(/matched 2 times/);
+    expect(applySceneEdits('x\nx\n', [{ find: 'x', replace: 'y', all: true }])).toBe('y\ny\n');
+  });
+
+  it('refuses an empty find', () => {
+    expect(() => applySceneEdits('abc', [{ find: '', replace: 'x' }])).toThrow(/empty find/);
+  });
+});
+
+describe('editComposition', () => {
+  it('patches an existing scene in place and keeps the manifest geometry', async () => {
+    await scaffold(dir);
+    const workspace = await editComposition(dir, {
+      id: 'title',
+      edits: [{ find: "title = 'Xuemint Studio'", replace: "title = 'Opening Night'" }],
+    });
+    const title = workspace.compositions.find((entry) => entry.id === 'title')!;
+    expect(title).toMatchObject({ width: 1920, height: 1080, fps: 30 });
+    await expect(readFile(join(dir, 'src', 'scenes', 'Title.tsx'), 'utf8')).resolves.toContain("title = 'Opening Night'");
+  });
+
+  it('refuses to patch a scene that does not exist yet', async () => {
+    await expect(
+      editComposition(dir, { id: 'ghost', edits: [{ find: 'a', replace: 'b' }] }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+  });
+
+  it('refuses code and edits together, or neither', async () => {
+    await expect(
+      writeComposition(dir, { id: 'both', code: 'export const BothScene = () => null;', edits: [{ find: 'a', replace: 'b' }] }),
+    ).rejects.toThrow(/either code or edits/);
+    await expect(writeComposition(dir, { id: 'neither' })).rejects.toThrow(/Pass code.*or edits/);
+  });
+
+  it('leaves the file untouched when an edit fails partway through', async () => {
+    await scaffold(dir);
+    const before = await readFile(join(dir, 'src', 'scenes', 'Title.tsx'), 'utf8');
+    await expect(
+      editComposition(dir, {
+        id: 'title',
+        edits: [
+          { find: 'Xuemint Studio', replace: 'Changed', all: true },
+          { find: 'does-not-exist-anywhere', replace: 'x' },
+        ],
+      }),
+    ).rejects.toThrow(/did not match/);
+    expect(await readFile(join(dir, 'src', 'scenes', 'Title.tsx'), 'utf8')).toBe(before);
+  });
+});
+
+describe('removeComposition', () => {
+  it('drops the composition from the manifest and regenerates the root, keeping the scene file by default', async () => {
+    await scaffold(dir);
+    const workspace = await removeComposition(dir, { id: 'title' });
+    expect(workspace.compositions.map((entry) => entry.id)).toEqual(['lower-third', 'kinetic-text']);
+    expect(rootSource(await loadManifest(dir))).not.toContain('id="title"');
+    await expect(readFile(join(dir, 'src', 'scenes', 'Title.tsx'), 'utf8')).resolves.toContain('TitleScene');
+  });
+
+  it('deletes the scene file only when asked', async () => {
+    await scaffold(dir);
+    await removeComposition(dir, { id: 'title', deleteScene: true });
+    await expect(readFile(join(dir, 'src', 'scenes', 'Title.tsx'), 'utf8')).rejects.toThrow();
+  });
+
+  it('answers a missing composition with the available ids', async () => {
+    await scaffold(dir);
+    await expect(removeComposition(dir, { id: 'nope' })).rejects.toThrow(/title, lower-third, kinetic-text/);
   });
 });
 

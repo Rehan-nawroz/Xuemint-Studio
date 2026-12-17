@@ -88,10 +88,14 @@ describe('the MCP surface', () => {
       ...opNames().map(toolName),
       'canvas_apply',
       'canvas_read',
+      'film_inspect',
       'motion_init',
       'motion_list',
+      'motion_remove',
       'motion_render',
+      'motion_score',
       'motion_stage',
+      'motion_still',
       'motion_write',
       'preset_apply',
       'project_apply',
@@ -160,8 +164,8 @@ describe('the MCP surface', () => {
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
-    expect(destructive).toEqual(['asset_remove', 'clip_remove', 'project_replace', 'track_remove']);
-    const readers = new Set(['project_read', 'canvas_read', 'motion_list']);
+    expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'track_remove']);
+    const readers = new Set(['project_read', 'canvas_read', 'motion_list', 'motion_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 

@@ -153,7 +153,7 @@ export async function installUpdate(): Promise<void> {
     type: 'info',
     title: 'Update ready',
     message: `Xuemint Studio ${state.version ?? ''} is ready to install.`,
-    detail: 'Restart now to finish the update. Your projects are kept in the Videos folder and are not touched.',
+    detail: 'Restart now to finish the update. Your projects folder and the films inside it are not touched.',
     buttons: ['Restart and install', 'Later'],
     defaultId: 0,
     cancelId: 1,

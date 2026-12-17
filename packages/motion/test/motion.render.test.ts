@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { probeMedia } from '@xuemint/render';
-import { renderComposition, resolveBrowserExecutable } from '../src/render.js';
+import { renderComposition, renderStills, resolveBrowserExecutable } from '../src/render.js';
 import { scaffold, writeComposition } from '../src/scaffold.js';
 
 /**
@@ -57,11 +57,43 @@ describe('renderComposition', () => {
     expect(await readFile(root, 'utf8')).toContain('id="title"');
   }, 180_000);
 
+  it('reports the actual output size when a scale factor is given, next to the composition size', async () => {
+    const result = await renderComposition(dir, { composition: 'title', scale: 0.5 });
+
+    expect(result).toMatchObject({ width: 160, height: 90, compositionWidth: 320, compositionHeight: 180, scale: 0.5 });
+    const probe = await probeMedia(result.outPath);
+    expect(probe.width).toBe(160);
+    expect(probe.height).toBe(90);
+  }, 180_000);
+
   it('names the ids it can render when the one asked for is not there', async () => {
     await expect(renderComposition(dir, { composition: 'nope' })).rejects.toMatchObject({
       code: 'INVALID_ARGS',
       message: expect.stringContaining('title'),
     });
+  });
+});
+
+describe('renderStills', () => {
+  it('renders selected frames and timestamps to images at the scaled output size without rendering the film', async () => {
+    const result = await renderStills(dir, { composition: 'title', frames: [0], times: [0.5, 1.1], format: 'png', scale: 0.5 });
+
+    expect(result).toMatchObject({ composition: 'title', format: 'png', width: 160, height: 90, scale: 0.5 });
+    /* 0 (from frames), 5 and 11 (from times) — one still per distinct frame, sorted. */
+    expect(result.stills.map((still) => still.frame)).toEqual([0, 5, 11]);
+    for (const still of result.stills) {
+      expect(still).toMatchObject({ width: 160, height: 90 });
+      const info = await stat(still.outPath);
+      expect(info.size).toBeGreaterThan(200);
+    }
+    const probe = await probeMedia(result.stills[0]!.outPath);
+    expect(probe.width).toBe(160);
+    expect(probe.height).toBe(90);
+  }, 180_000);
+
+  it('refuses a frame outside the composition and a request with no frames', async () => {
+    await expect(renderStills(dir, { composition: 'title', frames: [999] })).rejects.toThrow(/outside composition/);
+    await expect(renderStills(dir, { composition: 'title' })).rejects.toThrow(/Pass frames/);
   });
 });
 

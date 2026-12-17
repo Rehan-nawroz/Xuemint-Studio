@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   app,
@@ -18,7 +18,14 @@ import { startStudio, type StudioHandle } from '@xuemint/studio';
 import { BrowserController } from './browser/controller.js';
 import { prepareBundledFfmpeg } from './ffmpeg.js';
 import { installMenu } from './menu.js';
-import { studioRoot, studioUiDir } from './paths.js';
+import {
+  carryStudioSettings,
+  readStoredRoot,
+  studioRoot,
+  studioUiDir,
+  workspaceFile,
+  writeStoredRoot,
+} from './paths.js';
 import { initUpdater, checkForUpdatesQuietly, downloadUpdate, installUpdate, updateState } from './updater.js';
 import { clampBounds, readBounds, writeBounds, type Bounds } from './window-state.js';
 
@@ -35,6 +42,7 @@ const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 
 let studio: StudioHandle | null = null;
 let studioOrigin = '';
+let projectsRoot = '';
 let mainWindow: BrowserWindow | null = null;
 let browser: BrowserController | null = null;
 let started = false;
@@ -123,6 +131,57 @@ async function showOpenDialog(event: IpcMainInvokeEvent, options: OpenDialogOpti
 
 function registerIpc(root: string, origin: string): void {
   studioOrigin = origin;
+  projectsRoot = root;
+
+  ipcMain.handle('xuemint:workspace-root', (event) => {
+    assertCaller(event);
+    return { root: projectsRoot };
+  });
+
+  ipcMain.handle('xuemint:workspace-choose', async (event) => {
+    assertCaller(event);
+    const override = process.env.XUEMINT_STUDIO_ROOT?.trim();
+    if (override !== undefined && override !== '') {
+      throw new Error('The projects folder is fixed by the XUEMINT_STUDIO_ROOT environment variable.');
+    }
+    const result = await showOpenDialog(event, {
+      title: 'Choose the projects folder',
+      defaultPath: projectsRoot,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || result.filePaths[0] === undefined) {
+      return { root: projectsRoot, changed: false, restarting: false };
+    }
+    const next = resolve(result.filePaths[0]);
+    if (next === projectsRoot) return { root: projectsRoot, changed: false, restarting: false };
+    const options = {
+      type: 'question' as const,
+      title: 'Change projects folder',
+      message: `Use "${next}" for future projects?`,
+      detail: 'Xuemint Studio will restart to switch. Existing projects stay on disk; the library will open the new folder. Your providers and agent settings come along.',
+      buttons: ['Restart now', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const answer = parent === null ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    if (answer.response !== 0) return { root: projectsRoot, changed: false, restarting: false };
+    try {
+      mkdirSync(next, { recursive: true });
+      carryStudioSettings(projectsRoot, next);
+      writeStoredRoot(workspaceFile(app), next);
+    } catch (error) {
+      throw new Error(`Could not save the projects folder: ${messageOf(error)}`);
+    }
+    projectsRoot = next;
+    /* Give the IPC reply time to reach the window before the restart. */
+    setTimeout(() => {
+      app.relaunch();
+      app.exit(0);
+    }, 350);
+    return { root: next, changed: true, restarting: true };
+  });
 
   ipcMain.handle('xuemint:reveal', async (event, raw: unknown) => {
     assertCaller(event);
@@ -311,13 +370,66 @@ async function createWindow(): Promise<void> {
   if (!win.isDestroyed() && !win.isVisible()) win.show();
 }
 
+/**
+ * First launch without the installer's choice or an env override: ask once where projects go.
+ * Returns null when the person quits, so startup stops cleanly.
+ */
+async function chooseRootOnFirstLaunch(): Promise<string | null> {
+  const fallback = studioRoot(app);
+  const file = workspaceFile(app);
+  const answer = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Xuemint Studio',
+    message: 'Where should Xuemint Studio keep your projects?',
+    detail: `Each new film gets its own folder inside this projects folder, with its media, renders and motion workspace kept together.\n\nDefault: ${fallback}\n\nYou can change this later in Settings.`,
+    buttons: ['Choose folder…', 'Use the default', 'Quit'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (answer.response === 2) return null;
+  let chosen = fallback;
+  if (answer.response === 0) {
+    const picked = await dialog.showOpenDialog({
+      title: 'Choose the projects folder',
+      defaultPath: fallback,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (!picked.canceled && picked.filePaths[0] !== undefined) chosen = resolve(picked.filePaths[0]);
+  }
+  try {
+    mkdirSync(chosen, { recursive: true });
+    writeStoredRoot(file, chosen);
+  } catch (error) {
+    console.error('Could not save the projects folder; using the default for now.', error);
+  }
+  return chosen;
+}
+
 async function start(): Promise<void> {
   if (started) return;
   started = true;
   if (process.platform === 'win32') app.setAppUserModelId('studio.xuemint.app');
   if (app.isPackaged) await prepareBundledFfmpeg(process.resourcesPath);
 
-  const root = studioRoot(app);
+  const envRoot = process.env.XUEMINT_STUDIO_ROOT?.trim();
+  let root: string;
+  if (envRoot !== undefined && envRoot !== '') {
+    root = studioRoot(app);
+  } else {
+    const stored = readStoredRoot(workspaceFile(app));
+    if (stored !== null) {
+      root = studioRoot(app, process.env, stored);
+    } else {
+      const chosen = await chooseRootOnFirstLaunch();
+      if (chosen === null) {
+        app.quit();
+        return;
+      }
+      root = studioRoot(app, process.env, chosen);
+    }
+  }
+  mkdirSync(root, { recursive: true });
   const uiDir = studioUiDir(app);
   const entry = join(uiDir, 'index.html');
   if (!existsSync(entry)) {
