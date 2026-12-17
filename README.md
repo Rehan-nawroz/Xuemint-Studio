@@ -11,7 +11,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 <p align="center">
   <a href="https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/Xuemint-Studio?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
-  <img src="https://img.shields.io/badge/tests-906_passing-brightgreen" alt="Tests: 906 passing" />
+  <img src="https://img.shields.io/badge/tests-1005_passing-brightgreen" alt="Tests: 1005 passing" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9" />
@@ -28,7 +28,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 
 Xuemint Studio is a desktop video editor — timeline, live preview, tracks, effects, filters, captions, and a real renderer that exports finished video — where **every editing action is also a tool an AI agent can call**. The agent doesn't click around a screen. It plans a cut, places clips, grades the picture, drops in a title, and renders, through a clean, revision-checked set of operations it can verify as it goes.
 
-It runs entirely on your machine: your key, your footage, your film.
+It runs entirely on your machine: your key, your footage, your film — in ten languages, including right-to-left Arabic, and in a projects folder you choose.
 
 ## Contents
 
@@ -59,15 +59,16 @@ Xuemint Studio is our answer to that: take something slow, manual, and expensive
 ## What you can do
 
 - **Edit for real.** Multi-track timeline, live preview, clip trimming/splitting/slipping, transitions, fades, keyframed motion, text layers, captions, and a full inspector.
-- **Direct an agent in chat.** The built-in **Xuemint Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed.
-- **Let outside agents drive.** A first-class MCP server (stdio and Streamable HTTP) exposes the same operations to any MCP-capable agent host.
+- **Choose where your films live.** Pick your projects folder during setup, on first launch, or later in **Settings → Projects folder**. Each new film gets its own folder inside it — media, edits, renders, and motion workspace together — so the agent always works in one place and you always know where everything is.
+- **Direct an agent in chat.** The built-in **Xuemint Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed. Skills in the composer's `+` menu add whole production playbooks — most notably **Integration promo** — and the agent can also record voice-overs and generate images through your provider.
+- **Let outside agents drive.** A first-class MCP server (stdio and Streamable HTTP, 33 tools) exposes the same operations to any MCP-capable agent host.
 - **Plan on a canvas.** A node board for notes, shots, image prompts, voice lines, links, and media — with wires, inline editing, and drag-and-drop attachment. Agents can read and write the board too.
 - **Use a creative catalog.** Text looks, stickers, picture effects, film grades, caption styles, and whole-film templates — the same catalog in the panel and in the agent's `preset_apply` tool, so they can never drift.
 - **Bring your own key.** Plug-and-play presets for OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, or any custom OpenAI-compatible/Anthropic endpoint. Keys stay local.
 - **Render and export.** A real FFmpeg pipeline exports finished MP4s (with loudness targets and aspect presets), poster stills, and subtitle sidecars.
-- **Make motion graphics.** Remotion compositions live inside the project; the agent writes the scene, renders it, and the finished clip joins the timeline like any other source.
-- **Extend it.** A permissioned plugin system with a catalog, GitHub installs pinned to a commit, and per-plugin access review.
-- **Work your way.** Dark and light themes, keyboard shortcuts throughout, cloud-drive and stock-media imports, and a CLI that speaks the same operations.
+- **Make motion graphics.** Remotion compositions live inside the project. The agent can research a product site or local software folder, write a storyboard and shot list, build a kinetic-typography scene, stage brand assets, synthesise a frame-synced score, render stills or the film, and inspect the result for blank frames, loudness, and true-peak headroom — then the finished clip joins the timeline like any other source.
+- **Extend it.** A permissioned plugin system with a catalog, GitHub installs pinned to a commit, and per-plugin access review. Local agents can also join a review room over the Agent Client Protocol (ACP).
+- **Work your way.** Dark and light themes, ten languages including right-to-left Arabic, keyboard shortcuts throughout, cloud-drive and stock-media imports, self-updating builds, and a CLI that speaks the same operations.
 
 ## Screenshots
 
@@ -91,9 +92,9 @@ Grades, effects, text looks, stickers, captions, and templates with live preview
 
 ### Your key, your model
 
-Pick a service, paste a key, done — the endpoint and a sensible first model are filled in. Models are fetched live from the provider; the chat sends your chosen provider and model with every turn.
+Pick a service, paste a key, done — the endpoint and a sensible first model are filled in. Providers live in their own section of the redesigned Settings, with a card for each saved provider; models are fetched live from the provider and the chat sends your chosen provider and model with every turn.
 
-![Settings showing the plug-and-play provider presets](assets/screenshots/settings-providers.png)
+![The redesigned Settings showing two saved provider cards](assets/screenshots/settings-providers.png)
 
 ### A home for your films
 
@@ -125,6 +126,7 @@ The key rule: **every change goes through one operation layer**, whether it come
 - **An honest history.** Every applied operation is written to an undo log with its author (`user`, `agent:<name>`, or `chat`) — undo, history, and an audit trail for free.
 - **One definition, three surfaces.** MCP tools, in-app model tools, and CLI commands are generated from the same operation registry, so they cannot drift apart.
 - **A separate canvas revision.** The planning board has its own revision chain, so canvas edits never break the film's.
+- **One folder per film.** A projects root (chosen during setup, on first launch, or in Settings — its own `.xuemint/` holds your providers and keys) holds each film in its own folder: `project.json`, `assets/`, `out/` renders, and `.xuemint/` chats, board, and undo history, plus a `motion/` Remotion workspace when it uses motion graphics — so the library, the agent, and the renderer all work in the same place.
 
 ## The agent's tools
 
@@ -137,10 +139,17 @@ The key rule: **every change goes through one operation layer**, whether it come
 | `preset_apply` | Apply one named creative preset: text looks, stickers, effects, grades, caption styles, templates. |
 | `canvas_read` | Read the planning board. |
 | `canvas_apply` | Write the planning board under its own revision check. |
-| `motion_init` | Start a Remotion motion-graphics workspace in the project, with starter compositions to copy. |
-| `motion_write` | Write one motion-graphics composition: its scene source and its place in the manifest. |
+| `motion_init` | Start a Remotion motion-graphics workspace in the project, with starter compositions to copy (or none). |
+| `motion_write` | Write one motion-graphics composition — its whole scene source, or targeted `edits` — and its place in the manifest. |
 | `motion_list` | List the motion-graphics compositions: ids, sizes, lengths, and whether the source is there. |
-| `motion_render` | Render a composition to MP4, import it as an asset, and put it on the timeline. |
+| `motion_remove` | Drop a composition from the manifest, optionally deleting its scene file. |
+| `motion_stage` | Copy a project asset or an allowed file into the motion workspace's `public/` for `staticFile()`. |
+| `motion_still` | Render selected frames or timestamps to PNG/JPEG without rendering the whole composition. |
+| `motion_score` | Synthesise a frame-synced stereo score and cues to a WAV asset under `motion/public/audio/`. |
+| `motion_render` | Render a composition to MP4 — reporting the true output size when scaled — and import it as an asset and/or place it on the timeline. |
+| `film_inspect` | Inspect a rendered film: decode, blank or frozen frames, loudness, true peak, and a contact sheet. |
+
+Under those, the regular editing operations (`clip.add`, `clip.trim`, `clip.update`, `track.add`, …) are generated as individual tools from the same registry, along with any enabled plugin actions — **33 tools** on the default MCP surface. In the app's chat, the agent additionally gets `web_read` and `directory_inspect` to research a product site or local folder for a promo, and `voice_over` / `image_generate` to make spoken audio or picture assets through your provider.
 
 Tools are annotated honestly (`readOnlyHint`, `destructiveHint`), and destructive operations can require your approval before they run.
 
@@ -164,7 +173,7 @@ The MCP server speaks the same operations as the app. Two transports:
 
 - **Streamable HTTP** — bound to loopback with a bearer token (`xuemint-mcp-http`), and the Studio itself mounts the same MCP handler so a running studio is already connectable.
 
-Pass a project directory and a base revision with each call; the server is stateless by design. From there, an outside agent can plan on the canvas, cut the film, grade it, and render — no mouse required.
+Pass a project directory and a base revision with each call; the server is stateless by design. From there, an outside agent can plan on the canvas, cut the film, grade it, and render — no mouse required. The motion set is on MCP too: an external client can scaffold a Remotion workspace, write and edit scenes, stage assets and audio, synthesise a score, render stills, render the film, and run `film_inspect` before delivering it — the same loop the **Integration promo** skill drives from inside the app.
 
 ## Bring your own key
 
@@ -180,27 +189,29 @@ Keys are stored locally in a secrets file readable only by your user account, ne
 
 | Layer | Technology |
 | --- | --- |
-| Desktop shell | Electron 44 (hidden frame, theme-synced native controls, sandboxed renderer) |
-| UI | React 19, TypeScript 5.9, Vite 8, Zustand 5 |
+| Desktop shell | Electron 44 (hidden frame, theme-synced native controls, sandboxed renderer, chosen projects folder, auto-updates via electron-updater) |
+| UI | React 19, TypeScript 5.9, Vite 8, Zustand 5, ten locales with RTL support |
 | Schemas & operations | Zod — one typed registry for MCP, chat, and CLI |
-| Agent layer | Provider adapters (OpenAI-compatible + Anthropic), streaming tool loop, MCP SDK 1.32 |
+| Agent layer | Provider adapters (OpenAI-compatible + Anthropic), streaming tool loop, skills, ACP agents, MCP SDK 1.32 |
 | Rendering | FFmpeg (pinned LGPL bundle; `h264_mf` / `libopenh264` on Windows), ASS captions, filtergraph grades & motion |
+| Motion graphics | Remotion 4 (bundler + renderer) with bundled OFL typefaces — Instrument Sans, Instrument Serif, JetBrains Mono |
 | Server | Node HTTP studio on loopback with token auth, range-served media, render queue |
-| Testing | Vitest 3 (unit + jsdom), Playwright (end-to-end + accessibility), real-render tests |
+| Testing | Vitest 3 (unit + jsdom), Playwright (end-to-end + accessibility), real-render and motion-render tests |
 | Tooling | pnpm 9 workspaces, electron-builder, esbuild |
 
 ## Repository layout
 
 ```
 packages/
-  ui/        React editor: timeline, preview, inspector, canvas, chat, settings
-  desktop/   Electron main/preload, window & theme sync, bundled FFmpeg, installer
+  ui/        React editor: timeline, preview, inspector, canvas, chat, settings, i18n
+  desktop/   Electron main/preload, window & theme sync, projects folder, updater, bundled FFmpeg, NSIS installer
   studio/    Local HTTP server: projects, assets, renders, chat, providers, plugins
-  agent/     Provider adapters, agent turn loop, prompts, secrets, settings
+  agent/     Provider adapters, agent turn loop, prompts, skills, secrets, settings, ACP
   mcp/       MCP server (stdio + Streamable HTTP) and the shared tool surface
   core/      Operation layer, project store, undo log, presets, three-way merge
   schema/    Zod schemas for the film, the board, and the wire format
-  render/    FFmpeg filtergraph, encoder selection, captions, stills, contact sheets
+  motion/    Remotion workspace: manifest, scaffold, stills, bridge to the renderer
+  render/    FFmpeg filtergraph, encoder selection, captions, stills, contact sheets, score synthesis, film inspection
   plugins/   Plugin manifests, permissions, catalog, GitHub installs, host
   cli/       `xuemint` command line over the same operations
 assets/      Brand kit and README screenshots
@@ -211,7 +222,11 @@ public/      Preview media and brand identity sources
 
 ### Install the Windows build
 
-Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest). It installs per-user (no administrator prompt), and future releases are offered from inside the app.
+Download the latest installer from [GitHub Releases](https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest). It installs per-user (no administrator prompt); setup lets you change the install location and then asks where your projects should live (defaulting to `Videos\Xuemint`). Future releases are offered from inside the app, and an update never touches your projects folder or the films inside it.
+
+If no projects folder was saved yet, the first launch asks once — **Choose folder…**, **Use the default**, or **Quit**. You can change the choice at any time in **Settings → Projects folder**; the app confirms, carries your providers, keys, and agent settings over to the new root without overwriting anything already there, and restarts. Films already on disk stay where they are; the library opens the new folder. Set `XUEMINT_STUDIO_ROOT` to pin the projects root (the Settings control then explains it is fixed by the environment).
+
+**One folder per film.** Each new film is created inside the projects root as `<root>\<film-name>\` — with `project.json`, `assets\`, `out\` renders, `.xuemint\` (chats, board, and undo history), and its own `motion\` workspace when it uses motion graphics.
 
 Windows may show a SmartScreen warning because the current build is not code-signed yet. Choose **More info → Run anyway** if you trust the download.
 
@@ -248,9 +263,11 @@ The installer and unpacked app land in `packages/desktop/release/`.
 
 The renderer builds an FFmpeg filtergraph from the project document — trims, speed, fades, transitions, grades, motion, text, stickers, and captions — and encodes with the platform's shippable H.264 encoder (`h264_mf` on Windows, `libopenh264` as fallback; `libx264` is a development override only). Exports support aspect presets (a mismatched film is padded, never stretched), integrated-loudness targets (e.g. `-14` LUFS for a streaming master), poster stills, contact sheets, and SRT/ASS sidecars. Renders run in a cancellable queue with progress events.
 
+Motion graphics render through Remotion (`motion_render`, with `motion_still` for selected frames or timestamps). The score synthesiser (`motion_score`) and film inspector (`film_inspect`) live in `@xuemint/render`, so the in-app agent and an external MCP client share the same code for frame-synced music and cues, decode checks, blank/frozen-frame detection, loudness, true-peak headroom, and contact sheets.
+
 ## Quality and testing
 
-The whole suite runs green: **906 tests across 141 files** (unit, component, server, MCP, render, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
+The whole suite runs green: **1005 tests across 145 files** (unit, component, server, MCP, render, motion, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
 
 ```bash
 pnpm typecheck      # types across the workspace
@@ -272,6 +289,8 @@ This demo drives the same edit two ways — an external agent over MCP, then the
 3. Paste the prompt.
 4. Send — and watch the agent edit and render a complete film, live.
 
+Or open the composer's `+` menu, pick **Integration promo**, and hand the agent a website URL (or a local product folder), the software to feature, and your direction — it researches the brand, writes a storyboard and shot list, stages what it needs, scores the film, renders it, and inspects it before delivery.
+
 Runs locally · Your key · Your footage · Your film.
 
 ## License
@@ -291,6 +310,7 @@ For commercial licensing or any permission request, open an issue in this reposi
 
 - [Electron](https://www.electronjs.org/), [React](https://react.dev/), [Vite](https://vite.dev/), [Zustand](https://zustand.docs.pmnd.rs/), [Zod](https://zod.dev/), [Vitest](https://vitest.dev/), [Playwright](https://playwright.dev/) — the foundations.
 - [FFmpeg](https://ffmpeg.org/) — the render engine (LGPL bundle, licenses shipped beside the binaries).
+- [Remotion](https://www.remotion.dev/) — programmatic video for motion graphics; Instrument Sans, Instrument Serif, and JetBrains Mono ship under the SIL Open Font License.
 - [Lucide](https://lucide.dev/) — royalty-free icons (ISC license), alongside our custom set.
 - [Model Context Protocol](https://modelcontextprotocol.io/) — the open tool surface external agents connect through.
 
