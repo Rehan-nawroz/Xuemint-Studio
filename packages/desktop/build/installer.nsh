@@ -22,9 +22,12 @@
   Var ProjectsRootWrite
   Var ProjectsRootFile
 
+  ; The page and its functions live inside this macro so they are compiled where
+  ; electron-builder inserts the page (inside the installer body), not in the script
+  ; header. The header can be compiled before electron-builder registers the plugin
+  ; directory that holds StdUtils, which ${isUpdated} needs.
   !macro customPageAfterChangeDir
-    Page custom projectsPageCreate projectsPageLeave
-  !macroend
+  Page custom projectsPageCreate projectsPageLeave
 
   Function projectsPageCreate
     ; Updates run the installer unattended and must keep the remembered folder untouched.
@@ -108,6 +111,7 @@
       StrCpy $ProjectsRootWrite "1"
     ${EndIf}
   FunctionEnd
+  !macroend
 
   !macro customInstall
     ${IfNot} ${isUpdated}
