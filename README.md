@@ -1,4 +1,9 @@
 <p align="center">
+  <sub><strong>Read this README in your language:</strong></sub><br/>
+  <strong>English</strong> · <a href="translations/README.zh.md">简体中文</a> · <a href="translations/README.es.md">Español</a> · <a href="translations/README.ru.md">Русский</a> · <a href="translations/README.ar.md">العربية</a> · <a href="translations/README.hi.md">हिन्दी</a> · <a href="translations/README.pt.md">Português</a> · <a href="translations/README.fr.md">Français</a> · <a href="translations/README.de.md">Deutsch</a> · <a href="translations/README.ja.md">日本語</a>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/xuemint-lockup-white-1200.png" />
     <img alt="Xuemint Studio" src="assets/brand/xuemint-lockup-black-1200.png" width="560" />
