@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest an improvement or a new capability for Xuemint Studio.
+title: "[Feature]: "
+labels: ["enhancement", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Describe the problem first — it helps more than a solution alone. If you plan to write code for it, please note that the [Xuemint EULA](https://github.com/Rehan-nawroz/Xuemint-Studio/blob/main/LICENSE) accepts code contributions only under a separate written agreement; open an issue and discuss the change before sending a large patch (see [CONTRIBUTING.md](https://github.com/Rehan-nawroz/Xuemint-Studio/blob/main/CONTRIBUTING.md)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      placeholder: "When I'm cutting a long interview, I want to…"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Describe the behaviour you'd expect, in the editor, chat, MCP tools, or CLI.
+      placeholder: "The agent could expose a tool that…"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds you've tried
+      placeholder: "Today I work around it by…"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Editor / UI
+        - Agent / chat / skills
+        - Provider support
+        - MCP server
+        - Motion graphics (Remotion)
+        - Render / export / captions
+        - Canvas / plugins
+        - Installer / updater / projects folder
+        - CLI
+        - Documentation
+        - Other / not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this has not been requested already.
+          required: true

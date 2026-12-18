@@ -47,6 +47,7 @@ It runs entirely on your machine: your key, your footage, your film — in ten l
 - [Rendering and export](#rendering-and-export)
 - [Quality and testing](#quality-and-testing)
 - [The demo](#the-demo)
+- [Contributing](#contributing)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
 
@@ -295,6 +296,15 @@ Or open the composer's `+` menu, pick **Integration promo**, and hand the agent 
 
 Runs locally · Your key · Your footage · Your film.
 
+## Contributing
+
+Bug reports, feature ideas, and documentation fixes are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md). Xuemint Studio is source-available under the EULA, not open source, and code contributions are accepted only under a separate written agreement with the licensor, so please open an issue before sending a large patch.
+
+- [Code of Conduct](CODE_OF_CONDUCT.md) — the behaviour we expect in issues, pull requests, and releases.
+- [Security policy](SECURITY.md) — report vulnerabilities privately; never in a public issue.
+- [Issue templates](https://github.com/Rehan-nawroz/Xuemint-Studio/issues/new/choose) — bug reports and feature requests.
+- [Releasing](.github/RELEASING.md) — how pushes to `main` become updates, and how to skip a release.
+
 ## License
 
 Xuemint Studio is **source-available under a proprietary End User License Agreement (EULA)** — see [`LICENSE`](LICENSE). It is **not** open-source software.
@@ -306,7 +316,7 @@ In short:
 - The Xuemint name and logo are not licensed for use on other products.
 - Third-party components (Electron, React, FFmpeg, Lucide, …) remain under their own licenses.
 
-For commercial licensing or any permission request, open an issue in this repository.
+For commercial licensing or any permission request, open an issue in this repository. Security issues should follow [SECURITY.md](SECURITY.md) instead of a public issue.
 
 ## Acknowledgements
 

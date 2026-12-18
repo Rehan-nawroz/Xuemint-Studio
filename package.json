@@ -1,6 +1,16 @@
 {
   "name": "xuemint",
   "private": true,
+  "description": "A desktop video editor with an AI agent at its core — type a sentence, watch the timeline build itself.",
+  "homepage": "https://github.com/Rehan-nawroz/Xuemint-Studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rehan-nawroz/Xuemint-Studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Rehan-nawroz/Xuemint-Studio/issues"
+  },
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "packageManager": "pnpm@9.15.9",
   "engines": { "node": ">=22" },

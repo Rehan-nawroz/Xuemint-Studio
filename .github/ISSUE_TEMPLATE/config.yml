@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Rehan-nawroz/Xuemint-Studio/security/advisories/new
+    about: Report vulnerabilities privately. Please do not open a public issue.
+  - name: Contributing guide
+    url: https://github.com/Rehan-nawroz/Xuemint-Studio/blob/main/CONTRIBUTING.md
+    about: License note, development setup, coding conventions, and how releases work.
+  - name: Code of Conduct
+    url: https://github.com/Rehan-nawroz/Xuemint-Studio/blob/main/CODE_OF_CONDUCT.md
+    about: Community expectations and how to report unacceptable behaviour.
+  - name: Latest release and download
+    url: https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest
+    about: Download the Windows installer or check what changed in the newest version.
