@@ -21,8 +21,10 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/editor.png" alt="Xuemint Studio editor: live preview, inspector, and a multi-track timeline" width="100%" />
+  <img src="assets/readme/xuemint-promo.gif" alt="18-second Xuemint Studio promo: type a sentence, the timeline builds itself, live editing, a promo rendered by the agent, stats, and the end card" width="100%" />
 </p>
+
+<p align="center"><sub><strong>18-second promo</strong> — every frame is captured from Xuemint Studio or rendered by Xuemint's own motion pipeline.</sub></p>
 
 ---
 
