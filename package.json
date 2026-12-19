@@ -22,7 +22,8 @@
     "test": "vitest run",
     "test:render": "node scripts/test-render.mjs",
     "test:motion:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:e2e": "pnpm --filter @xuemint/ui test:e2e"
+    "test:e2e": "pnpm --filter @xuemint/ui test:e2e",
+    "stage:mcp": "node scripts/stage-mcp.mjs"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

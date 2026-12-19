@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.xuemint/xuemint",
+  "title": "Xuemint Studio",
+  "description": "AI video editor MCP: cut, grade, caption, Remotion motion graphics, render, inspect.",
+  "version": "0.2.4",
+  "repository": {
+    "url": "https://github.com/Rehan-nawroz/Xuemint-Studio",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "xuemint-mcp",
+      "version": "0.2.4",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
