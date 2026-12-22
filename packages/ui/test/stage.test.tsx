@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createEditorStore } from '../src/store/editor.js';
 import { Stage } from '../src/preview/Stage.js';
 import type { StudioApi } from '../src/api/client.js';
@@ -43,6 +43,23 @@ describe('Stage', () => {
     render(<Stage store={storeWith(projectWithCaption())} />);
     expect(screen.getAllByTestId('stage-video')).toHaveLength(1);
     expect(screen.getByText('Hello')).toBeInTheDocument();
+    expect(screen.queryByTestId('stage-keyed')).not.toBeInTheDocument();
+  });
+
+  it('hides the media element behind a colour-key canvas while the key is set', () => {
+    const key = { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null };
+    const project = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ selective: key })] })],
+    });
+    render(<Stage store={storeWith(project)} />);
+    const video = screen.getByTestId('stage-video');
+    expect(video).toHaveStyle({ visibility: 'hidden' });
+    expect(screen.getByTestId('stage-keyed')).toBeInTheDocument();
+    cleanup();
+    /* A clip without a key still renders its media directly. */
+    render(<Stage store={storeWith()} />);
+    expect(screen.getAllByTestId('stage-video').at(-1)).not.toHaveStyle({ visibility: 'hidden' });
+    expect(screen.queryByTestId('stage-keyed')).not.toBeInTheDocument();
   });
 
   it('keeps every clip mounted across a cut so playback never waits on a cold video', () => {
