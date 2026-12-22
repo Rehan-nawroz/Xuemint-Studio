@@ -62,6 +62,7 @@
 .stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: center center; }
 /* A keyed clip draws its frame on a canvas over the hidden media element. */
 .stage__keyed { position: absolute; inset: 0; display: block; object-fit: fill; }
+.stage__scopes { position: absolute; right: 10px; bottom: 10px; z-index: 6; width: 168px; height: auto; aspect-ratio: 160 / 96; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; background: rgba(8, 10, 12, 0.86); pointer-events: none; }
 .stage__sounds { display: none; }
 .stage__tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
 .stage__bars { position: absolute; inset: 0; pointer-events: none; }
@@ -224,6 +225,24 @@
 .colorkey .inspector__meta { margin: 0; }
 .audiofx__head { margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .audiofx .inspector__meta { margin: 0; }
+.grade { display: grid; gap: 9px; }
+.grade-group { display: grid; gap: 7px; padding: 8px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
+.grade-group__title { color: var(--muted); font-size: 11px; font-weight: 600; }
+.grade-group .inspector__meta { margin: 0; }
+.grade-curve__bad { color: var(--danger); }
+.grade-curve__input[aria-invalid='true'] { border-color: var(--danger); }
+.grade-wheel, .grade-band { display: grid; gap: 4px; }
+.grade-wheel__name, .grade-band__name { color: var(--text-soft); font-size: 10.5px; font-weight: 600; }
+.grade-band__row { gap: 4px; }
+.grade-band .field__label, .grade-band .field__input { font-size: 10px; }
+.grade-band .field__input { height: 24px; padding: 0 4px; }
+.grade-lut .field__input { height: 28px; }
+.grade-lut__add { justify-self: start; min-height: 27px; padding: 0 10px; border: 1px solid var(--accent-line); border-radius: var(--radius); color: var(--accent-ink); font-size: 11px; }
+.grade-lut__list { display: grid; gap: 3px; max-height: 110px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.grade-lut__item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 2px 2px 7px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text-soft); font-size: 11px; }
+.grade-lut__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grade-lut__remove { min-height: 22px; padding: 0 6px; font-size: 10px; }
+.grade-lut__error { color: var(--danger); }
 .keyframes__prop { display: grid; gap: 6px; }
 .keyframes__prop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .keyframes__prop-head h4 { color: var(--muted); font-size: 11px; font-weight: 600; }
