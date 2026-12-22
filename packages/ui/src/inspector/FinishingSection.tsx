@@ -1,4 +1,19 @@
-import { LOOK_IDS, type Clip, type Look, type Selective, type SelectiveRegion, type Track } from '@xuemint/schema';
+import { useEffect, useRef, useState } from 'react';
+import {
+  GRADE_NONE,
+  HSL_BANDS,
+  LOOK_IDS,
+  curveProblem,
+  type Clip,
+  type CurvePoint,
+  type GradePatch,
+  type HslBand,
+  type Look,
+  type Project,
+  type Selective,
+  type SelectiveRegion,
+  type Track,
+} from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
@@ -209,7 +224,401 @@ function ColourKeySection({
   );
 }
 
-export function FinishingSection({ clip, track, store }: { clip: Clip; track: Track; store: StoreApi<EditorState> }) {
+const BAND_KEYS: Record<HslBand, MessageKey> = {
+  red: 'inspector.gradeBandRed',
+  orange: 'inspector.gradeBandOrange',
+  yellow: 'inspector.gradeBandYellow',
+  green: 'inspector.gradeBandGreen',
+  aqua: 'inspector.gradeBandAqua',
+  blue: 'inspector.gradeBandBlue',
+  purple: 'inspector.gradeBandPurple',
+  magenta: 'inspector.gradeBandMagenta',
+};
+
+const CURVE_CHANNELS: { channel: 'master' | 'red' | 'green' | 'blue'; key: MessageKey }[] = [
+  { channel: 'master', key: 'inspector.gradeCurveMaster' },
+  { channel: 'red', key: 'inspector.gradeCurveRed' },
+  { channel: 'green', key: 'inspector.gradeCurveGreen' },
+  { channel: 'blue', key: 'inspector.gradeCurveBlue' },
+];
+
+const WHEELS: { wheel: 'lift' | 'gamma' | 'gain'; key: MessageKey }[] = [
+  { wheel: 'lift', key: 'inspector.gradeWheelLift' },
+  { wheel: 'gamma', key: 'inspector.gradeWheelGamma' },
+  { wheel: 'gain', key: 'inspector.gradeWheelGain' },
+];
+
+const WHEEL_CHANNELS: { channel: 'r' | 'g' | 'b'; label: string }[] = [
+  { channel: 'r', label: 'R' },
+  { channel: 'g', label: 'G' },
+  { channel: 'b', label: 'B' },
+];
+
+function curveText(points: readonly CurvePoint[]): string {
+  return points.map((point) => `${point.x},${point.y}`).join(' ');
+}
+
+/** Read `x,y x,y …` back into curve points; empty is identity, anything malformed is refused. */
+function parseCurveText(text: string): CurvePoint[] | null {
+  const tokens = text.trim().split(/[\s;]+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+  const points: CurvePoint[] = [];
+  for (const token of tokens) {
+    const [xs, ys] = token.split(/[,:]/);
+    if (xs === undefined || ys === undefined || xs === '' || ys === '') return null;
+    const x = Number(xs);
+    const y = Number(ys);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    points.push({ x, y });
+  }
+  return curveProblem(points) === null ? points : null;
+}
+
+/** A curve channel edited as a small table of points; an invalid table shows a hint and is not sent. */
+function CurveField({
+  label,
+  points,
+  disabled,
+  badHint,
+  onCommit,
+}: {
+  label: string;
+  points: readonly CurvePoint[];
+  disabled: boolean;
+  badHint: string;
+  onCommit: (points: CurvePoint[]) => void;
+}) {
+  const text = curveText(points);
+  const [draft, setDraft] = useState(text);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    setDraft(text);
+    setBad(false);
+  }, [text]);
+  function commit(): void {
+    if (disabled) return;
+    const parsed = parseCurveText(draft);
+    if (parsed === null) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    if (curveText(parsed) === text) return;
+    onCommit(parsed);
+  }
+  return (
+    <label className="field grade-curve">
+      <span className="field__label">{label}</span>
+      <input
+        className="field__input grade-curve__input"
+        aria-label={label}
+        aria-invalid={bad}
+        type="text"
+        value={draft}
+        disabled={disabled}
+        placeholder="0,0 0.5,0.5 1,1"
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setBad(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          } else if (event.key === 'Escape') {
+            setDraft(text);
+            setBad(false);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {bad ? <span className="field__hint grade-curve__bad">{badHint}</span> : null}
+    </label>
+  );
+}
+
+/** The full editor: light, levels, curves, wheels, HSL secondaries, split tone, LUT and effects. */
+function AdvancedGradeSection({
+  clip,
+  locked,
+  update,
+  project,
+  dir,
+  store,
+}: {
+  clip: Clip;
+  locked: boolean;
+  update: (args: Record<string, unknown>) => void;
+  project: Project;
+  dir: string;
+  store: StoreApi<EditorState>;
+}) {
+  const t = useT();
+  const grade = clip.grade;
+  const [lutBusy, setLutBusy] = useState(false);
+  const [lutError, setLutError] = useState<string | null>(null);
+  const lutInput = useRef<HTMLInputElement | null>(null);
+  const setGrade = (patch: GradePatch): void => update({ grade: patch });
+
+  async function addLut(file: File): Promise<void> {
+    setLutError(null);
+    setLutBusy(true);
+    try {
+      const response = await fetch(
+        `api/projects/${encodeURIComponent(dir)}/luts?name=${encodeURIComponent(file.name)}`,
+        {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'x-xuemint-studio': '1', 'content-type': 'application/octet-stream' },
+          body: file,
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { lut?: { id: string }; error?: { message?: string } }
+        | null;
+      if (!response.ok || payload?.lut === undefined) {
+        throw new Error(payload?.error?.message ?? t('inspector.gradeLutError'));
+      }
+      await store.getState().reload();
+      setGrade({ lut: { id: payload.lut.id, intensity: grade.lut?.intensity ?? 1 } });
+    } catch (error) {
+      setLutError(error instanceof Error ? error.message : t('inspector.gradeLutError'));
+    } finally {
+      setLutBusy(false);
+    }
+  }
+
+  function removeLut(lutId: string): void {
+    const ops: { op: string; args: Record<string, unknown> }[] = [];
+    if (grade.lut?.id === lutId) ops.push({ op: 'clip.update', args: { clipId: clip.id, grade: { lut: null } } });
+    ops.push({ op: 'lut.remove', args: { lutId } });
+    void store.getState().apply(ops);
+  }
+
+  const levels = grade.levels;
+
+  return (
+    <section className="inspector__section grade" aria-label={t('inspector.grade')} data-testid="grade-editor">
+      <div className="finishing__head">
+        <h3>{t('inspector.grade')}</h3>
+        <button
+          type="button"
+          className="button button--ghost finishing__reset"
+          disabled={locked}
+          onClick={() => update({ grade: GRADE_NONE })}
+        >
+          {t('inspector.gradeReset')}
+        </button>
+      </div>
+      <p className="inspector__meta">{t('inspector.gradeHint')}</p>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeLight')}>
+        <h4 className="grade-group__title">{t('inspector.gradeLight')}</h4>
+        <div className="field-row">
+          <Field label={t('inspector.gradeExposure')} type="number" min={-4} max={4} step={0.1} value={grade.exposure} disabled={locked} onCommit={(exposure) => setGrade({ exposure: Number(exposure) })} />
+          <Field label={t('inspector.gradeHue')} type="number" min={-180} max={180} step={1} value={grade.hue} disabled={locked} onCommit={(hue) => setGrade({ hue: Number(hue) })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeHighlights')} type="number" min={-1} max={1} step={0.05} value={grade.highlights} disabled={locked} onCommit={(highlights) => setGrade({ highlights: Number(highlights) })} />
+          <Field label={t('inspector.gradeShadows')} type="number" min={-1} max={1} step={0.05} value={grade.shadows} disabled={locked} onCommit={(shadows) => setGrade({ shadows: Number(shadows) })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeWhites')} type="number" min={-1} max={1} step={0.05} value={grade.whites} disabled={locked} onCommit={(whites) => setGrade({ whites: Number(whites) })} />
+          <Field label={t('inspector.gradeBlacks')} type="number" min={-1} max={1} step={0.05} value={grade.blacks} disabled={locked} onCommit={(blacks) => setGrade({ blacks: Number(blacks) })} />
+        </div>
+        <Field label={t('inspector.gradeVibrance')} type="number" min={-1} max={1} step={0.05} value={grade.vibrance} disabled={locked} onCommit={(vibrance) => setGrade({ vibrance: Number(vibrance) })} />
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeLevels')}>
+        <h4 className="grade-group__title">{t('inspector.gradeLevels')}</h4>
+        <div className="field-row">
+          <Field label={t('inspector.gradeInBlack')} type="number" min={0} max={Math.max(0, levels.inWhite - 0.01)} step={0.01} value={levels.inBlack} disabled={locked} onCommit={(inBlack) => setGrade({ levels: { inBlack: Number(inBlack) } })} />
+          <Field label={t('inspector.gradeInWhite')} type="number" min={Math.min(1, levels.inBlack + 0.01)} max={1} step={0.01} value={levels.inWhite} disabled={locked} onCommit={(inWhite) => setGrade({ levels: { inWhite: Number(inWhite) } })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeGamma')} type="number" min={0.1} max={10} step={0.05} value={levels.gamma} disabled={locked} onCommit={(gamma) => setGrade({ levels: { gamma: Number(gamma) } })} />
+          <Field label={t('inspector.gradeOutBlack')} type="number" min={0} max={Math.max(0, levels.outWhite - 0.01)} step={0.01} value={levels.outBlack} disabled={locked} onCommit={(outBlack) => setGrade({ levels: { outBlack: Number(outBlack) } })} />
+        </div>
+        <Field label={t('inspector.gradeOutWhite')} type="number" min={Math.min(1, levels.outBlack + 0.01)} max={1} step={0.01} value={levels.outWhite} disabled={locked} onCommit={(outWhite) => setGrade({ levels: { outWhite: Number(outWhite) } })} />
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeCurves')}>
+        <h4 className="grade-group__title">{t('inspector.gradeCurves')}</h4>
+        <p className="inspector__meta">{t('inspector.gradeCurveHint')}</p>
+        {CURVE_CHANNELS.map(({ channel, key }) => (
+          <CurveField
+            key={channel}
+            label={t(key)}
+            points={grade.curves[channel]}
+            disabled={locked}
+            badHint={t('inspector.gradeCurveBad')}
+            onCommit={(points) => setGrade({ curves: { [channel]: points } })}
+          />
+        ))}
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeWheels')}>
+        <h4 className="grade-group__title">{t('inspector.gradeWheels')}</h4>
+        {WHEELS.map(({ wheel, key }) => (
+          <div key={wheel} className="grade-wheel" data-wheel={wheel}>
+            <span className="grade-wheel__name">{t(key)}</span>
+            <div className="field-row">
+              {WHEEL_CHANNELS.map(({ channel, label }) => (
+                <Field
+                  key={channel}
+                  label={`${t(key)} ${label}`}
+                  type="number"
+                  min={-1}
+                  max={1}
+                  step={0.05}
+                  value={grade.wheels[wheel][channel]}
+                  disabled={locked}
+                  onCommit={(value) => setGrade({ wheels: { [wheel]: { [channel]: Number(value) } } })}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeHsl')}>
+        <h4 className="grade-group__title">{t('inspector.gradeHsl')}</h4>
+        {HSL_BANDS.map((band) => (
+          <div key={band} className="grade-band" data-band={band}>
+            <span className="grade-band__name">{t(BAND_KEYS[band])}</span>
+            <div className="field-row grade-band__row">
+              <Field label={`${t(BAND_KEYS[band])} ${t('inspector.gradeHslHue')}`} type="number" min={-1} max={1} step={0.05} value={grade.hsl[band].hue} disabled={locked} onCommit={(hue) => setGrade({ hsl: { [band]: { hue: Number(hue) } } })} />
+              <Field label={`${t(BAND_KEYS[band])} ${t('inspector.gradeHslSaturation')}`} type="number" min={-1} max={1} step={0.05} value={grade.hsl[band].saturation} disabled={locked} onCommit={(saturation) => setGrade({ hsl: { [band]: { saturation: Number(saturation) } } })} />
+              <Field label={`${t(BAND_KEYS[band])} ${t('inspector.gradeHslLuminance')}`} type="number" min={-1} max={1} step={0.05} value={grade.hsl[band].luminance} disabled={locked} onCommit={(luminance) => setGrade({ hsl: { [band]: { luminance: Number(luminance) } } })} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeSplit')}>
+        <h4 className="grade-group__title">{t('inspector.gradeSplit')}</h4>
+        <div className="field-row">
+          <Field label={t('inspector.gradeSplitShadows')} type="color" value={grade.split.shadows} disabled={locked} onCommit={(shadows) => setGrade({ split: { shadows: String(shadows).toLowerCase() } })} />
+          <Field label={t('inspector.gradeSplitHighlights')} type="color" value={grade.split.highlights} disabled={locked} onCommit={(highlights) => setGrade({ split: { highlights: String(highlights).toLowerCase() } })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeSplitAmount')} type="number" min={0} max={1} step={0.05} value={grade.split.amount} disabled={locked} onCommit={(amount) => setGrade({ split: { amount: Number(amount) } })} />
+          <Field label={t('inspector.gradeSplitBalance')} type="number" min={-1} max={1} step={0.05} value={grade.split.balance} disabled={locked} onCommit={(balance) => setGrade({ split: { balance: Number(balance) } })} />
+        </div>
+      </div>
+
+      <div className="grade-group grade-lut" role="group" aria-label={t('inspector.gradeLut')}>
+        <h4 className="grade-group__title">{t('inspector.gradeLut')}</h4>
+        <label className="field">
+          <span className="field__label">{t('inspector.gradeLut')}</span>
+          <select
+            className="field__input"
+            data-testid="grade-lut-select"
+            aria-label={t('inspector.gradeLut')}
+            value={grade.lut?.id ?? ''}
+            disabled={locked}
+            onChange={(event) => {
+              const id = event.target.value;
+              setGrade({ lut: id === '' ? null : { id, intensity: grade.lut?.intensity ?? 1 } });
+            }}
+          >
+            <option value="">{t('inspector.gradeLutNone')}</option>
+            {project.luts.map((lut) => (
+              <option key={lut.id} value={lut.id}>
+                {lut.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field
+          label={t('inspector.gradeLutIntensity')}
+          type="number"
+          min={0}
+          max={1}
+          step={0.05}
+          value={grade.lut?.intensity ?? 1}
+          disabled={locked || grade.lut === null}
+          onCommit={(intensity) => {
+            if (grade.lut !== null) setGrade({ lut: { id: grade.lut.id, intensity: Number(intensity) } });
+          }}
+        />
+        <input
+          ref={lutInput}
+          type="file"
+          accept=".cube"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid="grade-lut-upload"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file !== undefined) void addLut(file);
+          }}
+        />
+        <button
+          type="button"
+          className="button grade-lut__add"
+          disabled={locked || lutBusy || dir === ''}
+          onClick={() => lutInput.current?.click()}
+        >
+          {t('inspector.gradeLutUpload')}
+        </button>
+        {project.luts.length > 0 ? (
+          <ul className="grade-lut__list" aria-label={t('inspector.gradeLutProject')}>
+            {project.luts.map((lut) => (
+              <li key={lut.id} className="grade-lut__item">
+                <span className="grade-lut__name">{lut.name}</span>
+                <button
+                  type="button"
+                  className="button button--ghost grade-lut__remove"
+                  aria-label={`${t('inspector.gradeLutRemove')} ${lut.name}`}
+                  disabled={locked}
+                  onClick={() => removeLut(lut.id)}
+                >
+                  {t('inspector.gradeLutRemove')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {lutError !== null ? <p className="inspector__meta grade-lut__error" role="alert">{lutError}</p> : null}
+        <p className="inspector__meta">{t('inspector.gradeLutHint')}</p>
+      </div>
+
+      <div className="grade-group" role="group" aria-label={t('inspector.gradeEffects')}>
+        <h4 className="grade-group__title">{t('inspector.gradeEffects')}</h4>
+        <div className="field-row">
+          <Field label={t('inspector.gradeVignette')} type="number" min={0} max={1} step={0.05} value={grade.effects.vignette} disabled={locked} onCommit={(vignette) => setGrade({ effects: { vignette: Number(vignette) } })} />
+          <Field label={t('inspector.gradeGrain')} type="number" min={0} max={1} step={0.05} value={grade.effects.grain} disabled={locked} onCommit={(grain) => setGrade({ effects: { grain: Number(grain) } })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeGlow')} type="number" min={0} max={1} step={0.05} value={grade.effects.glow} disabled={locked} onCommit={(glow) => setGrade({ effects: { glow: Number(glow) } })} />
+          <Field label={t('inspector.gradeGlowRadius')} type="number" min={1} max={60} step={1} value={grade.effects.glowRadius} disabled={locked} onCommit={(glowRadius) => setGrade({ effects: { glowRadius: Number(glowRadius) } })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.gradeSharpen')} type="number" min={0} max={1} step={0.05} value={grade.effects.sharpen} disabled={locked} onCommit={(sharpen) => setGrade({ effects: { sharpen: Number(sharpen) } })} />
+          <Field label={t('inspector.gradeBlur')} type="number" min={0} max={1} step={0.05} value={grade.effects.blur} disabled={locked} onCommit={(blur) => setGrade({ effects: { blur: Number(blur) } })} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function FinishingSection({
+  clip,
+  track,
+  store,
+  dir = '',
+  project,
+}: {
+  clip: Clip;
+  track: Track;
+  store: StoreApi<EditorState>;
+  dir?: string;
+  project: Project;
+}) {
   const t = useT();
   if (track.kind !== 'video' || clip.text !== null || clip.assetId === null) return null;
   const locked = track.locked;
@@ -289,6 +698,8 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
           onCommit={(invert) => update({ invert })}
         />
       </section>
+
+      <AdvancedGradeSection clip={clip} locked={locked} update={update} project={project} dir={dir} store={store} />
 
       <ColourKeySection clip={clip} locked={locked} update={update} />
 
