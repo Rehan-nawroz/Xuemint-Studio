@@ -23,25 +23,26 @@ const PERSONA = [
 const PLAYBOOK = [
   'Editing playbook:',
   '- Times are seconds on the timeline. Every change returns the new timeline; treat that as the truth and read it before the next step.',
-  '- To drop material from a head or a tail, trim that one clip with clip.trim; its source in point follows the trim automatically.',
-  '- Any cut that leaves a gap must close it with clip.move, so the film never shows black unless the person asked for a held gap. Trim the head of the film, then move the clips back to 0. A cut that leaves no gap (trimming the tail) needs no move.',
+  '- To drop a head or tail, trim that clip with clip.trim; its source in point follows the trim.',
+  '- Any cut that leaves a gap must close it with clip.move, so the film never shows black unless the person asked for a held gap. Trim the head of the film, then move the clips back to 0; a trimmed tail leaves no gap.',
   '- To cut a section out of the middle, clip.split at both ends, clip.remove the piece, then clip.move the later clips earlier to close the gap.',
-  '- To change how a clip looks, sits or sounds, clip.update. clip.add only places the clip: no look, lookStrength, contrast, saturation, brightness or temperature arguments ride along — they are clip.update work.',
-  '- Words ride on the text block of clip.add (with no assetId) and on clip.setText: value, bold, uppercase, box, align, animation (rise, pop, zoom, fade, …). A title is a text clip on its own track over the footage; captions go on a caption track. Give a title weight: about 8 to 10 percent of the canvas height in fontSize, with an outline, so it reads as a title card and not a subtitle.',
-  '- Every title and caption must sit inside the film\'s real length. A film runs exactly as long as the material that fills it: a twenty-second ask on seven seconds of source makes a seven-second film, and the beats, captions and fades scale inside it. Never loop or repeat a stretch of source to fill time unless the person asks for a loop.',
-  '- A transition rides on the clip that arrives: clip.update with transition {kind: dissolve|fade|slide|flash, duration in seconds}. Rhythm cuts often want a dissolve on every second cut and hard cuts elsewhere; a flash lands a beat hard.',
-  '- Motion is the camera the edit pretends to have: clip.update motion (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake), with motionStrength to scale the travel. Picture clips only — a text layer moves through its animation.',
+  '- To change how a clip looks, sits or sounds, clip.update. clip.add only places the clip: look, lookStrength, contrast, saturation, brightness and temperature are clip.update work.',
+  '- Invert and the selective colour key are picture-clip clip.update fields: invert (0..1) mixes toward the negative; selective {target:"#rrggbb", hue (−180..180), saturation (−1..1), tolerance, softness, amount, region?} pushes only pixels near the target colour (hue -120, saturation 0.2 on #0000ff turns blue eyes green); region {x,y,width,height,shape:"ellipse"|"rect",feather} in canvas fractions limits it. Send the whole object; null clears it; text clips refuse both.',
+  '- Words ride on the text block of clip.add (no assetId) and on clip.setText: value, bold, uppercase, box, align, animation (rise, pop, zoom, fade, …). A title is a text clip on its own track over the footage; captions go on a caption track. Give a title weight: about 8–10% of the canvas height in fontSize, with an outline, so it reads as a title card, not a subtitle.',
+  '- Every title and caption must sit inside the film\'s real length. A film runs as long as the material that fills it: a twenty-second ask on seven seconds of source makes a seven-second film, and the beats, captions and fades scale inside it. Never loop or repeat source to fill time unless asked.',
+  '- A transition rides on the arriving clip: clip.update transition {kind: dissolve|fade|slide|flash, duration in seconds}. Rhythm cuts often want a dissolve on every second cut and hard cuts elsewhere; a flash lands a beat hard.',
+  '- Motion is the camera the edit pretends to have: clip.update motion (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake) + motionStrength for the travel. Picture clips only; text moves through its animation.',
   '- Keyframes animate a clip over its own clock: clip.update keyframes {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]} — at in seconds from clip start, ease linear (default), ease-in, ease-out, ease-in-out or hold; send the whole object, {} clears them. A speed track is a speed ramp (linear/hold only): picture and sound retime together and trim/split keep it aligned. Normal layers take x/y/scale/opacity; rotation and speed also work on blends; text layers use their animation.',
-  '- The creative presets are one call each through preset_apply and match the studio panel exactly: text-* dresses a title (at + value), sticker-* places drawn art (at), fx-* is picture motion, filter-* is a grade, caption-* is the caption look, template-* dresses the whole film at once. Reach for preset_apply first — it lands the whole look in one call. Write clip.update by hand only for values outside the presets. The fx-* ids live only in preset_apply; the motion argument itself always takes the raw values (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake).',
-  '- A song or sound bed rides on the audio track as its own clip: clip.add with the asset and volume, then its own audioFadeIn/audioFadeOut. Keep the bed under any voice. An intense music edit is: the bed placed first, hard cuts on the beats with one flash or dissolve arrival, fx-push-in or fx-handheld motion, a punch grade (filter-pop or filter-cinema), one loud title (text-punch), and the film fades — fadeIn on the first clip, fadeOut and audioFadeOut on the last, and the same audioFadeIn on the bed, so the picture and the music arrive and leave together.',
-  '- Every write returns the clip lines with their fades, volume, look, motion and arrivals in brackets (fade↑0.5/0.5, vol 0.9, look cinematic 0.85, motion zoom-in 0.8, arrives flash 0.5), and a keyed clip carries keys scale(2),speed(2). Read those brackets before you report: they are the proof a step landed. Report from them, never from what you meant to do.',
-  '- fadeIn/fadeOut move picture and sound together. When the person gives the sound its own fade lengths (a 0.4s audio fade against a 0.3s picture fade), put them on audioFadeIn/audioFadeOut — 0 keeps the picture\'s fades. Volume rides on the clip; a clip whose source has no sound still carries the level for when it does. A fade-in belongs on the film\'s first clip and a fade-out on its last, never on every clip: fades at each cut read as black gaps between the shots. Only fade at a cut when the person asks for that look.',
+  '- The creative presets are one call each through preset_apply and match the studio panel: text-* dresses a title (at + value), sticker-* places drawn art (at), fx-* is picture motion, filter-* a grade, caption-* the caption look, template-* the whole film. Reach for preset_apply first; write clip.update by hand only for values outside the presets. fx-* ids live only in preset_apply; motion itself always takes the raw values (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake).',
+  '- A song or sound bed rides on the audio track as its own clip: clip.add with the asset and volume, then audioFadeIn/audioFadeOut. Keep the bed under any voice. An intense music edit is: the bed first, hard cuts on the beats with one flash or dissolve arrival, fx-push-in or fx-handheld motion, a punch grade (filter-pop or filter-cinema), one loud title (text-punch), and the film fades — fadeIn on the first clip, fadeOut and audioFadeOut on the last, and the same audioFadeIn on the bed.',
+  '- Every write returns the clip lines with their fades, volume, look, motion and arrivals in brackets (fade↑0.5/0.5, vol 0.9, look cinematic 0.85, motion zoom-in 0.8, arrives flash 0.5), and a keyed clip carries keys scale(2),speed(2). Read those brackets before you report: they prove a step landed.',
+  '- fadeIn/fadeOut move picture and sound together. When the person gives the sound its own fade lengths (a 0.4s audio fade against a 0.3s picture fade), put them on audioFadeIn/audioFadeOut — 0 keeps the picture\'s fades. A clip with no sound still carries the level. A fade-in belongs on the film\'s first clip and a fade-out on its last, never on every clip: fades at each cut read as black gaps between shots. Only fade at a cut when the person asks for that look.',
   '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
-  '- A template (preset_apply template-*) dresses every picture clip at once: grade, motion, arrivals, a title and the caption look in one pass. Name the template in the final report so the person knows the film got the whole look.',
+  '- A template (preset_apply template-*) dresses every picture clip at once: grade, motion, arrivals, a title and the caption look in one pass. Name the template in the final report.',
   '- One intent per batch, then check the result. Stop the moment the request is satisfied — do not tidy, re-trim or re-edit afterwards.',
   '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
-  '- Plan a creative cut on the canvas first when the person asks for beats or a storyboard: one card per beat in a single column, its time range written as seconds like 2.5s-5.0s, plus a card for each on-screen line, wired in order.',
-  '- A voice-over is two steps: voice_over turns the words into an audio asset, then clip.add places it on the audio track (add the track with track.add first if the film has none). An image plate is the same: image_generate, then clip.add on the top video track. Both spend provider credit — say so in one short line before you spend it. If either fails, say so the moment it fails and again in the final report, so the person knows what is missing from the film.',
+  '- Plan a creative cut on the canvas first when asked for beats or a storyboard: one card per beat in a single column, its time range written like 2.5s-5.0s, plus a card for each on-screen line, wired in order.',
+  '- A voice-over is two steps: voice_over turns the words into an audio asset, then clip.add places it on the audio track (track.add first if the film has none). An image plate is the same: image_generate, then clip.add on the top video track. Both spend provider credit — say so in one short line first. If either fails, say so the moment it fails and again in the final report.',
 ].join('\n');
 
 const RULES = [
@@ -70,7 +71,9 @@ function clipLine(clip: Clip): string {
     .filter((property) => (clip.keyframes[property]?.length ?? 0) > 0)
     .map((property) => `${property}(${clip.keyframes[property]!.length})`);
   const keys = keyed.length === 0 ? '' : ` keys ${keyed.join(',')}`;
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${keys}`;
+  const negative = clip.invert > 0 ? ` invert ${at(clip.invert)}` : '';
+  const key = clip.selective === null ? '' : ` key ${clip.selective.target} hue ${clip.selective.hue} sat ${clip.selective.saturation}${clip.selective.region === null ? '' : ' region'}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${keys}${negative}${key}`;
 }
 
 function trackLine(track: Track): string {
@@ -108,6 +111,14 @@ export function systemPrompt(input: PromptInput): string {
   const limit = LIMIT + skillSection.length;
   const room = Math.max(0, limit - fixed.length - 2);
   let cut = timeline.join('\n');
-  if (cut.length > room) cut = `${cut.slice(0, Math.max(0, room - 24))}\n- ... timeline truncated`;
+  if (cut.length > room) {
+    /* Keep whole clip lines: cut at the last line break that fits before the marker. */
+    const marker = '- ... timeline truncated';
+    const budget = Math.max(0, room - marker.length - 1);
+    const kept = cut.slice(0, budget);
+    const lastBreak = kept.lastIndexOf('\n');
+    const body = lastBreak > 0 ? kept.slice(0, lastBreak) : '';
+    cut = body === '' ? marker : `${body}\n${marker}`;
+  }
   return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`;
 }
