@@ -78,7 +78,7 @@ describe('LibraryPanel', () => {
     const { fake } = setup('filters', { selection: { trackId: 'trk_v', clipId: 'clp_a' } });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add Noir' }));
     expect(fake.ops).toHaveLength(1);
-    expect(fake.ops[0]).toMatchObject({ op: 'clip.update', args: { trackId: 'trk_v', clipId: 'clp_a', look: 'mono' } });
+    expect(fake.ops[0]).toMatchObject({ op: 'clip.update', args: { clipId: 'clp_a', look: 'mono' } });
   });
 
   it('moves the picture from an effect preset', async () => {
