@@ -745,6 +745,8 @@ export const fr: Messages = {
   'export.title': 'Rendu du film',
   'export.preset': 'Préréglage',
   'export.loudness': 'Niveau sonore',
+  'export.truePeak': 'Crête réelle',
+  'export.masterGain': 'Gain maître',
   'export.exportRange': 'Exporter une plage',
   'export.in': 'Début',
   'export.out': 'Fin',

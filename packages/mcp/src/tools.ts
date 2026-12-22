@@ -17,7 +17,18 @@ import {
   type ProjectStore,
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
-import { DEFAULT_REVEAL_INTERVAL, KEYFRAME_PROPERTIES, XuemintError, durationOf, isNeutralBars, newId, type Project } from '@xuemint/schema';
+import {
+  DEFAULT_REVEAL_INTERVAL,
+  KEYFRAME_PROPERTIES,
+  LOUDNESS_RANGE,
+  MASTER_GAIN_RANGE,
+  TRUE_PEAK_RANGE,
+  XuemintError,
+  durationOf,
+  isNeutralBars,
+  newId,
+  type Project,
+} from '@xuemint/schema';
 import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
@@ -364,10 +375,24 @@ const RENDER = z
     loudness: z
       .number()
       .finite()
-      .min(-40)
-      .max(0)
+      .min(LOUDNESS_RANGE.min)
+      .max(LOUDNESS_RANGE.max)
       .optional()
-      .describe('Integrated loudness target in LUFS, for example -14 for a streaming master.'),
+      .describe('Integrated loudness target in LUFS, -70..0. Above -5 is allowed: the master stage limits the peaks and reaches it when the mix is dense enough.'),
+    truePeak: z
+      .number()
+      .finite()
+      .min(TRUE_PEAK_RANGE.min)
+      .max(TRUE_PEAK_RANGE.max)
+      .optional()
+      .describe('True-peak ceiling in dBTP, -9..0. Defaults to -1.5 when loudness or masterGain is set.'),
+    masterGain: z
+      .number()
+      .finite()
+      .min(MASTER_GAIN_RANGE.min)
+      .max(MASTER_GAIN_RANGE.max)
+      .optional()
+      .describe('Master gain trim in dB, -40..24, applied on top of the loudness target before the limiter; positive values are above unity.'),
     range: z
       .object({
         start: z.number().finite().nonnegative(),
@@ -383,7 +408,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section.',
+    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling) and masterGain (dB, above 0 boosts) master the sound.',
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -398,6 +423,8 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           outPath,
           ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
+          ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
+          ...(parsed.masterGain === undefined ? {} : { masterGain: parsed.masterGain }),
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
         });
         return {

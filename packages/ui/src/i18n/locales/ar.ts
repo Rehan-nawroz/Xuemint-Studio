@@ -724,6 +724,8 @@ export const ar: Messages = {
   'export.title': 'معالجة الفيلم',
   'export.preset': 'الإعداد المسبق',
   'export.loudness': 'جهارة الصوت',
+  'export.truePeak': 'الذروة الحقيقية',
+  'export.masterGain': 'كسب الماستر',
   'export.exportRange': 'تصدير نطاق',
   'export.in': 'الدخول',
   'export.out': 'الخروج',

@@ -745,6 +745,8 @@ export const es: Messages = {
   'export.title': 'Renderizar película',
   'export.preset': 'Predefinido',
   'export.loudness': 'Sonoridad',
+  'export.truePeak': 'Pico real',
+  'export.masterGain': 'Ganancia máster',
   'export.exportRange': 'Exportar un rango',
   'export.in': 'Entrada',
   'export.out': 'Salida',

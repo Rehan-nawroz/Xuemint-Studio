@@ -85,6 +85,19 @@ describe('ExportPanel', () => {
     expect(fake.calls).toHaveLength(0);
     expect(screen.getByText(/end after its start/i)).toBeInTheDocument();
   });
+  it('sends loudness, true-peak ceiling and master gain with the render', async () => {
+    const fake = renderExport();
+    fireEvent.change(screen.getByLabelText('Loudness'), { target: { value: '-3.7' } });
+    fireEvent.change(screen.getByLabelText('True peak'), { target: { value: '-1.5' } });
+    fireEvent.change(screen.getByLabelText('Master gain'), { target: { value: '4' } });
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { loudness: -3.7, truePeak: -1.5, masterGain: 4 },
+    });
+  });
+
   it('cancels the running job', async () => {
     const fake = renderExport();
     const user = userEvent.setup();

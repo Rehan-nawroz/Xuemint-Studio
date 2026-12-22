@@ -5,6 +5,7 @@ export * from './font.js';
 export * from './ids.js';
 export * from './keyframes.js';
 export * from './looks.js';
+export * from './mastering.js';
 export * from './project.js';
 export * from './selective.js';
 export * from './skills.js';

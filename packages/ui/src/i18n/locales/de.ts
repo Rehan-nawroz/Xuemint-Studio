@@ -745,6 +745,8 @@ export const de: Messages = {
   'export.title': 'Film rendern',
   'export.preset': 'Voreinstellung',
   'export.loudness': 'Lautheit',
+  'export.truePeak': 'Spitzenpegel',
+  'export.masterGain': 'Master-Verstärkung',
   'export.exportRange': 'Bereich exportieren',
   'export.in': 'In',
   'export.out': 'Out',

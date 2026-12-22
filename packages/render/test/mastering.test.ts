@@ -1,0 +1,162 @@
+﻿import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parseProject, type Project } from '@xuemint/schema';
+import { parseLoudness, planMaster, renderProject, resolveFfmpeg, type FfmpegPaths, type LoudnessReading } from '../src/index.js';
+import { resolveMastering } from '@xuemint/schema';
+
+function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buffer }> {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { encoding: 'buffer', maxBuffer: 32 << 20 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${bin} ${args.join(' ')} failed: ${stderr.toString('utf8')}`));
+      else resolve({ stdout, stderr });
+    });
+  });
+}
+
+async function measure(ffmpeg: string, file: string): Promise<LoudnessReading> {
+  const { stderr } = await run(ffmpeg, [
+    '-hide_banner',
+    '-nostats',
+    '-i',
+    file,
+    '-map',
+    '0:a:0',
+    '-af',
+    'ebur128=peak=true',
+    '-f',
+    'null',
+    '-',
+  ]);
+  return parseLoudness(stderr.toString('utf8'));
+}
+
+function audioProject(withAudio: boolean): Project {
+  return parseProject({
+    schemaVersion: 3,
+    id: 'prj_master01',
+    name: 'Mastering',
+    width: 64,
+    height: 36,
+    fps: 10,
+    background: '#000000',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_v', kind: 'video', path: 'assets/card.mp4', duration: 2, width: 64, height: 36 },
+      ...(withAudio
+        ? [{ id: 'ast_tone', kind: 'audio' as const, path: 'assets/tone.m4a', duration: 2, width: null, height: null }]
+        : []),
+    ],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [{ id: 'clp_v', assetId: 'ast_v', start: 0, duration: 2 }],
+      },
+      ...(withAudio
+        ? [
+            {
+              id: 'trk_a1',
+              kind: 'audio' as const,
+              clips: [{ id: 'clp_tone', assetId: 'ast_tone', start: 0, duration: 2 }],
+            },
+          ]
+        : []),
+    ],
+  });
+}
+
+let paths: FfmpegPaths;
+let dir: string;
+let raw: LoudnessReading;
+
+beforeAll(async () => {
+  paths = await resolveFfmpeg();
+  dir = await mkdtemp(join(tmpdir(), 'xuemint-master-'));
+  await mkdir(join(dir, 'assets'), { recursive: true });
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=10:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'assets', 'card.mp4')]);
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-af', 'volume=24dB,asoftclip=type=hard:threshold=0.08:output=1', '-c:a', 'aac', '-b:a', '192k', join(dir, 'assets', 'tone.m4a')]);
+  const plain = join(dir, 'plain.mp4');
+  await renderProject(audioProject(true), { projectDir: dir, outPath: plain });
+  raw = await measure(paths.ffmpeg, plain);
+}, 120_000);
+
+afterAll(async () => {
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+describe('renderProject mastering', () => {
+  it('measures a quiet raw tone without touching it when no mastering is asked for', () => {
+    expect(raw.lufs).not.toBeNull();
+    expect(raw.lufs!).toBeLessThan(-10);
+    expect(raw.lufs!).toBeGreaterThan(-26);
+    expect(raw.peak).not.toBeNull();
+  });
+
+  it('hits a loudness target above the old -5 LUFS ceiling and keeps the true-peak ceiling', async () => {
+    const out = join(dir, 'loud.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: out, loudness: -3.7, truePeak: -1.5 });
+    const loud = await measure(paths.ffmpeg, out);
+    expect(loud.lufs).not.toBeNull();
+    expect(Math.abs(loud.lufs! - -3.7)).toBeLessThanOrEqual(0.5);
+    expect(loud.peak).not.toBeNull();
+    expect(loud.peak!).toBeLessThanOrEqual(-1.0);
+    expect(loud.peak!).toBeGreaterThanOrEqual(-2.5);
+  }, 60_000);
+
+  it('applies a master gain above unity and still protects the peaks', async () => {
+    const out = join(dir, 'gain.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: out, masterGain: 24 });
+    const gained = await measure(paths.ffmpeg, out);
+    expect(gained.lufs).not.toBeNull();
+    expect(gained.lufs!).toBeGreaterThan(-6.5);
+    expect(gained.lufs!).toBeLessThan(-2.5);
+    expect(gained.lufs! - raw.lufs!).toBeGreaterThan(15);
+    /* The limiter holds the PCM peak at the ceiling; the AAC encode of this heavily clipped tone can still ring up to about 1 dB over it. */
+    expect(gained.peak!).toBeLessThanOrEqual(0);
+  }, 60_000);
+
+  it('trims the final level with masterGain on top of the loudness target', async () => {
+    const out = join(dir, 'trim.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: out, loudness: -14, masterGain: 4 });
+    const trimmed = await measure(paths.ffmpeg, out);
+    expect(Math.abs(trimmed.lufs! - -10)).toBeLessThanOrEqual(0.5);
+  }, 60_000);
+
+  it('settles at the loudest legal level when the loudness target is out of reach under the ceiling', async () => {
+    const plan = await planMaster(resolveMastering({ loudness: 0, truePeak: -9 }), {
+      project: audioProject(true),
+      projectDir: dir,
+      ffmpeg: paths.ffmpeg,
+    });
+    expect(plan).not.toBeNull();
+    expect(plan!.passes).toBeLessThanOrEqual(5);
+    expect(plan!.finalLufs).not.toBeNull();
+    expect(plan!.finalLufs!).toBeLessThan(-8);
+    expect(plan!.finalPeak).not.toBeNull();
+    expect(plan!.finalPeak!).toBeLessThanOrEqual(-7.0);
+  }, 60_000);
+
+  it('refuses out-of-range mastering values before spawning a render', async () => {
+    const bad = join(dir, 'bad.mp4');
+    await expect(
+      renderProject(audioProject(true), { projectDir: dir, outPath: bad, loudness: 1 }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+    await expect(
+      renderProject(audioProject(true), { projectDir: dir, outPath: bad, truePeak: -12 }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+    await expect(
+      renderProject(audioProject(true), { projectDir: dir, outPath: bad, masterGain: 30 }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+  });
+
+  it('renders a silent film with a loudness target without failing', async () => {
+    const out = join(dir, 'silent.mp4');
+    const result = await renderProject(audioProject(false), { projectDir: dir, outPath: out, loudness: -14 });
+    expect(result.frames).toBe(20);
+  }, 60_000);
+});
+

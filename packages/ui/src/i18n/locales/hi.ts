@@ -742,6 +742,8 @@ export const hi: Messages = {
   'export.title': 'फ़िल्म रेंडर करें',
   'export.preset': 'प्रीसेट',
   'export.loudness': 'लाउडनेस',
+  'export.truePeak': 'ट्रू पीक',
+  'export.masterGain': 'मास्टर गेन',
   'export.exportRange': 'रेंज एक्सपोर्ट करें',
   'export.in': 'इन',
   'export.out': 'आउट',

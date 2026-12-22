@@ -263,7 +263,7 @@ describe('the MCP surface', () => {
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1280, height: 720 });
   });
 
-  it('passes a preset and a loudness target to the renderer', async () => {
+  it('passes a preset and mastering controls to the renderer', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
       calls.push(options);
@@ -276,15 +276,23 @@ describe('the MCP surface', () => {
       author: { kind: 'agent', name: 'test' },
     });
     try {
-      const response = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, preset: 'vertical-1080', loudness: -14 } });
+      const response = await stub.client.callTool({
+        name: 'project_render',
+        arguments: { project: dir, preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4 },
+      });
       expect(response.isError).toBeFalsy();
       const ranged = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, range: { start: 1, end: 3 } } });
       expect(ranged.isError).toBeFalsy();
+      const tooHot = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, loudness: 1 } });
+      expect(tooHot.isError).toBeTruthy();
+      const badPeak = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, truePeak: -12 } });
+      expect(badPeak.isError).toBeTruthy();
     } finally {
       await stub.close();
     }
-    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -14 });
+    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4 });
     expect(calls[1]).toMatchObject({ range: { start: 1, end: 3 } });
+    expect(calls).toHaveLength(2);
   });
 
   it('lists the new editing operations', async () => {

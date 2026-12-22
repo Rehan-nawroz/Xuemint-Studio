@@ -437,6 +437,18 @@ describe('run', () => {
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1080, height: 1920 });
   });
 
+  it('passes mastering flags to the renderer and refuses out-of-range values', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const out = join(root, 'mastered.mp4');
+    expect(
+      await run(['render', dir, '-o', out, '--loudness', '-3.5', '--true-peak', '-1.5', '--master-gain', '4', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--true-peak', '-12', '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  }, 60_000);
+
   it('writes a still and subtitle sidecars', async () => {
     await newProject();
     expect(await run(['text', dir, '--text', 'Hi', '--at', '0', '--duration', '2'], makeIo({ out: [], err: [] }))).toBe(0);

@@ -15,6 +15,8 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const t = useT();
   const [preset, setPreset] = useState('720p');
   const [loudness, setLoudness] = useState('');
+  const [truePeak, setTruePeak] = useState('');
+  const [masterGain, setMasterGain] = useState('');
   const [filename, setFilename] = useState('');
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
@@ -41,11 +43,20 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       setRangeError(t('export.rangeError'));
       return;
     }
-    const lufs = loudness.trim() === '' ? undefined : Number(loudness);
+    const numberOrNone = (text: string): number | undefined => {
+      if (text.trim() === '') return undefined;
+      const parsed = Number(text);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+    const lufs = numberOrNone(loudness);
+    const peak = numberOrNone(truePeak);
+    const gain = numberOrNone(masterGain);
     void start({
       preset,
       ...(chosenRange === null ? {} : { range: chosenRange }),
-      ...(lufs === undefined || !Number.isFinite(lufs) ? {} : { loudness: lufs }),
+      ...(lufs === undefined ? {} : { loudness: lufs }),
+      ...(peak === undefined ? {} : { truePeak: peak }),
+      ...(gain === undefined ? {} : { masterGain: gain }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
     });
   }
@@ -88,6 +99,30 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
             placeholder="-14"
             value={loudness}
             onChange={(changed) => setLoudness(changed.target.value)}
+          />
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field">
+          <span className="field__label">{t('export.truePeak')}</span>
+          <input
+            className="field__input"
+            type="number"
+            aria-label={t('export.truePeak')}
+            placeholder="-1.5"
+            value={truePeak}
+            onChange={(changed) => setTruePeak(changed.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field__label">{t('export.masterGain')}</span>
+          <input
+            className="field__input"
+            type="number"
+            aria-label={t('export.masterGain')}
+            placeholder="0"
+            value={masterGain}
+            onChange={(changed) => setMasterGain(changed.target.value)}
           />
         </label>
       </div>

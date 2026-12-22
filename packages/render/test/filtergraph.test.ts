@@ -233,11 +233,49 @@ describe('compile', () => {
     expect(rotated(45)).toContain('c=none');
   });
 
-  it('normalises the final mix only when asked', () => {
-    expect(compile(twoAudioProject, { projectDir: 'C:/p' }).filterComplex).not.toContain('loudnorm');
-    const loud = compile(twoAudioProject, { projectDir: 'C:/p', loudness: -14 });
-    expect(loud.filterComplex).toContain('[aout]loudnorm=I=-14:TP=-1.5:LRA=11[aloud]');
-    expect(loud.maps).toEqual(['-map', '[vout]', '-map', '[aloud]']);
+  it('adds a master stage only when asked', () => {
+    const plain = compile(twoAudioProject, { projectDir: 'C:/p' });
+    expect(plain.filterComplex).not.toContain('alimiter');
+    expect(plain.audioLabel).toBe('[aout]');
+    const loud = compile(twoAudioProject, { projectDir: 'C:/p', master: { gainDb: 8, ceiling: 0.841395 } });
+    expect(loud.filterComplex).toContain(
+      '[aout]volume=8dB,aresample=192000,alimiter=limit=0.841395:attack=0.1:release=1:level=0:latency=1,aresample=48000[amaster]',
+    );
+    expect(loud.maps).toEqual(['-map', '[vout]', '-map', '[amaster]']);
+    expect(loud.audioLabel).toBe('[amaster]');
+    const limited = compile(twoAudioProject, { projectDir: 'C:/p', master: { gainDb: 0, ceiling: 0.5 } });
+    expect(limited.filterComplex).toContain(
+      '[aout]aresample=192000,alimiter=limit=0.5:attack=0.1:release=1:level=0:latency=1,aresample=48000[amaster]',
+    );
+    expect(limited.filterComplex).not.toContain('[aout]volume=');
+  });
+
+  it('builds an audio-only graph with no video input or filter', () => {
+    const measure = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      audioOnly: true,
+      master: { gainDb: 3, ceiling: 0.841395 },
+    });
+    expect(measure.inputs).not.toContain('lavfi');
+    expect(measure.filterComplex).not.toContain('[0:v]');
+    expect(measure.filterComplex).not.toContain('overlay=');
+    expect(measure.filterComplex).not.toContain('[vout]');
+    expect(measure.filterComplex).toContain(
+      '[aout]volume=3dB,aresample=192000,alimiter=limit=0.841395:attack=0.1:release=1:level=0:latency=1,aresample=48000[amaster]',
+    );
+    expect(measure.maps).toEqual(['-map', '[amaster]']);
+    expect(measure.ass).toBeNull();
+    expect(measure.audioLabel).toBe('[amaster]');
+    const raw = compile(twoAudioProject, { projectDir: 'C:/p', audioOnly: true });
+    expect(raw.maps).toEqual(['-map', '[aout]']);
+    expect(raw.audioLabel).toBe('[aout]');
+  });
+
+  it('reports no audio label for a silent project in an audio-only graph', () => {
+    const silent = compile(twoClipProject, { projectDir: 'C:/p', audioOnly: true });
+    expect(silent.audioLabel).toBeNull();
+    expect(silent.maps).toEqual([]);
+    expect(silent.filterComplex).toBe('');
   });
 
   it('never emits an audio map for a silent film', () => {

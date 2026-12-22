@@ -745,6 +745,8 @@ export const ja: Messages = {
   'export.title': 'フィルムをレンダリング',
   'export.preset': 'プリセット',
   'export.loudness': 'ラウドネス',
+  'export.truePeak': 'トゥルーピーク',
+  'export.masterGain': 'マスターゲイン',
   'export.exportRange': '範囲を書き出し',
   'export.in': '開始',
   'export.out': '終了',

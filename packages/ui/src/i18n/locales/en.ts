@@ -743,6 +743,8 @@ export const en = {
   'export.title': 'Render film',
   'export.preset': 'Preset',
   'export.loudness': 'Loudness',
+  'export.truePeak': 'True peak',
+  'export.masterGain': 'Master gain',
   'export.exportRange': 'Export a range',
   'export.in': 'In',
   'export.out': 'Out',

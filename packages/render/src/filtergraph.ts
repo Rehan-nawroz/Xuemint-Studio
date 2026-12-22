@@ -39,6 +39,14 @@ export type CompiledRender = {
   width: number;
   height: number;
   fps: number;
+  /* The audio output label, or null when the film has no sound. */
+  audioLabel: string | null;
+};
+
+/** The mastering stage: a gain in dB before a sample-peak limiter, or no limit when ceiling is null. */
+export type AudioMaster = {
+  gainDb: number;
+  ceiling: number | null;
 };
 
 export type CompileOptions = {
@@ -46,8 +54,10 @@ export type CompileOptions = {
   width?: number;
   height?: number;
   fps?: number;
-  /* Integrated loudness target in LUFS; omitted keeps the mix as it was. */
-  loudness?: number;
+  /* Mastering applied to the final mix after `[aout]`; omitted keeps the mix as it was. */
+  master?: AudioMaster;
+  /* Measurement graphs build only the audio chain and skip every visual filter and input. */
+  audioOnly?: boolean;
   /* Stills map one video frame, so an audio chain would leave unconnected filter outputs. */
   includeAudio?: boolean;
 };
@@ -385,14 +395,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const height = native ? outHeight : project.height;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
 
-  const inputs: string[] = [
-    '-f',
-    'lavfi',
-    '-i',
-    `color=c=0x${project.background.slice(1)}:s=${width}x${height}:r=${num(fps)}:d=${num(duration)}`,
-  ];
+  const audioOnly = opts.audioOnly === true;
+  const inputs: string[] = [];
+  if (!audioOnly) {
+    inputs.push(
+      '-f',
+      'lavfi',
+      '-i',
+      `color=c=0x${project.background.slice(1)}:s=${width}x${height}:r=${num(fps)}:d=${num(duration)}`,
+    );
+  }
   const inputIndex = new Map<string, number>();
-  let nextInput = 1;
+  let nextInput = audioOnly ? 0 : 1;
 
   function ensureInput(assetId: string): number {
     const known = inputIndex.get(assetId);
@@ -619,29 +633,31 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   });
   }
 
-  const under = visual.filter((item) => !item.clip.aboveText);
-  const over = visual.filter((item) => item.clip.aboveText);
-  drawVisuals(under, 0);
+  if (!audioOnly) {
+    const under = visual.filter((item) => !item.clip.aboveText);
+    const over = visual.filter((item) => item.clip.aboveText);
+    drawVisuals(under, 0);
 
-  /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
-  const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
-  if (hasCaptions) {
-    /* libass reads bundled fonts from the project's `fonts` folder, so text can name a family not installed here. */
-    const fontDir = project.fonts.length > 0 ? `:fontsdir='${ffPath(onDisk(join(opts.projectDir, 'fonts')))}'` : '';
-    segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
-    base = '[vsub]';
-  }
-  drawVisuals(over, under.length);
-  const video = base;
-  if (native) {
-    segments.push(`${video}null[vout]`);
-  } else {
-    segments.push(
-      `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
-    );
+    /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
+    const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
+    if (hasCaptions) {
+      /* libass reads bundled fonts from the project's `fonts` folder, so text can name a family not installed here. */
+      const fontDir = project.fonts.length > 0 ? `:fontsdir='${ffPath(onDisk(join(opts.projectDir, 'fonts')))}'` : '';
+      segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
+      base = '[vsub]';
+    }
+    drawVisuals(over, under.length);
+    const video = base;
+    if (native) {
+      segments.push(`${video}null[vout]`);
+    } else {
+      segments.push(
+        `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
+      );
+    }
   }
 
-  const withAudio = opts.includeAudio !== false;
+  const withAudio = audioOnly || opts.includeAudio !== false;
   if (withAudio) audio.forEach((clip, index) => {
     const input = ensureInput(clip.assetId!);
     const cut = cuts.get(clip.id);
@@ -711,18 +727,43 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     segments.push(`${labels}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
     segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
   }
-  const normalise = withAudio && opts.loudness !== undefined && audio.length > 0;
-  if (normalise) segments.push(`[aout]loudnorm=I=${num(opts.loudness!)}:TP=-1.5:LRA=11[aloud]`);
-
-  const audioLabel = normalise ? '[aloud]' : '[aout]';
+  let audioLabel: string | null = withAudio && audio.length > 0 ? '[aout]' : null;
+  const master = opts.master;
+  if (audioLabel !== null && master !== undefined) {
+    const parts: string[] = [];
+    if (master.gainDb !== 0) parts.push(`volume=${num(master.gainDb)}dB`);
+    if (master.ceiling !== null) {
+      /* Limit in a 4x oversampled domain so the ceiling holds inter-sample peaks, then return
+         to 48 kHz. alimiter's 0.1 ms attack and 1 ms release make a fast, clip-like envelope
+         that reaches loud targets instead of pumping the mix down. */
+      parts.push(
+        'aresample=192000',
+        `alimiter=limit=${num(master.ceiling)}:attack=0.1:release=1:level=0:latency=1`,
+        'aresample=48000',
+      );
+    }
+    if (parts.length > 0) {
+      segments.push(`${audioLabel}${parts.join(',')}[amaster]`);
+      audioLabel = '[amaster]';
+    }
+  }
+  const maps =
+    audioLabel === null
+      ? audioOnly
+        ? []
+        : ['-map', '[vout]']
+      : audioOnly
+        ? ['-map', audioLabel]
+        : ['-map', '[vout]', '-map', audioLabel];
   return {
     inputs,
     filterComplex: segments.join(';'),
-    maps: withAudio && audio.length > 0 ? ['-map', '[vout]', '-map', audioLabel] : ['-map', '[vout]'],
-    ass: hasCaptions ? captionsToAss(project, { width, height }) : null,
+    maps,
+    ass: !audioOnly && hasCaptions ? captionsToAss(project, { width, height }) : null,
     duration,
     width: outWidth,
     height: outHeight,
     fps,
+    audioLabel,
   };
 }

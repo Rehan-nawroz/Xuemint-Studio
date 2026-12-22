@@ -745,6 +745,8 @@ export const ru: Messages = {
   'export.title': 'Рендер фильма',
   'export.preset': 'Пресет',
   'export.loudness': 'Громкость',
+  'export.truePeak': 'Истинный пик',
+  'export.masterGain': 'Усиление мастера',
   'export.exportRange': 'Экспорт диапазона',
   'export.in': 'Начало',
   'export.out': 'Конец',

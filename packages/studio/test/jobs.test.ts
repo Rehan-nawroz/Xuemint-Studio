@@ -123,6 +123,22 @@ describe('render jobs', () => {
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { range: { start: 1, end: 0.5 } });
     expect(refused.status).toBe(400);
   });
+  it('refuses out-of-range mastering values before queueing', async () => {
+    await projectWithClip();
+    const hot = await call(studio, 'POST', 'api/projects/trip/renders', { loudness: 1 });
+    expect(hot.status).toBe(400);
+    expect(hot.body.error.message).toContain('Loudness must be between -70 and 0 LUFS');
+    const peak = await call(studio, 'POST', 'api/projects/trip/renders', { truePeak: -12 });
+    expect(peak.status).toBe(400);
+    expect(peak.body.error.message).toContain('True peak must be between -9 and 0');
+    const gain = await call(studio, 'POST', 'api/projects/trip/renders', { masterGain: 30 });
+    expect(gain.status).toBe(400);
+    expect(gain.body.error.message).toContain('Master gain must be between -40 and 24');
+    const text = await call(studio, 'POST', 'api/projects/trip/renders', { truePeak: 'loud' });
+    expect(text.status).toBe(400);
+    expect(text.body.error.message).toContain('True peak must be a number');
+  });
+
   it('cancels a running render and keeps no partial file', async () => {
     await projectWithClip();
     const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '1080p' });

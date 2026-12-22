@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { XuemintError, type FilmRange, type Project } from '@xuemint/schema';
+import { XuemintError, masteringProblem, resolveMastering, type FilmRange, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
-import { compile, type CompiledRender } from './filtergraph.js';
+import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
+import { AUDIO_BITRATE, planMaster } from './master.js';
 import { presetCanvas, type PresetName } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 
@@ -15,8 +16,12 @@ export type RenderOptions = {
   projectDir: string;
   outPath: string;
   preset?: PresetName;
-  /* Integrated loudness target in LUFS. */
+  /* Integrated loudness target in LUFS, -70..0; values above -5 are mastered by our own stage. */
   loudness?: number;
+  /* True-peak ceiling in dBTP, -9..0; defaults to -1.5 when loudness or master gain is set. */
+  truePeak?: number;
+  /* Final trim in dB, -40..+24, applied on top of the loudness target before the limiter. */
+  masterGain?: number;
   ffmpegPath?: string;
   /** A development override; packaged builds choose a platform encoder instead. */
   encoder?: string;
@@ -35,7 +40,7 @@ function num(value: number): string {
 }
 
 function buildArgs(graph: CompiledRender, duration: number, outPath: string, codec: EncoderChoice, start = 0): string[] {
-  const hasAudio = graph.maps.includes('[aout]') || graph.maps.includes('[aloud]');
+  const hasAudio = graph.audioLabel !== null;
   return [
     '-hide_banner',
     '-loglevel',
@@ -58,7 +63,7 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string, cod
     '-pix_fmt',
     'yuv420p',
     ...codec.args,
-    ...(hasAudio ? ['-c:a', 'aac'] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE] : []),
     '-movflags',
     '+faststart',
     /* The work file ends in `.part`, so the muxer has to be named. */
@@ -184,16 +189,32 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       });
     }
   }
+  const masteringInput = { loudness: opts.loudness, truePeak: opts.truePeak, masterGain: opts.masterGain };
+  const problem = masteringProblem(masteringInput);
+  if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, masteringInput);
+  const mastering = resolveMastering(masteringInput);
   const start = range?.start ?? 0;
   const duration = range === undefined ? film.duration : range.end - range.start;
   const frames = range === undefined ? film.frames : Math.max(1, Math.round(duration * project.fps));
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
+  await assertAssetsReadable(project, opts.projectDir);
+  const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
+     already accounts for inter-sample overshoot and the gain for the limiter's effect. */
+  const plan = await planMaster(mastering, {
+    project,
+    projectDir: opts.projectDir,
+    ffmpeg,
+    start,
+    duration,
+    signal: opts.signal,
+  });
+  const master: AudioMaster | undefined = plan === null ? undefined : { gainDb: plan.gainDb, ceiling: plan.ceiling };
   const graph = compile(project, {
     projectDir: opts.projectDir,
-    loudness: opts.loudness,
+    ...(master === undefined ? {} : { master }),
     ...(size === null ? {} : { width: size.width, height: size.height }),
   });
-  await assertAssetsReadable(project, opts.projectDir);
 
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   const captions = graph.ass;
@@ -204,7 +225,6 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
 
   const partPath = `${opts.outPath}.part`;
   try {
-    const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
     const codec = opts.encoder === undefined
       ? await resolveEncoder(ffmpeg)
       : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };

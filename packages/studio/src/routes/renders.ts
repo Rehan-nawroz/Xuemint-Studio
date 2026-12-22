@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
-import { XuemintError, type FilmRange, type JobEvent } from '@xuemint/schema';
+import { XuemintError, masteringProblem, type FilmRange, type JobEvent } from '@xuemint/schema';
 import { PRESETS, exportStill, type PresetName } from '@xuemint/render';
 import type { RenderQueue } from '../jobs.js';
 
@@ -16,13 +16,35 @@ function isPreset(value: unknown): value is PresetName {
 }
 
 export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: string, name: string, input: unknown): string {
-  const body = (input ?? {}) as { preset?: unknown; loudness?: unknown; filename?: unknown; range?: unknown };
+  const body = (input ?? {}) as {
+    preset?: unknown;
+    loudness?: unknown;
+    truePeak?: unknown;
+    masterGain?: unknown;
+    filename?: unknown;
+    range?: unknown;
+  };
   if (body.preset !== undefined && !isPreset(body.preset)) {
     throw new XuemintError('INVALID_ARGS', `Unknown preset "${String(body.preset)}".`, { preset: body.preset });
   }
-  if (body.loudness !== undefined && (typeof body.loudness !== 'number' || !Number.isFinite(body.loudness))) {
-    throw new XuemintError('INVALID_ARGS', 'Loudness must be a number in LUFS.', { loudness: body.loudness });
+  const masteringFields = [
+    ['loudness', 'Loudness must be a number in LUFS.'],
+    ['truePeak', 'True peak must be a number in dBTP.'],
+    ['masterGain', 'Master gain must be a number in dB.'],
+  ] as const;
+  for (const [field, message] of masteringFields) {
+    const value = body[field];
+    if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) {
+      throw new XuemintError('INVALID_ARGS', message, { [field]: value });
+    }
   }
+  const mastering = {
+    ...(body.loudness === undefined ? {} : { loudness: body.loudness as number }),
+    ...(body.truePeak === undefined ? {} : { truePeak: body.truePeak as number }),
+    ...(body.masterGain === undefined ? {} : { masterGain: body.masterGain as number }),
+  };
+  const problem = masteringProblem(mastering);
+  if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, mastering);
   let range: FilmRange | undefined;
   if (body.range !== undefined) {
     const raw = body.range as { start?: unknown; end?: unknown };
@@ -44,7 +66,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     projectDir,
     name: requested === '' ? name : requested,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
-    ...(body.loudness === undefined ? {} : { loudness: body.loudness }),
+    ...mastering,
     ...(range === undefined ? {} : { range }),
   });
   return job.id;

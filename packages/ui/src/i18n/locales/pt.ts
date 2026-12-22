@@ -745,6 +745,8 @@ export const pt: Messages = {
   'export.title': 'Renderizar filme',
   'export.preset': 'Predefinição',
   'export.loudness': 'Loudness',
+  'export.truePeak': 'Pico real',
+  'export.masterGain': 'Ganho mestre',
   'export.exportRange': 'Exportar um trecho',
   'export.in': 'Entrada',
   'export.out': 'Saída',
