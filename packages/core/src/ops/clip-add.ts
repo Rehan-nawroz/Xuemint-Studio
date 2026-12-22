@@ -1,10 +1,12 @@
 import {
+  AudioEqSchema,
   BarsSchema,
   BlendSchema,
   ClipKeyframesSchema,
   ClipSchema,
   ClipTextSchema,
   CropSchema,
+  DuckSchema,
   LookSchema,
   XuemintError,
   MotionSchema,
@@ -15,7 +17,7 @@ import {
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
 import { assertNoOverlap } from './track.js';
 
@@ -31,7 +33,16 @@ export const clipAddArgs = z
     duration: z.number().finite().positive().describe('How long the clip runs, in seconds.'),
     in: z.number().finite().nonnegative().optional().describe('Where in the source media the clip starts, in seconds. Defaults to 0.'),
     speed: z.number().finite().positive().max(100).optional(),
-    volume: z.number().finite().min(0).max(1).optional(),
+    volume: z.number().finite().min(0).max(4).optional().describe('Sound level; 1 is the source level, up to 4 boosts.'),
+    eq: AudioEqSchema.optional().describe(
+      'Three-band tone control on the sound: {low, mid, high in dB -24..24 (0 leaves the band alone), lowHz?, midHz?, highHz? band centres in Hz}. Omit for a flat sound.',
+    ),
+    pitch: z.number().finite().min(-12).max(12).optional().describe('Pitch shift in semitones, -12..12; the clip keeps its length.'),
+    duck: DuckSchema.nullable()
+      .optional()
+      .describe(
+        "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Null or omit for no ducking.",
+      ),
     text: TextBlockArgs.optional(),
     x: z.number().finite().min(0).max(1).optional(),
     y: z.number().finite().min(0).max(1).optional(),
@@ -53,7 +64,7 @@ export const clipAddArgs = z
       .optional()
       .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration in seconds}.'),
     keyframes: ClipKeyframesSchema.optional().describe(
-      "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only).",
+      "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only); volume keys ride the sound level 0..4.",
     ),
     audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
     audioFadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade out. Omit to follow fadeOut.'),
@@ -104,7 +115,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Accepts grade, invert, a selective colour key, frame bars, above-text layering and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Accepts grade, invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -132,6 +143,9 @@ export const clipAdd = defineOp<ClipAddArgs>({
       in: args.in ?? 0,
       speed: args.speed ?? 1,
       volume: args.volume ?? 1,
+      eq: args.eq,
+      pitch: args.pitch,
+      duck: args.duck ?? null,
       text: args.text ? buildText(args.text) : null,
       x: args.x,
       y: args.y,
@@ -167,6 +181,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       });
     }
     assertClipFitsTrack(project, track, parsed.data);
+    assertDuck(project, track, parsed.data);
     assertNoOverlap(track, parsed.data);
     assertFades(parsed.data);
 
