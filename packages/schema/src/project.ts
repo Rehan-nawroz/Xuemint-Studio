@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { XuemintError } from './errors.js';
+import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { LookSchema } from './looks.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
@@ -169,8 +170,67 @@ export const ClipSchema = z
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
+    /** Per-property keyframe tracks over the clip's own timeline; empty uses the base fields. */
+    keyframes: ClipKeyframesSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((clip, ctx) => {
+    for (const property of KEYFRAME_PROPERTIES) {
+      const keys = clip.keyframes[property as KeyframeProperty];
+      if (!keys || keys.length === 0) continue;
+      if (clip.text !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['keyframes', property],
+          message: 'Text layers move through their animation; keyframes are for picture and sound clips.',
+        });
+        continue;
+      }
+      if (
+        clip.blend !== 'normal' &&
+        (property === 'x' || property === 'y' || property === 'opacity' || property === 'scale')
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['keyframes', property],
+          message: `A ${clip.blend} blend layer fills the canvas and has no keyframed ${property}.`,
+        });
+      }
+      const range = KEYFRAME_RANGES[property as KeyframeProperty];
+      let previous = Number.NEGATIVE_INFINITY;
+      keys.forEach((key, index) => {
+        if (index > 0 && key.at <= previous) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['keyframes', property, index, 'at'],
+            message: 'Keyframe times must be strictly ascending.',
+          });
+        }
+        if (key.at > clip.duration + 1e-9) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['keyframes', property, index, 'at'],
+            message: `Keyframe time ${key.at}s is past the clip's end (${clip.duration}s).`,
+          });
+        }
+        if (key.value < range.min || key.value > range.max) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['keyframes', property, index, 'value'],
+            message: `Keyframe value ${key.value} is outside ${range.min}..${range.max} for ${property}.`,
+          });
+        }
+        if (property === 'speed' && key.ease !== 'linear' && key.ease !== 'hold') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['keyframes', property, index, 'ease'],
+            message: 'A speed ramp supports only linear and hold easing.',
+          });
+        }
+        previous = key.at;
+      });
+    }
+  });
 
 /** A track holds clips of one kind; layering follows track order, later tracks on top. */
 export const TrackSchema = z
