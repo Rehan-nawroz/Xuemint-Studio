@@ -1,4 +1,4 @@
-import { XuemintError, sliceKeyframes, speedSourceSpan, type Clip } from '@xuemint/schema';
+import { XuemintError, sliceKeyframes, speedSourceSpan, touchingAfter, touchingBefore, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -7,24 +7,6 @@ const EPSILON = 1e-4;
 
 function ordered(clips: Clip[]): Clip[] {
   return [...clips].sort((a, b) => a.start - b.start);
-}
-
-function touching(left: Clip, right: Clip): boolean {
-  return Math.abs(left.start + left.duration - right.start) <= EPSILON;
-}
-
-function assertNoCollisions(clips: Clip[]): void {
-  const sorted = ordered(clips);
-  for (let index = 1; index < sorted.length; index += 1) {
-    const previous = sorted[index - 1]!;
-    const current = sorted[index]!;
-    if (previous.start + previous.duration > current.start + EPSILON) {
-      throw new XuemintError('INVALID_ARGS', `Clip ${current.id} would overlap clip ${previous.id}.`, {
-        clipId: current.id,
-        otherId: previous.id,
-      });
-    }
-  }
 }
 
 export const clipSlipArgs = z
@@ -87,9 +69,9 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
     const sorted = ordered(track.clips);
-    const index = sorted.findIndex((candidate) => candidate.id === clip.id);
-    const previous = index > 0 ? sorted[index - 1] : undefined;
-    const next = index >= 0 ? sorted[index + 1] : undefined;
+    /* Neighbours are found by the cut points, since clips on one track may overlap. */
+    const previous = touchingBefore(track.clips, clip);
+    const next = touchingAfter(track.clips, clip);
     const delta = args.by;
     const moved: Clip = { ...clip, start: clip.start + delta, transition: delta === 0 ? clip.transition : null };
     if (moved.start < -EPSILON) {
@@ -101,7 +83,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     moved.start = Math.max(0, moved.start);
 
     const replacements = new Map<string, Clip>([[clip.id, moved]]);
-    if (previous !== undefined && touching(previous, clip)) {
+    if (previous !== null) {
       const duration = previous.duration + delta;
       if (duration <= EPSILON) {
         throw new XuemintError('INVALID_DURATION', `Slide would leave clip ${previous.id} with no time.`, {
@@ -114,7 +96,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
         clampFades({ ...previous, transition: null, keyframes: sliceKeyframes(previous.keyframes, 0, duration) }, duration),
       );
     }
-    if (next !== undefined && touching(clip, next)) {
+    if (next !== null) {
       const start = next.start + delta;
       const duration = next.duration - delta;
       const inPoint = next.in + speedSourceSpan(next.speed, next.keyframes.speed, 0, delta);
@@ -142,7 +124,6 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     }
 
     const clips = sorted.map((candidate) => replacements.get(candidate.id) ?? candidate);
-    assertNoCollisions(clips);
     return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
   },
 });
@@ -164,9 +145,8 @@ export const clipRoll = defineOp<ClipRollArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
     const sorted = ordered(track.clips);
-    const index = sorted.findIndex((candidate) => candidate.id === clip.id);
-    const next = index >= 0 ? sorted[index + 1] : undefined;
-    if (next === undefined || !touching(clip, next)) {
+    const next = touchingAfter(track.clips, clip);
+    if (next === null) {
       throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no touching clip to roll against.`, { clipId: clip.id });
     }
     const leftDuration = clip.duration + args.by;
@@ -197,7 +177,6 @@ export const clipRoll = defineOp<ClipRollArgs>({
     );
     assertFades(right);
     const clips = sorted.map((candidate) => (candidate.id === clip.id ? left : candidate.id === next.id ? right : candidate));
-    assertNoCollisions(clips);
     return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
   },
 });
