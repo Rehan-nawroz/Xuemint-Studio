@@ -6,9 +6,15 @@ import { defineOp } from './registry.js';
 /** The only two fields the overlap rule needs, so trim and move can reuse it. */
 export type ClipSlot = { id?: string; start: number; duration: number };
 
-/** Clips may touch (one ends where the next starts) but may not share time. */
+/**
+ * Clips may touch (one ends where the next starts) but may not share time.
+ * The comparison bends by a picosecond so two clips that meet on a decimal
+ * boundary (5.4 + 0.82 vs 6.22) count as touching, not overlapping: in binary
+ * floating point the sum can land one ulp past the literal.
+ */
+const TOUCH_EPSILON = 1e-9;
 export function overlaps(a: ClipSlot, b: ClipSlot): boolean {
-  return a.start < b.start + b.duration && b.start < a.start + a.duration;
+  return a.start < b.start + b.duration - TOUCH_EPSILON && b.start < a.start + a.duration - TOUCH_EPSILON;
 }
 
 /** Throw `OVERLAP` naming the clip in the way. Pass `candidate.id` to let a clip slide past itself. */
