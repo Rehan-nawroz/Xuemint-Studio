@@ -59,7 +59,31 @@ function selectiveArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, keyframes and the colour key, and booleans for the track itself. */
+/** Frame bars arrive as inline JSON or a JSON file; zeros clear them. */
+function barsArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'bars');
+  const file = value(parsed, 'bars-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --bars or --bars-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read bars file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--bars must be JSON, for example \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\'');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key and frame bars, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -77,9 +101,11 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (keyframes !== undefined) args.keyframes = keyframes;
     const selective = selectiveArg(context);
     if (selective !== undefined) args.selective = selective;
+    const bars = barsArg(context);
+    if (bars !== undefined) args.bars = bars;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective or --selective-file`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars or --bars-file`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
