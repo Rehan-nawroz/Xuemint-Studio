@@ -4,6 +4,13 @@ import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type Keyfram
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { LookSchema } from './looks.js';
 import { SelectiveSchema } from './selective.js';
+import {
+  DEFAULT_REVEAL_INTERVAL,
+  FillSchema,
+  RevealSchema,
+  TextRunSchema,
+  runsProblem,
+} from './text.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
 export const SCHEMA_VERSION = 3 as const;
@@ -50,6 +57,13 @@ const TextStyleBase = z.object({
   x: z.number().finite().min(0).max(1).default(0.5),
   y: z.number().finite().min(0).max(1).default(0.5),
   animation: TextAnimationSchema.default('none'),
+  /** Flat colour or a linear gradient from `color` to `fillColor2` along `fillAngle`. */
+  fill: FillSchema.default('solid'),
+  fillColor2: z.string().regex(COLOR).default('#000000'),
+  fillAngle: z.number().finite().min(0).max(360).default(180),
+  /** Per-word or per-letter entrance timing. */
+  reveal: RevealSchema.default('none'),
+  revealInterval: z.number().finite().min(0.02).max(5).default(DEFAULT_REVEAL_INTERVAL),
 });
 
 /** The optional part of a text block; the edit operation validates it against the same shape. */
@@ -64,6 +78,8 @@ export const ClipTextSchema = TextStyleBase.partial()
     align: ALIGN.default('center'),
     fontSize: FONT_SIZE.default(48),
     color: z.string().regex(COLOR).default('#FFFFFF'),
+    /** Mixed-style spans inside `value`; sorted, non-overlapping, validated with `runsProblem`. */
+    runs: z.array(TextRunSchema).default([]),
   })
   .strict();
 
@@ -186,6 +202,14 @@ export const ClipSchema = z
   .strict()
   .superRefine((clip, ctx) => {
     if (clip.text !== null) {
+      const problem = runsProblem(clip.text.value, clip.text.runs);
+      if (problem !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['text', 'runs'],
+          message: problem,
+        });
+      }
       if (clip.invert !== 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -312,7 +336,19 @@ export const AssetSchema = z
   })
   .strict();
 
-/** The whole film: canvas, tracks, assets, and the revision the next write must build on. */
+/** A font file bundled with the project, stored under `fonts/<id>.<ext>`. */
+export const FontSchema = z
+  .object({
+    id: z.string().min(1),
+    family: FONT_FAMILY,
+    path: z.string().min(1),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+
+export type Font = z.infer<typeof FontSchema>;
+
+/** The whole film: canvas, tracks, assets, fonts, and the revision the next write must build on. */
 export const ProjectSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -324,6 +360,7 @@ export const ProjectSchema = z
     background: z.string().regex(COLOR),
     tracks: z.array(TrackSchema).default([]),
     assets: z.array(AssetSchema).default([]),
+    fonts: z.array(FontSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
@@ -406,6 +443,11 @@ export function resolveTextStyle(
     x: text.x ?? null,
     y: text.y ?? null,
     animation: text.animation ?? 'none',
+    fill: text.fill ?? base.fill,
+    fillColor2: text.fillColor2 ?? base.fillColor2,
+    fillAngle: text.fillAngle ?? base.fillAngle,
+    reveal: text.reveal ?? base.reveal,
+    revealInterval: text.revealInterval ?? base.revealInterval,
   };
 }
 
