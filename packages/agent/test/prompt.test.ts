@@ -154,6 +154,34 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_k 0.00→4.00 in 0.00 invert 0.50 key #0000ff hue -120 sat 0.2 region');
   });
 
+  it('briefs frame bars and shows them on the clip line only when set', () => {
+    const barred = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_b',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              bars: { top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#FFFFFF' },
+            },
+            { id: 'clp_p', assetId: 'ast_a', start: 4, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: barred, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Frame bars');
+    expect(prompt).toContain('bars {top,right,bottom,left,color}');
+    expect(prompt).toContain('clp_b 0.00→4.00 in 0.00 bars 0.12/0.00/0.12/0.00 #ffffff');
+    expect(prompt).toContain('clp_p 4.00→6.00 in 0.00\n');
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
