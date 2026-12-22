@@ -1,4 +1,4 @@
-import { XuemintError, type Clip } from '@xuemint/schema';
+import { XuemintError, sliceKeyframes, speedSourceSpan, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -53,7 +53,7 @@ export const clipSlip = defineOp<ClipSlipArgs>({
         assetId: asset.id,
       });
     }
-    const span = clip.duration * clip.speed;
+    const span = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
     const inPoint = clip.in + args.by;
     const limit = asset.duration - span;
     if (inPoint < -EPSILON || inPoint > limit + EPSILON) {
@@ -109,12 +109,15 @@ export const clipSlide = defineOp<ClipSlideArgs>({
           duration,
         });
       }
-      replacements.set(previous.id, clampFades({ ...previous, transition: null }, duration));
+      replacements.set(
+        previous.id,
+        clampFades({ ...previous, transition: null, keyframes: sliceKeyframes(previous.keyframes, 0, duration) }, duration),
+      );
     }
     if (next !== undefined && touching(clip, next)) {
       const start = next.start + delta;
       const duration = next.duration - delta;
-      const inPoint = next.in + delta * next.speed;
+      const inPoint = next.in + speedSourceSpan(next.speed, next.keyframes.speed, 0, delta);
       if (duration <= EPSILON || inPoint < -EPSILON) {
         throw new XuemintError('INVALID_DURATION', `Slide would leave clip ${next.id} outside its source.`, {
           clipId: next.id,
@@ -122,7 +125,20 @@ export const clipSlide = defineOp<ClipSlideArgs>({
           in: inPoint,
         });
       }
-      replacements.set(next.id, clampFades({ ...next, start, duration, in: Math.max(0, inPoint), transition: null }, duration));
+      replacements.set(
+        next.id,
+        clampFades(
+          {
+            ...next,
+            start,
+            duration,
+            in: Math.max(0, inPoint),
+            transition: null,
+            keyframes: sliceKeyframes(next.keyframes, delta, delta + duration),
+          },
+          duration,
+        ),
+      );
     }
 
     const clips = sorted.map((candidate) => replacements.get(candidate.id) ?? candidate);
@@ -155,7 +171,7 @@ export const clipRoll = defineOp<ClipRollArgs>({
     }
     const leftDuration = clip.duration + args.by;
     const rightDuration = next.duration - args.by;
-    const rightIn = next.in + args.by * next.speed;
+    const rightIn = next.in + speedSourceSpan(next.speed, next.keyframes.speed, 0, args.by);
     if (leftDuration <= EPSILON || rightDuration <= EPSILON || rightIn < -EPSILON) {
       throw new XuemintError('INVALID_DURATION', `Roll would leave the cut at ${clip.start + clip.duration}s with no clip on one side.`, {
         clipId: clip.id,
@@ -164,9 +180,21 @@ export const clipRoll = defineOp<ClipRollArgs>({
         rightDuration,
       });
     }
-    const left = clampFades({ ...clip, duration: leftDuration }, leftDuration);
+    const left = clampFades(
+      { ...clip, duration: leftDuration, keyframes: sliceKeyframes(clip.keyframes, 0, leftDuration) },
+      leftDuration,
+    );
     assertFades(left);
-    const right = clampFades({ ...next, start: clip.start + leftDuration, in: Math.max(0, rightIn), duration: rightDuration }, rightDuration);
+    const right = clampFades(
+      {
+        ...next,
+        start: clip.start + leftDuration,
+        in: Math.max(0, rightIn),
+        duration: rightDuration,
+        keyframes: sliceKeyframes(next.keyframes, args.by, args.by + rightDuration),
+      },
+      rightDuration,
+    );
     assertFades(right);
     const clips = sorted.map((candidate) => (candidate.id === clip.id ? left : candidate.id === next.id ? right : candidate));
     assertNoCollisions(clips);
