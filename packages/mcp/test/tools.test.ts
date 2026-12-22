@@ -251,10 +251,13 @@ describe('the MCP surface', () => {
     try {
       const response = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, preset: 'vertical-1080', loudness: -14 } });
       expect(response.isError).toBeFalsy();
+      const ranged = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, range: { start: 1, end: 3 } } });
+      expect(ranged.isError).toBeFalsy();
     } finally {
       await stub.close();
     }
-    expect(calls.at(-1)).toMatchObject({ preset: 'vertical-1080', loudness: -14 });
+    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -14 });
+    expect(calls[1]).toMatchObject({ range: { start: 1, end: 3 } });
   });
 
   it('lists the new editing operations', async () => {
