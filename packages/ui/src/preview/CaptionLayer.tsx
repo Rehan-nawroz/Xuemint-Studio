@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import {
+  REVEAL_FADE_SECONDS,
+  textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
   textExitFadeSeconds,
@@ -110,6 +112,13 @@ export function CaptionLayer({
         if (fadeIn > 0) fade *= Math.min(1, local / fadeIn);
         if (fadeOut > 0) fade *= Math.min(1, tail / fadeOut);
         const opacity = Math.min(1, Math.max(0, cue.opacity * fade));
+        /* Inline runs and per-token reveal split the line into spans, matching the ASS chunks. */
+        const gradient = style.fill === 'gradient';
+        const chunks = cue.runs.length > 0 || style.reveal !== 'none' ? textChunks(cue.text, cue.runs, style.reveal) : null;
+        const tokenOpacity = (token: number): number =>
+          style.reveal === 'none'
+            ? 1
+            : Math.min(1, Math.max(0, (local - token * style.revealInterval) / REVEAL_FADE_SECONDS));
 
         const progress = entrance > 0 ? Math.min(1, local / entrance) : 1;
         /* The browser's ease-out curve settles like the final film's timed tags. */
@@ -381,7 +390,11 @@ export function CaptionLayer({
                 textUnderlineOffset: '0.12em',
                 letterSpacing: style.letterSpacing * textScale,
                 lineHeight: 1.12,
-                color: style.color,
+                color: gradient ? 'transparent' : style.color,
+                backgroundImage: gradient ? `linear-gradient(${style.fillAngle}deg, ${style.color}, ${style.fillColor2})` : undefined,
+                WebkitBackgroundClip: gradient ? 'text' : undefined,
+                backgroundClip: gradient ? 'text' : undefined,
+                WebkitTextFillColor: gradient ? 'transparent' : undefined,
                 textAlign: cue.align,
                 textTransform: style.uppercase ? 'uppercase' : 'none',
                 whiteSpace: 'pre-wrap',
@@ -403,7 +416,31 @@ export function CaptionLayer({
                 opacity,
               }}
             >
-              {cue.text}
+              {chunks === null
+                ? cue.text
+                : chunks.map((chunk, index) => {
+                    const run = chunk.run;
+                    const token = tokenOpacity(chunk.token);
+                    const runColour = run?.color;
+                    return (
+                      <span
+                        key={`${chunk.start}-${chunk.end}-${index}`}
+                        data-chunk={index}
+                        style={{
+                          fontFamily: run?.fontFamily,
+                          fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
+                          fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
+                          fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
+                          textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
+                          color: runColour,
+                          WebkitTextFillColor: runColour,
+                          opacity: token < 1 ? token : undefined,
+                        }}
+                      >
+                        {chunk.text}
+                      </span>
+                    );
+                  })}
               {editable ? (
                 <span className="stage-captions__frame" aria-hidden="true">
                   <span className="stage-captions__stem" />
