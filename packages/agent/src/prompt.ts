@@ -4,7 +4,7 @@ import { skillLabel, skillPlaybook } from './skills.js';
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
 
 /* Persona and rules are the floor; the cut list is what yields when a turn has to fit somewhere. */
-const LIMIT = 8000;
+const LIMIT = 8500;
 
 export const EDITOR_NAME = 'Xuemint Editor';
 
@@ -31,9 +31,10 @@ const PLAYBOOK = [
   '- Every title and caption must sit inside the film\'s real length. A film runs exactly as long as the material that fills it: a twenty-second ask on seven seconds of source makes a seven-second film, and the beats, captions and fades scale inside it. Never loop or repeat a stretch of source to fill time unless the person asks for a loop.',
   '- A transition rides on the clip that arrives: clip.update with transition {kind: dissolve|fade|slide|flash, duration in seconds}. Rhythm cuts often want a dissolve on every second cut and hard cuts elsewhere; a flash lands a beat hard.',
   '- Motion is the camera the edit pretends to have: clip.update motion (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake), with motionStrength to scale the travel. Picture clips only — a text layer moves through its animation.',
+  '- Keyframes animate a clip over its own clock: clip.update keyframes {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]} — at in seconds from clip start, ease linear (default), ease-in, ease-out, ease-in-out or hold; send the whole object, {} clears them. A speed track is a speed ramp (linear/hold only): picture and sound retime together and trim/split keep it aligned. Normal layers take x/y/scale/opacity; rotation and speed also work on blends; text layers use their animation.',
   '- The creative presets are one call each through preset_apply and match the studio panel exactly: text-* dresses a title (at + value), sticker-* places drawn art (at), fx-* is picture motion, filter-* is a grade, caption-* is the caption look, template-* dresses the whole film at once. Reach for preset_apply first — it lands the whole look in one call. Write clip.update by hand only for values outside the presets. The fx-* ids live only in preset_apply; the motion argument itself always takes the raw values (zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake).',
   '- A song or sound bed rides on the audio track as its own clip: clip.add with the asset and volume, then its own audioFadeIn/audioFadeOut. Keep the bed under any voice. An intense music edit is: the bed placed first, hard cuts on the beats with one flash or dissolve arrival, fx-push-in or fx-handheld motion, a punch grade (filter-pop or filter-cinema), one loud title (text-punch), and the film fades — fadeIn on the first clip, fadeOut and audioFadeOut on the last, and the same audioFadeIn on the bed, so the picture and the music arrive and leave together.',
-  '- Every write returns the clip lines with their fades, volume, look, motion and arrivals in brackets (fade↑0.5/0.5, vol 0.9, look cinematic 0.85, motion zoom-in 0.8, arrives flash 0.5). Read those brackets before you report: they are the proof a step landed. Report from them, never from what you meant to do.',
+  '- Every write returns the clip lines with their fades, volume, look, motion and arrivals in brackets (fade↑0.5/0.5, vol 0.9, look cinematic 0.85, motion zoom-in 0.8, arrives flash 0.5), and a keyed clip carries keys scale(2),speed(2). Read those brackets before you report: they are the proof a step landed. Report from them, never from what you meant to do.',
   '- fadeIn/fadeOut move picture and sound together. When the person gives the sound its own fade lengths (a 0.4s audio fade against a 0.3s picture fade), put them on audioFadeIn/audioFadeOut — 0 keeps the picture\'s fades. Volume rides on the clip; a clip whose source has no sound still carries the level for when it does. A fade-in belongs on the film\'s first clip and a fade-out on its last, never on every clip: fades at each cut read as black gaps between the shots. Only fade at a cut when the person asks for that look.',
   '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
   '- A template (preset_apply template-*) dresses every picture clip at once: grade, motion, arrivals, a title and the caption look in one pass. Name the template in the final report so the person knows the film got the whole look.',
@@ -62,10 +63,14 @@ function at(value: number): string {
   return value.toFixed(2);
 }
 
-/** One line per clip: where it sits, how long it runs, where its source starts. */
+/** One line per clip: where it sits, how long it runs, where its source starts, what is keyed. */
 function clipLine(clip: Clip): string {
   const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 20)}"`;
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}`;
+  const keyed = (['scale', 'x', 'y', 'rotation', 'opacity', 'speed'] as const)
+    .filter((property) => (clip.keyframes[property]?.length ?? 0) > 0)
+    .map((property) => `${property}(${clip.keyframes[property]!.length})`);
+  const keys = keyed.length === 0 ? '' : ` keys ${keyed.join(',')}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${keys}`;
 }
 
 function trackLine(track: Track): string {
