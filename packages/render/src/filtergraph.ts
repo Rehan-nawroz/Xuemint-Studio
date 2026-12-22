@@ -1,5 +1,15 @@
 import { isAbsolute, join } from 'node:path';
-import { isNeutralGrade, XuemintError, resolveGrade, type Asset, type Clip, type Project, type TransitionKind } from '@xuemint/schema';
+import {
+  isNeutralGrade,
+  speedSourceSpan,
+  XuemintError,
+  resolveGrade,
+  type Asset,
+  type Clip,
+  type Keyframe,
+  type Project,
+  type TransitionKind,
+} from '@xuemint/schema';
 
 /** Schema blend names mapped to ffmpeg's blend filter modes. */
 const BLEND_MODE: Record<Exclude<Clip['blend'], 'normal'>, string> = {
@@ -108,6 +118,102 @@ function motionZoom(clip: Clip): string | null {
   const travel = num(0.1 * clip.motionStrength);
   const progress = motionProgress(clip);
   return clip.motion === 'zoom-in' ? `${travel}*${progress}` : `${travel}*(1-${progress})`;
+}
+
+type Keys = readonly Keyframe[];
+
+/** A track with at least one key; empty or missing tracks fall back to the base field. */
+function activeKeys(keys: readonly Keyframe[] | undefined): Keys | null {
+  return keys && keys.length > 0 ? keys : null;
+}
+
+/**
+ * A keyframe track as an ffmpeg expression in film time. `time` is the ffmpeg time variable
+ * the host filter understands ('t' for most filters, 'T' for geq); the clip's own local time
+ * is clamped to [0, duration] so held frames keep the end pose.
+ */
+function curveExpr(keys: Keys, start: number, duration: number, time: string): string {
+  if (keys.length === 1) return num(keys[0]!.value);
+  const local = `min(max(${time}-${num(start)},0),${num(duration)})`;
+  const segment = (index: number): string => {
+    const a = keys[index - 1]!;
+    const b = keys[index]!;
+    const span = b.at - a.at;
+    if (span <= 0 || b.ease === 'hold' || a.value === b.value) return num(a.value);
+    const delta = num(b.value - a.value);
+    const u = `((${local}-${num(a.at)})/${num(span)})`;
+    switch (b.ease) {
+      case 'ease-in':
+        return `${num(a.value)}+${delta}*${u}*${u}`;
+      case 'ease-out':
+        return `${num(b.value)}-${delta}*(1-${u})*(1-${u})`;
+      case 'ease-in-out':
+        return `if(lt(${u},0.5),${num(a.value)}+${delta}*2*${u}*${u},${num(b.value)}-${delta}*2*(1-${u})*(1-${u}))`;
+      default:
+        return `${num(a.value)}+${delta}*${u}`;
+    }
+  };
+  let expr = num(keys[keys.length - 1]!.value);
+  for (let index = keys.length - 1; index >= 1; index -= 1) {
+    expr = `if(lt(${local},${num(keys[index]!.at)}),${segment(index)},${expr})`;
+  }
+  return `if(lt(${local},${num(keys[0]!.at)}),${num(keys[0]!.value)},${expr})`;
+}
+
+/**
+ * Piecewise inverse of the speed ramp: turns a source offset in seconds (`offset`, an ffmpeg
+ * expression using T after a PTS-STARTPTS reset) into local timeline seconds. Ramps are linear
+ * between keys, so each piece is a quadratic inverse; holds are the linear case.
+ */
+function speedPtsExpr(keys: Keys, speed: number, offset: string): string {
+  if (keys.length === 1) return `(${offset})/${num(keys[0]!.value)}`;
+  const first = keys[0]!;
+  const last = keys[keys.length - 1]!;
+  const sAt = keys.map((key) => speedSourceSpan(speed, keys, 0, key.at));
+  const sLast = sAt[sAt.length - 1]!;
+  let expr = `${num(last.at)}+((${offset})-${num(sLast)})/${num(last.value)}`;
+  for (let index = keys.length - 1; index >= 1; index -= 1) {
+    const a = keys[index - 1]!;
+    const b = keys[index]!;
+    const sA = sAt[index - 1]!;
+    const sB = sAt[index]!;
+    const span = b.at - a.at;
+    const d = `((${offset})-${num(sA)})`;
+    let piece: string;
+    if (span <= 0 || b.ease === 'hold' || a.value === b.value) {
+      piece = `${num(a.at)}+${d}/${num(a.value)}`;
+    } else {
+      const m = (b.value - a.value) / span;
+      piece = `${num(a.at)}+(-${num(a.value)}+sqrt(max(0,${num(a.value * a.value)}+${num(2 * m)}*${d})))/${num(m)}`;
+    }
+    expr = `if(lt(${offset},${num(sB)}),${piece},${expr})`;
+  }
+  if (first.at > 0) {
+    expr = `if(lt(${offset},${num(sAt[0]!)}),(${offset})/${num(first.value)},${expr})`;
+  }
+  return expr;
+}
+
+/** Audio chunks with roughly constant speed; each is trimmed, retimed and concatenated. */
+function speedAudioChunks(keys: Keys, speed: number, duration: number): { sFrom: number; sTo: number; rate: number }[] {
+  const STEP = 0.25;
+  const cuts = [0, ...keys.map((key) => key.at).filter((at) => at > 0 && at < duration), duration].sort((a, b) => a - b);
+  const edges = cuts.filter((at, index) => index === 0 || at - cuts[index - 1]! > 1e-9);
+  const chunks: { sFrom: number; sTo: number; rate: number }[] = [];
+  for (let index = 0; index < edges.length - 1; index += 1) {
+    const from = edges[index]!;
+    const to = edges[index + 1]!;
+    const pieces = Math.max(1, Math.ceil((to - from) / STEP));
+    for (let piece = 0; piece < pieces; piece += 1) {
+      const t0 = from + ((to - from) * piece) / pieces;
+      const t1 = from + ((to - from) * (piece + 1)) / pieces;
+      const sFrom = speedSourceSpan(speed, keys, 0, t0);
+      const sTo = speedSourceSpan(speed, keys, 0, t1);
+      const rate = (sTo - sFrom) / (t1 - t0);
+      if (rate > 1e-6) chunks.push({ sFrom, sTo, rate });
+    }
+  }
+  return chunks;
 }
 
 /** The drift a motion adds to the clip's centre, in fractions of the canvas. */
@@ -266,7 +372,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
     const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
     const radians = (clip.rotation * Math.PI) / 180;
-    const span = clip.duration * clip.speed;
+    const keys = clip.keyframes;
+    const scaleKeys = activeKeys(keys.scale);
+    const xKeys = activeKeys(keys.x);
+    const yKeys = activeKeys(keys.y);
+    const rotationKeys = activeKeys(keys.rotation);
+    const opacityKeys = activeKeys(keys.opacity);
+    const speedKeys = activeKeys(keys.speed);
+    const span = speedKeys
+      ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
+      : clip.duration * clip.speed;
     const zoom = motionZoom(clip);
     /* Fit the picture into the clip's box, then crop the box and fit the kept picture again.
        The stage draws the same two fits, so a crop zooms exactly as much as the export does. */
@@ -300,14 +415,26 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ...blendFit,
         crop,
         ...(crop === null ? [] : blendFit),
-        clip.rotation !== 0
+        clip.rotation !== 0 && !rotationKeys
           ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=${identity}`
           : null,
         `trim=start=${num(clip.in)}:duration=${num(span)}`,
-        clip.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`,
+        ...(speedKeys
+          ? ['setpts=PTS-STARTPTS', `setpts='(${speedPtsExpr(speedKeys, clip.speed, 'T')})/TB'`]
+          : [clip.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`]),
         `fps=${num(fps)}`,
         clip.start > 0 ? `tpad=start_duration=${num(clip.start)}:start_mode=add:color=${identity}` : null,
         tail > 0 ? `tpad=stop_duration=${num(tail)}:stop_mode=add:color=${identity}` : null,
+        rotationKeys
+          ? `rotate=angle='(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})*PI/180':ow='rotw(${num(
+              (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180,
+            )})':oh='roth(${num(
+              (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180,
+            )})':c=${identity}`
+          : null,
+        rotationKeys
+          ? `scale=${fullW}:${fullH}:force_original_aspect_ratio=increase,crop=${fullW}:${fullH}`
+          : null,
         'format=gbrp',
         gradeChain(clip),
       ]
@@ -322,6 +449,24 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       base = `[b${index}]`;
       return;
     }
+    const maxRad = rotationKeys
+      ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
+      : 0;
+    let scaleFilter: string | null = null;
+    if (scaleKeys) {
+      /* boxW already folds in the clip's base scale, so the curve is expressed relative to it. */
+      const multiplier = `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})/${num(clip.scale)}`;
+      const full = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
+    } else if (zoom !== null) {
+      scaleFilter = `scale=eval=frame:w='floor(iw*(1+${zoom}))':h='floor(ih*(1+${zoom}))'`;
+    }
+    /* colorchannelmixer takes constants only; a keyframed opacity goes through geq's alpha. */
+    const opacityFilter = opacityKeys
+      ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(opacityKeys, clip.start, clip.duration, 'T')})'`
+      : clip.opacity !== 1
+        ? `colorchannelmixer=aa=${num(clip.opacity)}`
+        : null;
     const chain = [
       'format=rgba',
       clip.flipH ? 'hflip' : null,
@@ -330,19 +475,27 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       crop,
       ...(crop === null ? [] : fit),
       /* `c=none` keeps the corners a rotation uncovers transparent instead of black. */
-      clip.rotation !== 0
+      clip.rotation !== 0 && !rotationKeys
         ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
         : null,
       `trim=start=${num(clip.in)}:duration=${num(span)}`,
       freeze > 0 ? `tpad=stop_mode=clone:stop_duration=${num(freeze)}` : null,
-      clip.speed === 1
-        ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
-        : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
-      zoom !== null
-        ? `scale=eval=frame:w='floor(iw*(1+${zoom}))':h='floor(ih*(1+${zoom}))'`
+      ...(speedKeys
+        ? [
+            'setpts=PTS-STARTPTS',
+            `setpts='(${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB'`,
+          ]
+        : [
+            clip.speed === 1
+              ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
+              : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
+          ]),
+      rotationKeys
+        ? `rotate=angle='(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
         : null,
+      scaleFilter,
       gradeChain(clip),
-      clip.opacity !== 1 ? `colorchannelmixer=aa=${num(clip.opacity)}` : null,
+      opacityFilter,
       clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
       clip.fadeOut > 0
         ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
@@ -356,8 +509,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     segments.push(`[${input}:v]${chain}[ov${index}]`);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     const offset = motionOffset(clip);
-    let xExpr = `main_w*${num(clip.x)}-overlay_w/2`;
-    let yExpr = `main_h*${num(clip.y)}-overlay_h/2`;
+    let xExpr = xKeys
+      ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
+      : `main_w*${num(clip.x)}-overlay_w/2`;
+    let yExpr = yKeys
+      ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
+      : `main_h*${num(clip.y)}-overlay_h/2`;
     if (offset.x !== '0') xExpr += `+${offset.x}`;
     if (offset.y !== '0') yExpr += `+${offset.y}`;
     const slide =
@@ -396,17 +553,54 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const audioFadeOut = clip.audioFadeOut > 0 ? clip.audioFadeOut : clip.fadeOut;
     const fadeIn = Math.max(audioFadeIn, incoming?.duration ?? 0);
     const fadeOut = Math.max(audioFadeOut, outgoing?.duration ?? 0);
- const delay = Math.round(clip.start * 1000);
-    const span = clip.duration * clip.speed;
+    const delay = Math.round(clip.start * 1000);
+    const speedKeys = activeKeys(clip.keyframes.speed);
+    const span = speedKeys
+      ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
+      : clip.duration * clip.speed;
+    const tailChain = [
+      `volume=${num(clip.volume)}`,
+      fadeOut > 0 ? `afade=t=out:st=${num(Math.max(clip.duration - fadeOut, 0))}:d=${num(fadeOut)}` : null,
+      fadeIn > 0 ? `afade=t=in:st=0:d=${num(fadeIn)}` : null,
+      `adelay=${delay}|${delay}`,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(',');
+    if (speedKeys) {
+      /* A ramp has no single tempo: cut the span into pieces, retime each by its average speed
+         and join them end to end. The pieces still come from the original audio input. */
+      const chunks = speedAudioChunks(speedKeys, clip.speed, clip.duration);
+      if (chunks.length > 1) {
+        const outputs = chunks.map((_, ci) => `[sa${index}_${ci}]`).join('');
+        segments.push(`[${input}:a]asplit=${chunks.length}${outputs}`);
+      }
+      chunks.forEach((chunk, ci) => {
+        const tempo = atempoChain(chunk.rate);
+        const sub = [
+          `atrim=start=${num(clip.in + chunk.sFrom)}:end=${num(clip.in + chunk.sTo)}`,
+          'asetpts=PTS-STARTPTS',
+          tempo === '' ? null : tempo,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(',');
+        const source = chunks.length > 1 ? `[sa${index}_${ci}]` : `[${input}:a]`;
+        segments.push(`${source}${sub}[ac${index}_${ci}]`);
+      });
+      if (chunks.length > 1) {
+        const labels = chunks.map((_, ci) => `[ac${index}_${ci}]`).join('');
+        segments.push(`${labels}concat=n=${chunks.length}:v=0:a=1[acat${index}]`);
+        segments.push(`[acat${index}]${tailChain}[a${index}]`);
+      } else {
+        segments.push(`[ac${index}_0]${tailChain}[a${index}]`);
+      }
+      return;
+    }
     const tempo = atempoChain(clip.speed);
     const chain = [
       `atrim=start=${num(clip.in)}:end=${num(clip.in + span)}`,
       'asetpts=PTS-STARTPTS',
       tempo === '' ? null : tempo,
-      `volume=${num(clip.volume)}`,
-      fadeOut > 0 ? `afade=t=out:st=${num(Math.max(clip.duration - fadeOut, 0))}:d=${num(fadeOut)}` : null,
- fadeIn > 0 ? `afade=t=in:st=0:d=${num(fadeIn)}` : null,
-      `adelay=${delay}|${delay}`,
+      tailChain,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
