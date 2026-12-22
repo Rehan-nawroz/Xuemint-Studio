@@ -17,7 +17,7 @@ import {
   type ProjectStore,
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
-import { KEYFRAME_PROPERTIES, XuemintError, durationOf, isNeutralBars, newId, type Project } from '@xuemint/schema';
+import { DEFAULT_REVEAL_INTERVAL, KEYFRAME_PROPERTIES, XuemintError, durationOf, isNeutralBars, newId, type Project } from '@xuemint/schema';
 import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
@@ -82,6 +82,9 @@ export function timelineOf(project: Project): string {
         .join(' · ')}`,
     );
   }
+  if (project.fonts.length > 0) {
+    lines.push(`fonts: ${project.fonts.map((font) => `${font.id} ${font.family}`).join(' · ')}`);
+  }
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
       .filter((flag) => flag !== '')
@@ -107,6 +110,12 @@ export function timelineOf(project: Project): string {
         notes.push(`bars ${clip.bars.top}/${clip.bars.right}/${clip.bars.bottom}/${clip.bars.left} ${clip.bars.color}`);
       }
       if (clip.aboveText) notes.push('above text');
+      if (clip.text !== null) {
+        if (clip.text.runs.length > 0) notes.push(`runs ${clip.text.runs.length}`);
+        if (clip.text.fill === 'gradient') notes.push(`gradient ${clip.text.fillColor2} ${clip.text.fillAngle}`);
+        const reveal = clip.text.reveal ?? 'none';
+        if (reveal !== 'none') notes.push(`reveal ${reveal} ${clip.text.revealInterval ?? DEFAULT_REVEAL_INTERVAL}`);
+      }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
       );
@@ -510,6 +519,32 @@ function presetTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const FONT_IMPORT = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).describe('Path to a .ttf or .otf font file; absolute, or relative to the server working directory.'),
+  })
+  .strict();
+
+function fontImportTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'font_import',
+    title: 'font.import',
+    description:
+      'Bundle a .ttf or .otf font file into the project so titles and captions can use its family even where it is not installed. Returns the font record.',
+    inputSchema: FONT_IMPORT,
+    annotations: { title: 'font.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = FONT_IMPORT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const font = await store.importFont(resolve(deps.cwd ?? process.cwd(), parsed.file), deps.author ?? DEFAULT_AUTHOR);
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { ...changed(project), font } };
+      });
+    },
+  };
+}
+
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
@@ -517,6 +552,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     ...editing,
     applyTool(deps),
     presetTool(deps),
+    fontImportTool(deps),
     readTool(deps),
     undoTool(deps),
     renderTool(deps),
