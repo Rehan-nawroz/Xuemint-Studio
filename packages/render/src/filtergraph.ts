@@ -626,7 +626,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
   const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   if (hasCaptions) {
-    segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vsub]`);
+    /* libass reads bundled fonts from the project's `fonts` folder, so text can name a family not installed here. */
+    const fontDir = project.fonts.length > 0 ? `:fontsdir='${ffPath(onDisk(join(opts.projectDir, 'fonts')))}'` : '';
+    segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
     base = '[vsub]';
   }
   drawVisuals(over, under.length);
