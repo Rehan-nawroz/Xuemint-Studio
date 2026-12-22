@@ -26,6 +26,7 @@ import {
   XuemintError,
   durationOf,
   isNeutralBars,
+  isNeutralEq,
   newId,
   type Project,
 } from '@xuemint/schema';
@@ -120,6 +121,9 @@ export function timelineOf(project: Project): string {
       if (!isNeutralBars(clip.bars)) {
         notes.push(`bars ${clip.bars.top}/${clip.bars.right}/${clip.bars.bottom}/${clip.bars.left} ${clip.bars.color}`);
       }
+      if (!isNeutralEq(clip.eq)) notes.push(`eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`);
+      if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
+      if (clip.duck !== null) notes.push(`duck by ${clip.duck.by} ${clip.duck.amount}dB`);
       if (clip.aboveText) notes.push('above text');
       if (clip.text !== null) {
         if (clip.text.runs.length > 0) notes.push(`runs ${clip.text.runs.length}`);
