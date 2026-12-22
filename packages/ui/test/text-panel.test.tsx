@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Inspector } from '../src/inspector/Inspector.js';
 import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
@@ -21,8 +21,8 @@ function setup(project: Project = projectWithCaption()) {
   } as StudioApi;
   const store = createEditorStore(client);
   store.setState({ status: 'ready', project, selection: { trackId: 'trk_cap', clipId: 'clp_c' } });
-  render(<Inspector store={store} />);
-  return { ops, store };
+  const view = render(<Inspector store={store} dir="trip" />);
+  return { ops, store, container: view.container };
 }
 
 describe('TextPanel', () => {
@@ -126,5 +126,87 @@ describe('TextPanel', () => {
     expect(screen.getByLabelText('Text content')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
     expect(screen.getByText(/track is locked/i)).toBeInTheDocument();
+  });
+
+  it('styles just the selected words as an inline run', () => {
+    const { ops } = setup();
+    const textarea = screen.getByLabelText('Text content') as HTMLTextAreaElement;
+    const bold = screen.getByRole('button', { name: 'Bold selection' });
+    expect(bold).toBeDisabled();
+    textarea.setSelectionRange(0, 5);
+    fireEvent.mouseUp(textarea);
+    expect(bold).not.toBeDisabled();
+    fireEvent.click(bold);
+    expect(ops).toEqual([
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', runs: [{ start: 0, end: 5, bold: true }] } },
+    ]);
+  });
+
+  it('toggles a run off and clears run styling', () => {
+    const project = projectWithCaption();
+    project.tracks[1]!.clips[0]!.text!.runs = [{ start: 0, end: 5, bold: true, color: '#FF0000' }];
+    const { ops } = setup(project);
+    const textarea = screen.getByLabelText('Text content') as HTMLTextAreaElement;
+    textarea.setSelectionRange(0, 5);
+    fireEvent.mouseUp(textarea);
+    expect(screen.getByRole('button', { name: 'Bold selection' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Bold selection' }));
+    expect(ops[0]).toEqual({
+      op: 'clip.setText',
+      args: { clipId: 'clp_c', value: 'Hello', runs: [{ start: 0, end: 5, color: '#FF0000' }] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection style' }));
+    expect(ops[1]).toEqual({ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', runs: [] } });
+  });
+
+  it('switches to a gradient fill and edits its end colour and angle', () => {
+    const gradient = projectWithCaption({ style: { fill: 'gradient', fillColor2: '#00FF00' } });
+    const { ops } = setup(gradient);
+    fireEvent.change(screen.getByLabelText('Gradient angle'), { target: { value: '90' } });
+    fireEvent.blur(screen.getByLabelText('Gradient angle'));
+    expect(ops).toEqual([{ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', fillAngle: 90 } }]);
+    expect(screen.getByLabelText('Gradient end')).toHaveValue('#00ff00');
+    expect(screen.getByRole('button', { name: 'Gradient' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('switches a solid fill to a gradient', () => {
+    const { ops } = setup(projectWithCaption());
+    expect(screen.queryByLabelText('Gradient angle')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Gradient' }));
+    expect(ops).toEqual([{ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', fill: 'gradient' } }]);
+  });
+
+  it('reveals text by word or letter with an interval', () => {
+    const words = projectWithCaption({ style: { reveal: 'words', revealInterval: 0.25 } });
+    const { ops } = setup(words);
+    fireEvent.click(screen.getByRole('tab', { name: 'Animation' }));
+    expect(screen.getByRole('button', { name: 'By word' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText('Reveal interval'), { target: { value: '0.4' } });
+    fireEvent.blur(screen.getByLabelText('Reveal interval'));
+    expect(ops).toEqual([{ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', revealInterval: 0.4 } }]);
+  });
+
+  it('lists, removes and uploads project fonts', async () => {
+    const project = projectWithCaption();
+    project.fonts = [{ id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc' }];
+    const { ops, container } = setup(project);
+    expect(screen.getByRole('option', { name: 'Zmpct' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Zmpct' }));
+    expect(ops).toEqual([{ op: 'font.remove', args: { fontId: 'fnt_a' } }]);
+
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ font: project.fonts[0] }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+      const file = new File(['font-bytes'], 'Zmpct.ttf', { type: 'font/ttf' });
+      fireEvent.change(input, { target: { files: [file] } });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('api/projects/trip/fonts?name=Zmpct.ttf');
+      expect(init.method).toBe('PUT');
+      expect((init.headers as Record<string, string>)['x-xuemint-studio']).toBe('1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
