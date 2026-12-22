@@ -1,5 +1,15 @@
 import { isAbsolute, join } from 'node:path';
 import { isNeutralGrade, XuemintError, resolveGrade, type Asset, type Clip, type Project, type TransitionKind } from '@xuemint/schema';
+
+/** Schema blend names mapped to ffmpeg's blend filter modes. */
+const BLEND_MODE: Record<Exclude<Clip['blend'], 'normal'>, string> = {
+  screen: 'screen',
+  add: 'addition',
+  lighten: 'lighten',
+  multiply: 'multiply',
+  darken: 'darken',
+  difference: 'difference',
+};
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -266,6 +276,52 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       'setsar=1',
     ];
     const crop = cropChain(clip);
+    /* A blend layer is mixed with the whole canvas by ffmpeg's `blend`, which needs both
+       inputs at canvas size and on the same clock. The layer is padded before/after its window
+       with the mode's neutral colour (black for screen/add/lighten/difference, white for
+       multiply/darken), so blending it across the film leaves every other frame untouched.
+       Speed, grade and crop apply; positioning, fades and transitions do not. */
+    if (clip.blend !== 'normal') {
+      const identity = clip.blend === 'multiply' || clip.blend === 'darken' ? 'white' : 'black';
+      const fullW = Math.max(2, Math.trunc(width / 2) * 2);
+      const fullH = Math.max(2, Math.trunc(height / 2) * 2);
+      /* A blend layer covers the whole canvas like a light leak or fire footage, so it is scaled to
+         fill and centre-cropped rather than letterboxed onto black. */
+      const blendFit = [
+        `scale=${fullW}:${fullH}:force_original_aspect_ratio=increase`,
+        `crop=${fullW}:${fullH}`,
+        'setsar=1',
+      ];
+      const tail = Math.max(0, duration - (clip.start + clip.duration));
+      const blendChain = [
+        'format=rgba',
+        clip.flipH ? 'hflip' : null,
+        clip.flipV ? 'vflip' : null,
+        ...blendFit,
+        crop,
+        ...(crop === null ? [] : blendFit),
+        clip.rotation !== 0
+          ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=${identity}`
+          : null,
+        `trim=start=${num(clip.in)}:duration=${num(span)}`,
+        clip.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`,
+        `fps=${num(fps)}`,
+        clip.start > 0 ? `tpad=start_duration=${num(clip.start)}:start_mode=add:color=${identity}` : null,
+        tail > 0 ? `tpad=stop_duration=${num(tail)}:stop_mode=add:color=${identity}` : null,
+        'format=gbrp',
+        gradeChain(clip),
+      ]
+        .filter((part): part is string => part !== null)
+        .join(',');
+      segments.push(`[${input}:v]${blendChain}[ov${index}]`);
+      segments.push(`${base}format=gbrp[bg${index}]`);
+      segments.push(
+        `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[clip.blend]}:all_opacity=${num(clip.opacity)}[bl${index}]`,
+      );
+      segments.push(`[bl${index}]format=yuv420p[b${index}]`);
+      base = `[b${index}]`;
+      return;
+    }
     const chain = [
       'format=rgba',
       clip.flipH ? 'hflip' : null,
