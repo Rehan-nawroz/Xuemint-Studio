@@ -22,6 +22,7 @@ import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
 import { fontCommand } from './commands/font.js';
+import { lutCommand } from './commands/lut.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -71,7 +72,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--above-text|--no-above-text] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -80,6 +81,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'Bundle a font, list bundled fonts, or remove one',
     usage: 'font <dir> add <file.ttf> | font <dir> list | font <dir> rm <fontId>',
     ops: ['font.remove'],
+  },
+  lut: {
+    summary: 'Import a .cube LUT, list imported LUTs, or remove one',
+    usage: 'lut <dir> add <file.cube> | lut <dir> list | lut <dir> rm <lutId>',
+    ops: ['lut.remove'],
   },
   still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>]', ops: [] },
   subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
@@ -194,6 +200,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return assetCommand(context);
     case 'font':
       return fontCommand(context);
+    case 'lut':
+      return lutCommand(context);
     case 'still':
       return stillCommand(context);
     case 'subs':
