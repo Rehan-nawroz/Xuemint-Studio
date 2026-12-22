@@ -1,5 +1,6 @@
 import {
   evaluateKeyframes,
+  isNeutralAdvancedGrade,
   isNeutralGrade,
   resolveGrade,
   resolveTextStyle,
@@ -8,6 +9,7 @@ import {
   type Asset,
   type Clip,
   type ClipText,
+  type Grade,
   type Keyframe,
   type Project,
   type ResolvedTextStyle,
@@ -39,6 +41,10 @@ export type StageLayer = {
   /* The selective colour key and invert, applied on a canvas when `selective` is set. */
   selective: Selective | null;
   invert: number;
+  /* The advanced grade (LUT colour maths plus vignette/grain/glow/sharpen/blur). */
+  grade: Grade;
+  /* True when CSS alone cannot draw the clip: the grade or colour key needs the pixel canvas. */
+  needsCanvas: boolean;
   tint: string | null;
   tintOpacity: number;
   visual: StageVisual;
@@ -184,6 +190,11 @@ function round(value: number): number {
   return Number(value.toFixed(4));
 }
 
+/** True when CSS alone cannot draw the clip: the advanced grade or the colour key needs pixels. */
+export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'>): boolean {
+  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade);
+}
+
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
 function filterFor(clip: Clip): string | null {
   const grade = resolveGrade(clip);
@@ -191,8 +202,8 @@ function filterFor(clip: Clip): string | null {
   if (grade.brightness !== 0) parts.push(`brightness(${round(1 + grade.brightness)})`);
   if (grade.contrast !== 0) parts.push(`contrast(${round(1 + grade.contrast)})`);
   if (grade.saturation !== 0) parts.push(`saturate(${round(1 + grade.saturation)})`);
-  /* With a colour key the stage edits pixels on a canvas, which inverts after the key. */
-  if (clip.selective === null && clip.invert > 0) parts.push(`invert(${round(clip.invert)})`);
+  /* On the canvas path the pixels are edited in order: legacy grade, advanced grade, key, invert. */
+  if (!needsCanvas(clip) && clip.invert > 0) parts.push(`invert(${round(clip.invert)})`);
   return parts.length === 0 ? null : parts.join(' ');
 }
 
@@ -307,6 +318,8 @@ function makeLayer(
     filter: filterFor(clip),
     selective: clip.selective,
     invert: clip.invert,
+    grade: clip.grade,
+    needsCanvas: needsCanvas(clip),
     tint: tint.color,
     tintOpacity: tint.opacity,
     visual: visualFor(clip, width, height),
