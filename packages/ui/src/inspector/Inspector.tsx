@@ -45,7 +45,7 @@ export function Inspector({
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
           <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
-          <FinishingSection clip={selectedClip} track={selectedTrack} store={store} />
+          <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} />
           <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
           <TrackSection track={selectedTrack} store={store} />
         </>
