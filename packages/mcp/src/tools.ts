@@ -25,6 +25,7 @@ import {
   TRUE_PEAK_RANGE,
   XuemintError,
   durationOf,
+  gradeSummary,
   isNeutralBars,
   isNeutralEq,
   newId,
@@ -97,6 +98,9 @@ export function timelineOf(project: Project): string {
   if (project.fonts.length > 0) {
     lines.push(`fonts: ${project.fonts.map((font) => `${font.id} ${font.family}`).join(' · ')}`);
   }
+  if (project.luts.length > 0) {
+    lines.push(`luts: ${project.luts.map((lut) => `${lut.id} ${lut.name}`).join(' · ')}`);
+  }
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
       .filter((flag) => flag !== '')
@@ -125,6 +129,8 @@ export function timelineOf(project: Project): string {
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
       if (clip.duck !== null) notes.push(`duck by ${clip.duck.by} ${clip.duck.amount}dB`);
       if (clip.aboveText) notes.push('above text');
+      const grade = gradeSummary(clip.grade);
+      if (grade !== '') notes.push(`grade ${grade}`);
       if (clip.text !== null) {
         if (clip.text.runs.length > 0) notes.push(`runs ${clip.text.runs.length}`);
         if (clip.text.fill === 'gradient') notes.push(`gradient ${clip.text.fillColor2} ${clip.text.fillAngle}`);
@@ -576,6 +582,37 @@ function fontImportTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const LUT_IMPORT = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).describe('Path to a .cube 3D LUT file; absolute, or relative to the server working directory.'),
+    name: z.string().min(1).max(80).optional().describe('Display name for the LUT; defaults to the file name without its extension.'),
+  })
+  .strict();
+
+function lutImportTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'lut_import',
+    title: 'lut.import',
+    description:
+      'Import a .cube 3D LUT file into the project so picture clips can grade through it (clip_update grade {lut: {id, intensity}}). Returns the LUT record.',
+    inputSchema: LUT_IMPORT,
+    annotations: { title: 'lut.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = LUT_IMPORT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const lut = await store.importLut(
+          resolve(deps.cwd ?? process.cwd(), parsed.file),
+          deps.author ?? DEFAULT_AUTHOR,
+          parsed.name,
+        );
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { ...changed(project), lut } };
+      });
+    },
+  };
+}
+
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
@@ -584,6 +621,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
+    lutImportTool(deps),
     readTool(deps),
     undoTool(deps),
     renderTool(deps),
