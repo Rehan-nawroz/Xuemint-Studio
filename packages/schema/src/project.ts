@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
+import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { LookSchema } from './looks.js';
 import { SelectiveSchema } from './selective.js';
 
@@ -172,6 +173,8 @@ export const ClipSchema = z
     /** Selective colour key: push only pixels near one colour, optionally inside a region. */
     selective: SelectiveSchema.nullable().default(null),
     crop: CropSchema.default({ left: 0, top: 0, right: 0, bottom: 0 }),
+    /** Coloured bars over the clip's edges (letterbox / pillarbox framing); drawn above the picture. */
+    bars: BarsSchema.default(BARS_NONE),
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -193,6 +196,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['selective'],
           message: 'A colour key is for picture clips; text layers keep their own style.',
+        });
+      }
+      if (!isNeutralBars(clip.bars)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bars'],
+          message: 'Frame bars are for picture clips; text layers keep their own style.',
         });
       }
     }
