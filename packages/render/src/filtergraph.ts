@@ -1,9 +1,14 @@
 import { isAbsolute, join } from 'node:path';
 import {
   isNeutralGrade,
+  isNeutralSelective,
+  LUMA_B,
+  LUMA_G,
+  LUMA_R,
+  resolveGrade,
+  resolveSelective,
   speedSourceSpan,
   XuemintError,
-  resolveGrade,
   type Asset,
   type Clip,
   type Keyframe,
@@ -263,6 +268,56 @@ function gradeChain(clip: Clip): string | null {
   return parts.join(',');
 }
 
+/* Smoothstep `s*s*(3-2*s)` on an expression that is already clipped to 0..1. */
+function smoothExpr(value: string): string {
+  return `((${value})*(${value})*(3-2*(${value})))`;
+}
+
+/**
+ * The selective colour key as one `geq`: each channel blends the original with the
+ * hue/saturation matrix output by the pixel's key weight. The arithmetic mirrors
+ * `selectiveWeight` in `@xuemint/schema` (chroma distance in Rec.709 Cb/Cr, smoothstep mask,
+ * optional ellipse/rect region), so the stage canvas and the export agree.
+ */
+function selectiveChain(clip: Clip): string | null {
+  if (isNeutralSelective(clip.selective)) return null;
+  const resolved = resolveSelective(clip.selective!);
+  const red = 'r(X,Y)';
+  const green = 'g(X,Y)';
+  const blue = 'b(X,Y)';
+  const lum = `((${num(LUMA_R)}*${red}+${num(LUMA_G)}*${green}+${num(LUMA_B)}*${blue})/255)`;
+  const distance = `hypot((${blue}/255-${lum})-(${num(resolved.targetCb)}),(${red}/255-${lum})-(${num(resolved.targetCr)}))`;
+  const colour = `clip((${distance}-${num(resolved.tolerance)})/${num(resolved.softness)},0,1)`;
+  let weight = `(1-${smoothExpr(colour)})`;
+  if (resolved.amount !== 1) weight = `${num(resolved.amount)}*${weight}`;
+  const box = resolved.region;
+  if (box !== null) {
+    let edge: string;
+    if (box.shape === 'rect') {
+      const feather = Math.max((box.feather * Math.min(box.width, box.height)) / 2, 1e-4);
+      edge = `clip(max(abs(X/W-${num(box.x)})-${num(box.width / 2)},abs(Y/H-${num(box.y)})-${num(box.height / 2)})/${num(feather)},0,1)`;
+    } else {
+      const feather = Math.max(box.feather, 1e-4);
+      edge = `clip((hypot((X/W-${num(box.x)})/${num(box.width / 2)},(Y/H-${num(box.y)})/${num(box.height / 2)})-1)/${num(feather)},0,1)`;
+    }
+    weight = `(${weight}*(1-${smoothExpr(edge)}))`;
+  }
+  const matrix = resolved.matrix;
+  const shift = (source: string, row: readonly [number, number, number]): string => {
+    const moved = `clip(${num(row[0])}*${red}+${num(row[1])}*${green}+${num(row[2])}*${blue},0,255)`;
+    return `clip(${source}+(${weight})*(${moved}-(${source})),0,255)`;
+  };
+  return `format=rgba,geq=r='${shift(red, matrix[0])}':g='${shift(green, matrix[1])}':b='${shift(blue, matrix[2])}':a='alpha(X,Y)'`;
+}
+
+/** Invert as a per-channel lut: 0 leaves the picture, 1 is its full negative. */
+function invertChain(clip: Clip): string | null {
+  if (!(clip.invert > 0)) return null;
+  const mix = Math.min(1, Math.max(0, clip.invert));
+  const channel = `clip(val*(1-2*${num(mix)})+255*${num(mix)},0,255)`;
+  return `lutrgb=r='${channel}':g='${channel}':b='${channel}'`;
+}
+
 function cropChain(clip: Clip): string | null {
   const { left, top, right, bottom } = clip.crop;
   if (left === 0 && top === 0 && right === 0 && bottom === 0) return null;
@@ -408,6 +463,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         'setsar=1',
       ];
       const tail = Math.max(0, duration - (clip.start + clip.duration));
+      const blendKey = selectiveChain(clip);
       const blendChain = [
         'format=rgba',
         clip.flipH ? 'hflip' : null,
@@ -437,6 +493,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           : null,
         'format=gbrp',
         gradeChain(clip),
+        blendKey,
+        /* `blend` needs both sides in the same planar RGB format. */
+        blendKey === null ? null : 'format=gbrp',
+        invertChain(clip),
       ]
         .filter((part): part is string => part !== null)
         .join(',');
@@ -495,6 +555,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         : null,
       scaleFilter,
       gradeChain(clip),
+      selectiveChain(clip),
+      invertChain(clip),
       opacityFilter,
       clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
       clip.fadeOut > 0
