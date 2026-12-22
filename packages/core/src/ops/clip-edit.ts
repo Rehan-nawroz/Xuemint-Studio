@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 import {
   assertClipFitsTrack,
+  assertDuck,
   assertFades,
   assertTrackEditable,
   clampFades,
@@ -55,6 +56,7 @@ export const clipMove = defineOp<ClipMoveArgs>({
     if (target.id !== source.id) assertTrackEditable(target);
     const moved: Clip = { ...clip, start: args.start, transition: args.start === clip.start && target.id === source.id ? clip.transition : null };
     assertClipFitsTrack(project, target, moved);
+    assertDuck(project, target, moved);
     assertNoOverlap(target, moved);
 
     if (target.id === source.id) {
