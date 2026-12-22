@@ -131,7 +131,31 @@ function duckArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key, frame bars and sound extras, and booleans for the track itself. */
+/** Advanced grade arrives as inline JSON or a JSON file; {} resets every grade field. */
+function gradeArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'grade');
+  const file = value(parsed, 'grade-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --grade or --grade-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read grade file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--grade must be JSON, for example \'{"exposure":0.5,"effects":{"vignette":0.4}}\'');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key, grade, frame bars and sound extras, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -155,11 +179,13 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (eq !== undefined) args.eq = eq;
     const duck = duckArg(context);
     if (duck !== undefined) args.duck = duck;
+    const grade = gradeArg(context);
+    if (grade !== undefined) args.grade = grade;
     if (parsed.switches.has('above-text')) args.aboveText = true;
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
