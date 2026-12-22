@@ -81,17 +81,17 @@ it('refuses a clip on an unknown track', () => {
   ).toThrowError(expect.objectContaining({ code: 'TRACK_NOT_FOUND', details: expect.objectContaining({ op: 'clip.add' }) }));
 });
 
-it('refuses a clip that overlaps an existing one', () => {
+it('allows a clip that overlaps an existing one on the same track', () => {
   const once = applyBatch(fixture(), {
     author: A,
     ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 1, duration: 2 } }],
   });
-  expect(() =>
-    applyBatch(once.project, {
-      author: A,
-      ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', start: 2, duration: 2 } }],
-    }),
-  ).toThrowError(expect.objectContaining({ code: 'OVERLAP', details: expect.objectContaining({ conflictId: 'clp_a' }) }));
+  const twice = applyBatch(once.project, {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 2, duration: 2 } }],
+  });
+  expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
+  expect(twice.project.tracks[0]!.clips[1]).toMatchObject({ start: 2, duration: 2 });
 });
 
 it('allows a clip that starts exactly where the previous one ends', () => {
@@ -106,7 +106,7 @@ it('allows a clip that starts exactly where the previous one ends', () => {
   expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
 });
 
-it('treats clips that touch on a decimal boundary as touching, not overlapping', () => {
+it('treats clips that touch on a decimal boundary as touching, and allows a hair of overlap', () => {
   // 5.4 + 0.82 lands one ulp past 6.22 in binary floating point.
   const once = applyBatch(fixture(), {
     author: A,
@@ -117,13 +117,12 @@ it('treats clips that touch on a decimal boundary as touching, not overlapping',
     ops: [{ op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 6.22, duration: 1.8 } }],
   });
   expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
-  // A real overlap of a nanosecond or more is still refused.
-  expect(() =>
-    applyBatch(once.project, {
-      author: A,
-      ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', start: 6.219999, duration: 0.5 } }],
-    }),
-  ).toThrowError(expect.objectContaining({ code: 'OVERLAP' }));
+  // A clip that starts a hair early simply overlaps; the track keeps both clips in start order.
+  const three = applyBatch(twice.project, {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_c', trackId: 'trk_v1', start: 6.219999, duration: 0.5 } }],
+  });
+  expect(three.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_c', 'clp_b']);
 });
 
 it('refuses a clip id that is already in the project', () => {
