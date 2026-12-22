@@ -4,6 +4,8 @@ import {
   ClipTextStyleSchema,
   XuemintError,
   newId,
+  sliceKeyframes,
+  speedSourceSpan,
   type Clip,
   type ClipText,
 } from '@xuemint/schema';
@@ -107,9 +109,10 @@ export const clipTrim = defineOp<ClipTrimArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
     const start = args.start ?? clip.start;
-    const head = (start - clip.start) * clip.speed;
-    const inPoint = clip.in + head;
-    const duration = args.duration ?? clip.duration - (start - clip.start);
+    const delta = start - clip.start;
+    /* With a speed ramp the head consumes the area under the curve, not speed * time. */
+    const inPoint = clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, delta);
+    const duration = args.duration ?? clip.duration - delta;
 
     if (duration <= 0) {
       throw new XuemintError('INVALID_DURATION', `Trim would leave clip ${clip.id} ${duration}s long; a clip must stay longer than 0 s.`, {
@@ -124,7 +127,10 @@ export const clipTrim = defineOp<ClipTrimArgs>({
       });
     }
 
-    const clipped = clampFades({ ...clip, start, duration, in: inPoint }, duration);
+    /* Keyframes ride on the clip's own clock, so a trim rebases the kept window to 0. */
+    const keyframes =
+      delta === 0 && duration === clip.duration ? clip.keyframes : sliceKeyframes(clip.keyframes, delta, delta + duration);
+    const clipped = clampFades({ ...clip, start, duration, in: inPoint, keyframes }, duration);
     const trimmed = start === clip.start ? clampTransition(clipped, duration) : { ...clipped, transition: null };
     assertNoOverlap(track, trimmed);
     return withTrack(project, track.id, (candidate) =>
@@ -167,18 +173,26 @@ export const clipSplit = defineOp<ClipSplitArgs>({
     const head = args.at - clip.start;
     const tail = clip.duration - head;
     /* Fades stay anchored to the clip's own edges: the new seam is a clean cut, and a black
-       screen only comes back when someone fades that seam on purpose. */
-    const first = clampTransition(clampFades({ ...clip, duration: head, fadeOut: 0, audioFadeOut: 0 }, head), head);
+       screen only comes back when someone fades that seam on purpose. Keyframes are sliced at
+       the seam so both halves keep the motion they already had. */
+    const first = clampTransition(
+      clampFades(
+        { ...clip, duration: head, fadeOut: 0, audioFadeOut: 0, keyframes: sliceKeyframes(clip.keyframes, 0, head) },
+        head,
+      ),
+      head,
+    );
     const second = clampFades(
       {
         ...clip,
         id: newId('clp'),
         start: args.at,
-        in: clip.in + head * clip.speed,
+        in: clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, head),
         duration: tail,
         fadeIn: 0,
         audioFadeIn: 0,
         transition: null,
+        keyframes: sliceKeyframes(clip.keyframes, head, clip.duration),
       },
       tail,
     );
