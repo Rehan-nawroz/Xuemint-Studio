@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Font, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -116,6 +116,11 @@ const TEXT_OPTIONAL = [
   'x',
   'y',
   'animation',
+  'fill',
+  'fillColor2',
+  'fillAngle',
+  'reveal',
+  'revealInterval',
 ] as const;
 
 function mergeText(
@@ -132,6 +137,7 @@ function mergeText(
     align: mergeScalar(base.align, ours.align, theirs.align, `${path}/align`, conflicts),
     fontSize: mergeScalar(base.fontSize, ours.fontSize, theirs.fontSize, `${path}/fontSize`, conflicts),
     color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
+    runs: mergeScalar(base.runs, ours.runs, theirs.runs, `${path}/runs`, conflicts),
   };
   return mergeOptional(merged, TEXT_OPTIONAL, base, ours, theirs, path, conflicts);
 }
@@ -164,6 +170,11 @@ function mergeCaption(
     shadowColor: mergeScalar(base.shadowColor, ours.shadowColor, theirs.shadowColor, `${path}/shadowColor`, conflicts),
     boxOpacity: mergeScalar(base.boxOpacity, ours.boxOpacity, theirs.boxOpacity, `${path}/boxOpacity`, conflicts),
     boxPadding: mergeScalar(base.boxPadding, ours.boxPadding, theirs.boxPadding, `${path}/boxPadding`, conflicts),
+    fill: mergeScalar(base.fill, ours.fill, theirs.fill, `${path}/fill`, conflicts),
+    fillColor2: mergeScalar(base.fillColor2, ours.fillColor2, theirs.fillColor2, `${path}/fillColor2`, conflicts),
+    fillAngle: mergeScalar(base.fillAngle, ours.fillAngle, theirs.fillAngle, `${path}/fillAngle`, conflicts),
+    reveal: mergeScalar(base.reveal, ours.reveal, theirs.reveal, `${path}/reveal`, conflicts),
+    revealInterval: mergeScalar(base.revealInterval, ours.revealInterval, theirs.revealInterval, `${path}/revealInterval`, conflicts),
   };
   return merged;
 }
@@ -234,6 +245,15 @@ function mergeAsset(base: Asset, ours: Asset, theirs: Asset, path: string, confl
   };
 }
 
+function mergeFont(base: Font, ours: Font, theirs: Font, path: string, conflicts: Conflict[]): Font {
+  return {
+    id: ours.id,
+    family: mergeScalar(base.family, ours.family, theirs.family, `${path}/family`, conflicts),
+    path: mergeScalar(base.path, ours.path, theirs.path, `${path}/path`, conflicts),
+    sha256: mergeScalar(base.sha256, ours.sha256, theirs.sha256, `${path}/sha256`, conflicts),
+  };
+}
+
 /**
  * Three-way merge of whole documents: `base` is what the incoming write was built on, `ours` is
  * the project as it stands, `theirs` is the incoming document. Nobody loses silently: every
@@ -251,6 +271,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     background: mergeScalar(base.background, ours.background, theirs.background, 'background', conflicts),
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, 'tracks', mergeTrack, conflicts),
     assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
+    fonts: mergeKeyed(base.fonts, ours.fonts, theirs.fonts, 'fonts', mergeFont, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
