@@ -4,7 +4,7 @@ import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
-const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert'] as const;
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch'] as const;
 const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
 
 function field(name: string): string {
@@ -83,7 +83,55 @@ function barsArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key and frame bars, and booleans for the track itself. */
+/** Three-band EQ arrives as inline JSON or a JSON file; flat gains clear it. */
+function eqArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'eq');
+  const file = value(parsed, 'eq-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --eq or --eq-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read eq file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--eq must be JSON, for example \'{"low":6,"mid":-3,"high":2}\'');
+  }
+}
+
+/** Ducking arrives as inline JSON, a JSON file, or `null` to clear it. */
+function duckArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'duck');
+  const file = value(parsed, 'duck-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --duck or --duck-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read duck file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--duck must be JSON, for example \'{"by":"trk_voice","amount":12}\' or null');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key, frame bars and sound extras, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -103,11 +151,15 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (selective !== undefined) args.selective = selective;
     const bars = barsArg(context);
     if (bars !== undefined) args.bars = bars;
+    const eq = eqArg(context);
+    if (eq !== undefined) args.eq = eq;
+    const duck = duckArg(context);
+    if (duck !== undefined) args.duck = duck;
     if (parsed.switches.has('above-text')) args.aboveText = true;
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
