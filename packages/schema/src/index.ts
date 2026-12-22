@@ -1,3 +1,4 @@
+export * from './bars.js';
 export * from './board.js';
 export * from './errors.js';
 export * from './ids.js';
