@@ -8,12 +8,16 @@ import {
   createBoard,
   newId,
   AssetSchema,
+  FontSchema,
+  fontExtension,
   parseBoard,
+  parseFontFamily,
   parseProject,
   serializeBoard,
   serializeProject,
   type Asset,
   type Board,
+  type Font,
   type Project,
 } from '@xuemint/schema';
 import { applyBatch, type ApplyOutcome } from '../apply.js';
@@ -85,6 +89,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       background: '#0F1F1B',
       tracks: [],
       assets: [],
+      fonts: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
@@ -149,6 +154,7 @@ export class ProjectStore {
     const root = resolve(dir);
     try {
       await mkdir(join(root, 'assets'), { recursive: true });
+      await mkdir(join(root, 'fonts'), { recursive: true });
       await mkdir(join(root, '.xuemint'), { recursive: true });
     } catch (error) {
       throw ioFailure('create', root, error);
@@ -351,6 +357,83 @@ export class ProjectStore {
         revisionBefore: before.revision,
         revisionAfter: next.revision,
         ops: [{ op: 'asset.import', args: { assetId: id, path: relative } }],
+        before,
+      };
+      this.redoStack.length = 0;
+      await this.commit(next, entry);
+      this.undoStack.push({ project: before, seq: entry.seq });
+      return parsed.data;
+    });
+  }
+
+  /** The largest font file the store will take; real TTF/OTF files are a few MB at most. */
+  static readonly FONT_MAX_BYTES = 24 * 1024 * 1024;
+
+  /**
+   * Bundle a TrueType/OpenType font with the project: copy it under `fonts/<id>.<ext>`, read its
+   * family from the `name` table, and record it as one more revision. The same bytes imported
+   * twice return the existing record.
+   */
+  async importFont(file: string, author?: Author): Promise<Font> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const extension = fontExtension(file);
+      if (extension === null) {
+        throw new XuemintError('INVALID_ARGS', `${basename(file)} is not a .ttf or .otf font file.`, { file });
+      }
+      let buffer: Buffer;
+      try {
+        const info = await stat(file);
+        if (info.size > ProjectStore.FONT_MAX_BYTES) {
+          throw new XuemintError('INVALID_ARGS', `${basename(file)} is larger than ${ProjectStore.FONT_MAX_BYTES} bytes.`, {
+            file,
+            size: info.size,
+          });
+        }
+        buffer = await readFile(file);
+      } catch (error) {
+        if (error instanceof XuemintError) throw error;
+        throw ioFailure('read', file, error);
+      }
+      const family = parseFontFamily(buffer);
+      if (family === null) {
+        throw new XuemintError('INVALID_ARGS', `${basename(file)} has no readable font family name.`, { file });
+      }
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      for (const existing of this.doc.fonts) {
+        if (existing.sha256 !== sha256) continue;
+        try {
+          await stat(join(this.dir, existing.path));
+          return structuredClone(existing);
+        } catch {
+          // The record points at a file that is gone; import the bytes again instead of returning it.
+        }
+      }
+      const id = newId('fnt');
+      const relative = `fonts/${id}${extension}`;
+      try {
+        await mkdir(join(this.dir, 'fonts'), { recursive: true });
+        await copyFile(file, join(this.dir, 'fonts', `${id}${extension}`));
+      } catch (error) {
+        throw ioFailure('copy', file, error);
+      }
+      const parsed = FontSchema.safeParse({ id, family, path: relative, sha256 });
+      if (!parsed.success) {
+        throw new XuemintError('INVALID_ARGS', `Invalid font record: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+          issues: parsed.error.issues,
+        });
+      }
+      const before = this.doc;
+      const at = new Date().toISOString();
+      const next: Project = { ...before, fonts: [...before.fonts, parsed.data], revision: before.revision + 1, updatedAt: at };
+      const entry: HistoryEntry = {
+        seq: next.revision,
+        at,
+        author: author ?? IMPORT_AUTHOR,
+        revisionBefore: before.revision,
+        revisionAfter: next.revision,
+        ops: [{ op: 'font.import', args: { fontId: id, family, path: relative } }],
         before,
       };
       this.redoStack.length = 0;
