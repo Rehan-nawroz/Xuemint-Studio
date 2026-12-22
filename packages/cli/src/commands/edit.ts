@@ -56,7 +56,7 @@ export async function textClip(context: CommandContext): Promise<CommandResult> 
   const existing = value(parsed, 'clip');
 
   if (existing !== undefined) {
-    const result = await store.apply({ author, ops: [{ op: 'clip.setText', args: { clipId: existing, text: { value: text } } }] });
+    const result = await store.apply({ author, ops: [{ op: 'clip.setText', args: { clipId: existing, value: text } }] });
     return { project: result.project, note: `Set the caption on ${existing}.` };
   }
 
