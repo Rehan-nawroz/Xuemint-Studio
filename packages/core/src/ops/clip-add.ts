@@ -7,6 +7,7 @@ import {
   LookSchema,
   XuemintError,
   MotionSchema,
+  SelectiveSchema,
   TransitionSchema,
   newId,
   type ClipText,
@@ -57,6 +58,16 @@ export const clipAddArgs = z
     contrast: z.number().finite().min(-0.9).max(2).optional(),
     saturation: z.number().finite().min(-1).max(2).optional(),
     temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
+    invert: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('How far the picture mixes toward its negative: 0 is normal, 1 is a full negative.'),
+    selective: SelectiveSchema.optional().describe(
+      "Selective colour key on picture clips: {target:'#rrggbb', tolerance?, softness?, hue?, saturation?, amount?, region?:{x,y,width,height,shape:'ellipse'|'rect',feather}?}. Only pixels whose chroma is near target shift: hue in degrees (-180..180), saturation -1..1, amount 0..1. region (canvas fractions) limits the key to an ellipse or rectangle.",
+    ),
     crop: CropSchema.optional(),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
@@ -78,7 +89,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -119,6 +130,8 @@ export const clipAdd = defineOp<ClipAddArgs>({
       contrast: args.contrast,
       saturation: args.saturation,
       temperature: args.temperature,
+      invert: args.invert,
+      selective: args.selective ?? null,
       crop: args.crop,
       flipH: args.flipH,
       flipV: args.flipV,
