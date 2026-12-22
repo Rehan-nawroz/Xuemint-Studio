@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
@@ -9,7 +11,31 @@ function field(name: string): string {
   return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, and booleans for the track itself. */
+/** Keyframes arrive as inline JSON or a JSON file; `{}` clears every key on the clip. */
+function keyframesArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'keyframes');
+  const file = value(parsed, 'keyframes-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --keyframes or --keyframes-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read keyframes file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--keyframes must be JSON, for example \'{"scale":[{"at":0,"value":1},{"at":2,"value":1.5}]}\'');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields and keyframes, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -23,8 +49,12 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     for (const name of CLIP_FLAGS) {
       if (value(parsed, name) !== undefined) args[field(name)] = number(parsed, name);
     }
+    const keyframes = keyframesArg(context);
+    if (keyframes !== undefined) args.keyframes = keyframes;
     if (Object.keys(args).length === 1) {
-      throw new UsageError(`set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}`);
+      throw new UsageError(
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes or --keyframes-file`,
+      );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
     return { project: result.project, note: `Updated ${id}.` };
