@@ -106,6 +106,26 @@ it('allows a clip that starts exactly where the previous one ends', () => {
   expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
 });
 
+it('treats clips that touch on a decimal boundary as touching, not overlapping', () => {
+  // 5.4 + 0.82 lands one ulp past 6.22 in binary floating point.
+  const once = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 5.4, duration: 0.82 } }],
+  });
+  const twice = applyBatch(once.project, {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 6.22, duration: 1.8 } }],
+  });
+  expect(twice.project.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_a', 'clp_b']);
+  // A real overlap of a nanosecond or more is still refused.
+  expect(() =>
+    applyBatch(once.project, {
+      author: A,
+      ops: [{ op: 'clip.add', args: { trackId: 'trk_v1', start: 6.219999, duration: 0.5 } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'OVERLAP' }));
+});
+
 it('refuses a clip id that is already in the project', () => {
   const once = applyBatch(fixture(), {
     author: A,
@@ -117,6 +137,49 @@ it('refuses a clip id that is already in the project', () => {
       ops: [{ op: 'clip.add', args: { id: 'clp_a', trackId: 'trk_v1', start: 5, duration: 1 } }],
     }),
   ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS', details: expect.objectContaining({ clipId: 'clp_a' }) }));
+});
+
+it('accepts a grade, crop, flip and blend mode on clip.add and keeps them', () => {
+  const once = applyBatch(fixture(), {
+    author: A,
+    ops: [
+      {
+        op: 'clip.add',
+        args: {
+          id: 'clp_g',
+          trackId: 'trk_v1',
+          start: 0,
+          duration: 2,
+          blend: 'screen',
+          look: 'mono',
+          lookStrength: 0.6,
+          brightness: -0.1,
+          contrast: 0.2,
+          saturation: 0.3,
+          temperature: 0.25,
+          crop: { left: 0.1, top: 0.05, right: 0.1, bottom: 0.05 },
+          flipH: true,
+        },
+      },
+    ],
+  });
+  const clip = once.project.tracks[0]!.clips[0]!;
+  expect(clip).toMatchObject({
+    blend: 'screen',
+    look: 'mono',
+    lookStrength: 0.6,
+    brightness: -0.1,
+    contrast: 0.2,
+    saturation: 0.3,
+    temperature: 0.25,
+    crop: { left: 0.1, top: 0.05, right: 0.1, bottom: 0.05 },
+    flipH: true,
+  });
+  const updated = applyBatch(once.project, {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_g', blend: 'multiply' } }],
+  });
+  expect(updated.project.tracks[0]!.clips[0]!.blend).toBe('multiply');
 });
 
 it('refuses an audio asset on a video track', () => {
