@@ -1,4 +1,4 @@
-import type { Asset, Clip, Track } from '@xuemint/schema';
+import { KEYFRAME_PROPERTIES, speedSourceSpan, type Asset, type Clip, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import type { ClipBox } from './model.js';
@@ -20,8 +20,20 @@ function peaksForClip(peaks: number[], clip: Clip, assetDuration: number | null)
   if (assetDuration === null || assetDuration <= 0) return peaks;
   const perSecond = peaks.length / assetDuration;
   const from = Math.max(0, Math.floor(clip.in * perSecond));
-  const to = Math.min(peaks.length, Math.max(from + 2, Math.round((clip.in + clip.duration * clip.speed) * perSecond)));
+  const span = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
+  const to = Math.min(peaks.length, Math.max(from + 2, Math.round((clip.in + span) * perSecond)));
   return to - from >= 2 ? peaks.slice(from, to) : peaks;
+}
+
+/** Every distinct keyframe time across all tracks, for the little diamonds on the clip. */
+function keyframeTimes(clip: Clip): number[] {
+  const times = new Set<number>();
+  for (const property of KEYFRAME_PROPERTIES) {
+    for (const key of clip.keyframes[property] ?? []) {
+      if (key.at >= 0 && key.at <= clip.duration + 1e-9 && clip.duration > 0) times.add(Number(key.at.toFixed(4)));
+    }
+  }
+  return [...times].sort((a, b) => a - b);
 }
 
 export function ClipView({
@@ -65,6 +77,7 @@ export function ClipView({
   const frames = thumb === null ? 0 : Math.max(1, Math.min(MAX_FRAMES, Math.ceil(width / FRAME_WIDTH)));
   const visible = peaks === null ? null : peaksForClip(peaks, clip, asset?.duration ?? null);
   const bars = visible === null ? null : waveBars(visible, Math.max(2, width));
+  const marks = keyframeTimes(clip);
   return (
     <div
       className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
@@ -127,6 +140,18 @@ export function ClipView({
       <span className="clip__label">{box.label}</span>
       {flavor !== 'video' && box.width >= 96 ? <span className="clip__time" aria-hidden="true">{shortDuration(clip.duration)}</span> : null}
       {track.locked ? <span className="clip__lock" aria-hidden="true"><Icon name="lock" size={9} /></span> : null}
+      {marks.length === 0 ? null : (
+        <span className="clip__keys" data-testid={`keys-${box.clipId}`} aria-hidden="true">
+          {marks.map((keyAt) => (
+            <span
+              key={keyAt}
+              className="clip__key"
+              data-at={keyAt}
+              style={{ left: `${clip.duration > 0 ? (keyAt / clip.duration) * 100 : 0}%` }}
+            />
+          ))}
+        </span>
+      )}
       <button
         type="button"
         className="clip__handle clip__handle--right"
