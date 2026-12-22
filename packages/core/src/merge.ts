@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Font, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Font, Lut, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -211,6 +211,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     contrast: mergeScalar(base.contrast, ours.contrast, theirs.contrast, `${path}/contrast`, conflicts),
     saturation: mergeScalar(base.saturation, ours.saturation, theirs.saturation, `${path}/saturation`, conflicts),
     temperature: mergeScalar(base.temperature, ours.temperature, theirs.temperature, `${path}/temperature`, conflicts),
+    grade: mergeScalar(base.grade, ours.grade, theirs.grade, `${path}/grade`, conflicts),
     invert: mergeScalar(base.invert, ours.invert, theirs.invert, `${path}/invert`, conflicts),
     selective: mergeScalar(base.selective, ours.selective, theirs.selective, `${path}/selective`, conflicts),
     crop: mergeScalar(base.crop, ours.crop, theirs.crop, `${path}/crop`, conflicts),
@@ -257,6 +258,16 @@ function mergeFont(base: Font, ours: Font, theirs: Font, path: string, conflicts
   };
 }
 
+function mergeLut(base: Lut, ours: Lut, theirs: Lut, path: string, conflicts: Conflict[]): Lut {
+  return {
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    path: mergeScalar(base.path, ours.path, theirs.path, `${path}/path`, conflicts),
+    size: mergeScalar(base.size, ours.size, theirs.size, `${path}/size`, conflicts),
+    sha256: mergeScalar(base.sha256, ours.sha256, theirs.sha256, `${path}/sha256`, conflicts),
+  };
+}
+
 /**
  * Three-way merge of whole documents: `base` is what the incoming write was built on, `ours` is
  * the project as it stands, `theirs` is the incoming document. Nobody loses silently: every
@@ -275,6 +286,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, 'tracks', mergeTrack, conflicts),
     assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
     fonts: mergeKeyed(base.fonts, ours.fonts, theirs.fonts, 'fonts', mergeFont, conflicts),
+    luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
