@@ -1,4 +1,4 @@
-import { XuemintError, type Asset, type Clip, type ClipText, type Project, type Track } from '@xuemint/schema';
+import { XuemintError, touchingBefore, type Asset, type Clip, type ClipText, type Project, type Track } from '@xuemint/schema';
 
 /** A clip and the track it sits on, which every clip operation needs. */
 export type ClipLocation = { track: Track; clip: Clip };
@@ -54,11 +54,10 @@ export function assertTransition(project: Project, track: Track, clip: Clip): vo
       trackId: track.id,
     });
   }
-  const ordered = [...track.clips].sort((a, b) => a.start - b.start);
-  const index = ordered.findIndex((candidate) => candidate.id === clip.id);
-  const previous = index > 0 ? ordered[index - 1] : undefined;
-  const touching = previous !== undefined && Math.abs(previous.start + previous.duration - clip.start) <= 0.001;
-  if (previous === undefined || !touching || previous.text !== null || previous.assetId === null) {
+  /* Clips may overlap, so the cut's left side is found by the cut time, not the sorted neighbour. */
+  const pictures = track.clips.filter((candidate) => candidate.text === null && candidate.assetId !== null);
+  const previous = touchingBefore(pictures, clip);
+  if (previous === null) {
     throw new XuemintError('TRANSITION_NEEDS_CUT', `Clip ${clip.id} needs a touching picture clip on its left for a transition.`, {
       clipId: clip.id,
       start: clip.start,
@@ -122,20 +121,12 @@ export function clampTransition(clip: Clip, duration: number): Clip {
  */
 export function reconcileTransitions(track: Track): Track {
   if (!track.clips.some((clip) => clip.transition !== null)) return track;
-  const ordered = [...track.clips].sort((a, b) => a.start - b.start);
+  const pictures = track.clips.filter((candidate) => candidate.text === null && candidate.assetId !== null);
   const fixed = new Map<string, Clip>();
-  for (const [index, clip] of ordered.entries()) {
+  for (const clip of track.clips) {
     if (clip.transition === null) continue;
-    const previous = ordered[index - 1];
-    const touching = previous !== undefined && Math.abs(previous.start + previous.duration - clip.start) <= 0.001;
-    const cut =
-      track.kind === 'video' &&
-      touching &&
-      previous.text === null &&
-      previous.assetId !== null &&
-      clip.text === null &&
-      clip.assetId !== null;
-    if (!cut) {
+    const previous = touchingBefore(pictures, clip);
+    if (track.kind !== 'video' || previous === null || clip.text !== null || clip.assetId === null) {
       fixed.set(clip.id, { ...clip, transition: null });
       continue;
     }
