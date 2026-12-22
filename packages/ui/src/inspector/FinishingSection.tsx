@@ -292,6 +292,36 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
 
       <ColourKeySection clip={clip} locked={locked} update={update} />
 
+      <section className="inspector__section" aria-label={t('inspector.bars')}>
+        <div className="finishing__head">
+          <h3>{t('inspector.bars')}</h3>
+          <button
+            type="button"
+            className="button button--ghost finishing__reset"
+            disabled={locked}
+            onClick={() => update({ bars: { top: 0, right: 0, bottom: 0, left: 0, color: '#000000' } })}
+          >
+            {t('common.reset')}
+          </button>
+        </div>
+        <p className="inspector__meta">{t('inspector.barsHint')}</p>
+        <div className="field-row">
+          <Field label={t('inspector.barsTop')} type="number" min={0} max={0.45} step={0.01} value={clip.bars.top} disabled={locked} onCommit={(top) => update({ bars: { ...clip.bars, top } })} />
+          <Field label={t('inspector.barsBottom')} type="number" min={0} max={0.45} step={0.01} value={clip.bars.bottom} disabled={locked} onCommit={(bottom) => update({ bars: { ...clip.bars, bottom } })} />
+        </div>
+        <div className="field-row">
+          <Field label={t('inspector.barsLeft')} type="number" min={0} max={0.45} step={0.01} value={clip.bars.left} disabled={locked} onCommit={(left) => update({ bars: { ...clip.bars, left } })} />
+          <Field label={t('inspector.barsRight')} type="number" min={0} max={0.45} step={0.01} value={clip.bars.right} disabled={locked} onCommit={(right) => update({ bars: { ...clip.bars, right } })} />
+        </div>
+        <Field
+          label={t('inspector.barsColor')}
+          type="color"
+          value={clip.bars.color}
+          disabled={locked}
+          onCommit={(color) => update({ bars: { ...clip.bars, color: String(color).toLowerCase() } })}
+        />
+      </section>
+
       <section className="inspector__section" aria-label={t('inspector.cropFlipAria')}>
         <div className="finishing__head">
           <h3>{t('inspector.cropFlip')}</h3>
