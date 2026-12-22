@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
+import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
 import { LookSchema } from './looks.js';
 import { SelectiveSchema } from './selective.js';
 import {
@@ -160,7 +161,14 @@ export const ClipSchema = z
     duration: z.number().finite().nonnegative(),
     in: z.number().finite().nonnegative().default(0),
     speed: z.number().finite().positive().default(1),
-    volume: z.number().finite().min(0).max(1).default(1),
+    /** Sound level; above 1 boosts, and `keyframes.volume` can ride it over the clip. */
+    volume: z.number().finite().min(0).max(4).default(1),
+    /** Three-band tone control on the clip's sound (dB gains and Hz band centres). */
+    eq: AudioEqSchema.default(AUDIO_EQ_NONE),
+    /** Pitch shift in semitones, ±12; speed is unchanged. */
+    pitch: z.number().finite().min(-12).max(12).default(0),
+    /** Duck this clip's sound while another track plays (sidechain compressor). */
+    duck: DuckSchema.nullable().default(null),
     text: ClipTextSchema.nullable().default(null),
     x: z.number().finite().min(0).max(1).default(0.5),
     y: z.number().finite().min(0).max(1).default(0.5),
@@ -236,6 +244,27 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['aboveText'],
           message: 'Above text is for picture clips; text layers are already text.',
+        });
+      }
+      if (!isNeutralEq(clip.eq)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['eq'],
+          message: 'Audio EQ is for sound clips; text layers have no sound.',
+        });
+      }
+      if (clip.pitch !== 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['pitch'],
+          message: 'Pitch is for sound clips; text layers have no sound.',
+        });
+      }
+      if (clip.duck !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['duck'],
+          message: 'Ducking is for sound clips; text layers have no sound.',
         });
       }
     }
