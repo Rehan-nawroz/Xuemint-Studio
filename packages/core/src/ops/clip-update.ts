@@ -1,4 +1,4 @@
-import { BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import { BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -30,6 +30,18 @@ export const clipUpdateArgs = z
     contrast: z.number().finite().min(-0.9).max(2).optional(),
     saturation: z.number().finite().min(-1).max(2).optional(),
     temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
+    invert: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('How far the picture mixes toward its negative: 0 is normal, 1 is a full negative.'),
+    selective: SelectiveSchema.nullable()
+      .optional()
+      .describe(
+        "Replace the clip's selective colour key: {target:'#rrggbb', tolerance?, softness?, hue?, saturation?, amount?, region?:{x,y,width,height,shape:'ellipse'|'rect',feather}?}. Only pixels whose chroma is near target shift: hue in degrees (-180..180), saturation -1..1, amount 0..1. region (canvas fractions) limits the key to an ellipse or rectangle. Send the complete object; null clears the key.",
+      ),
     crop: CropSchema.optional(),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
@@ -57,7 +69,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, crop, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -95,6 +107,8 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.contrast !== undefined) merged.contrast = args.contrast;
     if (args.saturation !== undefined) merged.saturation = args.saturation;
     if (args.temperature !== undefined) merged.temperature = args.temperature;
+    if (args.invert !== undefined) merged.invert = args.invert;
+    if (args.selective !== undefined) merged.selective = args.selective;
     if (args.crop !== undefined) merged.crop = args.crop;
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
