@@ -50,7 +50,16 @@ const rows: Row[] = [
       expect(p.tracks[0]!.clips.map((c) => c.id)).toEqual(['clp_b']);
     },
   },
-  { name: 'overlaps a neighbour', ops: [{ op: 'clip.move', args: { clipId: 'clp_b', start: 2 } }], error: 'OVERLAP' },
+  {
+    name: 'overlaps a neighbour',
+    ops: [{ op: 'clip.move', args: { clipId: 'clp_b', start: 2 } }],
+    expect: (p) => {
+      expect(p.tracks[0]!.clips.map((c) => [c.id, c.start, c.duration])).toEqual([
+        ['clp_a', 0, 4],
+        ['clp_b', 2, 4],
+      ]);
+    },
+  },
   {
     name: 'splits at 3 s into 3 s + 1 s',
     ops: [{ op: 'clip.split', args: { clipId: 'clp_a', at: 3 } }],
@@ -357,10 +366,13 @@ it('duplicates a clip after itself under a new id', () => {
   expect(clips[2]).toMatchObject({ start: 8, duration: 4, assetId: 'ast_1', x: 0.5, opacity: 1 });
 });
 
-it('refuses a duplicate placed on top of another clip', () => {
-  expect(() =>
-    applyBatch(fixture(), { author: A, ops: [{ op: 'clip.duplicate', args: { clipId: 'clp_b', start: 2 } }] }),
-  ).toThrowError(expect.objectContaining({ code: 'OVERLAP' }));
+it('allows a duplicate placed on top of another clip', () => {
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'clip.duplicate', args: { clipId: 'clp_b', start: 2 } }] });
+  const clips = out.project.tracks[0]!.clips;
+  expect(clips).toHaveLength(3);
+  expect(clips.map((clip) => clip.start)).toEqual([0, 2, 4]);
+  expect(clips[1]).toMatchObject({ start: 2, duration: 4, assetId: 'ast_1' });
+  expect(clips[1]!.id).not.toBe('clp_b');
 });
 
 it('refuses every clip edit on a locked track', () => {
