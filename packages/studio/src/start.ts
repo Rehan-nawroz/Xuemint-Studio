@@ -25,6 +25,7 @@ import {
 } from './routes/projects.js';
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
 import { assetOf, receiveAsset } from './routes/assets.js';
+import { fontOf, receiveFont } from './routes/fonts.js';
 import { contentType, parseRange } from './media/serve.js';
 import { cachedWaveform } from './media/peaks.js';
 import { thumbnail } from './media/thumbs.js';
@@ -253,6 +254,29 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const projectDir = projectDirPath(root, params.dir!);
     const name = url.searchParams.get('name') ?? 'upload.bin';
     sendJson(res, 201, { asset: await receiveAsset(store, projectDir, name, req) });
+  });
+  router.add('PUT', '/api/projects/:dir/fonts', async ({ req, res, params, url }) => {
+    const store = await openStore(params.dir!);
+    const projectDir = projectDirPath(root, params.dir!);
+    const name = url.searchParams.get('name') ?? 'font.ttf';
+    sendJson(res, 201, { font: await receiveFont(store, projectDir, name, req) });
+  });
+  router.add('GET', '/api/projects/:dir/fonts/:fontId', async ({ req, res, params }) => {
+    const store = await openStore(params.dir!);
+    const font = fontOf(store, params.fontId!);
+    const file = join(projectDirPath(root, params.dir!), font.path);
+    const info = await stat(file);
+    const range = parseRange(info.size, req.headers.range);
+    res.writeHead(range === undefined ? 200 : 206, {
+      'content-type': contentType(font.path),
+      'content-length': range === undefined ? info.size : range.end - range.start + 1,
+      ...(range === undefined ? {} : { 'content-range': `bytes ${range.start}-${range.end}/${info.size}` }),
+      'accept-ranges': 'bytes',
+      'cache-control': 'private, max-age=3600',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    await pipeline(createReadStream(file, range), res);
   });
   router.add('GET', '/api/library', async ({ res, url }) => {
     const items = await readLibrary({ q: url.searchParams.get('q') ?? undefined, kind: url.searchParams.get('kind') ?? undefined, orientation: url.searchParams.get('orientation') ?? undefined });
