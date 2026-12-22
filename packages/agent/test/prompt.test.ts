@@ -240,6 +240,40 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2');
   });
 
+  it('briefs sound extras and marks EQ, pitch, ducking and volume keys in the cut list', () => {
+    const voiced = parseProject({
+      ...project,
+      assets: [
+        { id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true },
+      ],
+      tracks: [
+        { id: 'trk_v1', kind: 'video', clips: [] },
+        {
+          id: 'trk_music',
+          kind: 'audio',
+          clips: [
+            {
+              id: 'clp_m',
+              assetId: 'ast_v',
+              start: 0,
+              duration: 4,
+              in: 0,
+              eq: { low: 6, mid: -3, high: 2 },
+              pitch: 4,
+              duck: { by: 'trk_voice', amount: 10 },
+              keyframes: { volume: [{ at: 0, value: 0.2 }, { at: 4, value: 1.5 }] },
+            },
+          ],
+        },
+        { id: 'trk_voice', kind: 'audio', clips: [] },
+      ],
+    });
+    const prompt = systemPrompt({ project: voiced, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Sound extras');
+    expect(prompt).toContain('duck {by: trackId');
+    expect(prompt).toContain('keys volume(2) eq 6/-3/2 pitch 4 duck by trk_voice 10dB');
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
