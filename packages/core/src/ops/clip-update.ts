@@ -1,4 +1,4 @@
-import { ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import { BlendSchema, ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -11,6 +11,9 @@ export const clipUpdateArgs = z
     scale: z.number().finite().min(0.05).max(10).optional().describe('Size multiplier over the fitted picture.'),
     rotation: z.number().finite().min(-360).max(360).optional().describe('Turn the picture, in degrees.'),
     opacity: z.number().finite().min(0).max(1).optional().describe('How solid the picture is; 0 is invisible.'),
+    blend: BlendSchema.optional().describe(
+      'How the picture mixes with the layers under it: normal, screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
+    ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
@@ -72,6 +75,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.scale !== undefined) merged.scale = args.scale;
     if (args.rotation !== undefined) merged.rotation = args.rotation;
     if (args.opacity !== undefined) merged.opacity = args.opacity;
+    if (args.blend !== undefined) merged.blend = args.blend;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;
