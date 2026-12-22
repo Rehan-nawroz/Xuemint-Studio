@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { TEXT_MAX, resolveTextStyle, type Clip, type ClipText, type TextAnimation, type Track } from '@xuemint/schema';
+import {
+  TEXT_MAX,
+  hasRunStyle,
+  resolveTextStyle,
+  type Clip,
+  type ClipText,
+  type TextAnimation,
+  type TextRun,
+  type Track,
+} from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
@@ -236,24 +245,121 @@ function useTextDraft(store: StoreApi<EditorState>, clipId: string, remote: stri
   return { value, edit, flush, consume };
 }
 
+const RUN_KEYS = ['bold', 'italic', 'underline', 'fontFamily', 'fontSize', 'color'] as const;
+
+/* Re-cut runs so the span [start, end) takes `patch` while the rest keeps the styling it had. */
+function applyRunStyle(runs: readonly TextRun[], start: number, end: number, patch: Partial<TextRun>): TextRun[] {
+  const bounds = new Set<number>([start, end]);
+  for (const run of runs) {
+    bounds.add(run.start);
+    bounds.add(run.end);
+  }
+  const points = [...bounds].sort((a, b) => a - b);
+  const out: TextRun[] = [];
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const a = points[index]!;
+    const b = points[index + 1]!;
+    if (b <= a) continue;
+    const active = runs.find((run) => run.start <= a && run.end >= b);
+    const inside = a >= start && b <= end;
+    if (active === undefined && !inside) continue;
+    const props: Record<string, unknown> = {};
+    if (active !== undefined) {
+      for (const key of RUN_KEYS) {
+        if (active[key] !== undefined) props[key] = active[key];
+      }
+    }
+    if (inside) {
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) delete props[key];
+        else props[key] = value;
+      }
+    }
+    const next = { start: a, end: b, ...props } as TextRun;
+    if (hasRunStyle(next)) out.push(next);
+  }
+  return out;
+}
+
 export function TextPanel({
   store,
   track,
   clip,
+  dir = '',
   onDone,
 }: {
   store: StoreApi<EditorState>;
   track: Track;
   clip: Clip;
+  dir?: string;
   onDone: () => void;
 }) {
   const [tab, setTab] = useState<'basic' | 'animation'>('basic');
   const t = useT();
   const draft = useTextDraft(store, clip.id, clip.text?.value ?? '');
+  const [range, setRange] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
+  const [fontBusy, setFontBusy] = useState(false);
+  const [fontError, setFontError] = useState<string | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fontInput = useRef<HTMLInputElement | null>(null);
   const text = clip.text;
-  if (text === null) return null;
   const style = resolveTextStyle(track, clip);
+  const run = text === null ? undefined : text.runs.find((candidate) => candidate.start <= range.start && candidate.end > range.start);
+  const runColor = run?.color ?? style.color;
+  /* Hold the picked colour until the run comes back from the server, so the input never snaps
+     back to the old colour and posts it again on its trailing change event. */
+  const [colorDraft, setColorDraft] = useState(runColor);
+  const sentColor = useRef(runColor.toUpperCase());
+  useEffect(() => {
+    setColorDraft(runColor);
+    sentColor.current = runColor.toUpperCase();
+  }, [runColor, clip.id, range.start, range.end]);
+  if (text === null) return null;
   const locked = track.locked;
+  const projectFonts = store.getState().project?.fonts ?? [];
+  const fontFamilies = [...FONTS, ...projectFonts.map((font) => font.family)];
+
+  function readSelection(): { start: number; end: number } {
+    const element = areaRef.current;
+    if (element === null) return range;
+    return { start: element.selectionStart ?? 0, end: element.selectionEnd ?? 0 };
+  }
+
+  function styleRun(patch: Partial<TextRun>): void {
+    const { start, end } = readSelection();
+    if (end <= start) return;
+    const value = draft.consume();
+    const runs = applyRunStyle(clip.text!.runs, start, end, patch);
+    void store.getState().apply([{ op: 'clip.setText', args: { clipId: clip.id, value, runs } }]);
+    setRange({ start, end });
+  }
+
+  async function addFont(file: File): Promise<void> {
+    setFontError(null);
+    setFontBusy(true);
+    try {
+      const response = await fetch(
+        `api/projects/${encodeURIComponent(dir)}/fonts?name=${encodeURIComponent(file.name)}`,
+        {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'x-xuemint-studio': '1', 'content-type': 'application/octet-stream' },
+          body: file,
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (!response.ok) throw new Error(payload?.error?.message ?? t('text.fontError'));
+      await store.getState().reload();
+    } catch (error) {
+      setFontError(error instanceof Error ? error.message : t('text.fontError'));
+    } finally {
+      setFontBusy(false);
+    }
+  }
+
+  function removeFont(fontId: string): void {
+    void store.getState().apply([{ op: 'font.remove', args: { fontId } }]);
+  }
 
   function updateClip(patch: Record<string, unknown>): void {
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...patch } }]);
@@ -304,6 +410,7 @@ export function TextPanel({
 
       <div className="text-panel__textbox">
         <textarea
+          ref={areaRef}
           className="text-panel__textarea"
           aria-label={t('text.contentAria')}
           value={draft.value}
@@ -311,11 +418,78 @@ export function TextPanel({
           disabled={locked}
           placeholder={t('text.placeholder')}
           onChange={(event) => draft.edit(event.target.value)}
+          onSelect={() => setRange(readSelection())}
+          onKeyUp={() => setRange(readSelection())}
+          onMouseUp={() => setRange(readSelection())}
           onBlur={draft.flush}
         />
         <span className="text-panel__count">
           {draft.value.length} / {TEXT_MAX}
         </span>
+      </div>
+
+      <div className="text-panel__runs" role="group" aria-label={t('text.runAria')}>
+        <button
+          type="button"
+          className="text-panel__tool text-panel__tool--bold"
+          aria-label={t('text.runBold')}
+          aria-pressed={run?.bold === true}
+          disabled={locked || range.end <= range.start}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => styleRun({ bold: run?.bold === true ? undefined : true })}
+        >
+          B
+        </button>
+        <button
+          type="button"
+          className="text-panel__tool text-panel__tool--italic"
+          aria-label={t('text.runItalic')}
+          aria-pressed={run?.italic === true}
+          disabled={locked || range.end <= range.start}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => styleRun({ italic: run?.italic === true ? undefined : true })}
+        >
+          I
+        </button>
+        <button
+          type="button"
+          className="text-panel__tool text-panel__tool--underline"
+          aria-label={t('text.runUnderline')}
+          aria-pressed={run?.underline === true}
+          disabled={locked || range.end <= range.start}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => styleRun({ underline: run?.underline === true ? undefined : true })}
+        >
+          U
+        </button>
+        <input
+          type="color"
+          className="text-panel__run-color"
+          aria-label={t('text.runColor')}
+          value={colorDraft}
+          disabled={locked || range.end <= range.start}
+          onMouseDown={(event) => event.preventDefault()}
+          onChange={(event) => {
+            const next = event.target.value.toUpperCase();
+            setColorDraft(next);
+            if (next === sentColor.current) return;
+            sentColor.current = next;
+            styleRun({ color: next });
+          }}
+        />
+        <button
+          type="button"
+          className="button text-panel__run-clear"
+          aria-label={t('text.runClear')}
+          disabled={locked || range.end <= range.start}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() =>
+            styleRun({ bold: undefined, italic: undefined, underline: undefined, color: undefined, fontFamily: undefined, fontSize: undefined })
+          }
+        >
+          {t('text.runClear')}
+        </button>
+        <span className="text-panel__hint">{t('text.runHint')}</span>
       </div>
 
       {locked ? <p className="text-panel__locked">{t('text.locked')}</p> : null}
@@ -353,7 +527,7 @@ export function TextPanel({
                   value={style.fontFamily}
                   onChange={(event) => commit({ fontFamily: event.target.value })}
                 >
-                  {!FONTS.includes(style.fontFamily) ? <option value={style.fontFamily}>{style.fontFamily}</option> : null}
+                  {!fontFamilies.includes(style.fontFamily) ? <option value={style.fontFamily}>{style.fontFamily}</option> : null}
                   {FONT_GROUPS.map((group) => (
                     <optgroup key={group.name} label={group.name}>
                       {group.fonts.map((font) => (
@@ -363,6 +537,15 @@ export function TextPanel({
                       ))}
                     </optgroup>
                   ))}
+                  {projectFonts.length > 0 ? (
+                    <optgroup label={t('text.projectFonts')}>
+                      {projectFonts.map((font) => (
+                        <option key={font.id} value={font.family}>
+                          {font.family}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
                 </select>
               </label>
               <Field
@@ -380,6 +563,53 @@ export function TextPanel({
                 value={style.color}
                 onCommit={(value) => commit({ color: String(value) })}
               />
+            </div>
+
+            <div className="text-panel__fonts">
+              <input
+                ref={fontInput}
+                type="file"
+                accept=".ttf,.otf,font/ttf,font/otf"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file !== undefined) void addFont(file);
+                }}
+              />
+              <button
+                type="button"
+                className="button text-panel__wide"
+                disabled={locked || fontBusy || dir === ''}
+                onClick={() => fontInput.current?.click()}
+              >
+                {t('text.addFont')}
+              </button>
+              {projectFonts.length > 0 ? (
+                <ul className="text-panel__font-list" aria-label={t('text.projectFonts')}>
+                  {projectFonts.map((font) => (
+                    <li key={font.id} className="text-panel__font-item">
+                      <span className="text-panel__font-name">{font.family}</span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t('text.removeFont', { family: font.family })}
+                        disabled={locked}
+                        onClick={() => removeFont(font.id)}
+                      >
+                        <Icon name="close" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {fontError !== null ? (
+                <p className="text-panel__error" role="alert">
+                  {fontError}
+                </p>
+              ) : null}
             </div>
 
             <div className="text-panel__tools">
@@ -510,6 +740,45 @@ export function TextPanel({
             </Disclosure>
 
             <Disclosure title={t('text.fillOutline')}>
+              <div className="text-panel__segmented" role="group" aria-label={t('text.fillStyle')}>
+                <button
+                  type="button"
+                  className={`text-panel__tool text-panel__tool--label${style.fill === 'solid' ? ' is-active' : ''}`}
+                  aria-label={t('text.fillSolid')}
+                  aria-pressed={style.fill === 'solid'}
+                  onClick={() => commit({ fill: 'solid' })}
+                >
+                  {t('text.fillSolid')}
+                </button>
+                <button
+                  type="button"
+                  className={`text-panel__tool text-panel__tool--label${style.fill === 'gradient' ? ' is-active' : ''}`}
+                  aria-label={t('text.fillGradient')}
+                  aria-pressed={style.fill === 'gradient'}
+                  onClick={() => commit({ fill: 'gradient' })}
+                >
+                  {t('text.fillGradient')}
+                </button>
+              </div>
+              {style.fill === 'gradient' ? (
+                <div className="text-panel__grid">
+                  <Field
+                    label={t('text.fillColor2')}
+                    type="color"
+                    value={style.fillColor2}
+                    onCommit={(value) => commit({ fillColor2: String(value) })}
+                  />
+                  <Field
+                    label={t('text.fillAngle')}
+                    type="number"
+                    value={style.fillAngle}
+                    min={0}
+                    max={360}
+                    step={5}
+                    onCommit={(value) => commit({ fillAngle: Number(value) })}
+                  />
+                </div>
+              ) : null}
               <div className="text-panel__swatches" role="group" aria-label={t('text.fillColors')}>
                 {SWATCHES.map((hex) => (
                   <button
@@ -639,6 +908,33 @@ export function TextPanel({
                 step={0.05}
                 onCommit={(value) => updateClip({ fadeOut: Number(value) })}
               />
+            </div>
+            <div className="text-panel__stack">
+              <div className="text-panel__segmented" role="group" aria-label={t('text.reveal')}>
+                {(['none', 'words', 'letters'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`text-panel__tool text-panel__tool--label${style.reveal === mode ? ' is-active' : ''}`}
+                    aria-label={mode === 'none' ? t('text.revealNone') : mode === 'words' ? t('text.revealWords') : t('text.revealLetters')}
+                    aria-pressed={style.reveal === mode}
+                    onClick={() => commit({ reveal: mode })}
+                  >
+                    {mode === 'none' ? t('text.revealNone') : mode === 'words' ? t('text.revealWords') : t('text.revealLetters')}
+                  </button>
+                ))}
+              </div>
+              {style.reveal !== 'none' ? (
+                <Field
+                  label={t('text.revealInterval')}
+                  type="number"
+                  value={style.revealInterval}
+                  min={0.02}
+                  max={5}
+                  step={0.02}
+                  onCommit={(value) => commit({ revealInterval: Number(value) })}
+                />
+              ) : null}
             </div>
             <p className="text-panel__hint">{t('text.timingHint')}</p>
           </div>
