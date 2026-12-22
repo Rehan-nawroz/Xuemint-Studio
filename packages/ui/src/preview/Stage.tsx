@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { durationOf } from '@xuemint/schema';
+import { applyInvertRgba, applySelectiveRgba, durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
 import {
@@ -54,6 +54,110 @@ function flipStyle(layer: StageLayer): { filter?: string; transform?: string } {
   return style;
 }
 
+/* A canvas already has the grade baked into its pixels, so only the flip is CSS. */
+function flipOnly(layer: StageLayer): { transform?: string } | undefined {
+  if (!layer.flipH && !layer.flipV) return undefined;
+  return { transform: `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})` };
+}
+
+type Picture = HTMLVideoElement | HTMLImageElement;
+
+/* The keyed copy never needs more pixels than this; the stage is a monitor, not an export. */
+const KEY_MAX_WIDTH = 960;
+
+/**
+ * Paint one keyed frame: the source fitted into the clip's box with its CSS grade, then the
+ * selective colour key and invert as pixel maths from @xuemint/schema — the same numbers the
+ * renderer's `geq`/`lutrgb` chain computes, so what the stage shows is what the export writes.
+ */
+function paintKeyed(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, source: Picture, layer: StageLayer): void {
+  const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
+  const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+  if (sourceWidth === 0 || sourceHeight === 0) return;
+  const aspect = layer.visual.width > 0 && layer.visual.height > 0 ? layer.visual.width / layer.visual.height : 16 / 9;
+  const outWidth = aspect >= 1 ? KEY_MAX_WIDTH : Math.max(2, Math.round(KEY_MAX_WIDTH * aspect));
+  const outHeight = aspect >= 1 ? Math.max(2, Math.round(KEY_MAX_WIDTH / aspect)) : KEY_MAX_WIDTH;
+  if (canvas.width !== outWidth || canvas.height !== outHeight) {
+    canvas.width = outWidth;
+    canvas.height = outHeight;
+  }
+  /* object-fit: contain, then the grade — before the key, exactly like the render filter order. */
+  const fit = Math.min(outWidth / sourceWidth, outHeight / sourceHeight);
+  const drawWidth = sourceWidth * fit;
+  const drawHeight = sourceHeight * fit;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, outWidth, outHeight);
+  ctx.filter = layer.filter ?? 'none';
+  ctx.drawImage(source, (outWidth - drawWidth) / 2, (outHeight - drawHeight) / 2, drawWidth, drawHeight);
+  ctx.filter = 'none';
+  ctx.restore();
+  const frame = ctx.getImageData(0, 0, outWidth, outHeight);
+  applySelectiveRgba(frame.data, outWidth, outHeight, layer.selective);
+  applyInvertRgba(frame.data, layer.invert);
+  ctx.putImageData(frame, 0, 0);
+}
+
+/**
+ * A media element cannot run the chroma-distance key, so a keyed clip keeps its element playing
+ * (hidden) for sync and sound and draws its picture here instead, repainted as frames arrive.
+ */
+function ColourKeyCanvas({ source, layer }: { source: () => Picture | undefined; layer: StageLayer }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return;
+    let context: CanvasRenderingContext2D | null = null;
+    try {
+      /* jsdom and odd GPUs may not offer a 2D context; the hidden media still shows the picture. */
+      context = canvas.getContext('2d', { willReadFrequently: true });
+    } catch {
+      context = null;
+    }
+    if (context === null || typeof context.getImageData !== 'function' || typeof requestAnimationFrame !== 'function') {
+      return;
+    }
+    const ctx = context;
+    let raf = 0;
+    let previous = '';
+    const tick = (): void => {
+      raf = requestAnimationFrame(tick);
+      const media = sourceRef.current();
+      if (media === undefined) return;
+      const current = layerRef.current;
+      const video = media instanceof HTMLVideoElement ? media : null;
+      const busy = video !== null && (!video.paused || video.seeking);
+      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${video === null ? 0 : video.currentTime}`;
+      /* Paused video and still images repaint only when a seek lands or the key changes. */
+      if (!busy && signature === previous) return;
+      previous = signature;
+      try {
+        paintKeyed(ctx, canvas, media, current);
+      } catch {
+        /* A frame that is not ready yet draws again on the next tick. */
+        previous = '';
+      }
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="stage__media stage__keyed"
+      data-testid="stage-keyed"
+      aria-hidden="true"
+      style={flipOnly(layer)}
+    />
+  );
+}
+
 export function Stage({
   store,
   dir,
@@ -76,6 +180,7 @@ export function Stage({
   const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const videos = useRef(new Map<string, HTMLVideoElement>());
+  const images = useRef(new Map<string, HTMLImageElement>());
   const audios = useRef(new Map<string, HTMLAudioElement>());
 
   useEffect(() => {
@@ -330,18 +435,40 @@ export function Stage({
                     muted
                     draggable={false}
                     className="stage__media"
-                    style={layer === undefined ? undefined : flipStyle(layer)}
+                    style={
+                      layer === undefined
+                        ? undefined
+                        : layer.selective === null
+                          ? flipStyle(layer)
+                          : { ...flipStyle(layer), visibility: 'hidden' }
+                    }
                   />
                 ) : (
                   <img
                     data-testid="stage-image"
+                    ref={(element) => {
+                      if (element === null) images.current.delete(clipId);
+                      else images.current.set(clipId, element);
+                    }}
                     src={source(assetId)}
                     alt=""
                     draggable={false}
                     className="stage__media"
-                    style={layer === undefined ? undefined : flipStyle(layer)}
+                    style={
+                      layer === undefined
+                        ? undefined
+                        : layer.selective === null
+                          ? flipStyle(layer)
+                          : { ...flipStyle(layer), visibility: 'hidden' }
+                    }
                   />
                 )}
+                {layer !== undefined && layer.selective !== null ? (
+                  <ColourKeyCanvas
+                    source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
+                    layer={layer}
+                  />
+                ) : null}
                 {layer !== undefined && layer.tint !== null ? (
                   <span
                     className="stage__tint"
