@@ -190,7 +190,7 @@ describe('audio graph shapes', () => {
         },
       ],
     });
-    /* Two clips on the same track would overlap; compile only cares about the audio list, so give each its own track. */
+    /* Give each clip its own track so the graph has a separate audio bus for each one. */
     const doubled = {
       ...project,
       tracks: [
