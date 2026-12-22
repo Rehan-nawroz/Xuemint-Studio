@@ -200,6 +200,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     flipH: mergeScalar(base.flipH, ours.flipH, theirs.flipH, `${path}/flipH`, conflicts),
     flipV: mergeScalar(base.flipV, ours.flipV, theirs.flipV, `${path}/flipV`, conflicts),
     transition: mergeScalar(base.transition, ours.transition, theirs.transition, `${path}/transition`, conflicts),
+    keyframes: mergeScalar(base.keyframes, ours.keyframes, theirs.keyframes, `${path}/keyframes`, conflicts),
   };
 }
 
