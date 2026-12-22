@@ -52,6 +52,26 @@ describe('stageModel', () => {
     expect(stageModel(seam({ fadeIn: 0.5 }), 2.25, canvas).layers).toMatchObject([{ clipId: 'clp_b', opacity: 0.5 }]);
   });
 
+  it('transitions onto a clip from the clip that touches its cut, even with an overlap in the row', () => {
+    const canvas = { width: 320, height: 180 };
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({ id: 'clp_a', start: 0, duration: 2 }),
+            makeClip({ id: 'clp_over', start: 1, duration: 1.5 }),
+            makeClip({ id: 'clp_b', start: 2, duration: 2, in: 2, transition: { kind: 'dissolve', duration: 0.5 } }),
+          ],
+        }),
+      ],
+    });
+    const { layers } = stageModel(project, 2.25, canvas);
+    /* clp_over is on top at the cut, but clp_a ends there, so clp_a is the clip that dissolves out. */
+    expect(layers.map((layer) => layer.clipId)).toContain('clp_a');
+    expect(layers.find((layer) => layer.clipId === 'clp_b')).toMatchObject({ opacity: 0.5 });
+    expect(layers.find((layer) => layer.clipId === 'clp_b')?.transition).toMatchObject({ kind: 'dissolve', progress: 0.5 });
+  });
+
   it('lets a clip text block override the track style', () => {
     const track = projectWithCaption().tracks[1]!;
     const style = effectiveCaptionStyle(track, track.clips[0]!);
