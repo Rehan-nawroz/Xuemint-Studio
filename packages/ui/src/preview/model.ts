@@ -4,6 +4,7 @@ import {
   resolveGrade,
   resolveTextStyle,
   speedSourceSpan,
+  touchingBefore,
   type Asset,
   type Clip,
   type ClipText,
@@ -226,10 +227,10 @@ function visualFor(clip: Clip, width: number, height: number): StageVisual {
 
 function transitionAt(
   clip: Clip,
-  previous: Clip | undefined,
+  previous: Clip | null,
   at: number,
 ): { kind: TransitionKind; progress: number; duration: number; previous: Clip } | null {
-  if (!clip.transition || previous === undefined || previous.text !== null || previous.assetId === null) return null;
+  if (!clip.transition || previous === null || previous.text !== null || previous.assetId === null) return null;
   if (Math.abs(previous.start + previous.duration - clip.start) > 0.001) return null;
   const duration = Math.min(clip.transition.duration, clip.duration, previous.duration);
   if (duration < 0.1) return null;
@@ -331,7 +332,9 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
   for (const track of project.tracks) {
     if (track.hidden) continue;
     const ordered = [...track.clips].sort((a, b) => a.start - b.start);
-    for (const [index, clip] of ordered.entries()) {
+    /* Clips may overlap on one track, so a transition's left side is found by the cut point. */
+    const pictures = ordered.filter((candidate) => candidate.text === null && candidate.assetId !== null);
+    for (const clip of ordered) {
       if (!active(clip, at)) continue;
       if (clip.text !== null) {
         captions.push({
@@ -353,7 +356,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
         continue;
       }
       if (track.kind !== 'video') continue;
-      const incoming = transitionAt(clip, ordered[index - 1], at);
+      const incoming = transitionAt(clip, touchingBefore(pictures, clip), at);
       if (
         incoming !== null &&
         incoming.kind !== 'fade' &&
