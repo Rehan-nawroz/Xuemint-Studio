@@ -5,6 +5,7 @@ import './clip-edit.js';
 import './clip-nudge.js';
 import './clip-update.js';
 import './clip-remove.js';
+import './font.js';
 import './project.js';
 import './track.js';
 
@@ -14,6 +15,7 @@ export * from './clip-edit.js';
 export * from './clip-nudge.js';
 export * from './clip-update.js';
 export * from './clip-remove.js';
+export * from './font.js';
 export * from './project.js';
 export * from './registry.js';
 export * from './track.js';
