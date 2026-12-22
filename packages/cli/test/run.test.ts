@@ -239,6 +239,31 @@ describe('run', () => {
     expect(await run(['font', dir, 'add'], makeIo({ out: [], err: [] }))).toBe(2);
   });
 
+  it('imports, lists and removes a .cube LUT with the lut command', async () => {
+    await newProject();
+    const file = join(root, 'sepia.cube');
+    await writeFile(file, ['TITLE "Sepia"', 'LUT_3D_SIZE 2', ...Array.from({ length: 8 }, () => '0.5 0.4 0.3')].join('\n'));
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['lut', dir, 'add', file], makeIo(added))).toBe(0);
+    expect(added.out.join('\n')).toContain('Imported sepia');
+    type Doc = { luts: Array<{ id: string; name: string; path: string; size: number; sha256: string }> };
+    const imported = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(imported.luts).toHaveLength(1);
+    expect(imported.luts[0]).toMatchObject({ name: 'sepia', size: 2, path: `luts/${imported.luts[0]!.id}.cube` });
+    expect((await readFile(join(dir, imported.luts[0]!.path), 'utf8')).length).toBeGreaterThan(0);
+
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['lut', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain(`${imported.luts[0]!.id} sepia luts/${imported.luts[0]!.id}.cube`);
+
+    const removed: Lines = { out: [], err: [] };
+    expect(await run(['lut', dir, 'rm', imported.luts[0]!.id], makeIo(removed))).toBe(0);
+    expect((JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc).luts).toEqual([]);
+    expect(await run(['lut', dir, 'list'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['lut', dir, 'bogus'], makeIo({ out: [], err: [] }))).toBe(2);
+    expect(await run(['lut', dir, 'add'], makeIo({ out: [], err: [] }))).toBe(2);
+  });
+
   it('moves, trims, splits and undoes a clip', async () => {
     await newProject();
     const clipId = await placeFixture('0', '3');
@@ -483,6 +508,44 @@ describe('run', () => {
     const both: Lines = { out: [], err: [] };
     expect(await run(['set', dir, 'clip', clipId, '--bars', '{"top":0.1}', '--bars-file', file], makeIo(both))).toBe(2);
     expect(both.err.join('\n')).toContain('either --bars or --bars-file');
+  });
+
+  it('sets an advanced grade inline and from a file, and resets it with null', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    type Doc = { tracks: Array<{ clips: Array<{ grade: { exposure: number; vibrance: number; effects: { vignette: number; glowRadius: number } } }> }> };
+    expect(
+      await run(['set', dir, 'clip', clipId, '--grade', '{"exposure":0.5,"effects":{"vignette":0.4}}', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const first = (JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc).tracks[0]!.clips[0]!.grade;
+    expect(first.exposure).toBe(0.5);
+    expect(first.effects.vignette).toBe(0.4);
+
+    const file = join(dir, 'grade.json');
+    await writeFile(file, JSON.stringify({ vibrance: 0.3, effects: { glowRadius: 20 } }), 'utf8');
+    expect(await run(['set', dir, 'clip', clipId, '--grade-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const merged = (JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc).tracks[0]!.clips[0]!.grade;
+    expect(merged.exposure).toBe(0.5);
+    expect(merged.vibrance).toBe(0.3);
+    expect(merged.effects).toMatchObject({ vignette: 0.4, glowRadius: 20 });
+
+    expect(await run(['set', dir, 'clip', clipId, '--grade', 'null', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const reset = (JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc).tracks[0]!.clips[0]!.grade;
+    expect(reset).toMatchObject({ exposure: 0, vibrance: 0, effects: { vignette: 0, glowRadius: 12 } });
+  });
+
+  it('refuses malformed grade JSON and passing both --grade and --grade-file', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--grade', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--grade must be JSON');
+
+    const file = join(dir, 'grade.json');
+    await writeFile(file, '{"exposure":0.2}', 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--grade', '{"exposure":0.1}', '--grade-file', file], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('either --grade or --grade-file');
   });
 
   it('refuses an edit on a locked track with the operation code', async () => {
