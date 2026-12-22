@@ -58,7 +58,7 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
       </div>
       <div className="field-row">
         <Field label={t('inspector.opacity')} type="number" min={0} max={1} step={0.01} value={clip.opacity} disabled={locked} onCommit={(opacity) => update({ opacity })} />
-        <Field label={t('inspector.volume')} type="number" min={0} max={1} step={0.01} value={clip.volume} disabled={locked} onCommit={(volume) => update({ volume })} />
+        <Field label={t('inspector.volume')} type="number" min={0} max={4} step={0.01} value={clip.volume} disabled={locked} onCommit={(volume) => update({ volume })} />
       </div>
       <div className="field-row">
         <Field label={t('inspector.fadeIn')} type="number" min={0} max={600} step={0.1} value={fades.fadeIn} disabled={locked} onCommit={(value) => fade('fadeIn', value as number)} />
