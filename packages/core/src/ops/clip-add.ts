@@ -1,4 +1,15 @@
-import { ClipSchema, ClipTextSchema, XuemintError, MotionSchema, TransitionSchema, newId, type ClipText, type Project } from '@xuemint/schema';
+import {
+  BlendSchema,
+  ClipSchema,
+  ClipTextSchema,
+  CropSchema,
+  LookSchema,
+  XuemintError,
+  MotionSchema,
+  TransitionSchema,
+  newId,
+  type ClipText,
+} from '@xuemint/schema';
 import { z } from 'zod';
 import { assertClipFitsTrack, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -23,6 +34,9 @@ export const clipAddArgs = z
     scale: z.number().finite().min(0.05).max(10).optional(),
     rotation: z.number().finite().min(-360).max(360).optional(),
     opacity: z.number().finite().min(0).max(1).optional(),
+    blend: BlendSchema.optional().describe(
+      'How the picture mixes with the layers under it: normal (default), screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
+    ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     transition: TransitionSchema.nullable()
@@ -33,6 +47,15 @@ export const clipAddArgs = z
     motion: MotionSchema.optional()
       .describe('How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.'),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
+    lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
+    brightness: z.number().finite().min(-1).max(1).optional(),
+    contrast: z.number().finite().min(-0.9).max(2).optional(),
+    saturation: z.number().finite().min(-1).max(2).optional(),
+    temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
+    crop: CropSchema.optional(),
+    flipH: z.boolean().optional(),
+    flipV: z.boolean().optional(),
   })
   .strict();
 
@@ -84,6 +107,16 @@ export const clipAdd = defineOp<ClipAddArgs>({
       scale: args.scale,
       rotation: args.rotation,
       opacity: args.opacity,
+      blend: args.blend,
+      look: args.look,
+      lookStrength: args.lookStrength,
+      brightness: args.brightness,
+      contrast: args.contrast,
+      saturation: args.saturation,
+      temperature: args.temperature,
+      crop: args.crop,
+      flipH: args.flipH,
+      flipV: args.flipV,
       fadeIn: args.fadeIn,
       fadeOut: args.fadeOut,
       audioFadeIn: args.audioFadeIn,
