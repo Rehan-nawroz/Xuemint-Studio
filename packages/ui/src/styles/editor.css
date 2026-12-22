@@ -222,6 +222,8 @@
 .finishing__toggle input { flex: 0 0 auto; }
 .colorkey__add { justify-self: start; min-height: 27px; padding: 0 10px; border: 1px solid var(--accent-line); border-radius: var(--radius); color: var(--accent-ink); font-size: 11px; }
 .colorkey .inspector__meta { margin: 0; }
+.audiofx__head { margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.audiofx .inspector__meta { margin: 0; }
 .keyframes__prop { display: grid; gap: 6px; }
 .keyframes__prop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .keyframes__prop-head h4 { color: var(--muted); font-size: 11px; font-weight: 600; }
