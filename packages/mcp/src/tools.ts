@@ -96,6 +96,13 @@ export function timelineOf(project: Project): string {
       if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
       if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
+      if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
+      if (clip.selective !== null) {
+        const key = clip.selective;
+        notes.push(
+          `key ${key.target} hue ${key.hue} sat ${key.saturation}${key.region === null ? '' : ` region ${key.region.shape}`}`,
+        );
+      }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
       );
