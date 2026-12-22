@@ -194,6 +194,24 @@ export function Stage({
     return () => observer.disconnect();
   }, [box]);
 
+  /* Bundled project fonts become @font-face rules, so a family not installed here still previews. */
+  const fontKey = project === null ? '' : project.fonts.map((font) => `${font.id}:${font.sha256}`).join(',');
+  useEffect(() => {
+    if (dir === undefined || project === null || project.fonts.length === 0) return;
+    const style = document.createElement('style');
+    style.dataset.xuemintFonts = '1';
+    style.textContent = project.fonts
+      .map((font) => {
+        const format = font.path.toLowerCase().endsWith('.otf') ? 'opentype' : 'truetype';
+        const url = `api/projects/${encodeURIComponent(dir)}/fonts/${font.id}`;
+        return `@font-face{font-family:${JSON.stringify(font.family)};src:url(${JSON.stringify(url)}) format(${JSON.stringify(format)});font-display:block;}`;
+      })
+      .join('\n');
+    document.head.appendChild(style);
+    return () => style.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontKey tracks the font list
+  }, [dir, fontKey]);
+
   const canvas: Canvas =
     project === null
       ? { width: 0, height: 0 }
