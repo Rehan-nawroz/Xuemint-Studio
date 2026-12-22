@@ -374,4 +374,40 @@ describe('Stage', () => {
     expect(children.indexOf(captions)).toBeLessThan(children.indexOf(over));
     expect(children.indexOf(over)).toBe(children.length - 1);
   });
+
+  it('injects an @font-face rule for each bundled project font', () => {
+    const project = projectWithCaption();
+    project.fonts = [
+      { id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc' },
+      { id: 'fnt_b', family: 'Qiwo', path: 'fonts/fnt_b.otf', sha256: 'def' },
+    ];
+    const { unmount } = render(<Stage store={storeWith(project)} dir="trip" />);
+    const style = document.head.querySelector('style[data-xuemint-fonts]');
+    expect(style?.textContent).toContain('font-family:"Zmpct"');
+    expect(style?.textContent).toContain('api/projects/trip/fonts/fnt_a');
+    expect(style?.textContent).toContain('format("truetype")');
+    expect(style?.textContent).toContain('font-family:"Qiwo"');
+    expect(style?.textContent).toContain('format("opentype")');
+    unmount();
+    expect(document.head.querySelector('style[data-xuemint-fonts]')).toBeNull();
+  });
+
+  it('renders inline runs, a gradient fill and word reveal on the captions', () => {
+    const project = projectWithCaption({
+      text: 'One two',
+      style: { fill: 'gradient', fillColor2: '#00FF00', reveal: 'words', revealInterval: 0.2 },
+    });
+    project.tracks[1]!.clips[0]!.text!.runs = [{ start: 0, end: 3, bold: true, color: '#FF0000' }];
+    render(<Stage store={storeWith(project)} />);
+    const text = document.querySelector<HTMLElement>('.stage-captions__text')!;
+    expect(text.style.backgroundImage).toContain('linear-gradient(180deg');
+    expect(text.style.backgroundImage).toContain('rgb(0, 255, 0)');
+    expect(text.style.color).toBe('transparent');
+    const chunks = Array.from(document.querySelectorAll<HTMLElement>('[data-chunk]'));
+    expect(chunks.length).toBeGreaterThan(1);
+    const first = chunks[0]!;
+    expect(first.textContent).toBe('One');
+    expect(first.style.fontWeight).toBe('800');
+    expect(first.style.color).toBe('rgb(255, 0, 0)');
+  });
 });
