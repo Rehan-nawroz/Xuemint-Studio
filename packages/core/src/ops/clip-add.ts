@@ -1,5 +1,6 @@
 import {
   BlendSchema,
+  ClipKeyframesSchema,
   ClipSchema,
   ClipTextSchema,
   CropSchema,
@@ -42,6 +43,9 @@ export const clipAddArgs = z
     transition: TransitionSchema.nullable()
       .optional()
       .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration in seconds}.'),
+    keyframes: ClipKeyframesSchema.optional().describe(
+      "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only).",
+    ),
     audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
     audioFadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade out. Omit to follow fadeOut.'),
     motion: MotionSchema.optional()
@@ -73,7 +77,8 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
-  description: 'Place a clip on a track: a slice of an asset at a start time, or a block of text.',
+  description:
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -124,6 +129,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       motion: args.motion,
       motionStrength: args.motionStrength,
       transition: args.transition ?? null,
+      keyframes: args.keyframes,
     });
     if (!parsed.success) {
       throw new XuemintError('INVALID_ARGS', `Invalid clip: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
