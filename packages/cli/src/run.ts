@@ -21,6 +21,7 @@ import { renderCommand } from './commands/render.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
+import { fontCommand } from './commands/font.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -54,7 +55,8 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   text: {
     summary: 'Add a caption, or change one with --clip',
-    usage: 'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>]',
+    usage:
+      'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>] [--runs \'[{"start":0,"end":4,"bold":true}]\' | --runs-file <file.json>] [--fill solid|gradient] [--fill-color2 #rrggbb] [--fill-angle 180] [--reveal none|words|letters] [--reveal-interval 0.16]',
     ops: ['clip.add', 'clip.setText', 'track.add'],
   },
   mv: { summary: 'Move a clip', usage: 'mv <dir> --clip <id> [--to <s>] [--track <id>]', ops: ['clip.move'] },
@@ -74,6 +76,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
   asset: { summary: 'Remove an asset', usage: 'asset <dir> rm <assetId> [--force]', ops: ['asset.remove'] },
+  font: {
+    summary: 'Bundle a font, list bundled fonts, or remove one',
+    usage: 'font <dir> add <file.ttf> | font <dir> list | font <dir> rm <fontId>',
+    ops: ['font.remove'],
+  },
   still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>]', ops: [] },
   subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
@@ -185,6 +192,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return duplicateClip(context);
     case 'asset':
       return assetCommand(context);
+    case 'font':
+      return fontCommand(context);
     case 'still':
       return stillCommand(context);
     case 'subs':
