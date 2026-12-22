@@ -1,10 +1,13 @@
 import {
+  evaluateKeyframes,
   isNeutralGrade,
   resolveGrade,
   resolveTextStyle,
+  speedSourceSpan,
   type Asset,
   type Clip,
   type ClipText,
+  type Keyframe,
   type Project,
   type ResolvedTextStyle,
   type Track,
@@ -49,6 +52,8 @@ export type StageAudio = {
   in: number;
   speed: number;
   volume: number;
+  /* Present only when the clip has a speed ramp (speed keyframes). */
+  speedKeys?: readonly Keyframe[];
 };
 
 export type CaptionCue = {
@@ -80,6 +85,7 @@ export function stageAudio(project: Project): StageAudio[] {
     for (const clip of track.clips) {
       const asset = assetOf(project, clip.assetId);
       if (asset?.kind !== 'audio') continue;
+      const speedKeys = clip.keyframes.speed;
       clips.push({
         clipId: clip.id,
         assetId: asset.id,
@@ -88,6 +94,7 @@ export function stageAudio(project: Project): StageAudio[] {
         in: clip.in,
         speed: clip.speed,
         volume: clip.volume,
+        ...(speedKeys !== undefined && speedKeys.length > 0 ? { speedKeys } : {}),
       });
     }
   }
@@ -103,10 +110,52 @@ function active(clip: Clip, at: number): boolean {
   return at >= clip.start && at < clip.start + clip.duration;
 }
 
+/** Seconds into the clip, clamped to its own span so held frames keep the end pose. */
+export function localTime(clip: Clip, at: number): number {
+  return Math.min(clip.duration, Math.max(0, at - clip.start));
+}
+
+/** Source seconds consumed from the clip's trim-in through `local` timeline seconds. */
+export function sourceOffset(clip: Clip, local: number): number {
+  return speedSourceSpan(clip.speed, clip.keyframes.speed, 0, Math.min(clip.duration, Math.max(0, local)));
+}
+
+/** The source time a picture/audio element should show at film time `at`. */
+export function sourceTimeAt(clip: Clip, at: number): number {
+  return Math.max(0, clip.in + sourceOffset(clip, at - clip.start));
+}
+
+/** Total source span the clip plays, as the renderer trims it. */
+export function sourceSpan(clip: Clip): number {
+  return speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
+}
+
+/** Instantaneous speed at film time `at`, for preview playback rate. */
+export function speedAt(clip: Clip, at: number): number {
+  return evaluateKeyframes(clip.keyframes.speed, clip.speed, localTime(clip, at));
+}
+
+/** Element playback rate, clamped to what browsers support. */
+export function playbackRateAt(speed: number): number {
+  return Math.min(16, Math.max(0.0625, speed));
+}
+
+/** Target source time for a sound clip at film time `at`. */
+export function audioTimeAt(sound: StageAudio, at: number): number {
+  const local = Math.min(sound.duration, Math.max(0, at - sound.start));
+  return Math.max(0, sound.in + speedSourceSpan(sound.speed, sound.speedKeys, 0, local));
+}
+
+/** Playback rate for a sound clip at film time `at`. */
+export function audioRateAt(sound: StageAudio, at: number): number {
+  const local = Math.min(sound.duration, Math.max(0, at - sound.start));
+  return playbackRateAt(evaluateKeyframes(sound.speedKeys, sound.speed, local));
+}
+
 /* The stage shows the same fade the film will, so review does not promise a harder cut. */
 function opacityAt(clip: Clip, at: number): number {
   const local = at - clip.start;
-  let opacity = clip.opacity;
+  let opacity = evaluateKeyframes(clip.keyframes.opacity, clip.opacity, local);
   if (clip.fadeIn > 0 && local < clip.fadeIn) opacity *= Math.max(0, local) / clip.fadeIn;
   const tail = clip.duration - local;
   if (clip.fadeOut > 0 && tail < clip.fadeOut) opacity *= Math.max(0, tail) / clip.fadeOut;
@@ -214,19 +263,25 @@ function makeLayer(
   const asset = assetOf(project, clip.assetId);
   if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
   const motion = frozen ? { zoom: 1, dx: 0, dy: 0 } : motionAt(clip, at);
-  const width = project.width * clip.scale * motion.zoom * fit;
-  const height = project.height * clip.scale * motion.zoom * fit;
+  /* Keyframed fields ride on the clip's own clock; absent tracks fall back to the base field. */
+  const local = at - clip.start;
+  const scale = evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
+  const x = evaluateKeyframes(clip.keyframes.x, clip.x, local);
+  const y = evaluateKeyframes(clip.keyframes.y, clip.y, local);
+  const rotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local);
+  const width = project.width * scale * motion.zoom * fit;
+  const height = project.height * scale * motion.zoom * fit;
   const tint = tintFor(clip);
   return {
     clipId: clip.id,
     assetId: asset.id,
     kind: asset.kind,
     /* The renderer centres the box on x/y of the canvas; the stage does the same. */
-    left: canvas.width * clip.x - width / 2 + motion.dx * canvas.width,
-    top: canvas.height * clip.y - height / 2 + motion.dy * canvas.height,
+    left: canvas.width * x - width / 2 + motion.dx * canvas.width,
+    top: canvas.height * y - height / 2 + motion.dy * canvas.height,
     width,
     height,
-    rotation: clip.rotation,
+    rotation,
     opacity: opacityAt(clip, at),
     volume: clip.volume,
     src: `media/${asset.id}`,
