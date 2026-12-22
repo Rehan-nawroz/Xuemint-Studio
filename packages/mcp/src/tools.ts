@@ -17,7 +17,7 @@ import {
   type ProjectStore,
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
-import { KEYFRAME_PROPERTIES, XuemintError, durationOf, newId, type Project } from '@xuemint/schema';
+import { KEYFRAME_PROPERTIES, XuemintError, durationOf, isNeutralBars, newId, type Project } from '@xuemint/schema';
 import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
@@ -102,6 +102,9 @@ export function timelineOf(project: Project): string {
         notes.push(
           `key ${key.target} hue ${key.hue} sat ${key.saturation}${key.region === null ? '' : ` region ${key.region.shape}`}`,
         );
+      }
+      if (!isNeutralBars(clip.bars)) {
+        notes.push(`bars ${clip.bars.top}/${clip.bars.right}/${clip.bars.bottom}/${clip.bars.left} ${clip.bars.color}`);
       }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
