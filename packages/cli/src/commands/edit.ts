@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { XuemintError, newId, type Project } from '@xuemint/schema';
 import type { OpInvocation } from '@xuemint/core';
@@ -50,13 +51,53 @@ export async function addAsset(context: CommandContext): Promise<CommandResult> 
  * `text` either changes an existing caption or places a new one. A new caption needs a caption
  * track, and both operations go in one batch so the history gains one entry, not two.
  */
+/** Inline runs arrive as JSON or a JSON file. */
+function runsArg(parsed: CommandContext['parsed'], io: CommandContext['io']): unknown {
+  const inline = value(parsed, 'runs');
+  const file = value(parsed, 'runs-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --runs or --runs-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read runs file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--runs must be JSON, for example \'[{"start":0,"end":4,"bold":true}]\'');
+  }
+}
+
+function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+  const fill = value(parsed, 'fill');
+  if (fill !== undefined) args.fill = fill;
+  const fillColor2 = value(parsed, 'fill-color2');
+  if (fillColor2 !== undefined) args.fillColor2 = fillColor2;
+  if (value(parsed, 'fill-angle') !== undefined) args.fillAngle = number(parsed, 'fill-angle');
+  const reveal = value(parsed, 'reveal');
+  if (reveal !== undefined) args.reveal = reveal;
+  if (value(parsed, 'reveal-interval') !== undefined) args.revealInterval = number(parsed, 'reveal-interval');
+  return args;
+}
+
 export async function textClip(context: CommandContext): Promise<CommandResult> {
-  const { store, author, parsed } = context;
+  const { store, author, parsed, io } = context;
   const text = required(parsed, 'text');
   const existing = value(parsed, 'clip');
+  const runs = runsArg(parsed, io);
+  const style = textStyleArgs(parsed);
 
   if (existing !== undefined) {
-    const result = await store.apply({ author, ops: [{ op: 'clip.setText', args: { clipId: existing, value: text } }] });
+    const args: Record<string, unknown> = { clipId: existing, value: text, ...style };
+    if (runs !== undefined) args.runs = runs;
+    const result = await store.apply({ author, ops: [{ op: 'clip.setText', args }] });
     return { project: result.project, note: `Set the caption on ${existing}.` };
   }
 
@@ -68,9 +109,11 @@ export async function textClip(context: CommandContext): Promise<CommandResult> 
     trackId = captionTrack?.id ?? newId('trk');
     if (!captionTrack) ops.push({ op: 'track.add', args: { id: trackId, kind: 'caption' } });
   }
+  const textBlock: Record<string, unknown> = { value: text, ...style };
+  if (runs !== undefined) textBlock.runs = runs;
   ops.push({
     op: 'clip.add',
-    args: { trackId, start: number(parsed, 'at', 0), duration: number(parsed, 'duration', 2), text: { value: text } },
+    args: { trackId, start: number(parsed, 'at', 0), duration: number(parsed, 'duration', 2), text: textBlock },
   });
 
   const result = await store.apply({ author, ops });
