@@ -19,6 +19,11 @@ export const DEFAULT_CAPTION: CaptionStyle = {
   boxColor: '#000000',
   boxOpacity: 1,
   boxPadding: 18,
+  fill: 'solid',
+  fillColor2: '#000000',
+  fillAngle: 180,
+  reveal: 'none',
+  revealInterval: 0.16,
 };
 
 export function makeClip(overrides: Partial<Clip> = {}): Clip {
@@ -77,6 +82,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     background: '#0F1F1B',
     tracks: [makeTrack()],
     assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true }],
+    fonts: [],
     revision: 3,
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
@@ -95,7 +101,7 @@ export function projectWithCaption(options: { hidden?: boolean; text?: string; s
         assetId: null,
         start: 0,
         duration: 1,
-        text: { value: options.text ?? 'Hello', align: 'center', fontSize: 48, color: '#FFFFFF' },
+        text: { value: options.text ?? 'Hello', runs: [], align: 'center', fontSize: 48, color: '#FFFFFF' },
       }),
     ],
   });
