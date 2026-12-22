@@ -50,8 +50,8 @@ describe('Inspector', () => {
 
   it('disables clip fields on a locked track and says why', () => {
     renderInspector(projectWithClip({ locked: true }));
-    expect(screen.getByLabelText(/opacity/i)).toBeDisabled();
-    expect(screen.getByText(/track is locked/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^opacity$/i)).toBeDisabled();
+    expect(screen.getAllByText(/track is locked/i).length).toBeGreaterThan(0);
   });
 
   it('rejects fades longer than the clip without sending them', async () => {
@@ -65,7 +65,7 @@ describe('Inspector', () => {
 
   it('shows the source out-point when speed changes', async () => {
     const fake = renderInspector(projectWithClip());
-    const speed = screen.getByLabelText(/speed/i);
+    const speed = screen.getByLabelText(/^speed$/i);
     await userEvent.setup().clear(speed);
     await userEvent.setup().type(speed, '2{Enter}');
     expect(fake.ops).toEqual([{ op: 'clip.update', args: { clipId: 'clp_a', speed: 2 } }]);
