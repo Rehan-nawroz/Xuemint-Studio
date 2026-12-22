@@ -1,6 +1,7 @@
 export * from './audio.js';
 export * from './bars.js';
 export * from './board.js';
+export * from './cuts.js';
 export * from './errors.js';
 export * from './font.js';
 export * from './ids.js';
