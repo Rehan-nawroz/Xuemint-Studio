@@ -46,13 +46,17 @@ describe('media fit', () => {
     expect(matchProjectOps(project, audio)).toEqual([]);
   });
 
-  it('adds a matching clip after the last occupied span', () => {
+  it('honours an explicit drop target and places Add after the last occupied span', () => {
     const project = makeProject({ width: 1920, height: 1080, fps: 25 });
-    const plan = buildMediaInsert(project, video, { start: 0 }, 0, true);
-    expect(plan).not.toBeNull();
-    expect(plan?.start).toBe(2);
-    expect(plan?.ops[0]).toEqual({ op: 'project.update', args: { width: 1680, height: 944, fps: 60 } });
-    expect(plan?.ops[1]).toMatchObject({ op: 'clip.add', args: { assetId: 'ast_wide', start: 2, duration: 8 } });
+    const dropped = buildMediaInsert(project, video, { start: 0 }, 0, true);
+    expect(dropped).not.toBeNull();
+    expect(dropped?.start).toBe(0);
+    expect(dropped?.ops[0]).toEqual({ op: 'project.update', args: { width: 1680, height: 944, fps: 60 } });
+    expect(dropped?.ops[1]).toMatchObject({ op: 'clip.add', args: { assetId: 'ast_wide', start: 0, duration: 8 } });
+
+    const added = buildMediaInsert(project, video, {}, 0, true);
+    expect(added?.start).toBe(2);
+    expect(added?.ops[1]).toMatchObject({ op: 'clip.add', args: { assetId: 'ast_wide', start: 2, duration: 8 } });
   });
 
   it('creates a compatible track when none exists and refuses a wrong drop target', () => {
