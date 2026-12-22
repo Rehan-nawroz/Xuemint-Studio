@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import {
+  isNeutralBars,
   isNeutralGrade,
   isNeutralSelective,
   LUMA_B,
@@ -325,6 +326,27 @@ function cropChain(clip: Clip): string | null {
 }
 
 /**
+ * Frame bars as `drawbox` fills over the clip's own frame: one box per non-zero edge, each a
+ * fraction of the frame the bars sit on (the clip's box, matching the stage overlays). Drawn
+ * after grade/key/invert and before opacity/fades, so bars are framing and fade with the clip.
+ */
+function barsChain(clip: Clip): string | null {
+  if (isNeutralBars(clip.bars)) return null;
+  const { top, right, bottom, left, color } = clip.bars;
+  const paint = `0x${color.slice(1)}@1`;
+  const boxes: string[] = [];
+  if (top > 0) boxes.push(`drawbox=x=0:y=0:w=iw:h=ih*${num(top)}:t=fill:color=${paint}`);
+  if (bottom > 0) {
+    boxes.push(`drawbox=x=0:y=ih*${num(1 - bottom)}:w=iw:h=ih*${num(bottom)}:t=fill:color=${paint}`);
+  }
+  if (left > 0) boxes.push(`drawbox=x=0:y=0:w=iw*${num(left)}:h=ih:t=fill:color=${paint}`);
+  if (right > 0) {
+    boxes.push(`drawbox=x=iw*${num(1 - right)}:y=0:w=iw*${num(right)}:h=ih:t=fill:color=${paint}`);
+  }
+  return boxes.join(',');
+}
+
+/**
  * ffmpeg's atempo only accepts 0.5–2 per filter, so anything outside that is a chain of factors
  * that multiply back to the requested speed. Speed 1 needs no filter at all.
  */
@@ -497,6 +519,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         /* `blend` needs both sides in the same planar RGB format. */
         blendKey === null ? null : 'format=gbrp',
         invertChain(clip),
+        barsChain(clip),
       ]
         .filter((part): part is string => part !== null)
         .join(',');
@@ -557,6 +580,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       gradeChain(clip),
       selectiveChain(clip),
       invertChain(clip),
+      barsChain(clip),
       opacityFilter,
       clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
       clip.fadeOut > 0
