@@ -6,6 +6,7 @@ import { XuemintError, masteringProblem, resolveMastering, type FilmRange, type 
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
+import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
 import { presetCanvas, type PresetName } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -210,10 +211,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     signal: opts.signal,
   });
   const master: AudioMaster | undefined = plan === null ? undefined : { gainDb: plan.gainDb, ceiling: plan.ceiling };
+  const importedCubes = await readImportedCubes(project, opts.projectDir);
   const graph = compile(project, {
     projectDir: opts.projectDir,
     ...(master === undefined ? {} : { master }),
     ...(size === null ? {} : { width: size.width, height: size.height }),
+    cubes: importedCubes,
   });
 
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
@@ -225,6 +228,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
 
   const partPath = `${opts.outPath}.part`;
   try {
+    await writeCubes(graph.cubes);
     const codec = opts.encoder === undefined
       ? await resolveEncoder(ffmpeg)
       : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };
@@ -237,5 +241,6 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     throw error;
   } finally {
     if (captions !== null) await rm(captionsPath, { force: true });
+    await removeCubes(graph.cubes);
   }
 }
