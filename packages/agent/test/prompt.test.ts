@@ -127,6 +127,71 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_k 0.00→4.00 in 0.00 keys scale(2),speed(2)');
   });
 
+  it('briefs invert and the selective colour key and shows them on the clip line', () => {
+    const keyed = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_k',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              invert: 0.5,
+              selective: { target: '#0000ff', hue: -120, saturation: 0.2, region: { shape: 'rect' } },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: keyed, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('selective colour key');
+    expect(prompt).toContain('invert (0..1)');
+    expect(prompt).toContain('clp_k 0.00→4.00 in 0.00 invert 0.50 key #0000ff hue -120 sat 0.2 region');
+  });
+
+  it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
+    const clips = Array.from({ length: 12 }, (_unused, index) => ({
+      id: `clp_${String(index).padStart(2, '0')}`,
+      assetId: 'ast_a',
+      start: index * 2,
+      duration: 2,
+      in: 0,
+    }));
+    const film = parseProject({ ...project, tracks: [{ id: 'trk_v1', kind: 'video', clips }] });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+    expect(prompt).not.toContain('timeline truncated');
+    for (const clip of clips) expect(prompt).toContain(`${clip.id} ${clip.start.toFixed(2)}→${(clip.start + clip.duration).toFixed(2)} in 0.00`);
+
+    const crowded = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: Array.from({ length: 300 }, (_unused, index) => ({
+            id: `clp_${String(index).padStart(3, '0')}`,
+            assetId: 'ast_a',
+            start: index * 4,
+            duration: 4,
+            in: 0,
+          })),
+        },
+      ],
+    });
+    const trimmed = systemPrompt({ project: crowded, dir: 'trip', revision: 0 });
+    expect(trimmed).toContain('timeline truncated');
+    /* Every kept clip line is complete: an id followed by its full range. */
+    const lines = trimmed.split('\n').filter((line) => /^\s+clp_\d{3} /.test(line));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line.trim()).toMatch(/^clp_\d{3} \d+\.\d{2}→\d+\.\d{2} in \d+\.\d{2}$/);
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
