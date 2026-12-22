@@ -82,10 +82,11 @@ export function ClipView({
     <div
       className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
       data-testid={`clip-${box.clipId}`}
+      data-lane={box.lane}
       role="group"
       tabIndex={0}
       aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
-      style={{ left, width, transform }}
+      style={{ left, top: box.top, height: box.height, width, transform }}
       onPointerDown={(event) => down(event, clip, track)}
       onPointerMove={move}
       onPointerUp={up}
