@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { LookSchema } from './looks.js';
+import { SelectiveSchema } from './selective.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
 export const SCHEMA_VERSION = 3 as const;
@@ -166,6 +167,10 @@ export const ClipSchema = z
     saturation: z.number().finite().min(-1).max(2).default(0),
     /** Negative cools the picture, positive warms it. */
     temperature: z.number().finite().min(-1).max(1).default(0),
+    /** How far the picture mixes toward its negative: 0 is normal, 1 is a full negative. */
+    invert: z.number().finite().min(0).max(1).default(0),
+    /** Selective colour key: push only pixels near one colour, optionally inside a region. */
+    selective: SelectiveSchema.nullable().default(null),
     crop: CropSchema.default({ left: 0, top: 0, right: 0, bottom: 0 }),
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
@@ -175,6 +180,22 @@ export const ClipSchema = z
   })
   .strict()
   .superRefine((clip, ctx) => {
+    if (clip.text !== null) {
+      if (clip.invert !== 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['invert'],
+          message: 'Invert is for picture clips; text layers keep their own style.',
+        });
+      }
+      if (clip.selective !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['selective'],
+          message: 'A colour key is for picture clips; text layers keep their own style.',
+        });
+      }
+    }
     for (const property of KEYFRAME_PROPERTIES) {
       const keys = clip.keyframes[property as KeyframeProperty];
       if (!keys || keys.length === 0) continue;
