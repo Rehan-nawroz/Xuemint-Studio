@@ -7,12 +7,15 @@ import {
   ClipTextSchema,
   CropSchema,
   DuckSchema,
+  GradePatchSchema,
   LookSchema,
   XuemintError,
   MotionSchema,
   SelectiveSchema,
   TransitionSchema,
+  mergeGrade,
   newId,
+  neutralGrade,
   runsProblem,
   type ClipText,
 } from '@xuemint/schema';
@@ -76,6 +79,9 @@ export const clipAddArgs = z
     contrast: z.number().finite().min(-0.9).max(2).optional(),
     saturation: z.number().finite().min(-1).max(2).optional(),
     temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
+    grade: GradePatchSchema.nullable().optional().describe(
+      'Full colour grade (picture clips): exposure (-4..4 EV), highlights/shadows/whites/blacks (-1..1), vibrance (-1..1), hue (-180..180), levels {inBlack, inWhite, gamma, outBlack, outWhite}, curves {master, red, green, blue: [{x,y}]}, wheels {lift, gamma, gain: {r,g,b}}, hsl {red, orange, yellow, green, aqua, blue, purple, magenta: {hue, saturation, luminance}}, split {shadows, highlights: hex, amount, balance}, lut {id, intensity} | null, effects {vignette, grain, glow, glowRadius, sharpen, blur}. Send only the sections to change (null leaves it neutral); runs after look and the four sliders.',
+    ),
     invert: z
       .number()
       .finite()
@@ -114,7 +120,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts grade, invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -159,6 +165,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       contrast: args.contrast,
       saturation: args.saturation,
       temperature: args.temperature,
+      grade: args.grade === undefined || args.grade === null ? undefined : mergeGrade(neutralGrade(), args.grade),
       invert: args.invert,
       selective: args.selective ?? null,
       crop: args.crop,
