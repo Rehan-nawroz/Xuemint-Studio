@@ -1,6 +1,10 @@
 import {
+  REVEAL_FADE_SECONDS,
   baseStyleFor,
+  gradientDirection,
+  mixHex,
   resolveTextStyle,
+  textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
   textExitFadeSeconds,
@@ -188,16 +192,167 @@ function freePosition(text: ClipText): boolean {
   return text.x !== undefined || text.y !== undefined;
 }
 
+/** ASS stores opacity as an inverted alpha byte; the line-level alpha from clip opacity. */
+function lineAlpha(clip: Clip): string {
+  return Math.round((1 - Math.max(0, Math.min(1, clip.opacity))) * 255)
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase();
+}
+
+const RUN_KEYS = ['bold', 'italic', 'underline', 'fontFamily', 'fontSize', 'color'] as const;
+
+function runTag(key: (typeof RUN_KEYS)[number], value: string): string {
+  switch (key) {
+    case 'bold':
+      return `\\b${value}`;
+    case 'italic':
+      return `\\i${value}`;
+    case 'underline':
+      return `\\u${value}`;
+    case 'fontFamily':
+      return `\\fn${value}`;
+    case 'fontSize':
+      return `\\fs${value}`;
+    case 'color':
+      return `\\c${assColor(value)}&`;
+  }
+}
+
+const GRADIENT_BANDS = 32;
+
+/**
+ * The words of one line as ASS text: plain text as-is, or `{tags}chunk` pieces when inline runs
+ * or reveal timing are set. Run tags override the style line and are reset on the next chunk;
+ * reveal tags start each token transparent and animate it to the line's base alpha.
+ */
+function bodyOf(cue: Cue, baseColor: string): string {
+  const text = cue.clip.text;
+  const style = cue.resolved;
+  const display = (slice: string): string => escapeAssText(style.uppercase ? slice.toUpperCase() : slice);
+  const reveal = style.reveal !== 'none';
+  if (text.runs.length === 0 && !reveal) return display(text.value);
+  const chunks = textChunks(text.value, text.runs, style.reveal);
+  const fadeMs = Math.round(REVEAL_FADE_SECONDS * 1000);
+  const stepMs = Math.round(style.revealInterval * 1000);
+  const alpha = lineAlpha(cue.clip);
+  const base: Record<(typeof RUN_KEYS)[number], string> = {
+    bold: style.bold ? '1' : '0',
+    italic: style.italic ? '1' : '0',
+    underline: style.underline ? '1' : '0',
+    fontFamily: style.fontFamily,
+    fontSize: String(style.fontSize),
+    color: baseColor,
+  };
+  const active = new Set<(typeof RUN_KEYS)[number]>();
+  let out = '';
+  for (const chunk of chunks) {
+    const run = chunk.run;
+    const want: Record<(typeof RUN_KEYS)[number], string | undefined> = {
+      bold: run?.bold === undefined ? undefined : run.bold ? '1' : '0',
+      italic: run?.italic === undefined ? undefined : run.italic ? '1' : '0',
+      underline: run?.underline === undefined ? undefined : run.underline ? '1' : '0',
+      fontFamily: run?.fontFamily,
+      fontSize: run?.fontSize === undefined ? undefined : String(run.fontSize),
+      color: run?.color,
+    };
+    const tags: string[] = [];
+    for (const key of RUN_KEYS) {
+      const target = want[key];
+      if (target !== undefined) {
+        tags.push(runTag(key, target));
+        if (target !== base[key]) active.add(key);
+        else active.delete(key);
+      } else if (active.has(key)) {
+        tags.push(runTag(key, base[key]));
+        active.delete(key);
+      }
+    }
+    if (reveal) {
+      const delay = chunk.token * stepMs;
+      tags.push(`\\alpha&HFF&`);
+      tags.push(`\\t(${delay},${delay + fadeMs},\\alpha&H${alpha}&)`);
+    }
+    const piece = display(chunk.text);
+    out += tags.length > 0 ? `{${tags.join('')}}${piece}` : piece;
+  }
+  return out;
+}
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/* libass cannot measure text for us, so the gradient spans a static estimate of the line's box. */
+function textBox(cue: Cue, opts: AssOptions): Box {
+  const text = cue.clip.text;
+  const style = cue.resolved;
+  const point = pointOf(cue, opts);
+  const em = style.fontSize * cue.clip.scale;
+  const lines = text.value.split('\n');
+  const longest = Math.max(1, ...lines.map((line) => line.length));
+  const tracking = style.letterSpacing * cue.clip.scale;
+  const width = Math.max(em, longest * em * 0.58 + (longest - 1) * tracking);
+  const height = Math.max(em, lines.length * em * 1.18);
+  const row = rowOf(text, style);
+  const x0 = text.align === 'left' ? point.x : text.align === 'right' ? point.x - width : point.x - width / 2;
+  const y0 = row === 2 ? point.y : row === 1 ? point.y - height / 2 : point.y - height;
+  return { x0, y0, x1: x0 + width, y1: y0 + height };
+}
+
+/**
+ * Gradient fill has no native ASS form, so the line is drawn once per band, each copy clipped to
+ * a strip perpendicular to the gradient direction and coloured at the strip's centre. The strips
+ * span the canvas so the text is never cut; only the colour range follows the estimated box.
+ */
+function bandClips(box: Box, angle: number, opts: AssOptions): { clip: string; t: number }[] {
+  const dir = gradientDirection(angle);
+  const perp = { x: -dir.y, y: dir.x };
+  const project = (x: number, y: number) => ({ u: x * dir.x + y * dir.y, v: x * perp.x + y * perp.y });
+  const boxCorners = [project(box.x0, box.y0), project(box.x1, box.y0), project(box.x1, box.y1), project(box.x0, box.y1)];
+  const uMin = Math.min(...boxCorners.map((corner) => corner.u));
+  const uMax = Math.max(...boxCorners.map((corner) => corner.u));
+  const span = uMax - uMin;
+  const canvasCorners = [project(0, 0), project(opts.width, 0), project(opts.width, opts.height), project(0, opts.height)];
+  const vMin = Math.min(...canvasCorners.map((corner) => corner.v)) - 1;
+  const vMax = Math.max(...canvasCorners.map((corner) => corner.v)) + 1;
+  if (!(span > 0.5)) return [];
+  const bands: { clip: string; t: number }[] = [];
+  for (let index = 0; index < GRADIENT_BANDS; index++) {
+    /* A quarter-pixel overlap hides seams between rounded neighbouring polygons. */
+    const u0 = uMin + (span * index) / GRADIENT_BANDS - 0.25;
+    const u1 = uMin + (span * (index + 1)) / GRADIENT_BANDS + 0.25;
+    const points = [
+      [u0, vMin],
+      [u1, vMin],
+      [u1, vMax],
+      [u0, vMax],
+    ].map(([u, v]) => {
+      const clamp = (value: number, high: number) => Math.max(0, Math.min(high, Math.round(value)));
+      const x = clamp(u! * dir.x + v! * perp.x, opts.width);
+      const y = clamp(u! * dir.y + v! * perp.y, opts.height);
+      return `${x} ${y}`;
+    });
+    bands.push({
+      clip: `\\clip(1,m ${points[0]} l ${points[1]} l ${points[2]} l ${points[3]})`,
+      t: (index + 0.5) / GRADIENT_BANDS,
+    });
+  }
+  return bands;
+}
+
 /** A line overrides only the parts of its own style that it changed. */
-function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
+function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   const { clip, name } = cue;
   const text = clip.text;
+  const gradient = cue.resolved.fill === 'gradient';
+  /* libass merges events that share start, end, layer and style, so each gradient band takes its own layer. */
+  const line = (marked: string, layer = 0): string =>
+    `Dialogue: ${layer},${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
   const overrides: string[] = [];
   const lineAlignment = alignmentOf(text, style);
   if (lineAlignment !== alignment(style, 'center')) overrides.push(`\\an${lineAlignment}`);
   if (!cue.advanced) {
     if (cue.resolved.fontSize !== style.fontSize) overrides.push(`\\fs${cue.resolved.fontSize}`);
-    if (cue.resolved.color !== style.color) overrides.push(`\\c${assColor(cue.resolved.color)}&`);
+    if (!gradient && cue.resolved.color !== style.color) overrides.push(`\\c${assColor(cue.resolved.color)}&`);
   }
 
   const animation = cue.resolved.animation;
@@ -207,13 +362,7 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
     overrides.push(`\\fscx${percent}\\fscy${percent}`);
   }
   if (clip.rotation !== 0 && animation !== 'stamp') overrides.push(`\\frz${clip.rotation}`);
-  if (clip.opacity < 1) {
-    const alpha = Math.round((1 - Math.max(0, clip.opacity)) * 255)
-      .toString(16)
-      .padStart(2, '0')
-      .toUpperCase();
-    overrides.push(`\\alpha&H${alpha}&`);
-  }
+  if (clip.opacity < 1) overrides.push(`\\alpha&H${lineAlpha(clip)}&`);
 
   const fadeIn = textEntranceFadeSeconds(animation, clip.fadeIn);
   const fadeOut = textExitFadeSeconds(animation, clip.fadeOut);
@@ -258,9 +407,20 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string {
     overrides.push(`\\blur10\\t(0,${entranceMs},\\blur0)`);
   }
 
-  const body = escapeAssText(cue.resolved.uppercase ? text.value.toUpperCase() : text.value);
+  if (gradient) {
+    const bands = bandClips(textBox(cue, opts), cue.resolved.fillAngle, opts);
+    if (bands.length > 0) {
+      return bands.map((band, index) => {
+        const colour = mixHex(cue.resolved.color, cue.resolved.fillColor2, band.t);
+        const marked = `{${[...overrides, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour)}`;
+        return line(marked, index);
+      });
+    }
+  }
+
+  const body = bodyOf(cue, cue.resolved.color);
   const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
-  return `Dialogue: 0,${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
+  return [line(marked)];
 }
 
 /**
@@ -311,5 +471,5 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
 
-  return [...header, ...cues.map((cue) => dialogue(cue, styles.get(cue.name)!, opts)), ''].join('\n');
+  return [...header, ...cues.flatMap((cue) => dialogue(cue, styles.get(cue.name)!, opts)), ''].join('\n');
 }
