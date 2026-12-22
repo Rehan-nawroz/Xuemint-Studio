@@ -758,6 +758,7 @@ export const ar: Messages = {
   'export.etaLeft': ' · تبقّى حوالي {eta}ث',
   'export.vertical1080': 'عمودي 1080',
   'export.square1080': 'مربع 1080',
+  'export.portrait1440': 'بورتريه 1440 × 1600',
 
   'captions.title': 'التسميات التوضيحية',
   'captions.newCaption': 'تسمية توضيحية جديدة',

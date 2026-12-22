@@ -98,6 +98,19 @@ describe('ExportPanel', () => {
     });
   });
 
+  it('offers and sends the 1440x1600 portrait preset', async () => {
+    const fake = renderExport();
+    const select = screen.getByLabelText('Preset');
+    expect(screen.getByRole('option', { name: 'Portrait 1440 × 1600' })).toHaveValue('portrait-1440');
+    fireEvent.change(select, { target: { value: 'portrait-1440' } });
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { preset: 'portrait-1440' },
+    });
+  });
+
   it('cancels the running job', async () => {
     const fake = renderExport();
     const user = userEvent.setup();

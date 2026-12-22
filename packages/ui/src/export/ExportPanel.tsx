@@ -88,6 +88,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
             <option value="720p">720p</option>
             <option value="vertical-1080">{t('export.vertical1080')}</option>
             <option value="square-1080">{t('export.square1080')}</option>
+            <option value="portrait-1440">{t('export.portrait1440')}</option>
           </select>
         </label>
         <label className="field">

@@ -776,6 +776,7 @@ export const hi: Messages = {
   'export.etaLeft': ' · लगभग {eta} से बाकी',
   'export.vertical1080': 'वर्टिकल 1080',
   'export.square1080': 'स्क्वायर 1080',
+  'export.portrait1440': 'पोर्ट्रेट 1440 × 1600',
 
   // Captions panel
   'captions.title': 'कैप्शन',

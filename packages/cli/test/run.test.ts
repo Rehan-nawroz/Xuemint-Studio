@@ -523,6 +523,16 @@ describe('run', () => {
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1080, height: 1920 });
   });
 
+  it('renders at the 1440x1600 portrait preset', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const out = join(root, 'portrait.mp4');
+    expect(await run(['render', dir, '-o', out, '--preset', 'portrait-1440', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const probe = await probeMedia(out);
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 1440, height: 1600 });
+  });
+
+
   it('passes mastering flags to the renderer and refuses out-of-range values', async () => {
     await newProject();
     await placeFixture('0', '2');

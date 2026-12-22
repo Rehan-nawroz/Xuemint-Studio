@@ -263,6 +263,19 @@ describe('the MCP surface', () => {
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1280, height: 720 });
   });
 
+  it('advertises the 1440x1600 portrait preset on project_render', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    const tool = listed.find((candidate) => candidate.name === 'project_render');
+    const schema = tool?.inputSchema as { properties?: { preset?: { enum?: string[] } } };
+    expect(schema.properties?.preset?.enum).toEqual([
+      '1080p',
+      '720p',
+      'vertical-1080',
+      'square-1080',
+      'portrait-1440',
+    ]);
+  });
+
   it('passes a preset and mastering controls to the renderer', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const stubRender = async (_project: unknown, options: Record<string, unknown>) => {

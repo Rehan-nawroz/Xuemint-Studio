@@ -779,6 +779,7 @@ export const ja: Messages = {
   'export.etaLeft': ' · 残り約 {eta} 秒',
   'export.vertical1080': '縦型 1080',
   'export.square1080': '正方形 1080',
+  'export.portrait1440': 'ポートレート 1440 × 1600',
 
   // Captions panel
   'captions.title': '字幕',

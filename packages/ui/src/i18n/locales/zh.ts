@@ -778,6 +778,7 @@ export const zh: Messages = {
   'export.etaLeft': ' · 剩余约 {eta} 秒',
   'export.vertical1080': '竖屏 1080',
   'export.square1080': '方形 1080',
+  'export.portrait1440': '竖屏 1440 × 1600',
 
   // Captions panel
   'captions.title': '字幕',

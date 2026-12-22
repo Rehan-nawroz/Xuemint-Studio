@@ -779,6 +779,7 @@ export const pt: Messages = {
   'export.etaLeft': ' · cerca de {eta}s restantes',
   'export.vertical1080': 'Vertical 1080',
   'export.square1080': 'Quadrado 1080',
+  'export.portrait1440': 'Retrato 1440 × 1600',
 
   // Captions panel
   'captions.title': 'Legendas',

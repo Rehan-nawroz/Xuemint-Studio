@@ -779,6 +779,7 @@ export const ru: Messages = {
   'export.etaLeft': ' · осталось около {eta} с',
   'export.vertical1080': 'Вертикальный 1080',
   'export.square1080': 'Квадратный 1080',
+  'export.portrait1440': 'Портрет 1440 × 1600',
 
   // Captions panel
   'captions.title': 'Субтитры',

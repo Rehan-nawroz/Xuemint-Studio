@@ -779,6 +779,7 @@ export const es: Messages = {
   'export.etaLeft': ' · quedan unos {eta}s',
   'export.vertical1080': 'Vertical 1080',
   'export.square1080': 'Cuadrado 1080',
+  'export.portrait1440': 'Retrato 1440 × 1600',
 
   // Captions panel
   'captions.title': 'Subtítulos',

@@ -777,6 +777,7 @@ export const en = {
   'export.etaLeft': ' · about {eta}s left',
   'export.vertical1080': 'Vertical 1080',
   'export.square1080': 'Square 1080',
+  'export.portrait1440': 'Portrait 1440 × 1600',
 
   // Captions panel
   'captions.title': 'Captions',
