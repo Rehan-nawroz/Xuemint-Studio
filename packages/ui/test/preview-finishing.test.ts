@@ -32,6 +32,18 @@ describe('stage finishing', () => {
     });
   });
 
+  it('puts invert in the CSS filter only when no canvas key is active', () => {
+    const plain = stageModel(withClip({ invert: 0.5, brightness: 0.1 }), 0.5, { width: 320, height: 180 }).layers[0]!;
+    expect(plain.filter).toBe('brightness(1.1) invert(0.5)');
+    expect(plain).toMatchObject({ invert: 0.5, selective: null });
+
+    const key = { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null };
+    const keyed = stageModel(withClip({ invert: 0.5, saturation: 0.2, selective: key }), 0.5, { width: 320, height: 180 }).layers[0]!;
+    /* The canvas applies key then invert in one pass, so invert must not run twice. */
+    expect(keyed.filter).toBe('saturate(1.2)');
+    expect(keyed).toMatchObject({ invert: 0.5, selective: key });
+  });
+
   it('leaves a neutral clip unfiltered and unchanged', () => {
     const layer = stageModel(withClip({}), 0.5, { width: 320, height: 180 }).layers[0]!;
     expect(layer.filter).toBeNull();
