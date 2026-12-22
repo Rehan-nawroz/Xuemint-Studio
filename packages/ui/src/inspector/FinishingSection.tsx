@@ -1,4 +1,4 @@
-import { LOOK_IDS, type Clip, type Look, type Track } from '@xuemint/schema';
+import { LOOK_IDS, type Clip, type Look, type Selective, type SelectiveRegion, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
@@ -21,6 +21,30 @@ const NEUTRAL = {
   contrast: 0,
   saturation: 0,
   temperature: 0,
+  invert: 0,
+};
+
+/*
+ * A new key starts on pure blue pushed 120° toward green at full strength — the classic "green
+ * eyes" move — so adding one shows an immediate, reversible change on the stage.
+ */
+const DEFAULT_KEY: Selective = {
+  target: '#0000ff',
+  tolerance: 0.3,
+  softness: 0.25,
+  hue: -120,
+  saturation: 0.2,
+  amount: 1,
+  region: null,
+};
+
+const DEFAULT_REGION: SelectiveRegion = {
+  x: 0.5,
+  y: 0.5,
+  width: 0.25,
+  height: 0.25,
+  shape: 'ellipse',
+  feather: 0.25,
 };
 
 /** The frame just before this clip, when the two touch and both carry picture. */
@@ -30,6 +54,159 @@ function previousPicture(track: Track, clip: Clip): Clip | null {
   const previous = index > 0 ? ordered[index - 1] : undefined;
   if (previous === undefined || previous.text !== null || previous.assetId === null) return null;
   return Math.abs(previous.start + previous.duration - clip.start) <= 0.001 ? previous : null;
+}
+
+/** Selective colour key: one target colour, pushed in hue/saturation, optionally inside a region. */
+function ColourKeySection({
+  clip,
+  locked,
+  update,
+}: {
+  clip: Clip;
+  locked: boolean;
+  update: (args: Record<string, unknown>) => void;
+}) {
+  const t = useT();
+  const key = clip.selective;
+
+  function setKey(patch: Partial<Selective>): void {
+    if (key === null) return;
+    update({ selective: { ...key, ...patch } });
+  }
+
+  const region = key?.region ?? null;
+
+  return (
+    <section className="inspector__section colorkey" aria-label={t('inspector.colourKey')}>
+      <div className="finishing__head">
+        <h3>{t('inspector.colourKey')}</h3>
+        {key !== null ? (
+          <button
+            type="button"
+            className="button button--ghost finishing__reset"
+            disabled={locked}
+            onClick={() => update({ selective: null })}
+          >
+            {t('inspector.keyClear')}
+          </button>
+        ) : null}
+      </div>
+      <p className="inspector__meta">{t('inspector.colourKeyHint')}</p>
+      {key === null ? (
+        <button
+          type="button"
+          className="button button--ghost colorkey__add"
+          disabled={locked}
+          onClick={() => update({ selective: DEFAULT_KEY })}
+        >
+          {t('inspector.keyAdd')}
+        </button>
+      ) : (
+        <>
+          <div className="field-row">
+            <Field
+              label={t('inspector.keyTarget')}
+              type="color"
+              value={key.target}
+              disabled={locked}
+              onCommit={(target) => setKey({ target: String(target).toLowerCase() })}
+            />
+            <Field
+              label={t('inspector.keyAmount')}
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={key.amount}
+              disabled={locked}
+              onCommit={(amount) => setKey({ amount: Number(amount) })}
+            />
+          </div>
+          <div className="field-row">
+            <Field
+              label={t('inspector.keyTolerance')}
+              type="number"
+              min={0}
+              max={1}
+              step={0.01}
+              value={key.tolerance}
+              disabled={locked}
+              onCommit={(tolerance) => setKey({ tolerance: Number(tolerance) })}
+            />
+            <Field
+              label={t('inspector.keySoftness')}
+              type="number"
+              min={0}
+              max={1}
+              step={0.01}
+              value={key.softness}
+              disabled={locked}
+              onCommit={(softness) => setKey({ softness: Number(softness) })}
+            />
+          </div>
+          <div className="field-row">
+            <Field
+              label={t('inspector.keyHue')}
+              type="number"
+              min={-180}
+              max={180}
+              step={1}
+              value={key.hue}
+              disabled={locked}
+              onCommit={(hue) => setKey({ hue: Number(hue) })}
+            />
+            <Field
+              label={t('inspector.keySaturation')}
+              type="number"
+              min={-1}
+              max={1}
+              step={0.05}
+              value={key.saturation}
+              disabled={locked}
+              onCommit={(saturation) => setKey({ saturation: Number(saturation) })}
+            />
+          </div>
+          <label className="finishing__toggle">
+            <input
+              type="checkbox"
+              checked={region !== null}
+              disabled={locked}
+              onChange={(event) => setKey({ region: event.target.checked ? { ...DEFAULT_REGION } : null })}
+            />
+            {t('inspector.keyRegion')}
+          </label>
+          {region !== null ? (
+            <>
+              <label className="field">
+                <span className="field__label">{t('inspector.keyShape')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.keyShape')}
+                  value={region.shape}
+                  disabled={locked}
+                  onChange={(event) =>
+                    setKey({ region: { ...region, shape: event.target.value === 'rect' ? 'rect' : 'ellipse' } })
+                  }
+                >
+                  <option value="ellipse">{t('inspector.keyShapeEllipse')}</option>
+                  <option value="rect">{t('inspector.keyShapeRect')}</option>
+                </select>
+              </label>
+              <div className="field-row">
+                <Field label={t('inspector.keyX')} type="number" min={0} max={1} step={0.01} value={region.x} disabled={locked} onCommit={(x) => setKey({ region: { ...region, x: Number(x) } })} />
+                <Field label={t('inspector.keyY')} type="number" min={0} max={1} step={0.01} value={region.y} disabled={locked} onCommit={(y) => setKey({ region: { ...region, y: Number(y) } })} />
+              </div>
+              <div className="field-row">
+                <Field label={t('inspector.keyWidth')} type="number" min={0.01} max={1} step={0.01} value={region.width} disabled={locked} onCommit={(width) => setKey({ region: { ...region, width: Number(width) } })} />
+                <Field label={t('inspector.keyHeight')} type="number" min={0.01} max={1} step={0.01} value={region.height} disabled={locked} onCommit={(height) => setKey({ region: { ...region, height: Number(height) } })} />
+              </div>
+              <Field label={t('inspector.keyFeather')} type="number" min={0} max={1} step={0.05} value={region.feather} disabled={locked} onCommit={(feather) => setKey({ region: { ...region, feather: Number(feather) } })} />
+            </>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
 }
 
 export function FinishingSection({ clip, track, store }: { clip: Clip; track: Track; store: StoreApi<EditorState> }) {
@@ -101,7 +278,19 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
           <Field label={t('inspector.saturation')} type="number" min={-1} max={2} step={0.01} value={clip.saturation} disabled={locked} onCommit={(saturation) => update({ saturation })} />
           <Field label={t('inspector.temperature')} type="number" min={-1} max={1} step={0.01} value={clip.temperature} disabled={locked} onCommit={(temperature) => update({ temperature })} />
         </div>
+        <Field
+          label={t('inspector.invert')}
+          type="number"
+          min={0}
+          max={1}
+          step={0.05}
+          value={clip.invert}
+          disabled={locked}
+          onCommit={(invert) => update({ invert })}
+        />
       </section>
+
+      <ColourKeySection clip={clip} locked={locked} update={update} />
 
       <section className="inspector__section" aria-label={t('inspector.cropFlipAria')}>
         <div className="finishing__head">
