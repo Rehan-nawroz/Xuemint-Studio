@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import {
+  buildGradeLut,
   duckRatio,
+  gradeCubeFor,
+  hasGradeColour,
+  isNeutralAdvancedGrade,
   isNeutralBars,
   isNeutralEq,
   isNeutralGrade,
@@ -11,11 +16,13 @@ import {
   resolveGrade,
   resolveSelective,
   speedSourceSpan,
+  toCube,
   touchingBefore,
   XuemintError,
   type Asset,
   type AudioEq,
   type Clip,
+  type CubeLut,
   type Keyframe,
   type Project,
   type TransitionKind,
@@ -45,7 +52,12 @@ export type CompiledRender = {
   fps: number;
   /* The audio output label, or null when the film has no sound. */
   audioLabel: string | null;
+  /* Generated `.cube` files the graph names; the renderer writes them before ffmpeg runs and removes them after. */
+  cubes: { path: string; text: string }[];
 };
+
+/** Imported project LUT tables the graph may reference, keyed by lut id. */
+export type ImportedCubes = ReadonlyMap<string, CubeLut>;
 
 /** The mastering stage: a gain in dB before a sample-peak limiter, or no limit when ceiling is null. */
 export type AudioMaster = {
@@ -64,6 +76,8 @@ export type CompileOptions = {
   audioOnly?: boolean;
   /* Stills map one video frame, so an audio chain would leave unconnected filter outputs. */
   includeAudio?: boolean;
+  /* The parsed tables of the project's imported `.cube` LUTs, keyed by lut id. */
+  cubes?: ImportedCubes;
 };
 
 /**
@@ -498,6 +512,83 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   const segments: string[] = [];
   let base = '[0:v]';
+  const importedCubes: ImportedCubes = opts.cubes ?? new Map<string, CubeLut>();
+  const advancedCubes: { path: string; text: string }[] = [];
+  const cubePaths = new Map<string, string>();
+
+  /**
+   * The colour half of the advanced grade as one `lut3d`: the shared `buildGradeLut` table covers
+   * exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone and an imported `.cube`.
+   * Every distinct table becomes one `.cube` file under `<project>/.xuemint/luts/`; the renderer
+   * writes them before ffmpeg runs and removes them afterwards.
+   */
+  function gradeColourFilter(clip: Clip): string | null {
+    const grade = clip.grade;
+    if (isNeutralAdvancedGrade(grade)) return null;
+    const imported = gradeCubeFor(grade, importedCubes);
+    if (!hasGradeColour(grade) && imported === null) return null;
+    const table = buildGradeLut(grade, imported);
+    const text = toCube(table);
+    const hash = createHash('sha256').update(text).digest('hex').slice(0, 16);
+    let path = cubePaths.get(hash);
+    if (path === undefined) {
+      path = join(opts.projectDir, '.xuemint', 'luts', `${hash}.cube`);
+      cubePaths.set(hash, path);
+      advancedCubes.push({ path, text });
+    }
+    return `format=rgba,lut3d=file='${ffPath(onDisk(path))}':interp=tetrahedral`;
+  }
+
+  /** The non-glow spatial effects in the order the stage canvas draws them. */
+  function gradeEffectFilters(clip: Clip): string[] {
+    const effects = clip.grade.effects;
+    const parts: string[] = [];
+    if (effects.blur > 0) parts.push(`gblur=sigma=${num(Math.max(0.1, effects.blur * 6))}`);
+    if (effects.sharpen > 0) {
+      parts.push(`unsharp=5:5:${num(effects.sharpen * 1.2)}:5:5:0`);
+      /* unsharp negotiates YUV, so restore full-range RGBA before the next effect. */
+      parts.push('format=rgba');
+    }
+    if (effects.vignette > 0) {
+      parts.push(`vignette=angle=${num(effects.vignette * (Math.PI / 3))}`);
+      /* vignette negotiates YUV too; return to RGBA so grain and the encoder keep the graded levels. */
+      parts.push('format=rgba');
+    }
+    if (effects.grain > 0) {
+      const strength = Math.round(effects.grain * 60);
+      if (strength > 0) parts.push(`noise=alls=${strength}:allf=t+u`);
+    }
+    return parts;
+  }
+
+  /**
+   * Emit one picture clip's filter graph from `source` to `outLabel`. Without glow it is a single
+   * chain; glow splits the graded picture, blurs one copy and screens it back over the other.
+   */
+  function emitVisual(
+    source: string,
+    tag: string,
+    prefix: (string | null)[],
+    clip: Clip,
+    suffix: (string | null)[],
+    outLabel: string,
+  ): void {
+    const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
+    const colour = gradeColourFilter(clip);
+    const effects = gradeEffectFilters(clip);
+    const glow = clip.grade.effects.glow;
+    if (glow <= 0) {
+      segments.push(`${source}${clean([...prefix, colour, ...effects, ...suffix]).join(',')}${outLabel}`);
+      return;
+    }
+    const mid = `[p${tag}]`;
+    const head = clean([...prefix, colour]);
+    segments.push(`${source}${[...head, 'null'].join(',')}${mid}`);
+    segments.push(`${mid}format=gbrp,split[p${tag}a][p${tag}b]`);
+    segments.push(`[p${tag}b]gblur=sigma=${num(Math.max(0.1, clip.grade.effects.glowRadius / 2))}[p${tag}l]`);
+    segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}m]`);
+    segments.push(`[p${tag}m]${clean(['format=rgba', ...effects, ...suffix]).join(',')}${outLabel}`);
+  }
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
   function drawVisuals(list: VisualClip[], startIndex: number): void {
@@ -551,7 +642,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ];
       const tail = Math.max(0, duration - (clip.start + clip.duration));
       const blendKey = selectiveChain(clip);
-      const blendChain = [
+      const blendPrefix = [
         'format=rgba',
         clip.flipH ? 'hflip' : null,
         clip.flipV ? 'vflip' : null,
@@ -580,15 +671,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           : null,
         'format=gbrp',
         gradeChain(clip),
-        blendKey,
-        /* `blend` needs both sides in the same planar RGB format. */
-        blendKey === null ? null : 'format=gbrp',
-        invertChain(clip),
-        barsChain(clip),
-      ]
-        .filter((part): part is string => part !== null)
-        .join(',');
-      segments.push(`[${input}:v]${blendChain}[ov${index}]`);
+      ];
+      /* `blend` needs both sides in the same planar RGB format. */
+      const blendSuffix = [blendKey, 'format=gbrp', invertChain(clip), barsChain(clip)];
+      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendSuffix, `[ov${index}]`);
       segments.push(`${base}format=gbrp[bg${index}]`);
       segments.push(
         `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[clip.blend]}:all_opacity=${num(clip.opacity)}[bl${index}]`,
@@ -615,7 +701,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       : clip.opacity !== 1
         ? `colorchannelmixer=aa=${num(clip.opacity)}`
         : null;
-    const chain = [
+    const chainPrefix = [
       'format=rgba',
       clip.flipH ? 'hflip' : null,
       clip.flipV ? 'vflip' : null,
@@ -643,6 +729,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         : null,
       scaleFilter,
       gradeChain(clip),
+    ];
+    const chainSuffix = [
       selectiveChain(clip),
       invertChain(clip),
       barsChain(clip),
@@ -654,10 +742,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       incoming !== null && incoming.kind !== 'slide'
         ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1${incoming.kind === 'flash' ? ':color=white' : ''}`
         : null,
-    ]
-      .filter((part): part is string => part !== null)
-      .join(',');
-    segments.push(`[${input}:v]${chain}[ov${index}]`);
+    ];
+    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     const offset = motionOffset(clip);
     let xExpr = xKeys
@@ -891,5 +977,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     height: outHeight,
     fps,
     audioLabel,
+    cubes: advancedCubes,
   };
 }
