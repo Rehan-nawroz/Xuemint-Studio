@@ -66,6 +66,7 @@ export type CaptionCue = {
   clipId: string;
   trackId: string;
   text: string;
+  runs: ClipText['runs'];
   align: ClipText['align'];
   style: ResolvedTextStyle;
   start: number;
@@ -327,6 +328,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
           clipId: clip.id,
           trackId: track.id,
           text: clip.text.value,
+          runs: clip.text.runs,
           align: clip.text.align,
           style: effectiveCaptionStyle(track, clip),
           start: clip.start,
