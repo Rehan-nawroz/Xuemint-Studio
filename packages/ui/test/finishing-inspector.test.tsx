@@ -87,7 +87,7 @@ describe('finishing inspector', () => {
     await user.click(within(colour).getByRole('button', { name: 'Reset' }));
     expect(fake.ops.at(-1)).toEqual({
       op: 'clip.update',
-      args: { clipId: 'clp_a', look: 'none', lookStrength: 1, brightness: 0, contrast: 0, saturation: 0, temperature: 0 },
+      args: { clipId: 'clp_a', look: 'none', lookStrength: 1, brightness: 0, contrast: 0, saturation: 0, temperature: 0, invert: 0 },
     });
     const crop = screen.getByRole('region', { name: 'Crop and flip' });
     await user.click(within(crop).getByRole('button', { name: 'Reset' }));
@@ -125,6 +125,106 @@ describe('finishing inspector', () => {
     expect(fake.ops.at(-1)).toEqual({
       op: 'clip.update',
       args: { clipId: 'clp_b', transition: { kind: 'fade', duration: 1.5 } },
+    });
+  });
+
+  it('sends invert from the colour section', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const invert = screen.getByLabelText('Invert');
+    await user.clear(invert);
+    await user.type(invert, '0.5{Enter}');
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', invert: 0.5 } });
+  });
+
+  it('adds a colour key, edits its hue and region, and removes it', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const keySection = screen.getByRole('region', { name: 'Colour key' });
+    await user.click(within(keySection).getByRole('button', { name: 'Add colour key' }));
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        selective: { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null },
+      },
+    });
+
+    const withKey = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              selective: { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null },
+            }),
+          ],
+        }),
+      ],
+    });
+    const editing = renderInspector(withKey);
+    const hue = screen.getByLabelText('Hue shift');
+    await user.clear(hue);
+    await user.type(hue, '90{Enter}');
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        selective: { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: 90, saturation: 0.2, amount: 1, region: null },
+      },
+    });
+
+    await user.click(screen.getByLabelText('Limit to region'));
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        selective: {
+          target: '#0000ff',
+          tolerance: 0.3,
+          softness: 0.25,
+          hue: -120,
+          saturation: 0.2,
+          amount: 1,
+          region: { x: 0.5, y: 0.5, width: 0.25, height: 0.25, shape: 'ellipse', feather: 0.25 },
+        },
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Remove colour key' }));
+    expect(editing.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', selective: null } });
+
+    /* Region fields render for a clip that already carries a region. */
+    const withRegion = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              selective: {
+                target: '#0000ff',
+                tolerance: 0.3,
+                softness: 0.25,
+                hue: -120,
+                saturation: 0.2,
+                amount: 1,
+                region: { x: 0.5, y: 0.5, width: 0.25, height: 0.25, shape: 'rect', feather: 0.25 },
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    const regionFake = renderInspector(withRegion);
+    expect(screen.getByLabelText('Shape')).toHaveValue('rect');
+    const regionX = screen.getByLabelText('Region X');
+    await user.clear(regionX);
+    await user.type(regionX, '0.25{Enter}');
+    expect(regionFake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        selective: expect.objectContaining({
+          region: { x: 0.25, y: 0.5, width: 0.25, height: 0.25, shape: 'rect', feather: 0.25 },
+        }),
+      },
     });
   });
 
