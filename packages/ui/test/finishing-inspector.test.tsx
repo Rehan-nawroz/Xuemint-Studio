@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Inspector } from '../src/inspector/Inspector.js';
 import { createEditorStore } from '../src/store/editor.js';
@@ -225,6 +225,58 @@ describe('finishing inspector', () => {
           region: { x: 0.25, y: 0.5, width: 0.25, height: 0.25, shape: 'rect', feather: 0.25 },
         }),
       },
+    });
+  });
+
+  it('sends one frame-bar edge while keeping the other edges and colour', async () => {
+    const user = userEvent.setup();
+    const withBars = () =>
+      makeProject({
+        tracks: [makeTrack({ clips: [makeClip({ bars: { top: 0.1, right: 0.05, bottom: 0.1, left: 0, color: '#ffffff' } })] })],
+      });
+    const fake = renderInspector(withBars());
+    const section = screen.getByRole('region', { name: 'Frame bars' });
+    const bottom = within(section).getByLabelText('Bar bottom');
+    await user.clear(bottom);
+    await user.type(bottom, '0.2{Enter}');
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', bars: { top: 0.1, right: 0.05, bottom: 0.2, left: 0, color: '#ffffff' } },
+    });
+
+    cleanup();
+    const topFake = renderInspector(withBars());
+    const top = screen.getByLabelText('Bar top');
+    await user.clear(top);
+    await user.type(top, '0.12{Enter}');
+    expect(topFake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', bars: { top: 0.12, right: 0.05, bottom: 0.1, left: 0, color: '#ffffff' } },
+    });
+  });
+
+  it('sends a bar colour lowercase and resets every edge to zero', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const section = screen.getByRole('region', { name: 'Frame bars' });
+    const colour = within(section).getByLabelText('Bar colour');
+    fireEvent.change(colour, { target: { value: '#AABBCC' } });
+    fireEvent.blur(colour);
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', bars: { top: 0, right: 0, bottom: 0, left: 0, color: '#aabbcc' } },
+    });
+
+    cleanup();
+    const withBars = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ bars: { top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#ffffff' } })] })],
+    });
+    const editing = renderInspector(withBars);
+    const barsSection = screen.getByRole('region', { name: 'Frame bars' });
+    await user.click(within(barsSection).getByRole('button', { name: 'Reset' }));
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', bars: { top: 0, right: 0, bottom: 0, left: 0, color: '#000000' } },
     });
   });
 
