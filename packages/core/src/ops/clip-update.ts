@@ -1,4 +1,21 @@
-import { AudioEqSchema, BarsSchema, BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, DuckSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import {
+  AudioEqSchema,
+  BarsSchema,
+  BlendSchema,
+  ClipKeyframesSchema,
+  ClipSchema,
+  CropSchema,
+  DuckSchema,
+  GRADE_NONE,
+  GradePatchSchema,
+  LookSchema,
+  SelectiveSchema,
+  XuemintError,
+  MotionSchema,
+  TransitionSchema,
+  mergeGrade,
+  type Clip,
+} from '@xuemint/schema';
 import { z } from 'zod';
 import { assertDuck, assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -45,6 +62,9 @@ export const clipUpdateArgs = z
     contrast: z.number().finite().min(-0.9).max(2).optional(),
     saturation: z.number().finite().min(-1).max(2).optional(),
     temperature: z.number().finite().min(-1).max(1).optional().describe('Negative cools the picture, positive warms it.'),
+    grade: GradePatchSchema.nullable().optional().describe(
+      'Advanced colour grade (picture clips), merged over the current grade: only the sections sent change; null resets every field to neutral. Fields: exposure (-4..4 EV), highlights/shadows/whites/blacks (-1..1), vibrance (-1..1), hue (-180..180), levels {inBlack, inWhite, gamma 0.1..10, outBlack, outWhite}, curves {master, red, green, blue: [{x,y}] (2..17 points, ascending x)}, wheels {lift, gamma, gain: {r,g,b}}, hsl {red, orange, yellow, green, aqua, blue, purple, magenta: {hue, saturation, luminance}}, split {shadows, highlights: hex, amount 0..1, balance -1..1}, lut {id, intensity 0..1} | null (null clears), effects {vignette, grain, glow, glowRadius 1..60, sharpen, blur}.',
+    ),
     invert: z
       .number()
       .finite()
@@ -87,7 +107,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, colour grade, selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -129,6 +149,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.contrast !== undefined) merged.contrast = args.contrast;
     if (args.saturation !== undefined) merged.saturation = args.saturation;
     if (args.temperature !== undefined) merged.temperature = args.temperature;
+    if (args.grade !== undefined) {
+      merged.grade = args.grade === null ? GRADE_NONE : mergeGrade(clip.grade ?? GRADE_NONE, args.grade);
+    }
     if (args.invert !== undefined) merged.invert = args.invert;
     if (args.selective !== undefined) merged.selective = args.selective;
     if (args.crop !== undefined) merged.crop = args.crop;
