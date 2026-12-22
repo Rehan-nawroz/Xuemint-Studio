@@ -26,6 +26,7 @@ import {
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
 import { assetOf, receiveAsset } from './routes/assets.js';
 import { fontOf, receiveFont } from './routes/fonts.js';
+import { lutOf, receiveLut } from './routes/luts.js';
 import { contentType, parseRange } from './media/serve.js';
 import { cachedWaveform } from './media/peaks.js';
 import { thumbnail } from './media/thumbs.js';
@@ -277,6 +278,26 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       'x-content-type-options': 'nosniff',
     });
     await pipeline(createReadStream(file, range), res);
+  });
+  router.add('PUT', '/api/projects/:dir/luts', async ({ req, res, params, url }) => {
+    const store = await openStore(params.dir!);
+    const projectDir = projectDirPath(root, params.dir!);
+    const name = url.searchParams.get('name') ?? 'upload.cube';
+    sendJson(res, 201, { lut: await receiveLut(store, projectDir, name, req) });
+  });
+  router.add('GET', '/api/projects/:dir/luts/:lutId', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    const lut = lutOf(store, params.lutId!);
+    const file = join(projectDirPath(root, params.dir!), lut.path);
+    const text = await readFile(file, 'utf8');
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8',
+      'content-length': Buffer.byteLength(text),
+      'cache-control': 'private, max-age=3600',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(text);
   });
   router.add('GET', '/api/library', async ({ res, url }) => {
     const items = await readLibrary({ q: url.searchParams.get('q') ?? undefined, kind: url.searchParams.get('kind') ?? undefined, orientation: url.searchParams.get('orientation') ?? undefined });
