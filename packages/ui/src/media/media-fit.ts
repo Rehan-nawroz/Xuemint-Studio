@@ -147,7 +147,9 @@ export function buildMediaInsert(
   }
 
   const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
-  const start = nextFreeStart(track, target.start ?? playhead, duration);
+  /* An explicit drop lands where it was dropped, even over another clip; the Add button
+     still finds the next free spot from the playhead. */
+  const start = target.start !== undefined ? Math.max(0, target.start) : nextFreeStart(track, playhead, duration);
   const clipId = newId('clp');
   ops.push({ op: 'clip.add', args: { id: clipId, trackId: track.id, assetId: asset.id, start, duration } });
   return { ops, trackId: track.id, clipId, start };
