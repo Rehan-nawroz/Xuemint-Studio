@@ -38,6 +38,11 @@ const PRESETS: Record<string, CaptionStyle> = {
     boxPadding: 18,
     position: 'bottom',
     margin: 12,
+    fill: 'solid',
+    fillColor2: '#000000',
+    fillAngle: 180,
+    reveal: 'none',
+    revealInterval: 0.16,
   },
   Bold: {
     fontFamily: 'Arial Black',
@@ -58,6 +63,11 @@ const PRESETS: Record<string, CaptionStyle> = {
     boxPadding: 18,
     position: 'bottom',
     margin: 18,
+    fill: 'solid',
+    fillColor2: '#000000',
+    fillAngle: 180,
+    reveal: 'none',
+    revealInterval: 0.16,
   },
   Box: {
     fontFamily: 'Segoe UI',
@@ -78,6 +88,11 @@ const PRESETS: Record<string, CaptionStyle> = {
     boxPadding: 18,
     position: 'bottom',
     margin: 14,
+    fill: 'solid',
+    fillColor2: '#000000',
+    fillAngle: 180,
+    reveal: 'none',
+    revealInterval: 0.16,
   },
   Top: {
     fontFamily: 'Segoe UI',
@@ -98,6 +113,11 @@ const PRESETS: Record<string, CaptionStyle> = {
     boxPadding: 18,
     position: 'top',
     margin: 36,
+    fill: 'solid',
+    fillColor2: '#000000',
+    fillAngle: 180,
+    reveal: 'none',
+    revealInterval: 0.16,
   },
 };
 
