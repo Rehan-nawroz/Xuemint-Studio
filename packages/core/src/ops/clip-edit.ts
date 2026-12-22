@@ -26,7 +26,6 @@ import {
   withTrack,
 } from './lookup.js';
 import { defineOp } from './registry.js';
-import { assertNoOverlap } from './track.js';
 
 function sorted(clips: Clip[]): Clip[] {
   return [...clips].sort((a, b) => a.start - b.start);
@@ -45,7 +44,8 @@ export type ClipMoveArgs = z.infer<typeof clipMoveArgs>;
 /** Move keeps duration and source in point, so the picture does not jump. */
 export const clipMove = defineOp<ClipMoveArgs>({
   name: 'clip.move',
-  description: 'Move a clip to a new start time, keeping its duration and its source in point.',
+  description:
+    'Move a clip to a new start time, keeping its duration and its source in point. It may overlap other clips on the same track; the later-starting clip draws on top and sound mixes.',
   schema: clipMoveArgs,
   readOnly: false,
   destructive: false,
@@ -57,7 +57,6 @@ export const clipMove = defineOp<ClipMoveArgs>({
     const moved: Clip = { ...clip, start: args.start, transition: args.start === clip.start && target.id === source.id ? clip.transition : null };
     assertClipFitsTrack(project, target, moved);
     assertDuck(project, target, moved);
-    assertNoOverlap(target, moved);
 
     if (target.id === source.id) {
       const clips = sorted(source.clips.map((candidate) => (candidate.id === clip.id ? moved : candidate)));
@@ -106,7 +105,8 @@ export type ClipTrimArgs = z.infer<typeof clipTrimArgs>;
  */
 export const clipTrim = defineOp<ClipTrimArgs>({
   name: 'clip.trim',
-  description: 'Change where a clip starts on the timeline or how long it runs, keeping sound in sync.',
+  description:
+    'Change where a clip starts on the timeline or how long it runs, keeping sound in sync. It may overlap other clips on the same track.',
   schema: clipTrimArgs,
   readOnly: false,
   destructive: false,
@@ -137,7 +137,6 @@ export const clipTrim = defineOp<ClipTrimArgs>({
       delta === 0 && duration === clip.duration ? clip.keyframes : sliceKeyframes(clip.keyframes, delta, delta + duration);
     const clipped = clampFades({ ...clip, start, duration, in: inPoint, keyframes }, duration);
     const trimmed = start === clip.start ? clampTransition(clipped, duration) : { ...clipped, transition: null };
-    assertNoOverlap(track, trimmed);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
         ...candidate,
@@ -307,7 +306,8 @@ export type ClipDuplicateArgs = z.infer<typeof clipDuplicateArgs>;
 /** A copy keeps every field, including placement and fades, and lands after the clip by default. */
 export const clipDuplicate = defineOp<ClipDuplicateArgs>({
   name: 'clip.duplicate',
-  description: 'Copy a clip with every one of its fields and place the copy after it, or at a start time you give.',
+  description:
+    'Copy a clip with every one of its fields and place the copy after it, or at a start time you give. The copy may overlap other clips on the same track.',
   schema: clipDuplicateArgs,
   readOnly: false,
   destructive: false,
@@ -323,7 +323,6 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
       });
     }
     assertClipFitsTrack(project, track, parsed.data);
-    assertNoOverlap(track, parsed.data);
     assertFades(parsed.data);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
