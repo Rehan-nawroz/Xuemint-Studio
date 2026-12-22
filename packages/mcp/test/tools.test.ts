@@ -391,6 +391,44 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).toContain('clp_bars 0→2 in 0');
   });
 
+  it('advertises above-text layering, reports it in the timeline and clears it', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('aboveText');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_above' },
+    });
+    expect(added.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_above', aboveText: true },
+    });
+    expect(updated.isError).toBeFalsy();
+    const body = JSON.parse(text(updated)) as {
+      data: {
+        timeline: string;
+        project: { tracks: Array<{ clips: Array<{ aboveText: boolean }> }> };
+      };
+    };
+    expect(body.data.project.tracks[0]!.clips[0]!.aboveText).toBe(true);
+    expect(body.data.timeline).toContain('clp_above 0→2 in 0 [above text]');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_above', aboveText: false },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ aboveText: boolean }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]!.aboveText).toBe(false);
+    expect(clearedBody.data.timeline).not.toContain('above text');
+    expect(clearedBody.data.timeline).toContain('clp_above 0→2 in 0');
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({

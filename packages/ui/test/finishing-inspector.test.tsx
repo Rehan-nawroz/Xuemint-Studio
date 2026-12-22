@@ -280,6 +280,24 @@ describe('finishing inspector', () => {
     });
   });
 
+  it('toggles drawing the picture layer above the text from the Layering section', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const section = screen.getByRole('region', { name: 'Layering' });
+    const toggle = within(section).getByLabelText('Draw above text');
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', aboveText: true } });
+
+    cleanup();
+    const above = makeProject({ tracks: [makeTrack({ clips: [makeClip({ aboveText: true })] })] });
+    const editing = renderInspector(above);
+    const aboveToggle = screen.getByLabelText('Draw above text');
+    expect(aboveToggle).toBeChecked();
+    await user.click(aboveToggle);
+    expect(editing.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', aboveText: false } });
+  });
+
   it('hides finishing controls for an audio clip', () => {
     const project = makeProject({
       tracks: [

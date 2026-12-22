@@ -43,6 +43,7 @@ export type StageLayer = {
   visual: StageVisual;
   crop: Clip['crop'];
   bars: Clip['bars'];
+  aboveText: boolean;
   flipH: boolean;
   flipV: boolean;
   transition: StageTransition | null;
@@ -299,6 +300,7 @@ function makeLayer(
     visual: visualFor(clip, width, height),
     crop: clip.crop,
     bars: clip.bars,
+    aboveText: clip.aboveText,
     flipH: clip.flipH,
     flipV: clip.flipV,
     transition: null,

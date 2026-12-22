@@ -56,6 +56,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     flipV: false,
     transition: null,
     blend: 'normal',
+    aboveText: false,
     keyframes: {},
     ...overrides,
   };

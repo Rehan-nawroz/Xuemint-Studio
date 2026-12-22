@@ -213,14 +213,14 @@ export function Stage({
      and a scrub back into an old clip must not pay for a new media pipeline either. */
   const visuals = useMemo(() => {
     if (project === null) return [];
-    const list: { clipId: string; assetId: string; kind: 'video' | 'image' }[] = [];
+    const list: { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean }[] = [];
     for (const track of project.tracks) {
       if (track.kind !== 'video') continue;
       for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
         if (clip.text !== null) continue;
         const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
         if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) continue;
-        list.push({ clipId: clip.id, assetId: asset.id, kind: asset.kind });
+        list.push({ clipId: clip.id, assetId: asset.id, kind: asset.kind, aboveText: clip.aboveText });
       }
     }
     return list;
@@ -361,20 +361,7 @@ export function Stage({
     void apply([{ op: 'clip.update', args: { clipId: layer.clipId, x, y } }]);
   }
 
-  return (
-    <div className="stage" role="region" aria-label={t('stage.aria')}>
-      <div
-        ref={setBox}
-        className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
-        style={{
-          aspectRatio: `${project.width} / ${project.height}`,
-          background: project.background,
-          '--stage-w': project.width,
-          '--stage-h': project.height,
-        } as React.CSSProperties}
-      >
-        {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
-        {visuals.map(({ clipId, assetId, kind }) => {
+  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean }) {
           const shown = model.layers.find((candidate) => candidate.clipId === clipId);
           const layer = shown ?? lastLayer.current.get(clipId);
           const offset = drag?.layer.clipId === clipId ? drag : null;
@@ -507,7 +494,22 @@ export function Stage({
               ) : null}
             </div>
           );
-        })}
+  }
+
+  return (
+    <div className="stage" role="region" aria-label={t('stage.aria')}>
+      <div
+        ref={setBox}
+        className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
+        style={{
+          aspectRatio: `${project.width} / ${project.height}`,
+          background: project.background,
+          '--stage-w': project.width,
+          '--stage-h': project.height,
+        } as React.CSSProperties}
+      >
+        {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
+        {visuals.filter((visual) => !visual.aboveText).map(renderVisual)}
         <CaptionLayer
           cues={model.captions}
           project={project}
@@ -518,6 +520,7 @@ export function Stage({
           onPosition={positionCaption}
           onTransform={transformCaption}
         />
+        {visuals.filter((visual) => visual.aboveText).map(renderVisual)}
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
             <span className="stage__safe--action" />

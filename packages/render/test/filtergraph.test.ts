@@ -461,6 +461,82 @@ describe('keyframes and speed ramps', () => {
   });
 });
 
+describe('above-text layering', () => {
+  type ExtraClip = { aboveText?: boolean; blend?: 'screen' };
+
+  function withText(clip: ExtraClip = {}, extraTracks: Array<{ id: string; kind: 'video'; clips: unknown[] }> = []) {
+    return makeProject({
+      assets: [videoAsset],
+      tracks: [
+        ...extraTracks,
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, ...clip },
+          ],
+        },
+        caption('Hello'),
+      ] as never,
+    });
+  }
+
+  it('keeps picture layers under the subtitle pass by default', () => {
+    const graph = compile(withText(), { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('[b0]subtitles=');
+    expect(graph).toContain('[vsub]null[vout]');
+    expect(graph).not.toContain('[vsub][ov0]overlay=');
+  });
+
+  it('draws an above-text layer after the subtitle pass', () => {
+    const graph = compile(withText({ aboveText: true }), { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain("subtitles='C\\:/p/.xuemint/captions.ass'[vsub]");
+    expect(graph).toContain('[vsub][ov0]overlay=');
+    expect(graph).toContain('[b0]null[vout]');
+    const subAt = graph.indexOf('subtitles=');
+    const overAt = graph.indexOf('[vsub][ov0]overlay=');
+    expect(subAt).toBeGreaterThanOrEqual(0);
+    expect(overAt).toBeGreaterThan(subAt);
+  });
+
+  it('puts above-text layers over text while ordinary layers stay under it', () => {
+    const graph = compile(
+      withText(
+        {},
+        [
+          {
+            id: 'trk_v2',
+            kind: 'video',
+            clips: [
+              { id: 'clp_over', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, aboveText: true },
+            ],
+          },
+        ],
+      ),
+      { projectDir: 'C:/p' },
+    ).filterComplex;
+    const underOverlay = graph.indexOf('[ov0]overlay=');
+    const subAt = graph.indexOf('subtitles=');
+    const overOverlay = graph.indexOf('[vsub][ov1]overlay=');
+    expect(underOverlay).toBeGreaterThanOrEqual(0);
+    expect(subAt).toBeGreaterThan(underOverlay);
+    expect(overOverlay).toBeGreaterThan(subAt);
+  });
+
+  it('composites an above-text blend layer after the subtitle pass', () => {
+    const under = compile(withText({ blend: 'screen' }), { projectDir: 'C:/p' }).filterComplex;
+    expect(under).toContain('[b0]subtitles=');
+    expect(under).toContain('[vsub]null[vout]');
+
+    const over = compile(withText({ aboveText: true, blend: 'screen' }), { projectDir: 'C:/p' }).filterComplex;
+    expect(over).toContain("subtitles='C\\:/p/.xuemint/captions.ass'[vsub]");
+    expect(over).toContain('[vsub]format=gbrp[bg0]');
+    expect(over).toContain('[bg0][ov0]blend=all_mode=screen:all_opacity=1[bl0]');
+    expect(over).toContain('[b0]null[vout]');
+    expect(over.indexOf('subtitles=')).toBeLessThan(over.indexOf('[vsub]format=gbrp[bg0]'));
+  });
+});
+
 describe('filmLength', () => {
   it('aligns the film length up to whole frames', () => {
     expect(filmLength({ ...twoClipProject, fps: 30 }).duration).toBe(4);

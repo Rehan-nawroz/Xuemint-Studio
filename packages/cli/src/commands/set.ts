@@ -103,9 +103,11 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (selective !== undefined) args.selective = selective;
     const bars = barsArg(context);
     if (bars !== undefined) args.bars = bars;
+    if (parsed.switches.has('above-text')) args.aboveText = true;
+    else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars or --bars-file`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });

@@ -106,6 +106,7 @@ export function timelineOf(project: Project): string {
       if (!isNeutralBars(clip.bars)) {
         notes.push(`bars ${clip.bars.top}/${clip.bars.right}/${clip.bars.bottom}/${clip.bars.left} ${clip.bars.color}`);
       }
+      if (clip.aboveText) notes.push('above text');
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
       );

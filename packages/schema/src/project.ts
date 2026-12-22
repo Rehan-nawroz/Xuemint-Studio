@@ -153,6 +153,8 @@ export const ClipSchema = z
     opacity: z.number().finite().min(0).max(1).default(1),
     /** How this layer mixes with the picture under it; non-normal layers fill the canvas. */
     blend: BlendSchema.default('normal'),
+    /** Draw this picture layer over the film's text (titles and captions) instead of under it. */
+    aboveText: z.boolean().default(false),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
     /** Sound fades on their own clock: 0 keeps them on the picture's fades. */
@@ -203,6 +205,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['bars'],
           message: 'Frame bars are for picture clips; text layers keep their own style.',
+        });
+      }
+      if (clip.aboveText) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['aboveText'],
+          message: 'Above text is for picture clips; text layers are already text.',
         });
       }
     }

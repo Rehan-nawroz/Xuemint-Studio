@@ -182,6 +182,27 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_p 4.00→6.00 in 0.00\n');
   });
 
+  it('briefs above-text layering and marks only the clips set above text', () => {
+    const layered = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_over', assetId: 'ast_a', start: 0, duration: 4, in: 0, aboveText: true },
+            { id: 'clp_under', assetId: 'ast_a', start: 4, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: layered, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Above text');
+    expect(prompt).toContain('aboveText true');
+    expect(prompt).toContain('clp_over 0.00→4.00 in 0.00 above text\n');
+    expect(prompt).toContain('clp_under 4.00→6.00 in 0.00\n');
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,

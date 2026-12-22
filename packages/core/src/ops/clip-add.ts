@@ -40,6 +40,12 @@ export const clipAddArgs = z
     blend: BlendSchema.optional().describe(
       'How the picture mixes with the layers under it: normal (default), screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
     ),
+    aboveText: z
+      .boolean()
+      .optional()
+      .describe(
+        "Draw this picture layer over the film's text (titles and captions) instead of under it; true lets a fire or light leak pass over the words.",
+      ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     transition: TransitionSchema.nullable()
@@ -93,7 +99,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key, frame bars and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key, frame bars, above-text layering and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -128,6 +134,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       rotation: args.rotation,
       opacity: args.opacity,
       blend: args.blend,
+      aboveText: args.aboveText,
       look: args.look,
       lookStrength: args.lookStrength,
       brightness: args.brightness,

@@ -245,6 +245,25 @@ describe('run', () => {
     expect(cleared.tracks[0]!.clips[0]!.bars).toEqual({ top: 0, right: 0, bottom: 0, left: 0, color: '#000000' });
   });
 
+  it('sets and clears above-text layering on a clip', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const above: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--above-text', '--json'], makeIo(above))).toBe(0);
+    const on = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ aboveText: boolean }> }>;
+    };
+    expect(on.tracks[0]!.clips[0]!.aboveText).toBe(true);
+    expect(JSON.parse(above.out.at(-1)!)).toMatchObject({ ok: true });
+
+    const under: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--no-above-text', '--json'], makeIo(under))).toBe(0);
+    const off = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ aboveText: boolean }> }>;
+    };
+    expect(off.tracks[0]!.clips[0]!.aboveText).toBe(false);
+  });
+
   it('refuses malformed bars JSON and passing both --bars and --bars-file', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');

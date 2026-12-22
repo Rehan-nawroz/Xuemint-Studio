@@ -14,6 +14,12 @@ export const clipUpdateArgs = z
     blend: BlendSchema.optional().describe(
       'How the picture mixes with the layers under it: normal, screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
     ),
+    aboveText: z
+      .boolean()
+      .optional()
+      .describe(
+        "Draw this picture layer over the film's text (titles and captions) instead of under it; true lets a fire or light leak pass over the words. Text clips refuse it.",
+      ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
@@ -72,7 +78,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, frame bars, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -96,6 +102,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.rotation !== undefined) merged.rotation = args.rotation;
     if (args.opacity !== undefined) merged.opacity = args.opacity;
     if (args.blend !== undefined) merged.blend = args.blend;
+    if (args.aboveText !== undefined) merged.aboveText = args.aboveText;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;

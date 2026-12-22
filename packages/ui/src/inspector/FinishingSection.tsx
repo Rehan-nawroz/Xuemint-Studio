@@ -322,6 +322,20 @@ export function FinishingSection({ clip, track, store }: { clip: Clip; track: Tr
         />
       </section>
 
+      <section className="inspector__section" aria-label={t('inspector.layerOrder')}>
+        <h3>{t('inspector.layerOrder')}</h3>
+        <label className="finishing__toggle">
+          <input
+            type="checkbox"
+            checked={clip.aboveText}
+            disabled={locked}
+            onChange={(event) => update({ aboveText: event.target.checked })}
+          />
+          {t('inspector.aboveText')}
+        </label>
+        <p className="inspector__meta">{t('inspector.aboveTextHint')}</p>
+      </section>
+
       <section className="inspector__section" aria-label={t('inspector.cropFlipAria')}>
         <div className="finishing__head">
           <h3>{t('inspector.cropFlip')}</h3>

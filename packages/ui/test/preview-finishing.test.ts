@@ -86,6 +86,11 @@ describe('stage finishing', () => {
     });
   });
 
+  it('carries above-text layering to the stage and defaults it to false', () => {
+    expect(stageModel(withClip({ aboveText: true }), 0.5, { width: 320, height: 180 }).layers[0]!.aboveText).toBe(true);
+    expect(stageModel(withClip({}), 0.5, { width: 320, height: 180 }).layers[0]!.aboveText).toBe(false);
+  });
+
   it('carries both flips to the stage', () => {
     const layer = stageModel(withClip({ flipH: true, flipV: true }), 0.5, { width: 320, height: 180 }).layers[0]!;
     expect(layer).toMatchObject({ flipH: true, flipV: true });

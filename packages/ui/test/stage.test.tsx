@@ -351,4 +351,27 @@ describe('Stage', () => {
     expect(args.clipId).toBe('clp_c');
     expect(args.rotation).toBeCloseTo(90, 0);
   });
+
+  it('draws above-text layers after the captions and ordinary layers before them', () => {
+    const base = projectWithCaption();
+    const project = makeProject({
+      tracks: [
+        ...base.tracks.filter((track) => track.kind === 'video'),
+        { id: 'trk_v2', kind: 'video', clips: [makeClip({ id: 'clp_over', aboveText: true })] },
+        ...base.tracks.filter((track) => track.kind === 'caption'),
+      ] as typeof base.tracks,
+    });
+    const { container } = render(<Stage store={storeWith(project)} />);
+    const stage = container.querySelector('.stage__canvas')!;
+    const children = Array.from(stage.children);
+    const under = stage.querySelector('.stage__layer[data-clip-id="clp_a"]')!;
+    const captions = stage.querySelector('.stage-captions')!;
+    const over = stage.querySelector('.stage__layer[data-clip-id="clp_over"]')!;
+    expect(under).toBeTruthy();
+    expect(captions).toBeTruthy();
+    expect(over).toBeTruthy();
+    expect(children.indexOf(under)).toBeLessThan(children.indexOf(captions));
+    expect(children.indexOf(captions)).toBeLessThan(children.indexOf(over));
+    expect(children.indexOf(over)).toBe(children.length - 1);
+  });
 });

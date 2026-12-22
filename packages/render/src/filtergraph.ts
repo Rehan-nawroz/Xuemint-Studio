@@ -437,7 +437,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   const segments: string[] = [];
   let base = '[0:v]';
-  visual.forEach((item, index) => {
+  /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
+     pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
+  function drawVisuals(list: VisualClip[], startIndex: number): void {
+  list.forEach((item, position) => {
+    const index = startIndex + position;
     const { clip } = item;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
@@ -613,14 +617,20 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     );
     base = `[b${index}]`;
   });
+  }
+
+  const under = visual.filter((item) => !item.clip.aboveText);
+  const over = visual.filter((item) => item.clip.aboveText);
+  drawVisuals(under, 0);
 
   /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
   const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
-  let video = base;
   if (hasCaptions) {
     segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'[vsub]`);
-    video = '[vsub]';
+    base = '[vsub]';
   }
+  drawVisuals(over, under.length);
+  const video = base;
   if (native) {
     segments.push(`${video}null[vout]`);
   } else {
