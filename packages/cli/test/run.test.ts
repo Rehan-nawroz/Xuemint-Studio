@@ -218,6 +218,47 @@ describe('run', () => {
     expect(lines.err.join('\n')).toContain('--selective must be JSON');
   });
 
+  it('sets frame bars inline and from a file and clears them with zeros', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const bars = JSON.stringify({ top: 0.12, bottom: 0.12, color: '#FFFFFF' });
+    expect(await run(['set', dir, 'clip', clipId, '--bars', bars, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const barred = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ bars: { top: number; right: number; bottom: number; left: number; color: string } }> }>;
+    };
+    expect(barred.tracks[0]!.clips[0]!.bars).toEqual({ top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#ffffff' });
+
+    const file = join(dir, 'bars.json');
+    await writeFile(file, JSON.stringify({ left: 0.1, right: 0.1 }), 'utf8');
+    expect(await run(['set', dir, 'clip', clipId, '--bars-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const replaced = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ bars: { top: number; right: number; bottom: number; left: number; color: string } }> }>;
+    };
+    expect(replaced.tracks[0]!.clips[0]!.bars).toEqual({ top: 0, right: 0.1, bottom: 0, left: 0.1, color: '#000000' });
+
+    expect(
+      await run(['set', dir, 'clip', clipId, '--bars', JSON.stringify({ top: 0, right: 0, bottom: 0, left: 0 }), '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ bars: { top: number; right: number; bottom: number; left: number; color: string } }> }>;
+    };
+    expect(cleared.tracks[0]!.clips[0]!.bars).toEqual({ top: 0, right: 0, bottom: 0, left: 0, color: '#000000' });
+  });
+
+  it('refuses malformed bars JSON and passing both --bars and --bars-file', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--bars', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--bars must be JSON');
+
+    const file = join(dir, 'bars.json');
+    await writeFile(file, JSON.stringify({ top: 0.1 }), 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--bars', '{"top":0.1}', '--bars-file', file], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('either --bars or --bars-file');
+  });
+
   it('refuses an edit on a locked track with the operation code', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
