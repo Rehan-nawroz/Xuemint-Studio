@@ -11,6 +11,7 @@ import {
   SelectiveSchema,
   TransitionSchema,
   newId,
+  runsProblem,
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
@@ -93,13 +94,17 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
       issues: parsed.error.issues,
     });
   }
+  const problem = runsProblem(parsed.data.value, parsed.data.runs);
+  if (problem !== null) {
+    throw new XuemintError('INVALID_ARGS', `Invalid text block: ${problem}`, { runs: parsed.data.runs });
+  }
   return parsed.data;
 }
 
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key, frame bars, above-text layering and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Accepts grade, invert, a selective colour key, frame bars, above-text layering and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
