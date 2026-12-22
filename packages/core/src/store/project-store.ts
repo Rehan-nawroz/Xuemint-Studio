@@ -9,8 +9,12 @@ import {
   newId,
   AssetSchema,
   FontSchema,
+  LutSchema,
+  LUT_MAX_BYTES,
+  cubeExtension,
   fontExtension,
   parseBoard,
+  parseCube,
   parseFontFamily,
   parseProject,
   serializeBoard,
@@ -18,6 +22,7 @@ import {
   type Asset,
   type Board,
   type Font,
+  type Lut,
   type Project,
 } from '@xuemint/schema';
 import { applyBatch, type ApplyOutcome } from '../apply.js';
@@ -90,6 +95,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       tracks: [],
       assets: [],
       fonts: [],
+      luts: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
@@ -434,6 +440,81 @@ export class ProjectStore {
         revisionBefore: before.revision,
         revisionAfter: next.revision,
         ops: [{ op: 'font.import', args: { fontId: id, family, path: relative } }],
+        before,
+      };
+      this.redoStack.length = 0;
+      await this.commit(next, entry);
+      this.undoStack.push({ project: before, seq: entry.seq });
+      return parsed.data;
+    });
+  }
+
+  /** The largest `.cube` LUT file the store will take; real 3D LUTs are far smaller. */
+  static readonly LUT_MAX_BYTES = LUT_MAX_BYTES;
+
+  /**
+   * Bundle a `.cube` 3D LUT with the project: copy it under `luts/<id>.cube`, read the header to
+   * confirm it is a usable 3D table, and record it as one more revision. The same bytes imported
+   * twice return the existing record. `name` defaults to the file's base name.
+   */
+  async importLut(file: string, author?: Author, name?: string): Promise<Lut> {
+    return this.run(async () => {
+      this.assertOpen();
+      await assertLockHeld(this.lockPath);
+      const extension = cubeExtension(file);
+      if (extension === null) {
+        throw new XuemintError('INVALID_ARGS', `${basename(file)} is not a .cube LUT file.`, { file });
+      }
+      let buffer: Buffer;
+      try {
+        const info = await stat(file);
+        if (info.size > ProjectStore.LUT_MAX_BYTES) {
+          throw new XuemintError('INVALID_ARGS', `${basename(file)} is larger than ${ProjectStore.LUT_MAX_BYTES} bytes.`, {
+            file,
+            size: info.size,
+          });
+        }
+        buffer = await readFile(file);
+      } catch (error) {
+        if (error instanceof XuemintError) throw error;
+        throw ioFailure('read', file, error);
+      }
+      const cube = parseCube(buffer.toString('utf8'));
+      const label = (name ?? basename(file, extname(file))).trim().slice(0, 100) || 'LUT';
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      for (const existing of this.doc.luts) {
+        if (existing.sha256 !== sha256) continue;
+        try {
+          await stat(join(this.dir, existing.path));
+          return structuredClone(existing);
+        } catch {
+          // The record points at a file that is gone; import the bytes again instead of returning it.
+        }
+      }
+      const id = newId('lut');
+      const relative = `luts/${id}${extension}`;
+      try {
+        await mkdir(join(this.dir, 'luts'), { recursive: true });
+        await copyFile(file, join(this.dir, 'luts', `${id}${extension}`));
+      } catch (error) {
+        throw ioFailure('copy', file, error);
+      }
+      const parsed = LutSchema.safeParse({ id, name: label, path: relative, size: cube.size, sha256 });
+      if (!parsed.success) {
+        throw new XuemintError('INVALID_ARGS', `Invalid LUT record: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+          issues: parsed.error.issues,
+        });
+      }
+      const before = this.doc;
+      const at = new Date().toISOString();
+      const next: Project = { ...before, luts: [...before.luts, parsed.data], revision: before.revision + 1, updatedAt: at };
+      const entry: HistoryEntry = {
+        seq: next.revision,
+        at,
+        author: author ?? IMPORT_AUTHOR,
+        revisionBefore: before.revision,
+        revisionAfter: next.revision,
+        ops: [{ op: 'lut.import', args: { lutId: id, name: label, path: relative, size: cube.size } }],
         before,
       };
       this.redoStack.length = 0;
