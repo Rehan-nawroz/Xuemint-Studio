@@ -98,6 +98,35 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('project_render');
   });
 
+  it('briefs keyframes and speed ramps and marks animated clips in the cut list', () => {
+    const keyed = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_k',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              keyframes: {
+                scale: [{ at: 0, value: 1 }, { at: 2, value: 1.4 }],
+                speed: [{ at: 0, value: 1 }, { at: 4, value: 2 }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: keyed, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('clip.update keyframes');
+    expect(prompt).toContain('speed ramp');
+    expect(prompt).toContain('clp_k 0.00→4.00 in 0.00 keys scale(2),speed(2)');
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
