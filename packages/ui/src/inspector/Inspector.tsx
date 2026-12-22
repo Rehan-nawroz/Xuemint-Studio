@@ -30,7 +30,7 @@ export function Inspector({
   if (selectedTrack !== undefined && selectedClip !== undefined && selectedClip.text !== null) {
     return (
       <div className="inspector">
-        <TextPanel store={store} track={selectedTrack} clip={selectedClip} onDone={() => store.getState().clearSelection()} />
+        <TextPanel store={store} dir={dir} track={selectedTrack} clip={selectedClip} onDone={() => store.getState().clearSelection()} />
         <TrackSection track={selectedTrack} store={store} />
       </div>
     );
