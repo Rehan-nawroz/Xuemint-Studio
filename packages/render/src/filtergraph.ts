@@ -1,6 +1,8 @@
 import { isAbsolute, join } from 'node:path';
 import {
+  duckRatio,
   isNeutralBars,
+  isNeutralEq,
   isNeutralGrade,
   isNeutralSelective,
   LUMA_B,
@@ -11,6 +13,7 @@ import {
   speedSourceSpan,
   XuemintError,
   type Asset,
+  type AudioEq,
   type Clip,
   type Keyframe,
   type Project,
@@ -375,6 +378,38 @@ export function atempoChain(speed: number): string {
   return parts.join(',');
 }
 
+/** Sample rate the pitch chain works at; asetrate expects the source's own rate here. */
+const PITCH_RATE = 48000;
+
+/**
+ * Three-band tone control as ffmpeg filters; a flat EQ returns '' so untouched sounds keep
+ * their exact graph. low is a low shelf, mid a peaking band (Q 1) and high a high shelf.
+ */
+export function audioEqChain(eq: AudioEq): string {
+  if (isNeutralEq(eq)) return '';
+  const parts: string[] = [];
+  if (eq.low !== 0) parts.push(`bass=g=${num(eq.low)}:f=${num(eq.lowHz)}`);
+  if (eq.mid !== 0) parts.push(`equalizer=f=${num(eq.midHz)}:t=q:w=1:g=${num(eq.mid)}`);
+  if (eq.high !== 0) parts.push(`treble=g=${num(eq.high)}:f=${num(eq.highHz)}`);
+  return parts.join(',');
+}
+
+/**
+ * Pitch shift in semitones that leaves the clip's length alone: asetrate plays the samples
+ * faster (higher pitch, shorter), then atempo stretches the result back to the original
+ * duration. The rate is rounded to whole Hz and the compensating tempo uses that real ratio,
+ * so the clip stays in sync even for awkward semitones.
+ */
+export function pitchChain(pitch: number): string {
+  if (pitch === 0) return '';
+  const rate = Math.round(PITCH_RATE * 2 ** (pitch / 12));
+  const ratio = rate / PITCH_RATE;
+  return `aresample=${PITCH_RATE},asetrate=${rate},aresample=${PITCH_RATE},atempo=${num(1 / ratio)}`;
+}
+
+/** The audio format ducking needs on both compressor inputs so mismatched sources can meet. */
+const DUCK_FORMAT = 'aformat=sample_rates=48000:channel_layouts=stereo';
+
 /**
  * Turn a project into the one ffmpeg invocation that renders it. Pure on purpose: no file is
  * read and nothing is spawned, so the graph can be asserted in tests and shown to an agent.
@@ -427,7 +462,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   const cuts = cutMap(project);
   const visual: VisualClip[] = [];
-  const audio: Clip[] = [];
+  const audio: { clip: Clip; trackId: string }[] = [];
   let hasCaptions = false;
   for (const track of project.tracks) {
     /* A hidden track draws nothing and makes no sound; its clips never reach the graph. */
@@ -440,12 +475,19 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (!clip.assetId) continue;
       const asset: Asset | undefined = assets.get(clip.assetId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
-        if (!track.muted) audio.push(clip);
+        if (!track.muted) audio.push({ clip, trackId: track.id });
         continue;
       }
       visual.push({ clip, trackId: track.id });
-      /* A video file can carry sound; the probe recorded whether it does, and the track can mute it. */
-      if (asset?.hasAudio === true && !track.muted && clip.volume > 0) audio.push(clip);
+      /* A video file can carry sound; the probe recorded whether it does, and the track can mute it.
+         A silent base volume still makes sound when a volume keyframe lifts it. */
+      if (
+        asset?.hasAudio === true &&
+        !track.muted &&
+        (clip.volume > 0 || (clip.keyframes.volume?.length ?? 0) > 0)
+      ) {
+        audio.push({ clip, trackId: track.id });
+      }
     }
   }
 
@@ -658,7 +700,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   }
 
   const withAudio = audioOnly || opts.includeAudio !== false;
-  if (withAudio) audio.forEach((clip, index) => {
+  if (withAudio) {
+    audio.forEach((item, index) => {
+    const clip = item.clip;
     const input = ensureInput(clip.assetId!);
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
@@ -672,8 +716,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const span = speedKeys
       ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
       : clip.duration * clip.speed;
+    /* Volume keyframes ride the sound over the clip's own clock (local before adelay). */
+    const volumeKeys = activeKeys(clip.keyframes.volume);
+    const volumePart = volumeKeys
+      ? `volume=volume='${curveExpr(volumeKeys, 0, clip.duration, 't')}':eval=frame`
+      : `volume=${num(clip.volume)}`;
+    const eqPart = audioEqChain(clip.eq);
+    const pitchPart = pitchChain(clip.pitch);
     const tailChain = [
-      `volume=${num(clip.volume)}`,
+      volumePart,
+      eqPart === '' ? null : eqPart,
+      pitchPart === '' ? null : pitchPart,
       fadeOut > 0 ? `afade=t=out:st=${num(Math.max(clip.duration - fadeOut, 0))}:d=${num(fadeOut)}` : null,
       fadeIn > 0 ? `afade=t=in:st=0:d=${num(fadeIn)}` : null,
       `adelay=${delay}|${delay}`,
@@ -719,13 +772,81 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       .filter((part): part is string => part !== null)
       .join(',');
     segments.push(`[${input}:a]${chain}[a${index}]`);
-  });
-  if (withAudio && audio.length === 1) {
-    segments.push(`[a0]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
-  } else if (withAudio && audio.length > 1) {
-    const labels = audio.map((_, index) => `[a${index}]`).join('');
-    segments.push(`${labels}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
-    segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
+    });
+
+    /* Ducking: clips that name another track as their trigger. The trigger track's audible
+       clips are mixed into a key signal; a sidechain compressor drops the target sound while
+       that key plays. A trigger track with no audible clips leaves its targets untouched. */
+    const trackHasAudio = new Set(audio.map((item) => item.trackId));
+    const duckTargets = audio
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => {
+        const duck = item.clip.duck;
+        if (duck === null || duck.amount <= 0) return false;
+        const trigger = duck.by;
+        return (
+          trigger !== item.trackId &&
+          trackHasAudio.has(trigger) &&
+          project.tracks.some((track) => track.id === trigger && !track.hidden && !track.muted)
+        );
+      })
+      .map(({ item, index }) => ({ index, trigger: item.clip.duck!.by }));
+
+    const mainLabels = audio.map((_, index) => `[a${index}]`);
+    if (duckTargets.length > 0) {
+      /* A clip that feeds a key is split before its own ducking, so a track can be both key and target. */
+      const keySources = new Set<number>();
+      for (const target of duckTargets) {
+        audio.forEach((item, index) => {
+          if (item.trackId === target.trigger) keySources.add(index);
+        });
+      }
+      for (const index of keySources) {
+        segments.push(`[a${index}]asplit=2[am${index}][ks${index}]`);
+        mainLabels[index] = `[am${index}]`;
+      }
+      const byTrigger = new Map<string, number[]>();
+      for (const target of duckTargets) {
+        const list = byTrigger.get(target.trigger) ?? [];
+        list.push(target.index);
+        byTrigger.set(target.trigger, list);
+      }
+      const targetKey = new Map<number, string>();
+      let serial = 0;
+      for (const [trigger, targets] of byTrigger) {
+        const sources = audio.flatMap((item, index) => (item.trackId === trigger ? [index] : []));
+        const bus = `kbus${serial++}`;
+        const mixed =
+          sources.length === 1
+            ? `[ks${sources[0]}]`
+            : `${sources.map((index) => `[ks${index}]`).join('')}amix=inputs=${sources.length}:normalize=0:duration=longest,`;
+        segments.push(`${mixed}${DUCK_FORMAT},apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[${bus}]`);
+        if (targets.length === 1) {
+          targetKey.set(targets[0]!, `[${bus}]`);
+        } else {
+          const copies = targets.map((_, slot) => `[${bus}_${slot}]`);
+          segments.push(`[${bus}]asplit=${targets.length}${copies.join('')}`);
+          targets.forEach((index, slot) => targetKey.set(index, copies[slot]!));
+        }
+      }
+      for (const index of [...targetKey.keys()].sort((a, b) => a - b)) {
+        const duck = audio[index]!.clip.duck!;
+        const linear = 10 ** (duck.threshold / 20);
+        const ratio = duckRatio(duck.amount, duck.threshold);
+        segments.push(`${mainLabels[index]}${DUCK_FORMAT}[dm${index}]`);
+        segments.push(
+          `[dm${index}]${targetKey.get(index)}sidechaincompress=threshold=${num(linear)}:ratio=${num(ratio)}:attack=${num(duck.attack)}:release=${num(duck.release)}:detection=rms[ad${index}]`,
+        );
+        mainLabels[index] = `[ad${index}]`;
+      }
+    }
+
+    if (audio.length === 1) {
+      segments.push(`${mainLabels[0]}apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
+    } else if (audio.length > 1) {
+      segments.push(`${mainLabels.join('')}amix=inputs=${audio.length}:normalize=0:duration=longest[amix]`);
+      segments.push(`[amix]apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[aout]`);
+    }
   }
   let audioLabel: string | null = withAudio && audio.length > 0 ? '[aout]' : null;
   const master = opts.master;
