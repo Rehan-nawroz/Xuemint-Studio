@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { parseProject } from '@xuemint/schema';
 import { EDITOR_NAME, systemPrompt } from '../src/prompt.js';
 
@@ -272,6 +272,27 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('Sound extras');
     expect(prompt).toContain('duck {by: trackId');
     expect(prompt).toContain('keys volume(2) eq 6/-3/2 pitch 4 duck by trk_voice 10dB');
+  });
+
+  it('briefs same-track overlapping clips as legal', () => {
+    const overlapped = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_a', assetId: 'ast_a', start: 0, duration: 4, in: 0 },
+            { id: 'clp_b', assetId: 'ast_a', start: 2, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: overlapped, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Clips on one track may overlap');
+    expect(prompt).toContain('later-starting clip draws on top');
+    expect(prompt).toContain('clp_a 0.00→4.00 in 0.00');
+    expect(prompt).toContain('clp_b 2.00→4.00 in 0.00');
   });
 
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
