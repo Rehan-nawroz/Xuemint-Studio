@@ -8,8 +8,30 @@ describe('timelineLayout', () => {
   it('lays clips out from their start and duration', () => {
     const project = makeProject({ tracks: [makeTrack({ clips: [makeClip({ start: 1, duration: 2 })] })] });
     const layout = timelineLayout(project, view);
-    expect(layout.rows[0]!.clips[0]).toMatchObject({ left: 120 + 100, width: 200 });
+    expect(layout.rows[0]!.clips[0]).toMatchObject({ left: 120 + 100, width: 200, lane: 0, top: 6, height: 44 });
+    expect(layout.rows[0]!.lanes).toBe(1);
     expect(layout.playheadX).toBe(120);
+  });
+
+  it('keeps touching clips in one lane and stacks overlapping clips in lanes of their own', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({ id: 'clp_a', start: 0, duration: 2 }),
+            makeClip({ id: 'clp_b', start: 2, duration: 2 }),
+            makeClip({ id: 'clp_c', start: 1, duration: 2 }),
+          ],
+        }),
+      ],
+    });
+    const row = timelineLayout(project, view).rows[0]!;
+    expect(row.lanes).toBe(2);
+    const box = (id: string) => row.clips.find((candidate) => candidate.clipId === id)!;
+    /* A and B touch at 2 s, so they share lane 0; C overlaps both and takes lane 1. */
+    expect(box('clp_a')).toMatchObject({ lane: 0, top: 6, height: 21 });
+    expect(box('clp_b')).toMatchObject({ lane: 0, top: 6, height: 21 });
+    expect(box('clp_c')).toMatchObject({ lane: 1, top: 29, height: 21 });
   });
 
   it('marks every fifth second as a major tick', () => {
