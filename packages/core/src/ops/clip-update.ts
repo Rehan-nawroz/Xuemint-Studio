@@ -1,4 +1,4 @@
-import { BlendSchema, ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import { BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -36,6 +36,11 @@ export const clipUpdateArgs = z
     transition: TransitionSchema.nullable()
       .optional()
       .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration} in seconds. Null clears it.'),
+    keyframes: ClipKeyframesSchema.nullable()
+      .optional()
+      .describe(
+        "Replace the clip's keyframes: {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear, ease-in, ease-out, ease-in-out or hold. Send the complete object; {} or null clears every keyframe.",
+      ),
   })
   .strict()
   .refine((args) => Object.entries(args).some(([key, value]) => key !== 'clipId' && value !== undefined), {
@@ -52,7 +57,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, crop, flips or transition. Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, crop, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -94,6 +99,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
     if (args.transition !== undefined) merged.transition = args.transition;
+    if (args.keyframes !== undefined) merged.keyframes = args.keyframes ?? {};
 
     const parsed = ClipSchema.safeParse(merged);
     if (!parsed.success) {
