@@ -331,6 +331,92 @@ describe('run', () => {
     expect(cleared.tracks[0]!.clips[0]).toMatchObject({ invert: 0, selective: null });
   });
 
+  it('sets pitch, EQ, ducking and volume keys on a sound clip and clears them', async () => {
+    const voiced = join(root, 'voiced.mp4');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'lavfi', '-i', 'color=c=blue:s=64x36:r=5:d=3',
+          '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3',
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', voiced,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    await newProject();
+    expect(await run(['add', dir, '--asset', voiced, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['track', dir, 'add', 'audio', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const placed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ id: string; kind: string; clips: Array<{ id: string }> }>;
+    };
+    const clipId = placed.tracks[0]!.clips[0]!.id;
+    const voiceTrack = placed.tracks.find((track) => track.kind === 'audio')!.id;
+
+    const eq = JSON.stringify({ low: 6, mid: -3, high: 2 });
+    const duck = JSON.stringify({ by: voiceTrack, amount: 8 });
+    const keys = JSON.stringify({ volume: [{ at: 0, value: 0.2 }, { at: 2, value: 1.5 }] });
+    expect(
+      await run(
+        ['set', dir, 'clip', clipId, '--pitch', '5', '--volume', '2', '--eq', eq, '--duck', duck, '--keyframes', keys, '--json'],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    const updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{
+        clips: Array<{
+          pitch: number;
+          volume: number;
+          eq: { low: number; mid: number; high: number };
+          duck: { by: string; amount: number } | null;
+          keyframes: { volume?: unknown[] };
+        }>;
+      }>;
+    };
+    const clip = updated.tracks[0]!.clips[0]!;
+    expect(clip.pitch).toBe(5);
+    expect(clip.volume).toBe(2);
+    expect(clip.eq).toMatchObject({ low: 6, mid: -3, high: 2 });
+    expect(clip.duck).toMatchObject({ by: voiceTrack, amount: 8 });
+    expect(clip.keyframes.volume).toHaveLength(2);
+
+    const eqFile = join(dir, 'eq.json');
+    await writeFile(eqFile, JSON.stringify({ low: -4, mid: 2, high: 5 }), 'utf8');
+    const duckFile = join(dir, 'duck.json');
+    await writeFile(duckFile, JSON.stringify({ by: voiceTrack, amount: 14, release: 500 }), 'utf8');
+    expect(
+      await run(['set', dir, 'clip', clipId, '--eq-file', eqFile, '--duck-file', duckFile, '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const replaced = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ eq: { low: number; mid: number; high: number }; duck: { amount: number; release: number } }> }>;
+    };
+    expect(replaced.tracks[0]!.clips[0]!.eq).toMatchObject({ low: -4, mid: 2, high: 5 });
+    expect(replaced.tracks[0]!.clips[0]!.duck).toMatchObject({ amount: 14, release: 500 });
+
+    expect(
+      await run(['set', dir, 'clip', clipId, '--duck', 'null', '--eq', '{"low":0,"mid":0,"high":0}', '--pitch', '0', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ pitch: number; duck: unknown; eq: { low: number } }> }>;
+    };
+    expect(cleared.tracks[0]!.clips[0]).toMatchObject({ pitch: 0, duck: null });
+    expect(cleared.tracks[0]!.clips[0]!.eq.low).toBe(0);
+
+    const badEq: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--eq', 'not json'], makeIo(badEq))).toBe(2);
+    expect(badEq.err.join('\n')).toContain('--eq must be JSON');
+    const badDuck: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--duck', 'not json'], makeIo(badDuck))).toBe(2);
+    expect(badDuck.err.join('\n')).toContain('--duck must be JSON');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--eq', eq, '--eq-file', eqFile], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('not both');
+    const badPitch: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--pitch', '13', '--json'], makeIo(badPitch))).toBe(1);
+    expect(JSON.parse(badPitch.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
