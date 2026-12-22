@@ -168,3 +168,43 @@ it('keys and inverts a blend layer back into gbrp before blending', () => {
   expect(invert).toBeGreaterThan(back);
   expect(blend).toBeGreaterThan(invert);
 });
+
+it('draws no bar boxes when the bars are neutral and one box per non-zero edge otherwise', () => {
+  expect(graph(oneClip())).not.toContain('drawbox=');
+  expect(graph(oneClip({ bars: { top: 0, right: 0, bottom: 0, left: 0, color: '#ffffff' } }))).not.toContain('drawbox=');
+
+  const letterbox = graph(oneClip({ bars: { top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#FFFFFF' } }));
+  expect(letterbox).toContain('drawbox=x=0:y=0:w=iw:h=ih*0.12:t=fill:color=0xffffff@1');
+  expect(letterbox).toContain('drawbox=x=0:y=ih*0.88:w=iw:h=ih*0.12:t=fill:color=0xffffff@1');
+  expect(letterbox.split('drawbox=')).toHaveLength(3);
+
+  const pillarbox = graph(oneClip({ bars: { top: 0, right: 0.1, bottom: 0, left: 0.2, color: '#000000' } }));
+  expect(pillarbox).toContain('drawbox=x=0:y=0:w=iw*0.2:h=ih:t=fill:color=0x000000@1');
+  expect(pillarbox).toContain('drawbox=x=iw*0.9:y=0:w=iw*0.1:h=ih:t=fill:color=0x000000@1');
+  expect(pillarbox.split('drawbox=')).toHaveLength(3);
+});
+
+it('draws frame bars after the key and invert and before the clip opacity', () => {
+  const key = { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null };
+  const filters = graph(
+    oneClip({ brightness: 0.1, selective: key, invert: 0.5, fadeIn: 0.5, bars: { top: 0.1, right: 0, bottom: 0.1, left: 0, color: '#ffffff' } }),
+  );
+  const keyed = filters.indexOf('geq=');
+  const invert = filters.indexOf("lutrgb=r='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  const box = filters.indexOf('drawbox=x=0:y=0:w=iw:h=ih*0.1');
+  const fade = filters.indexOf('fade=t=in:st=0:d=0.5:alpha=1');
+  expect(keyed).toBeGreaterThanOrEqual(0);
+  expect(invert).toBeGreaterThan(keyed);
+  expect(box).toBeGreaterThan(invert);
+  expect(fade).toBeGreaterThan(box);
+});
+
+it('draws frame bars on a blend layer after invert and before blending', () => {
+  const filters = graph(oneClip({ blend: 'screen', invert: 0.5, bars: { top: 0.1, right: 0, bottom: 0.1, left: 0, color: '#ffffff' } }));
+  const invert = filters.indexOf("lutrgb=r='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  const box = filters.indexOf('drawbox=x=0:y=0:w=iw:h=ih*0.1');
+  const blend = filters.indexOf('blend=all_mode=screen');
+  expect(invert).toBeGreaterThanOrEqual(0);
+  expect(box).toBeGreaterThan(invert);
+  expect(blend).toBeGreaterThan(box);
+});
