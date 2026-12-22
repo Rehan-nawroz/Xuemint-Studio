@@ -4,7 +4,7 @@ import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
-const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume'] as const;
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert'] as const;
 const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
 
 function field(name: string): string {
@@ -35,7 +35,31 @@ function keyframesArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields and keyframes, and booleans for the track itself. */
+/** The selective colour key arrives as inline JSON, a JSON file, or `null` to clear it. */
+function selectiveArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'selective');
+  const file = value(parsed, 'selective-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --selective or --selective-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read selective file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--selective must be JSON, for example \'{"target":"#0000ff","hue":-120,"saturation":0.2}\' or null');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, keyframes and the colour key, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -51,9 +75,11 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     }
     const keyframes = keyframesArg(context);
     if (keyframes !== undefined) args.keyframes = keyframes;
+    const selective = selectiveArg(context);
+    if (selective !== undefined) args.selective = selective;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes or --keyframes-file`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective or --selective-file`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
