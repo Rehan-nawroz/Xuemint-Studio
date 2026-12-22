@@ -4,7 +4,17 @@ import type { StoreApi } from 'zustand';
 import { durationOf } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
-import { stageAudio, stageModel, type StageLayer } from './model.js';
+import {
+  audioRateAt,
+  audioTimeAt,
+  playbackRateAt,
+  sourceSpan,
+  sourceTimeAt,
+  speedAt,
+  stageAudio,
+  stageModel,
+  type StageLayer,
+} from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
 type Canvas = { width: number; height: number };
@@ -138,10 +148,12 @@ export function Stage({
       }
       /* A freeze layer holds the outgoing clip's last frame for the length of the cut. */
       const target = layer.frozen
-        ? Math.max(clip.in, clip.in + clip.duration * clip.speed - 0.04)
-        : Math.max(0, clip.in + (at - clip.start) * clip.speed);
+        ? Math.max(clip.in, clip.in + sourceSpan(clip) - 0.04)
+        : sourceTimeAt(clip, at);
       video.muted = !playing || layer.frozen;
       video.volume = Math.min(1, Math.max(0, layer.volume));
+      /* A speed ramp changes the rate frame by frame; the target time follows the same curve. */
+      video.playbackRate = playbackRateAt(speedAt(clip, at));
       try {
         syncTo(video, target, layer.frozen || !playing || Math.abs(video.currentTime - target) > DRIFT, playing);
         if (playing && !layer.frozen) void Promise.resolve(video.play()).catch(() => undefined);
@@ -172,9 +184,9 @@ export function Stage({
         continue;
       }
       active.add(sound.clipId);
-      const target = Math.max(0, sound.in + (at - sound.start) * sound.speed);
+      const target = audioTimeAt(sound, at);
       element.volume = Math.min(1, Math.max(0, sound.volume));
-      element.playbackRate = Math.min(16, Math.max(0.0625, sound.speed));
+      element.playbackRate = audioRateAt(sound, at);
       if ('preservesPitch' in element) element.preservesPitch = true;
       syncTo(element, target, !playing || Math.abs(element.currentTime - target) > 0.15, playing);
       if (playing) void element.play().catch(() => undefined);
