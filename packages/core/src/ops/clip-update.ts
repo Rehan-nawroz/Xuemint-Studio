@@ -1,6 +1,6 @@
-import { BarsSchema, BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import { AudioEqSchema, BarsSchema, BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, DuckSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertDuck, assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -29,7 +29,16 @@ export const clipUpdateArgs = z
     ),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
     speed: z.number().finite().positive().optional().describe('Playback rate; 2 is double speed, 0.5 is half.'),
-    volume: z.number().finite().min(0).max(1).optional().describe('Sound level of the clip.'),
+    volume: z.number().finite().min(0).max(4).optional().describe('Sound level of the clip; 1 is the source level, up to 4 boosts.'),
+    eq: AudioEqSchema.optional().describe(
+      'Three-band tone control on the sound: {low, mid, high in dB -24..24 (0 leaves the band alone), lowHz?, midHz?, highHz? band centres in Hz}. Send the complete object; all gains 0 clears it.',
+    ),
+    pitch: z.number().finite().min(-12).max(12).optional().describe('Pitch shift in semitones, -12..12; the clip keeps its length. 0 leaves it alone.'),
+    duck: DuckSchema.nullable()
+      .optional()
+      .describe(
+        "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Send the complete object; null clears ducking.",
+      ),
     look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
     lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
@@ -60,7 +69,7 @@ export const clipUpdateArgs = z
     keyframes: ClipKeyframesSchema.nullable()
       .optional()
       .describe(
-        "Replace the clip's keyframes: {scale?, x?, y?, rotation?, opacity?, speed?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear, ease-in, ease-out, ease-in-out or hold. Send the complete object; {} or null clears every keyframe.",
+        "Replace the clip's keyframes: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear, ease-in, ease-out, ease-in-out or hold. Volume keys ride the sound level 0..4. Send the complete object; {} or null clears every keyframe.",
       ),
   })
   .strict()
@@ -78,7 +87,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, colour grade, selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -111,6 +120,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
+    if (args.eq !== undefined) merged.eq = args.eq;
+    if (args.pitch !== undefined) merged.pitch = args.pitch;
+    if (args.duck !== undefined) merged.duck = args.duck;
     if (args.look !== undefined) merged.look = args.look;
     if (args.lookStrength !== undefined) merged.lookStrength = args.lookStrength;
     if (args.brightness !== undefined) merged.brightness = args.brightness;
@@ -134,6 +146,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
       });
     }
     assertFades(parsed.data);
+    assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
 
     return withTrack(project, track.id, (candidate) => ({
