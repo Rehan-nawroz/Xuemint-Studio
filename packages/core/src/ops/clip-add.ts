@@ -1,4 +1,5 @@
 import {
+  BarsSchema,
   BlendSchema,
   ClipKeyframesSchema,
   ClipSchema,
@@ -69,6 +70,9 @@ export const clipAddArgs = z
       "Selective colour key on picture clips: {target:'#rrggbb', tolerance?, softness?, hue?, saturation?, amount?, region?:{x,y,width,height,shape:'ellipse'|'rect',feather}?}. Only pixels whose chroma is near target shift: hue in degrees (-180..180), saturation -1..1, amount 0..1. region (canvas fractions) limits the key to an ellipse or rectangle.",
     ),
     crop: CropSchema.optional(),
+    bars: BarsSchema.optional().describe(
+      "Frame bars drawn over the picture's edges on picture clips: {top, right, bottom, left in box fractions 0..0.45 (opposite edges sum <= 0.9), color '#rrggbb' (default #000000)}. Use top+bottom for letterbox, left+right for pillarbox; zeros clear them.",
+    ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
   })
@@ -89,7 +93,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text. Accepts grade, invert, a selective colour key, frame bars and keyframes for scale, x, y, rotation, opacity and speed (a speed track is a speed ramp).',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -133,6 +137,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       invert: args.invert,
       selective: args.selective ?? null,
       crop: args.crop,
+      bars: args.bars,
       flipH: args.flipH,
       flipV: args.flipV,
       fadeIn: args.fadeIn,
