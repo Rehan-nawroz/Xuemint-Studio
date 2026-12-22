@@ -11,6 +11,7 @@ import {
   resolveGrade,
   resolveSelective,
   speedSourceSpan,
+  touchingBefore,
   XuemintError,
   type Asset,
   type AudioEq,
@@ -89,20 +90,24 @@ type VisualClip = { clip: Clip; trackId: string };
 /** Every touching picture pair is a cut, whether or not either side carries a transition. */
 function cutMap(project: Project): Map<string, Cut> {
   const cuts = new Map<string, Cut>();
+  const cutOf = (clipId: string): Cut => {
+    const known = cuts.get(clipId);
+    if (known) return known;
+    const created: Cut = { previous: null, next: null };
+    cuts.set(clipId, created);
+    return created;
+  };
   for (const track of project.tracks) {
-    const ordered = track.clips
-      .filter((clip) => clip.text === null && clip.assetId !== null)
-      .sort((a, b) => a.start - b.start);
-    for (const [index, clip] of ordered.entries()) {
-      const cut = cuts.get(clip.id) ?? { previous: null, next: null };
-      cuts.set(clip.id, cut);
-      const previous = ordered[index - 1];
-      if (previous && Math.abs(previous.start + previous.duration - clip.start) <= 0.001) {
-        cut.previous = previous;
-        const before = cuts.get(previous.id) ?? { previous: null, next: null };
-        before.next = clip;
-        cuts.set(previous.id, before);
-      }
+    /* Clips on one track may overlap, so a cut's left side is the latest-starting picture clip
+       ending at its start, and its right side the longest-transition clip starting at its end. */
+    const pictures = track.clips.filter((clip) => clip.text === null && clip.assetId !== null);
+    for (const clip of pictures) {
+      const previous = touchingBefore(pictures, clip);
+      if (previous === null) continue;
+      cutOf(clip.id).previous = previous;
+      const before = cutOf(previous.id);
+      const span = clip.transition?.duration ?? 0;
+      if (before.next === null || span > (before.next.transition?.duration ?? 0)) before.next = clip;
     }
   }
   return cuts;
