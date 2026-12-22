@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { applyInvertRgba, applySelectiveRgba, durationOf, isNeutralBars } from '@xuemint/schema';
+import {
+  applyGradeLutRgba,
+  applyGradeSpatialRgba,
+  applyInvertRgba,
+  applySelectiveRgba,
+  buildGradeLut,
+  durationOf,
+  hasGradeSpatial,
+  isNeutralAdvancedGrade,
+  isNeutralBars,
+  parseCube,
+  type CubeLut,
+  type Grade,
+  type Project,
+} from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
 import {
@@ -66,12 +80,41 @@ type Picture = HTMLVideoElement | HTMLImageElement;
 /* The keyed copy never needs more pixels than this; the stage is a monitor, not an export. */
 const KEY_MAX_WIDTH = 960;
 
+/* Parsed `.cube` tables by `${lut.id}:${lut.sha256}`, filled by the fetch effect in Stage. */
+const cubeCache = new Map<string, CubeLut>();
+
+function cubeFor(project: Project | null, lutId: string): CubeLut | null {
+  const lut = project?.luts.find((candidate) => candidate.id === lutId);
+  if (lut === undefined) return null;
+  return cubeCache.get(`${lut.id}:${lut.sha256}`) ?? null;
+}
+
+/* Built 33³ grade tables, kept small; the grade and whether its LUT cube is loaded key them. */
+const gradeLutCache = new Map<string, CubeLut>();
+
+function builtGradeLut(grade: Grade, cube: CubeLut | null): CubeLut {
+  const key = `${JSON.stringify(grade)}|${cube === null ? 'none' : `cube:${cube.size}:${cube.data.length}`}`;
+  const cached = gradeLutCache.get(key);
+  if (cached !== undefined) return cached;
+  if (gradeLutCache.size >= 24) gradeLutCache.clear();
+  const built = buildGradeLut(grade, cube);
+  gradeLutCache.set(key, built);
+  return built;
+}
+
 /**
- * Paint one keyed frame: the source fitted into the clip's box with its CSS grade, then the
- * selective colour key and invert as pixel maths from @xuemint/schema — the same numbers the
- * renderer's `geq`/`lutrgb` chain computes, so what the stage shows is what the export writes.
+ * Paint one grade/keyed frame: the source fitted into the clip's box with its legacy CSS grade,
+ * then the advanced grade (shared 3D LUT + spatial effects), the selective colour key and invert
+ * as pixel maths from @xuemint/schema — the same numbers the renderer's chain computes, so what
+ * the stage shows is what the export writes.
  */
-function paintKeyed(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, source: Picture, layer: StageLayer): void {
+function paintKeyed(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  source: Picture,
+  layer: StageLayer,
+  project: Project | null,
+): void {
   const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
   const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
   if (sourceWidth === 0 || sourceHeight === 0) return;
@@ -82,7 +125,7 @@ function paintKeyed(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, so
     canvas.width = outWidth;
     canvas.height = outHeight;
   }
-  /* object-fit: contain, then the grade — before the key, exactly like the render filter order. */
+  /* object-fit: contain, then the legacy grade — before the advanced grade and key, as rendered. */
   const fit = Math.min(outWidth / sourceWidth, outHeight / sourceHeight);
   const drawWidth = sourceWidth * fit;
   const drawHeight = sourceHeight * fit;
@@ -94,21 +137,41 @@ function paintKeyed(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, so
   ctx.filter = 'none';
   ctx.restore();
   const frame = ctx.getImageData(0, 0, outWidth, outHeight);
+  if (!isNeutralAdvancedGrade(layer.grade)) {
+    const cube = layer.grade.lut === null ? null : cubeFor(project, layer.grade.lut.id);
+    applyGradeLutRgba(frame.data, builtGradeLut(layer.grade, cube));
+    if (hasGradeSpatial(layer.grade)) applyGradeSpatialRgba(frame.data, outWidth, outHeight, layer.grade);
+  }
   applySelectiveRgba(frame.data, outWidth, outHeight, layer.selective);
   applyInvertRgba(frame.data, layer.invert);
   ctx.putImageData(frame, 0, 0);
 }
 
 /**
- * A media element cannot run the chroma-distance key, so a keyed clip keeps its element playing
- * (hidden) for sync and sound and draws its picture here instead, repainted as frames arrive.
+ * A media element cannot run the advanced grade or chroma-distance key, so a canvas clip keeps
+ * its element playing (hidden) for sync and sound and draws its picture here instead, repainted
+ * as frames arrive.
  */
-function ColourKeyCanvas({ source, layer }: { source: () => Picture | undefined; layer: StageLayer }) {
+function GradeCanvas({
+  source,
+  layer,
+  project,
+  cubeTick,
+}: {
+  source: () => Picture | undefined;
+  layer: StageLayer;
+  project: Project | null;
+  cubeTick: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceRef = useRef(source);
   sourceRef.current = source;
   const layerRef = useRef(layer);
   layerRef.current = layer;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const tickRef = useRef(cubeTick);
+  tickRef.current = cubeTick;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -130,15 +193,22 @@ function ColourKeyCanvas({ source, layer }: { source: () => Picture | undefined;
       raf = requestAnimationFrame(tick);
       const media = sourceRef.current();
       if (media === undefined) return;
+      /* Not decoded yet: clear the signature so the frame paints as soon as the pixels arrive. */
+      const ready =
+        media instanceof HTMLVideoElement ? media.readyState >= 2 : media.complete && media.naturalWidth > 0;
+      if (!ready) {
+        previous = '';
+        return;
+      }
       const current = layerRef.current;
       const video = media instanceof HTMLVideoElement ? media : null;
       const busy = video !== null && (!video.paused || video.seeking);
-      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${video === null ? 0 : video.currentTime}`;
-      /* Paused video and still images repaint only when a seek lands or the key changes. */
+      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
+      /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
       try {
-        paintKeyed(ctx, canvas, media, current);
+        paintKeyed(ctx, canvas, media, current, projectRef.current);
       } catch {
         /* A frame that is not ready yet draws again on the next tick. */
         previous = '';
@@ -159,16 +229,263 @@ function ColourKeyCanvas({ source, layer }: { source: () => Picture | undefined;
   );
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Scopes overlay: a small histogram, waveform or vectorscope computed from the stage frame.
+ * ------------------------------------------------------------------------------------------- */
+
+export type ScopeMode = 'off' | 'histogram' | 'waveform' | 'vectorscope';
+
+const SCOPE_WIDTH = 160;
+const SCOPE_HEIGHT = 96;
+
+/* Draw the visible stage layers into a tiny RGB buffer for the scope to measure. */
+function sampleStage(box: HTMLElement): { data: Uint8ClampedArray; width: number; height: number } | null {
+  const rect = box.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || typeof document === 'undefined') return null;
+  const width = 128;
+  const height = Math.max(8, Math.round((width * rect.height) / rect.width));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+  } catch {
+    ctx = null;
+  }
+  if (ctx === null || typeof ctx.drawImage !== 'function') return null;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+  const scaleX = width / rect.width;
+  const scaleY = height / rect.height;
+  for (const layer of Array.from(box.querySelectorAll<HTMLElement>('.stage__layer'))) {
+    if (layer.style.visibility === 'hidden' || layer.style.display === 'none') continue;
+    const opacity = Number(layer.style.opacity);
+    if (Number.isFinite(opacity) && opacity <= 0.01) continue;
+    ctx.globalAlpha = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1;
+    const keyed = layer.querySelector<HTMLCanvasElement>('canvas.stage__keyed');
+    const media = layer.querySelector<HTMLVideoElement | HTMLImageElement>('video.stage__media, img.stage__media');
+    const source: CanvasImageSource | null = keyed !== null && keyed.width > 0 ? keyed : media;
+    if (source === null) continue;
+    const mediaBox = media ?? keyed;
+    if (mediaBox === null) continue;
+    const mediaRect = mediaBox.getBoundingClientRect();
+    if (mediaRect.width <= 0 || mediaRect.height <= 0) continue;
+    /* object-fit: contain, so the picture sits centred in its box. */
+    const naturalWidth = keyed !== null
+      ? keyed.width
+      : media instanceof HTMLVideoElement
+        ? media.videoWidth || mediaRect.width
+        : (media as HTMLImageElement | null)?.naturalWidth || mediaRect.width;
+    const naturalHeight = keyed !== null
+      ? keyed.height
+      : media instanceof HTMLVideoElement
+        ? media.videoHeight || mediaRect.height
+        : (media as HTMLImageElement | null)?.naturalHeight || mediaRect.height;
+    const scale = Math.min(mediaRect.width / naturalWidth, mediaRect.height / naturalHeight);
+    const drawWidth = naturalWidth * scale;
+    const drawHeight = naturalHeight * scale;
+    const x = (mediaRect.left - rect.left) * scaleX + ((mediaRect.width - drawWidth) / 2) * scaleX;
+    const y = (mediaRect.top - rect.top) * scaleY + ((mediaRect.height - drawHeight) / 2) * scaleY;
+    try {
+      ctx.drawImage(source, x, y, drawWidth * scaleX, drawHeight * scaleY);
+    } catch {
+      /* A video whose first frame has not decoded yet simply contributes nothing. */
+    }
+  }
+  ctx.globalAlpha = 1;
+  try {
+    const frame = ctx.getImageData(0, 0, width, height);
+    return { data: frame.data, width, height };
+  } catch {
+    return null;
+  }
+}
+
+function drawScope(canvas: HTMLCanvasElement, mode: Exclude<ScopeMode, 'off'>, box: HTMLElement): void {
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = canvas.getContext('2d');
+  } catch {
+    ctx = null;
+  }
+  if (ctx === null || typeof ctx.putImageData !== 'function') return;
+  canvas.width = SCOPE_WIDTH;
+  canvas.height = SCOPE_HEIGHT;
+  ctx.fillStyle = 'rgba(8, 10, 12, 0.86)';
+  ctx.fillRect(0, 0, SCOPE_WIDTH, SCOPE_HEIGHT);
+  const sample = sampleStage(box);
+  if (sample === null) return;
+  const { data, width, height } = sample;
+
+  if (mode === 'histogram') {
+    const bins = 64;
+    const red = new Float64Array(bins);
+    const green = new Float64Array(bins);
+    const blue = new Float64Array(bins);
+    const luma = new Float64Array(bins);
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i]!;
+      const g = data[i + 1]!;
+      const b = data[i + 2]!;
+      red[Math.min(bins - 1, (r * bins) >> 8)]! += 1;
+      green[Math.min(bins - 1, (g * bins) >> 8)]! += 1;
+      blue[Math.min(bins - 1, (b * bins) >> 8)]! += 1;
+      luma[Math.min(bins - 1, (((r * 2126 + g * 7152 + b * 722) / 10000) * bins) >> 8)]! += 1;
+    }
+    let peak = 1;
+    for (let i = 0; i < bins; i += 1) peak = Math.max(peak, red[i]!, green[i]!, blue[i]!, luma[i]!);
+    const trace = (values: Float64Array, stroke: string, fill?: string): void => {
+      ctx!.beginPath();
+      ctx!.moveTo(0, SCOPE_HEIGHT);
+      for (let i = 0; i < bins; i += 1) {
+        const x = ((i + 0.5) / bins) * SCOPE_WIDTH;
+        const y = SCOPE_HEIGHT - (Math.sqrt(values[i]! / peak) * (SCOPE_HEIGHT - 6));
+        ctx!.lineTo(x, y);
+      }
+      ctx!.lineTo(SCOPE_WIDTH, SCOPE_HEIGHT);
+      if (fill !== undefined) {
+        ctx!.fillStyle = fill;
+        ctx!.fill();
+      }
+      ctx!.strokeStyle = stroke;
+      ctx!.lineWidth = 1.25;
+      ctx!.stroke();
+    };
+    trace(luma, 'rgba(230, 230, 230, 0.85)', 'rgba(230, 230, 230, 0.12)');
+    trace(red, 'rgba(255, 90, 90, 0.9)');
+    trace(green, 'rgba(110, 230, 120, 0.9)');
+    trace(blue, 'rgba(110, 150, 255, 0.9)');
+    return;
+  }
+
+  const image = ctx.getImageData(0, 0, SCOPE_WIDTH, SCOPE_HEIGHT);
+  const counts = new Float64Array(SCOPE_WIDTH * SCOPE_HEIGHT);
+  if (mode === 'waveform') {
+    for (let x = 0; x < width; x += 1) {
+      const column = Math.min(SCOPE_WIDTH - 1, Math.floor((x / width) * SCOPE_WIDTH));
+      for (let y = 0; y < height; y += 1) {
+        const i = (y * width + x) * 4;
+        const luma = (data[i]! * 0.2126 + data[i + 1]! * 0.7152 + data[i + 2]! * 0.0722) / 255;
+        const row = Math.min(SCOPE_HEIGHT - 1, Math.round((1 - luma) * (SCOPE_HEIGHT - 1)));
+        counts[row * SCOPE_WIDTH + column]! += 1;
+      }
+    }
+  } else {
+    /* Vectorscope: Cb/Cr placed in a circle, 75 % saturation at the edge. */
+    const centreX = SCOPE_WIDTH / 2;
+    const centreY = SCOPE_HEIGHT / 2;
+    const radius = Math.min(SCOPE_WIDTH, SCOPE_HEIGHT) / 2 - 4;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i]! / 255;
+      const g = data[i + 1]! / 255;
+      const b = data[i + 2]! / 255;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const cb = (b - luma) * 0.564;
+      const cr = (r - luma) * 0.713;
+      const x = Math.round(centreX + (cb / 0.5) * radius);
+      const y = Math.round(centreY - (cr / 0.5) * radius);
+      if (x < 0 || x >= SCOPE_WIDTH || y < 0 || y >= SCOPE_HEIGHT) continue;
+      counts[y * SCOPE_WIDTH + x]! += 1;
+    }
+  }
+  let peak = 1;
+  for (let i = 0; i < counts.length; i += 1) peak = Math.max(peak, counts[i]!);
+  for (let i = 0; i < counts.length; i += 1) {
+    if (counts[i] === 0) continue;
+    const strength = Math.sqrt(counts[i]! / peak);
+    const index = i * 4;
+    const isWaveform = mode === 'waveform';
+    image.data[index] = isWaveform ? 120 + Math.round(110 * strength) : Math.round(90 + 165 * strength);
+    image.data[index + 1] = isWaveform ? 220 : Math.round(180 + 70 * strength);
+    image.data[index + 2] = isWaveform ? 150 : Math.round(120 + 120 * strength);
+    image.data[index + 3] = Math.round(40 + 215 * strength);
+  }
+  ctx.putImageData(image, 0, 0);
+  if (mode === 'vectorscope') {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(SCOPE_WIDTH / 2, SCOPE_HEIGHT / 2, Math.min(SCOPE_WIDTH, SCOPE_HEIGHT) / 2 - 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function ScopesCanvas({
+  mode,
+  box,
+  signature,
+  playing,
+}: {
+  mode: Exclude<ScopeMode, 'off'>;
+  box: HTMLDivElement | null;
+  signature: string;
+  playing: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const boxRef = useRef(box);
+  boxRef.current = box;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const signatureRef = useRef(signature);
+  signatureRef.current = signature;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+
+  useEffect(() => {
+    if (typeof requestAnimationFrame !== 'function') return;
+    let raf = 0;
+    let previous = '';
+    let last = 0;
+    const tick = (now: number): void => {
+      raf = requestAnimationFrame(tick);
+      const mode = modeRef.current;
+      const key = `${mode}|${signatureRef.current}`;
+      /* Playing repaints about ten times a second; paused repaints when the frame or scope mode changes. */
+      if (playingRef.current) {
+        if (now - last < 100) return;
+      } else if (key === previous) {
+        return;
+      }
+      const target = boxRef.current;
+      const canvas = canvasRef.current;
+      if (target === null || canvas === null) return;
+      previous = key;
+      last = now;
+      try {
+        drawScope(canvas, modeRef.current, target);
+      } catch {
+        /* A frame that is not ready yet draws again on the next tick. */
+        previous = '';
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="stage__scopes"
+      data-testid="stage-scopes"
+      data-mode={mode}
+      aria-label={`${mode} scopes`}
+    />
+  );
+}
+
 export function Stage({
   store,
   dir,
   safeZones = false,
   grid = false,
+  scopes = 'off',
 }: {
   store: StoreApi<EditorState>;
   dir?: string;
   safeZones?: boolean;
   grid?: boolean;
+  scopes?: ScopeMode;
 }) {
   const project = useStore(store, (state) => state.project);
   const playhead = useStore(store, (state) => state.playhead);
@@ -180,9 +497,37 @@ export function Stage({
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<Canvas>({ width: 0, height: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [cubeTick, setCubeTick] = useState(0);
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const images = useRef(new Map<string, HTMLImageElement>());
   const audios = useRef(new Map<string, HTMLAudioElement>());
+
+  /* Imported .cube LUTs for the stage's grade preview are fetched once per project and cached. */
+  const lutKey = project === null ? '' : project.luts.map((lut) => `${lut.id}:${lut.sha256}`).join(',');
+  useEffect(() => {
+    if (dir === undefined || project === null || project.luts.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      let added = false;
+      for (const lut of project.luts) {
+        const key = `${lut.id}:${lut.sha256}`;
+        if (cubeCache.has(key)) continue;
+        try {
+          const response = await fetch(`api/projects/${encodeURIComponent(dir)}/luts/${encodeURIComponent(lut.id)}`);
+          if (!response.ok) continue;
+          cubeCache.set(key, parseCube(await response.text()));
+          added = true;
+        } catch {
+          // A missing LUT simply previews without it; the rest of the grade still applies.
+        }
+      }
+      if (added && !cancelled) setCubeTick((value) => value + 1);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lutKey tracks the lut list
+  }, [dir, lutKey]);
 
   useEffect(() => {
     if (box === null || typeof ResizeObserver === 'undefined') return;
@@ -444,7 +789,7 @@ export function Stage({
                     style={
                       layer === undefined
                         ? undefined
-                        : layer.selective === null
+                        : !layer.needsCanvas
                           ? flipStyle(layer)
                           : { ...flipStyle(layer), visibility: 'hidden' }
                     }
@@ -463,16 +808,18 @@ export function Stage({
                     style={
                       layer === undefined
                         ? undefined
-                        : layer.selective === null
+                        : !layer.needsCanvas
                           ? flipStyle(layer)
                           : { ...flipStyle(layer), visibility: 'hidden' }
                     }
                   />
                 )}
-                {layer !== undefined && layer.selective !== null ? (
-                  <ColourKeyCanvas
+                {layer !== undefined && layer.needsCanvas ? (
+                  <GradeCanvas
                     source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
                     layer={layer}
+                    project={project}
+                    cubeTick={cubeTick}
                   />
                 ) : null}
                 {layer !== undefined && layer.tint !== null ? (
@@ -545,6 +892,14 @@ export function Stage({
             <span className="stage__safe--action" />
             <span className="stage__safe--title" />
           </div>
+        ) : null}
+        {scopes !== 'off' ? (
+          <ScopesCanvas
+            mode={scopes}
+            box={box}
+            signature={`${at}|${model.layers.map((layer) => `${layer.clipId}:${layer.opacity}`).join(',')}|${cubeTick}`}
+            playing={playing}
+          />
         ) : null}
       </div>
       <div className="stage__sounds" aria-hidden="true">
