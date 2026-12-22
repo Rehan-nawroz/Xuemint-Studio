@@ -351,6 +351,46 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).not.toContain('invert ');
   });
 
+  it('advertises frame bars, reports them in the timeline and clears them with zeros', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('bars');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_bars' },
+    });
+    expect(added.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_bars', bars: { top: 0.12, bottom: 0.12, color: '#FFFFFF' } },
+    });
+    expect(updated.isError).toBeFalsy();
+    const body = JSON.parse(text(updated)) as {
+      data: {
+        timeline: string;
+        project: {
+          tracks: Array<{ clips: Array<{ bars: { top: number; right: number; bottom: number; left: number; color: string } }> }>;
+        };
+      };
+    };
+    expect(body.data.project.tracks[0]!.clips[0]!.bars).toEqual({ top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#ffffff' });
+    expect(body.data.timeline).toContain('bars 0.12/0/0.12/0 #ffffff');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_bars', bars: { top: 0, right: 0, bottom: 0, left: 0, color: '#000000' } },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ bars: unknown }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]!.bars).toEqual({ top: 0, right: 0, bottom: 0, left: 0, color: '#000000' });
+    expect(clearedBody.data.timeline).not.toContain('0.12/0/0.12/0');
+    expect(clearedBody.data.timeline).toContain('clp_bars 0→2 in 0');
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({
