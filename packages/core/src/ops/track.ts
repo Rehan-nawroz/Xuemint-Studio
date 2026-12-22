@@ -154,6 +154,14 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
         { trackId: track.id, clips: track.clips.length },
       );
     }
-    return { ...project, tracks: project.tracks.filter((candidate) => candidate.id !== track.id) };
+    /* Ducks aimed at the removed track would point at nothing; clear them so the rest stays valid. */
+    const remaining = project.tracks
+      .filter((candidate) => candidate.id !== track.id)
+      .map((candidate) =>
+        candidate.clips.some((clip) => clip.duck?.by === track.id)
+          ? { ...candidate, clips: candidate.clips.map((clip) => (clip.duck?.by === track.id ? { ...clip, duck: null } : clip)) }
+          : candidate,
+      );
+    return { ...project, tracks: remaining };
   },
 });
