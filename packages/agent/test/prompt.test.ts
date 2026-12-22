@@ -240,6 +240,45 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2');
   });
 
+  it('briefs the advanced grade and LUTs and marks a graded clip in the cut list', () => {
+    const graded = parseProject({
+      ...project,
+      luts: [{ id: 'lut_a', name: 'Teal', path: 'luts/lut_a.cube', size: 2, sha256: 'a'.repeat(64) }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_g',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              grade: {
+                exposure: 1.2,
+                vibrance: 0.4,
+                curves: { master: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+                hsl: { red: { saturation: -0.4 } },
+                split: { shadows: '#001122', highlights: '#ffaa00', amount: 0.5 },
+                lut: { id: 'lut_a', intensity: 0.8 },
+                effects: { vignette: 0.5, grain: 0.2, glow: 0.3, glowRadius: 15, sharpen: 0.4 },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: graded, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Grade extras');
+    expect(prompt).toContain('lut_import/lut_remove');
+    expect(prompt).toContain('LUTs: lut_a Teal');
+    expect(prompt).toContain(
+      'clp_g 0.00→4.00 in 0.00 grade exp 1.2 vib 0.4 curves master(2) hsl red 0/-0.4/0 split #001122/#ffaa00 0.5 b0 lut lut_a 0.8 fx vignette 0.5 grain 0.2 glow 0.3@15 sharpen 0.4',
+    );
+    expect(systemPrompt({ project, dir: 'trip', revision: 0 })).not.toContain(' grade ');
+  });
+
   it('briefs sound extras and marks EQ, pitch, ducking and volume keys in the cut list', () => {
     const voiced = parseProject({
       ...project,
