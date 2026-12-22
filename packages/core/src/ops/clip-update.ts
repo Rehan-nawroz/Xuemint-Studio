@@ -1,4 +1,4 @@
-import { BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
+import { BarsSchema, BlendSchema, ClipKeyframesSchema, ClipSchema, CropSchema, LookSchema, SelectiveSchema, XuemintError, MotionSchema, TransitionSchema, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -43,6 +43,9 @@ export const clipUpdateArgs = z
         "Replace the clip's selective colour key: {target:'#rrggbb', tolerance?, softness?, hue?, saturation?, amount?, region?:{x,y,width,height,shape:'ellipse'|'rect',feather}?}. Only pixels whose chroma is near target shift: hue in degrees (-180..180), saturation -1..1, amount 0..1. region (canvas fractions) limits the key to an ellipse or rectangle. Send the complete object; null clears the key.",
       ),
     crop: CropSchema.optional(),
+    bars: BarsSchema.optional().describe(
+      "Frame bars drawn over the picture's edges on picture clips: {top, right, bottom, left in box fractions 0..0.45 (opposite edges sum <= 0.9), color '#rrggbb' (default #000000)}. Send the complete object; all zeros clear them. Text clips refuse bars.",
+    ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
     transition: TransitionSchema.nullable()
@@ -69,7 +72,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, colour grade, selective colour key, invert, crop, frame bars, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -110,6 +113,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.invert !== undefined) merged.invert = args.invert;
     if (args.selective !== undefined) merged.selective = args.selective;
     if (args.crop !== undefined) merged.crop = args.crop;
+    if (args.bars !== undefined) merged.bars = args.bars;
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
     if (args.transition !== undefined) merged.transition = args.transition;
