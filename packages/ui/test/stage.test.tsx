@@ -126,6 +126,28 @@ describe('Stage', () => {
     expect(video.closest('.stage__visual')).toHaveStyle({ clipPath: 'inset(20% 30% 40% 10%)' });
     expect(video).toHaveStyle({ filter: 'brightness(1.2)', transform: 'scale(-1, 1)' });
   });
+  it('draws frame bars over the picture inside its layer and leaves neutral clips clean', () => {
+    const project = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ bars: { top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#ffffff' } })] })],
+    });
+    render(<Stage store={storeWith(project)} />);
+    const bars = screen.getByTestId('stage-bars');
+    expect(bars).toHaveAttribute('data-color', '#ffffff');
+    expect(bars.style.getPropertyValue('--bar-color')).toBe('#ffffff');
+    expect(bars.querySelector('[data-edge="top"]')).toHaveStyle({ height: '12%', top: '0px' });
+    expect(bars.querySelector('[data-edge="bottom"]')).toHaveStyle({ height: '12%', bottom: '0px' });
+    expect(bars.querySelector('[data-edge="left"]')).toBeNull();
+    expect(bars.querySelector('[data-edge="right"]')).toBeNull();
+    const layer = screen.getByTestId('stage-video').closest('.stage__layer');
+    expect(layer?.contains(bars)).toBe(true);
+    /* The bars sit after the picture inside the layer, so they cover its edges. */
+    expect(layer?.lastElementChild).toBe(bars);
+
+    cleanup();
+    render(<Stage store={storeWith()} />);
+    expect(screen.queryByTestId('stage-bars')).not.toBeInTheDocument();
+  });
+
   it('draws a free text layer with its own look, scale and rotation', () => {
     const project = projectWithCaption();
     const clip = project.tracks[1]!.clips[0]!;
