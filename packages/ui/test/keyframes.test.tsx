@@ -11,6 +11,7 @@ import type { Project } from '@xuemint/schema';
 import {
   audioRateAt,
   audioTimeAt,
+  audioVolumeAt,
   playbackRateAt,
   sourceSpan,
   sourceTimeAt,
@@ -152,6 +153,57 @@ describe('keyframed preview model', () => {
     expect(audioRateAt(entry!, 1)).toBeCloseTo(1.25);
   });
 
+  it('rides the volume along volume keyframes on a sound and on a picture clip', () => {
+    const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
+    const project = makeProject({
+      assets: [sound],
+      tracks: [
+        makeTrack({
+          id: 'trk_a',
+          kind: 'audio',
+          clips: [
+            makeClip({
+              id: 'clp_s',
+              assetId: 'ast_a',
+              start: 1,
+              duration: 2,
+              volume: 0.5,
+              keyframes: {
+                volume: [
+                  { at: 0, value: 0.25, ease: 'linear' as const },
+                  { at: 2, value: 1, ease: 'linear' as const },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    const [entry] = stageAudio(project);
+    expect(entry?.volumeKeys).toHaveLength(2);
+    expect(entry?.volume).toBe(0.5);
+    expect(audioVolumeAt(entry!, 0.5)).toBeCloseTo(0.25);
+    expect(audioVolumeAt(entry!, 1.5)).toBeCloseTo(0.4375);
+    expect(audioVolumeAt(entry!, 2)).toBeCloseTo(0.625);
+    expect(audioVolumeAt(entry!, 3)).toBeCloseTo(1);
+
+    const picture = makeClip({
+      id: 'clp_v',
+      start: 0,
+      duration: 2,
+      volume: 0.5,
+      keyframes: {
+        volume: [
+          { at: 0, value: 0.5, ease: 'linear' as const },
+          { at: 2, value: 2, ease: 'linear' as const },
+        ],
+      },
+    });
+    const visualProject = makeProject({ tracks: [makeTrack({ clips: [picture] })] });
+    const [layer] = stageModel(visualProject, 1, { width: 320, height: 180 }).layers;
+    expect(layer?.volume).toBeCloseTo(1.25);
+  });
+
   it('leaves a clip without a speed track untouched', () => {
     const clip = makeClip({ start: 1, duration: 2, in: 0.5 });
     expect(sourceTimeAt(clip, 2)).toBeCloseTo(1.5);
@@ -280,7 +332,7 @@ describe('keyframe inspector', () => {
     expect(fake.ops).toEqual([{ op: 'clip.update', args: { clipId: 'clp_a', keyframes: {} } }]);
   });
 
-  it('limits blend layers to rotation and speed and audio clips to speed', () => {
+  it('limits blend layers to rotation, speed and volume and audio clips to speed and volume', () => {
     const blend = makeProject({
       tracks: [makeTrack({ clips: [makeClip({ blend: 'screen' })] })],
     });
@@ -288,10 +340,11 @@ describe('keyframe inspector', () => {
     expect(screen.queryByRole('button', { name: 'Add key: Scale' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add key: Rotation' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add key: Speed' })).toBeInTheDocument();
-    expect(screen.getByText(/only rotation and speed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add key: Volume' })).toBeInTheDocument();
+    expect(screen.getByText(/only rotation, speed and volume/i)).toBeInTheDocument();
   });
 
-  it('shows only speed for an audio clip', () => {
+  it('shows speed and volume for an audio clip', () => {
     const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
     const project = makeProject({
       assets: [sound],
@@ -299,6 +352,7 @@ describe('keyframe inspector', () => {
     });
     renderInspector(project, { trackId: 'trk_a', clipId: 'clp_s' });
     expect(screen.getByRole('button', { name: 'Add key: Speed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add key: Volume' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add key: Scale' })).not.toBeInTheDocument();
   });
 
