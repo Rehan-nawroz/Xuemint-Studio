@@ -1,6 +1,7 @@
 export * from './board.js';
 export * from './errors.js';
 export * from './ids.js';
+export * from './keyframes.js';
 export * from './looks.js';
 export * from './project.js';
 export * from './skills.js';
