@@ -74,6 +74,18 @@ describe('stage finishing', () => {
     expect(visual.top).toBeCloseTo(90 - scale * 0.55 * 180);
   });
 
+  it('carries frame bars to the stage and defaults them to neutral', () => {
+    const bars = { top: 0.12, right: 0.05, bottom: 0.12, left: 0, color: '#ffffff' };
+    expect(stageModel(withClip({ bars }), 0.5, { width: 320, height: 180 }).layers[0]!.bars).toEqual(bars);
+    expect(stageModel(withClip({}), 0.5, { width: 320, height: 180 }).layers[0]!.bars).toEqual({
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      color: '#000000',
+    });
+  });
+
   it('carries both flips to the stage', () => {
     const layer = stageModel(withClip({ flipH: true, flipV: true }), 0.5, { width: 320, height: 180 }).layers[0]!;
     expect(layer).toMatchObject({ flipH: true, flipV: true });
