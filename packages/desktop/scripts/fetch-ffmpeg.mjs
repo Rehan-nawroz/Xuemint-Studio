@@ -65,6 +65,7 @@ const REQUIRED_FILTERS = [
   'scale', 'pad', 'setsar', 'format', 'trim', 'setpts', 'crop', 'rotate',
   'colorchannelmixer', 'tile', 'atempo', 'volume', 'afade', 'amix', 'adelay',
   'apad', 'atrim', 'loudnorm',
+  'lut3d', 'vignette', 'noise', 'gblur', 'unsharp', 'blend',
 ];
 
 async function verifyDir() {
