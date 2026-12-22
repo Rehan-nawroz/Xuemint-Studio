@@ -328,6 +328,139 @@ describe('compile', () => {
   });
 });
 
+describe('keyframes and speed ramps', () => {
+  const keyed = (keyframes: Record<string, unknown>, extra: Record<string, unknown> = {}): string =>
+    compile(
+      makeProject({
+        assets: [{ ...videoAsset, hasAudio: true }],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            clips: [{ id: 'clp_k', assetId: 'ast_a', start: 1, duration: 2, in: 0, speed: 1, keyframes, ...extra }],
+          },
+        ],
+      }),
+      { projectDir: 'C:/p', includeAudio: false },
+    ).filterComplex;
+
+  it('animates scale with a frame-evaluated curve and keeps the pad box static', () => {
+    const graph = keyed({
+      scale: [
+        { at: 0, value: 0.5, ease: 'linear' },
+        { at: 2, value: 1.5, ease: 'linear' },
+      ],
+    });
+    expect(graph).toContain("scale=eval=frame:w='floor(iw*(");
+    expect(graph).toContain('min(max(t-1,0),2)');
+    expect(graph).toContain("h='floor(ih*(");
+    /* The base box is still cut from the clip's own scale (1), not the first key. */
+    expect(graph).toContain('pad=320:180:');
+  });
+
+  it('animates position through the overlay expressions', () => {
+    const graph = keyed({
+      x: [
+        { at: 0, value: 0.2, ease: 'linear' },
+        { at: 2, value: 0.8, ease: 'linear' },
+      ],
+      y: [{ at: 0, value: 0.6, ease: 'linear' }],
+    });
+    expect(graph).toMatch(/overlay=x='main_w\*\(if\(lt\(min\(max\(t-1,0\),2\)/);
+    expect(graph).toContain("y='main_h*(0.6)-overlay_h/2'");
+  });
+
+  it('animates rotation with a dynamic rotate box sized for the largest angle', () => {
+    const graph = keyed({
+      rotation: [
+        { at: 0, value: 0, ease: 'linear' },
+        { at: 1, value: 45, ease: 'linear' },
+        { at: 2, value: -15, ease: 'linear' },
+      ],
+    });
+    expect(graph).toMatch(/rotate=angle='\(if\(lt\(min\(max\(t-1,0\),2\)/);
+    expect(graph).toContain("ow='rotw(0.785398)'");
+    expect(graph).toContain("oh='roth(0.785398)'");
+    expect(graph).toContain('c=none');
+    /* No static rotate remains for the same clip. */
+    expect(graph).not.toContain('rotate=0.785398:');
+  });
+
+  it('animates opacity through the geq alpha plane', () => {
+    const graph = keyed({
+      opacity: [
+        { at: 0, value: 1, ease: 'linear' },
+        { at: 2, value: 0.2, ease: 'linear' },
+      ],
+    });
+    expect(graph).toContain("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(if(lt(min(max(T-1,0),2)");
+    expect(graph).not.toContain('colorchannelmixer=aa=');
+  });
+
+  it('remaps picture PTS through the speed ramp and trims the integrated source span', () => {
+    const ramp = {
+      speed: [
+        { at: 0, value: 1, ease: 'linear' },
+        { at: 2, value: 3, ease: 'linear' },
+      ],
+    };
+    const graph = keyed(ramp);
+    /* ∫0..2 (1 + t) dt = 4 source seconds. */
+    expect(graph).toContain('trim=start=0:duration=4');
+    expect(graph).toContain("setpts='(");
+    expect(graph).toContain('+1)/TB');
+    expect(graph).toContain('sqrt(max(0,');
+    expect(graph).not.toContain('setpts=(PTS-STARTPTS)/1+');
+  });
+
+  it('cuts ramped sound into retimed chunks and joins them', () => {
+    const graph = compile(
+      makeProject({
+        assets: [{ ...videoAsset, hasAudio: true }],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            clips: [
+              {
+                id: 'clp_k',
+                assetId: 'ast_a',
+                start: 1,
+                duration: 2,
+                in: 0,
+                speed: 1,
+                keyframes: {
+                  speed: [
+                    { at: 0, value: 1, ease: 'linear' },
+                    { at: 2, value: 3, ease: 'linear' },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      { projectDir: 'C:/p' },
+    ).filterComplex;
+    expect(graph).toContain('[1:a]asplit=8');
+    expect(graph).toContain('atrim=start=0:end=0.28125,asetpts=PTS-STARTPTS,atempo=1.125[ac0_0]');
+    expect(graph).toContain('concat=n=8:v=0:a=1[acat0]');
+    expect(graph).toContain('[acat0]volume=1,adelay=1000|1000[a0]');
+  });
+
+  it('keeps hold ramps at a constant rate without quadratic pieces', () => {
+    const graph = keyed({
+      speed: [
+        { at: 0, value: 2, ease: 'linear' },
+        { at: 2, value: 4, ease: 'hold' },
+      ],
+    });
+    /* The arriving hold key keeps the previous value (2) for the whole stretch: 2 * 2 s = 4 source seconds. */
+    expect(graph).toContain('trim=start=0:duration=4');
+    expect(graph).not.toContain('sqrt(max(0,');
+  });
+});
+
 describe('filmLength', () => {
   it('aligns the film length up to whole frames', () => {
     expect(filmLength({ ...twoClipProject, fps: 30 }).duration).toBe(4);
