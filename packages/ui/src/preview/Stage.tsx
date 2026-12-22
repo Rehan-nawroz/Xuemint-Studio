@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import { applyInvertRgba, applySelectiveRgba, durationOf } from '@xuemint/schema';
+import { applyInvertRgba, applySelectiveRgba, durationOf, isNeutralBars } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
 import {
@@ -477,6 +477,34 @@ export function Stage({
                   />
                 ) : null}
               </div>
+              {layer !== undefined && !isNeutralBars(layer.bars) ? (
+                <div
+                  className="stage__bars"
+                  aria-hidden="true"
+                  data-testid="stage-bars"
+                  data-color={layer.bars.color}
+                  style={{ '--bar-color': layer.bars.color } as React.CSSProperties}
+                >
+                  {layer.bars.top > 0 ? (
+                    <span data-edge="top" style={{ top: 0, left: 0, right: 0, height: `${layer.bars.top * 100}%` }} />
+                  ) : null}
+                  {layer.bars.bottom > 0 ? (
+                    <span
+                      data-edge="bottom"
+                      style={{ bottom: 0, left: 0, right: 0, height: `${layer.bars.bottom * 100}%` }}
+                    />
+                  ) : null}
+                  {layer.bars.left > 0 ? (
+                    <span data-edge="left" style={{ top: 0, bottom: 0, left: 0, width: `${layer.bars.left * 100}%` }} />
+                  ) : null}
+                  {layer.bars.right > 0 ? (
+                    <span
+                      data-edge="right"
+                      style={{ top: 0, bottom: 0, right: 0, width: `${layer.bars.right * 100}%` }}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           );
         })}
