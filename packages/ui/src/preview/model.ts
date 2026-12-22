@@ -10,6 +10,7 @@ import {
   type Keyframe,
   type Project,
   type ResolvedTextStyle,
+  type Selective,
   type Track,
   type TransitionKind,
 } from '@xuemint/schema';
@@ -34,6 +35,9 @@ export type StageLayer = {
   volume: number;
   src: string;
   filter: string | null;
+  /* The selective colour key and invert, applied on a canvas when `selective` is set. */
+  selective: Selective | null;
+  invert: number;
   tint: string | null;
   tintOpacity: number;
   visual: StageVisual;
@@ -169,11 +173,12 @@ function round(value: number): number {
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
 function filterFor(clip: Clip): string | null {
   const grade = resolveGrade(clip);
-  if (isNeutralGrade(grade)) return null;
   const parts: string[] = [];
   if (grade.brightness !== 0) parts.push(`brightness(${round(1 + grade.brightness)})`);
   if (grade.contrast !== 0) parts.push(`contrast(${round(1 + grade.contrast)})`);
   if (grade.saturation !== 0) parts.push(`saturate(${round(1 + grade.saturation)})`);
+  /* With a colour key the stage edits pixels on a canvas, which inverts after the key. */
+  if (clip.selective === null && clip.invert > 0) parts.push(`invert(${round(clip.invert)})`);
   return parts.length === 0 ? null : parts.join(' ');
 }
 
@@ -286,6 +291,8 @@ function makeLayer(
     volume: clip.volume,
     src: `media/${asset.id}`,
     filter: filterFor(clip),
+    selective: clip.selective,
+    invert: clip.invert,
     tint: tint.color,
     tintOpacity: tint.opacity,
     visual: visualFor(clip, width, height),
