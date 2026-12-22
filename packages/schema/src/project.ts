@@ -119,6 +119,15 @@ export const MotionSchema = z.enum([
 export type Motion = z.infer<typeof MotionSchema>;
 
 /**
+ * How a picture clip mixes with the layers under it. `normal` covers the picture as usual;
+ * the others combine it with the frame below, so a fire or light-leak shot on black adds to
+ * the scene instead of hiding it. `add` is ffmpeg's addition mode.
+ */
+export const BlendSchema = z.enum(['normal', 'screen', 'add', 'lighten', 'multiply', 'darken', 'difference']);
+
+export type Blend = z.infer<typeof BlendSchema>;
+
+/**
  * One clip on a track. `start`/`duration` are timeline seconds; `in` is the offset into the
  * source asset, so trimming the head keeps picture and sound in sync. `x`/`y` place the clip
  * centre as a fraction of the canvas and `scale` multiplies the fitted picture, so a project
@@ -139,6 +148,8 @@ export const ClipSchema = z
     scale: z.number().finite().min(0.05).max(10).default(1),
     rotation: z.number().finite().min(-360).max(360).default(0),
     opacity: z.number().finite().min(0).max(1).default(1),
+    /** How this layer mixes with the picture under it; non-normal layers fill the canvas. */
+    blend: BlendSchema.default('normal'),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
     /** Sound fades on their own clock: 0 keeps them on the picture's fades. */
