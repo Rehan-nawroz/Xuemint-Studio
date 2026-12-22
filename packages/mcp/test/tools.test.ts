@@ -306,6 +306,51 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).not.toContain('keys ');
   });
 
+  it('advertises invert and the colour key, reports them in the timeline and clears the key with null', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('selective');
+      expect(JSON.stringify(tool?.inputSchema)).toContain('invert');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_s' },
+    });
+    expect(added.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_s',
+        invert: 0.5,
+        selective: { target: '#0000FF', hue: -120, saturation: 0.2, region: { shape: 'rect' } },
+      },
+    });
+    expect(updated.isError).toBeFalsy();
+    const body = JSON.parse(text(updated)) as {
+      data: {
+        timeline: string;
+        project: { tracks: Array<{ clips: Array<{ invert: number; selective: { target: string; region: { shape: string } } | null }> }> };
+      };
+    };
+    expect(body.data.project.tracks[0]!.clips[0]!.invert).toBe(0.5);
+    expect(body.data.project.tracks[0]!.clips[0]!.selective).toMatchObject({ target: '#0000ff', region: { shape: 'rect' } });
+    expect(body.data.timeline).toContain('invert 0.5 key #0000ff hue -120 sat 0.2 region rect');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_s', selective: null, invert: 0 },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ invert: number; selective: unknown }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]).toMatchObject({ invert: 0, selective: null });
+    expect(clearedBody.data.timeline).not.toContain('key #0000ff');
+    expect(clearedBody.data.timeline).not.toContain('invert ');
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({
