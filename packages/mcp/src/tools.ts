@@ -344,6 +344,14 @@ const RENDER = z
       .max(0)
       .optional()
       .describe('Integrated loudness target in LUFS, for example -14 for a streaming master.'),
+    range: z
+      .object({
+        start: z.number().finite().nonnegative(),
+        end: z.number().finite().positive(),
+      })
+      .strict()
+      .optional()
+      .describe('Render only [start, end) seconds of the film, for a quick preview of one section.'),
   })
   .strict();
 
@@ -351,7 +359,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: 'Render the film to mp4 and report the output path, frame count and duration.',
+    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section.',
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -366,6 +374,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           outPath,
           ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
+          ...(parsed.range === undefined ? {} : { range: parsed.range }),
         });
         return {
           ok: true,
