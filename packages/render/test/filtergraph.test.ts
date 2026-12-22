@@ -293,6 +293,33 @@ describe('compile', () => {
     expect(graph).toContain('[b0][ov1]overlay=');
   });
 
+  it('blends a non-normal layer with the canvas and pads it with the neutral colour', () => {
+    const blended = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        { id: 'trk_bottom', kind: 'video', clips: [{ id: 'clp_b', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null }] },
+        {
+          id: 'trk_top',
+          kind: 'video',
+          clips: [
+            { id: 'clp_t', assetId: 'ast_a', start: 0.5, duration: 1, in: 1, speed: 1, volume: 1, opacity: 0.8, blend: 'screen', text: null },
+            { id: 'clp_m', assetId: 'ast_a', start: 2, duration: 1, in: 1, speed: 1, volume: 1, blend: 'multiply', text: null },
+          ],
+        },
+      ],
+    });
+    const graph = compile(blended, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain('blend=all_mode=screen:all_opacity=0.8');
+    expect(graph).toContain('tpad=start_duration=0.5:start_mode=add:color=black');
+    expect(graph).toContain('blend=all_mode=multiply:all_opacity=1');
+    expect(graph).toContain('tpad=stop_duration=1.5:stop_mode=add:color=black');
+    expect(graph).toContain('tpad=start_duration=2:start_mode=add:color=white');
+    // The bottom clip is untouched and still arrives through the normal overlay path.
+    expect(graph).toContain('[0:v][ov0]overlay=');
+    // Only the blend layer goes through gbrp; the base is converted back to yuv420p after mixing.
+    expect(graph).toContain('[bl2]format=yuv420p[b2]');
+  });
+
   it('closes the video chain even when the film has no clips', () => {
     const empty = makeProject({ tracks: [] });
     const c = compile(empty, { projectDir: 'C:/p' });
