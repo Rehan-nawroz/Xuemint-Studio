@@ -1,3 +1,4 @@
+export * from './audio.js';
 export * from './bars.js';
 export * from './board.js';
 export * from './errors.js';
