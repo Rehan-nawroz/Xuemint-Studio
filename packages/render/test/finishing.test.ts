@@ -115,3 +115,56 @@ it('clamps a transition that no longer fits either clip', () => {
   expect(filters).toContain('tpad=stop_mode=clone:stop_duration=2');
   expect(filters).toContain('fade=t=in:st=2:d=2:alpha=1');
 });
+
+it('inverts with a per-channel lut and leaves a neutral clip alone', () => {
+  const filters = graph(oneClip({ invert: 0.5 }));
+  expect(filters).toContain("lutrgb=r='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  expect(filters).toContain(":g='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  expect(filters).not.toContain('geq=');
+  expect(graph(oneClip({ invert: 0 }))).not.toContain('lutrgb=r=\'clip(val*(1-2');
+});
+
+it('keys a selective colour with geq after the grade and before invert', () => {
+  const key = { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null };
+  const filters = graph(oneClip({ brightness: 0.1, selective: key, invert: 0.5 }));
+  expect(filters).toContain('format=rgba,geq=');
+  expect(filters).toContain('hypot(');
+  expect(filters).toContain("a='alpha(X,Y)'");
+  const grade = filters.indexOf("lutrgb=r='clip((val-128)*1+128+25.5,0,255)'");
+  const keyed = filters.indexOf('geq=');
+  const invert = filters.indexOf("lutrgb=r='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  expect(grade).toBeGreaterThanOrEqual(0);
+  expect(keyed).toBeGreaterThan(grade);
+  expect(invert).toBeGreaterThan(keyed);
+  /* A neutral key (hue and saturation 0) adds no geq. */
+  expect(graph(oneClip({ selective: { ...key, hue: 0, saturation: 0 } }))).not.toContain('geq=');
+});
+
+it('spells the region mask into the geq weight', () => {
+  const key = {
+    target: '#0000ff',
+    tolerance: 0.3,
+    softness: 0.25,
+    hue: -120,
+    saturation: 0.2,
+    amount: 1,
+    region: { x: 0.5, y: 0.5, width: 0.25, height: 0.25, shape: 'ellipse' as const, feather: 0.25 },
+  };
+  const ellipse = graph(oneClip({ selective: key }));
+  expect(ellipse).toContain('hypot((X/W-0.5)/0.125,(Y/H-0.5)/0.125)');
+  const rectangle = graph(oneClip({ selective: { ...key, region: { ...key.region, shape: 'rect' as const } } }));
+  expect(rectangle).toContain('max(abs(X/W-0.5)-0.125,abs(Y/H-0.5)-0.125)');
+});
+
+it('keys and inverts a blend layer back into gbrp before blending', () => {
+  const key = { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null };
+  const filters = graph(oneClip({ blend: 'screen', selective: key, invert: 0.5 }));
+  const keyed = filters.indexOf('geq=');
+  const back = filters.indexOf('format=gbrp', keyed);
+  const invert = filters.indexOf("lutrgb=r='clip(val*(1-2*0.5)+255*0.5,0,255)'");
+  const blend = filters.indexOf('blend=all_mode=screen');
+  expect(keyed).toBeGreaterThanOrEqual(0);
+  expect(back).toBeGreaterThan(keyed);
+  expect(invert).toBeGreaterThan(back);
+  expect(blend).toBeGreaterThan(invert);
+});
