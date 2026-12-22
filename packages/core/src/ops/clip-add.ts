@@ -19,7 +19,6 @@ import {
 import { z } from 'zod';
 import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
-import { assertNoOverlap } from './track.js';
 
 /* A text block may arrive with only words; the look fields fall back to the document defaults. */
 const TextBlockArgs = ClipTextSchema.extend({ value: z.string() }).strict();
@@ -115,7 +114,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Accepts grade, invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill and word/letter reveal timing). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts grade, invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -182,7 +181,6 @@ export const clipAdd = defineOp<ClipAddArgs>({
     }
     assertClipFitsTrack(project, track, parsed.data);
     assertDuck(project, track, parsed.data);
-    assertNoOverlap(track, parsed.data);
     assertFades(parsed.data);
 
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
