@@ -36,6 +36,32 @@ async function placeFixture(at: string, duration: string): Promise<string> {
   return document.tracks[0]!.clips[0]!.id;
 }
 
+/* Minimal sfnt with one Windows UTF-16BE `name` table record (nameID 1, English). */
+function ttf(family: string): Buffer {
+  const bytes = Buffer.alloc(family.length * 2);
+  for (let i = 0; i < family.length; i++) bytes.writeUInt16BE(family.charCodeAt(i), i * 2);
+  const nameHeader = Buffer.alloc(6);
+  nameHeader.writeUInt16BE(0, 0);
+  nameHeader.writeUInt16BE(1, 2);
+  nameHeader.writeUInt16BE(18, 4);
+  const record = Buffer.alloc(12);
+  record.writeUInt16BE(3, 0);
+  record.writeUInt16BE(1, 2);
+  record.writeUInt16BE(0x0409, 4);
+  record.writeUInt16BE(1, 6);
+  record.writeUInt16BE(bytes.length, 8);
+  record.writeUInt16BE(0, 10);
+  const nameTable = Buffer.concat([nameHeader, record, bytes]);
+  const directory = Buffer.alloc(12 + 16);
+  directory.writeUInt32BE(0x00010000, 0);
+  directory.writeUInt16BE(1, 4);
+  directory.write('name', 12, 'ascii');
+  directory.writeUInt32BE(0, 16);
+  directory.writeUInt32BE(28, 20);
+  directory.writeUInt32BE(nameTable.length, 24);
+  return Buffer.concat([directory, nameTable]);
+}
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'xuemint cli '));
   dir = join(root, 'film');
@@ -116,6 +142,101 @@ describe('run', () => {
     expect(await run(['text', dir, '--clip', clipId, '--text', 'Second'], makeIo(lines))).toBe(0);
     const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof before;
     expect(after.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)!.text!.value).toBe('Second');
+  });
+
+  it('styles captions with runs, gradient fill and reveal when creating and editing text', async () => {
+    await newProject();
+    const runs = JSON.stringify([{ start: 0, end: 5, bold: true }]);
+    expect(
+      await run(
+        [
+          'text',
+          dir,
+          '--text',
+          'Hello world',
+          '--runs',
+          runs,
+          '--fill',
+          'gradient',
+          '--fill-color2',
+          '#00FF00',
+          '--fill-angle',
+          '90',
+          '--reveal',
+          'words',
+          '--reveal-interval',
+          '0.2',
+          '--json',
+        ],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; text: Record<string, unknown> | null }> }> };
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clip = before.tracks.flatMap((track) => track.clips).find((candidate) => candidate.text !== null)!;
+    expect(clip.text).toMatchObject({
+      value: 'Hello world',
+      runs: [{ start: 0, end: 5, bold: true }],
+      fill: 'gradient',
+      fillColor2: '#00FF00',
+      fillAngle: 90,
+      reveal: 'words',
+      revealInterval: 0.2,
+    });
+
+    const file = join(dir, 'runs.json');
+    await writeFile(file, JSON.stringify([{ start: 6, end: 11, italic: true, color: '#FF0000' }]), 'utf8');
+    expect(
+      await run(
+        ['text', dir, '--clip', clip.id, '--text', 'Hello world', '--runs-file', file, '--fill', 'solid', '--reveal', 'none', '--json'],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(after.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)!.text).toMatchObject({
+      runs: [{ start: 6, end: 11, italic: true, color: '#FF0000' }],
+      fill: 'solid',
+      reveal: 'none',
+    });
+  });
+
+  it('refuses malformed runs JSON and passing both --runs and --runs-file', async () => {
+    await newProject();
+    const malformed: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--text', 'Hi', '--runs', 'not json'], makeIo(malformed))).toBe(2);
+    expect(malformed.err.join('\n')).toContain('--runs must be JSON');
+
+    const file = join(dir, 'runs.json');
+    await writeFile(file, '[]', 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--text', 'Hi', '--runs', '[]', '--runs-file', file], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('either --runs or --runs-file');
+  });
+
+  it('bundles, lists and removes a font with the font command', async () => {
+    await newProject();
+    const file = join(root, 'Probe.ttf');
+    await writeFile(file, ttf('Zmpct'));
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'add', file], makeIo(added))).toBe(0);
+    expect(added.out.join('\n')).toContain('Bundled Zmpct');
+    type Doc = { fonts: Array<{ id: string; family: string; path: string; sha256: string }> };
+    const bundled = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(bundled.fonts).toHaveLength(1);
+    expect(bundled.fonts[0]).toMatchObject({ family: 'Zmpct', path: `fonts/${bundled.fonts[0]!.id}.ttf` });
+    expect(bundled.fonts[0]!.sha256).toHaveLength(64);
+    expect((await readFile(join(dir, bundled.fonts[0]!.path))).length).toBeGreaterThan(0);
+
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain(`${bundled.fonts[0]!.id} Zmpct fonts/${bundled.fonts[0]!.id}.ttf`);
+
+    const removed: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'rm', bundled.fonts[0]!.id], makeIo(removed))).toBe(0);
+    expect((JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc).fonts).toEqual([]);
+    expect(await run(['font', dir, 'list'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['font', dir, 'bogus'], makeIo({ out: [], err: [] }))).toBe(2);
+    expect(await run(['font', dir, 'add'], makeIo({ out: [], err: [] }))).toBe(2);
   });
 
   it('moves, trims, splits and undoes a clip', async () => {
