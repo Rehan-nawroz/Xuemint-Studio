@@ -116,6 +116,7 @@ describe('the MCP surface', () => {
       'canvas_read',
       'film_inspect',
       'font_import',
+      'lut_import',
       'motion_init',
       'motion_list',
       'motion_remove',
@@ -511,6 +512,73 @@ describe('the MCP surface', () => {
     };
     expect(removedBody.data.project.fonts).toEqual([]);
     expect(removedBody.data.timeline).not.toContain('fonts:');
+  });
+
+  it('imports a .cube LUT, grades a clip with it, reports the grade and removes the LUT', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    expect(listed.map((tool) => tool.name)).toContain('lut_remove');
+    expect(listed.find((tool) => tool.name === 'lut_import')?.description).toContain('.cube');
+    const schema = JSON.stringify(listed.find((tool) => tool.name === 'clip_update')?.inputSchema);
+    expect(schema).toContain('"grade"');
+    expect(schema).toContain('glowRadius');
+
+    const clip = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_g' },
+    });
+    expect(clip.isError).toBeFalsy();
+
+    const file = join(root, 'sepia.cube');
+    await writeFile(
+      file,
+      ['TITLE "Sepia"', 'LUT_3D_SIZE 2', ...Array.from({ length: 8 }, () => '0.5 0.4 0.3')].join('\n'),
+    );
+    const imported = await harness.client.callTool({ name: 'lut_import', arguments: { project: dir, file, name: 'Warm' } });
+    expect(imported.isError).toBeFalsy();
+    const body = JSON.parse(text(imported)) as {
+      ok: boolean;
+      revision: number;
+      data: {
+        timeline: string;
+        lut: { id: string; name: string; size: number; path: string; sha256: string };
+        project: { luts: Array<{ id: string }> };
+      };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.revision).toBe(2);
+    expect(body.data.lut).toMatchObject({ name: 'Warm', size: 2, path: `luts/${body.data.lut.id}.cube` });
+    expect(body.data.project.luts).toHaveLength(1);
+    expect(body.data.timeline).toContain(`luts: ${body.data.lut.id} Warm`);
+
+    const graded = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_g',
+        grade: {
+          exposure: 0.5,
+          lut: { id: body.data.lut.id, intensity: 0.6 },
+          effects: { vignette: 0.4 },
+        },
+      },
+    });
+    expect(graded.isError).toBeFalsy();
+    const gradedBody = JSON.parse(text(graded)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ grade: { exposure: number; lut: { id: string; intensity: number } | null } }> }> } };
+    };
+    const saved = gradedBody.data.project.tracks[0]!.clips[0]!.grade;
+    expect(saved.exposure).toBe(0.5);
+    expect(saved.lut).toEqual({ id: body.data.lut.id, intensity: 0.6 });
+    expect(gradedBody.data.timeline).toContain(`grade exp 0.5 lut ${body.data.lut.id} 0.6 fx vignette 0.4`);
+
+    const removed = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'lut.remove', args: { lutId: body.data.lut.id } }] },
+    });
+    expect(removed.isError).toBeFalsy();
+    const removedBody = JSON.parse(text(removed)) as { data: { timeline: string; project: { luts: unknown[] } } };
+    expect(removedBody.data.project.luts).toEqual([]);
+    expect(removedBody.data.timeline).not.toContain('luts:');
   });
 
   it('advertises text runs, gradient fill and reveal, and reports them in the timeline', async () => {
