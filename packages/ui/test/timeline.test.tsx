@@ -162,6 +162,30 @@ describe('Timeline', () => {
     expect(document.querySelector('.timeline__clock-value')).toHaveTextContent('00:00:03:00');
   });
 
+  it('stacks overlapping clips into separate lanes within one row', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({ id: 'clp_a', start: 0, duration: 2 }),
+            makeClip({ id: 'clp_b', start: 2, duration: 2 }),
+            makeClip({ id: 'clp_c', start: 1, duration: 2 }),
+          ],
+        }),
+      ],
+    });
+    renderTimeline(project);
+    const a = screen.getByTestId('clip-clp_a');
+    const b = screen.getByTestId('clip-clp_b');
+    const c = screen.getByTestId('clip-clp_c');
+    expect(a).toHaveAttribute('data-lane', '0');
+    expect(b).toHaveAttribute('data-lane', '0');
+    expect(c).toHaveAttribute('data-lane', '1');
+    expect(a.style.top).toBe(b.style.top);
+    expect(parseFloat(c.style.top)).toBeGreaterThan(parseFloat(a.style.top));
+    expect(parseFloat(a.style.height)).toBeLessThan(56 - 12);
+  });
+
   it('marks a clip that carries a transition', () => {
     const project = makeProject({
       tracks: [
