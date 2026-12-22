@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -142,6 +142,45 @@ describe('run', () => {
     expect(await run(['set', dir, 'track', trackId, '--name', 'Main', '--locked', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
     const locked = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ name: string; locked: boolean }> };
     expect(locked.tracks[0]).toMatchObject({ name: 'Main', locked: true });
+  });
+
+  it('sets, replaces and clears keyframes on a clip', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const json = JSON.stringify({
+      scale: [{ at: 0, value: 1 }, { at: 2, value: 1.5 }],
+      speed: [{ at: 0, value: 1, ease: 'linear' }, { at: 2, value: 3, ease: 'linear' }],
+    });
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes', json, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const keyed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ keyframes: { scale?: Array<{ ease: string }>; speed?: unknown[] } }> }>;
+    };
+    expect(keyed.tracks[0]!.clips[0]!.keyframes.scale).toHaveLength(2);
+    expect(keyed.tracks[0]!.clips[0]!.keyframes.scale![1]!.ease).toBe('linear');
+
+    const file = join(dir, 'keys.json');
+    await writeFile(file, JSON.stringify({ opacity: [{ at: 0, value: 1 }, { at: 2, value: 0 }] }), 'utf8');
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const replaced = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ keyframes: Record<string, unknown> }> }>;
+    };
+    expect(replaced.tracks[0]!.clips[0]!.keyframes).toEqual({
+      opacity: [{ at: 0, value: 1, ease: 'linear' }, { at: 2, value: 0, ease: 'linear' }],
+    });
+
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes', '{}', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ keyframes: Record<string, unknown> }> }>;
+    };
+    expect(cleared.tracks[0]!.clips[0]!.keyframes).toEqual({});
+  });
+
+  it('refuses malformed keyframes before touching the project', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--keyframes must be JSON');
   });
 
   it('refuses an edit on a locked track with the operation code', async () => {
