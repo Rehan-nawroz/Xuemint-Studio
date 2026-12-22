@@ -1,6 +1,7 @@
 import {
   newId,
   type CaptionStyle,
+  type GradePatch,
   type Look,
   type Motion,
   type Project,
@@ -74,6 +75,8 @@ export type FilterPreset = {
   look: Look;
   lookStrength: number;
   tone: FilterTone;
+  /** Advanced grade layered over the look and sliders (split tone, curves, grain, …). */
+  grade?: GradePatch;
 };
 
 export type CaptionPreset = {
@@ -350,6 +353,62 @@ export const FILTER_PRESETS: FilterPreset[] = [
   { id: 'filter-noir', name: 'Noir', category: 'mono', look: 'mono', lookStrength: 1, tone: { contrast: 0.12 } },
   { id: 'filter-bleach', name: 'Bleach', category: 'mono', look: 'mono', lookStrength: 0.6, tone: { brightness: 0.06, contrast: -0.05 } },
   { id: 'filter-pop', name: 'Pop', category: 'vivid', look: 'vivid', lookStrength: 0.9, tone: { saturation: 0.1 } },
+  {
+    id: 'filter-teal-orange',
+    name: 'Teal & Orange',
+    category: 'film',
+    look: 'none',
+    lookStrength: 1,
+    tone: {},
+    grade: {
+      split: { shadows: '#0f4f5c', highlights: '#ffb469', amount: 0.45 },
+      vibrance: 0.15,
+      exposure: 0.05,
+    },
+  },
+  {
+    id: 'filter-noir-curve',
+    name: 'Noir Curve',
+    category: 'mono',
+    look: 'mono',
+    lookStrength: 1,
+    tone: { contrast: 0.08 },
+    grade: {
+      curves: {
+        master: [
+          { x: 0, y: 0 },
+          { x: 0.25, y: 0.17 },
+          { x: 0.75, y: 0.84 },
+          { x: 1, y: 1 },
+        ],
+      },
+      effects: { grain: 0.2 },
+    },
+  },
+  {
+    id: 'filter-film-grain',
+    name: 'Film Grain',
+    category: 'film',
+    look: 'warm',
+    lookStrength: 0.35,
+    tone: {},
+    grade: {
+      wheels: { lift: { b: 0.04 }, gain: { r: 0.03 } },
+      effects: { grain: 0.35, vignette: 0.35 },
+    },
+  },
+  {
+    id: 'filter-glow',
+    name: 'Soft Glow',
+    category: 'mood',
+    look: 'vintage',
+    lookStrength: 0.3,
+    tone: { brightness: 0.03 },
+    grade: {
+      effects: { glow: 0.45, glowRadius: 24 },
+      split: { shadows: '#33284d', highlights: '#fff0d6', amount: 0.2 },
+    },
+  },
 ];
 
 export const CAPTION_PRESETS: CaptionPreset[] = [
@@ -655,13 +714,14 @@ export function filterOps(project: Project, preset: FilterPreset, clipId?: strin
   return targets(project, clipId).map((target) => ({
     op: 'clip.update',
     args: {
-      ...target,
+      clipId: target.clipId,
       look: preset.look,
       lookStrength: preset.lookStrength,
       brightness: preset.tone.brightness ?? 0,
       contrast: preset.tone.contrast ?? 0,
       saturation: preset.tone.saturation ?? 0,
       temperature: preset.tone.temperature ?? 0,
+      ...(preset.grade === undefined ? {} : { grade: preset.grade }),
     },
   }));
 }
@@ -670,7 +730,7 @@ export function filterOps(project: Project, preset: FilterPreset, clipId?: strin
 export function effectOps(project: Project, preset: EffectPreset, clipId?: string): PresetOp[] {
   return targets(project, clipId).map((target) => ({
     op: 'clip.update',
-    args: { ...target, motion: preset.motion, motionStrength: preset.motionStrength },
+    args: { clipId: target.clipId, motion: preset.motion, motionStrength: preset.motionStrength },
   }));
 }
 
@@ -686,7 +746,7 @@ export function adjustmentOps(
   },
   clipId?: string,
 ): PresetOp[] {
-  return targets(project, clipId).map((target) => ({ op: 'clip.update', args: { ...target, ...patch } }));
+  return targets(project, clipId).map((target) => ({ op: 'clip.update', args: { clipId: target.clipId, ...patch } }));
 }
 
 /** Caption style belongs to the track; create the caption track when the film has none. */
