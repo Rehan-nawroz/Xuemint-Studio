@@ -56,11 +56,14 @@ it('slides a clip and its touching neighbours', () => {
   expect(second).toMatchObject({ id: 'clp_b', start: 2.5, duration: 1.5, in: 0.5 });
 });
 
-it('refuses a slide that would overlap a later clip', () => {
+it('slides a clip even when a later clip sits in its slot, leaving that clip alone', () => {
   const project = fixture([{ id: 'clp_c', assetId: 'ast_1', start: 3.5, duration: 1 }]);
-  expect(() =>
-    applyBatch(project, { author: A, ops: [{ op: 'clip.slide', args: { clipId: 'clp_b', by: 0.5 } }] }),
-  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+  const out = applyBatch(project, { author: A, ops: [{ op: 'clip.slide', args: { clipId: 'clp_b', by: 0.5 } }] });
+  const [first, second, third] = clips(out.project);
+  expect(first).toMatchObject({ id: 'clp_a', start: 0, duration: 2.5 });
+  expect(second).toMatchObject({ id: 'clp_b', start: 2.5, duration: 2 });
+  /* clp_c never touched clp_b's original cut at 4 s, so it is not dragged along. */
+  expect(third).toMatchObject({ id: 'clp_c', start: 3.5, duration: 1 });
 });
 
 it('refuses a slide on a locked track', () => {
