@@ -628,7 +628,7 @@ function stageTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
-/** The end of a track is where a new clip goes by default; anywhere else is refused as an overlap. */
+/** The end of a track is where a newly rendered clip goes by default. */
 function endOfTrack(project: Project, trackId: string): number {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
   if (track === undefined) return 0;
