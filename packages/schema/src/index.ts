@@ -4,6 +4,7 @@ export * from './board.js';
 export * from './cuts.js';
 export * from './errors.js';
 export * from './font.js';
+export * from './grade.js';
 export * from './ids.js';
 export * from './keyframes.js';
 export * from './looks.js';
