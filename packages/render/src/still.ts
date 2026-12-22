@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
+import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 
 export type StillOptions = {
   projectDir: string;
@@ -41,7 +42,8 @@ function run(bin: string, args: string[]): Promise<void> {
  * Seeking is on the output side, after the overlays have been composed.
  */
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
-  const graph = compile(project, { projectDir: opts.projectDir, includeAudio: false });
+  const cubes = await readImportedCubes(project, opts.projectDir);
+  const graph = compile(project, { projectDir: opts.projectDir, includeAudio: false, cubes });
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   if (graph.ass !== null) {
     await mkdir(dirname(captionsPath), { recursive: true });
@@ -49,6 +51,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   }
 
   try {
+    await writeCubes(graph.cubes);
     const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
     await mkdir(dirname(opts.outPath), { recursive: true });
     const filter =
@@ -79,5 +82,6 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     throw error;
   } finally {
     if (graph.ass !== null) await rm(captionsPath, { force: true });
+    await removeCubes(graph.cubes);
   }
 }
