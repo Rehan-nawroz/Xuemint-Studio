@@ -48,6 +48,8 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     contrast: 0,
     saturation: 0,
     temperature: 0,
+    invert: 0,
+    selective: null,
     crop: { left: 0, top: 0, right: 0, bottom: 0 },
     flipH: false,
     flipV: false,
