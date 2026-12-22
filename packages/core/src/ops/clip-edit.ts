@@ -2,8 +2,11 @@ import {
   ClipSchema,
   ClipTextSchema,
   ClipTextStyleSchema,
+  TextRunSchema,
   XuemintError,
   newId,
+  remapRuns,
+  runsProblem,
   sliceKeyframes,
   speedSourceSpan,
   type Clip,
@@ -205,6 +208,12 @@ export const clipSetTextArgs = z
   .object({
     clipId: z.string().min(1),
     value: z.string().max(1500),
+    /**
+     * Mixed-style spans inside `value` ({start, end, bold?, italic?, underline?, fontFamily?,
+     * fontSize?, color?}); sorted, non-overlapping, end <= value.length. Omit to keep the existing
+     * runs shifted to the new words.
+     */
+    runs: z.array(TextRunSchema).optional(),
     ...ClipTextStyleSchema.shape,
     /** Clear one axis of free placement without touching the rest of the look. */
     x: z.number().finite().min(0).max(1).nullable().optional(),
@@ -218,7 +227,8 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
-  description: 'Rewrite the words of a text clip and change its look, placement or animation.',
+  description:
+    'Rewrite the words of a text clip and change its look, placement, animation, inline style runs, gradient fill or word/letter reveal timing.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -233,9 +243,11 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
 
     let merged: ClipText;
     if (args.resetStyle === true) {
-      merged = { value: args.value, align: 'center', fontSize: 48, color: '#FFFFFF' };
+      merged = { value: args.value, align: 'center', fontSize: 48, color: '#FFFFFF', runs: args.runs ?? [] };
     } else {
       merged = { ...clip.text, value: args.value };
+      if (args.runs !== undefined) merged.runs = args.runs;
+      else if (args.value !== clip.text.value) merged.runs = remapRuns(clip.text.value, clip.text.runs, args.value);
       if (args.align !== undefined) merged.align = args.align;
       if (args.fontFamily !== undefined) merged.fontFamily = args.fontFamily;
       if (args.fontSize !== undefined) merged.fontSize = args.fontSize;
@@ -252,6 +264,11 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.boxColor !== undefined) merged.boxColor = args.boxColor;
       if (args.boxOpacity !== undefined) merged.boxOpacity = args.boxOpacity;
       if (args.animation !== undefined) merged.animation = args.animation;
+      if (args.fill !== undefined) merged.fill = args.fill;
+      if (args.fillColor2 !== undefined) merged.fillColor2 = args.fillColor2;
+      if (args.fillAngle !== undefined) merged.fillAngle = args.fillAngle;
+      if (args.reveal !== undefined) merged.reveal = args.reveal;
+      if (args.revealInterval !== undefined) merged.revealInterval = args.revealInterval;
       if (args.x === null) delete merged.x;
       else if (args.x !== undefined) merged.x = args.x;
       if (args.y === null) delete merged.y;
@@ -263,6 +280,13 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       throw new XuemintError('INVALID_ARGS', `Invalid text block: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
         clipId: clip.id,
         issues: parsed.error.issues,
+      });
+    }
+    const problem = runsProblem(parsed.data.value, parsed.data.runs);
+    if (problem !== null) {
+      throw new XuemintError('INVALID_ARGS', `Invalid text block: ${problem}`, {
+        clipId: clip.id,
+        runs: parsed.data.runs,
       });
     }
     return withTrack(project, track.id, (candidate) => ({
