@@ -1,4 +1,4 @@
-import type { CaptionStyle, Clip, Project, Track } from '@xuemint/schema';
+import { GRADE_NONE, type CaptionStyle, type Clip, type Project, type Track } from '@xuemint/schema';
 
 export const DEFAULT_CAPTION: CaptionStyle = {
   fontFamily: 'Arial',
@@ -56,6 +56,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     contrast: 0,
     saturation: 0,
     temperature: 0,
+    grade: GRADE_NONE,
     invert: 0,
     selective: null,
     crop: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -86,6 +87,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     tracks: [makeTrack()],
     assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true }],
     fonts: [],
+    luts: [],
     revision: 3,
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
