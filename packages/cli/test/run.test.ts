@@ -183,6 +183,41 @@ describe('run', () => {
     expect(lines.err.join('\n')).toContain('--keyframes must be JSON');
   });
 
+  it('sets, replaces and clears invert and the selective colour key on a clip', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const key = JSON.stringify({ target: '#0000FF', hue: -120, saturation: 0.2, region: { shape: 'rect' } });
+    expect(await run(['set', dir, 'clip', clipId, '--invert', '0.5', '--selective', key, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const keyed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ invert: number; selective: { target: string; region: { shape: string } } | null }> }>;
+    };
+    expect(keyed.tracks[0]!.clips[0]!.invert).toBe(0.5);
+    expect(keyed.tracks[0]!.clips[0]!.selective).toMatchObject({ target: '#0000ff', region: { shape: 'rect' } });
+
+    const file = join(dir, 'key.json');
+    await writeFile(file, JSON.stringify({ target: '#ff0000', saturation: -0.5 }), 'utf8');
+    expect(await run(['set', dir, 'clip', clipId, '--selective-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const replaced = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ invert: number; selective: { target: string; saturation: number } | null }> }>;
+    };
+    expect(replaced.tracks[0]!.clips[0]!.invert).toBe(0.5);
+    expect(replaced.tracks[0]!.clips[0]!.selective).toMatchObject({ target: '#ff0000', saturation: -0.5 });
+
+    expect(await run(['set', dir, 'clip', clipId, '--selective', 'null', '--invert', '0', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ invert: number; selective: unknown }> }>;
+    };
+    expect(cleared.tracks[0]!.clips[0]).toMatchObject({ invert: 0, selective: null });
+  });
+
+  it('refuses malformed selective JSON before touching the project', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--selective', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--selective must be JSON');
+  });
+
   it('refuses an edit on a locked track with the operation code', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
