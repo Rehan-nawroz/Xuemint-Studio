@@ -3,36 +3,6 @@ import { z } from 'zod';
 import { assertTrackEditable, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
-/** The only two fields the overlap rule needs, so trim and move can reuse it. */
-export type ClipSlot = { id?: string; start: number; duration: number };
-
-/**
- * Clips may touch (one ends where the next starts) but may not share time.
- * The comparison bends by a picosecond so two clips that meet on a decimal
- * boundary (5.4 + 0.82 vs 6.22) count as touching, not overlapping: in binary
- * floating point the sum can land one ulp past the literal.
- */
-const TOUCH_EPSILON = 1e-9;
-export function overlaps(a: ClipSlot, b: ClipSlot): boolean {
-  return a.start < b.start + b.duration - TOUCH_EPSILON && b.start < a.start + a.duration - TOUCH_EPSILON;
-}
-
-/** Throw `OVERLAP` naming the clip in the way. Pass `candidate.id` to let a clip slide past itself. */
-export function assertNoOverlap(track: Track, candidate: ClipSlot): void {
-  const conflict = track.clips.find((clip) => clip.id !== candidate.id && overlaps(clip, candidate));
-  if (!conflict) return;
-  throw new XuemintError(
-    'OVERLAP',
-    `Clip [${candidate.start}, ${candidate.start + candidate.duration}) overlaps clip ${conflict.id} on track ${track.id}.`,
-    {
-      trackId: track.id,
-      conflictId: conflict.id,
-      start: candidate.start,
-      duration: candidate.duration,
-    },
-  );
-}
-
 export const trackAddArgs = z
   .object({
     id: z.string().min(1).optional(),
