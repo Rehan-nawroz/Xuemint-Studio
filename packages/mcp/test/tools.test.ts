@@ -265,6 +265,47 @@ describe('the MCP surface', () => {
     expect(names).toEqual(expect.arrayContaining(['clip_update', 'track_update', 'clip_duplicate', 'asset_remove']));
   });
 
+  it('advertises keyframes on clip tools, reports them in the timeline and clears them with {}', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('keyframes');
+      expect(tool?.description).toContain('keyframes');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_k' },
+    });
+    expect(added.isError).toBeFalsy();
+    const keyed = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_k',
+        keyframes: {
+          scale: [{ at: 0, value: 1 }, { at: 2, value: 1.5, ease: 'ease-in-out' }],
+          speed: [{ at: 0, value: 1, ease: 'linear' }, { at: 2, value: 3, ease: 'linear' }],
+        },
+      },
+    });
+    expect(keyed.isError).toBeFalsy();
+    const body = JSON.parse(text(keyed)) as {
+      ok: boolean;
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ keyframes: { scale?: unknown[]; speed?: unknown[] } }> }> } };
+    };
+    expect(body.data.project.tracks[0]!.clips[0]!.keyframes.scale).toHaveLength(2);
+    expect(body.data.project.tracks[0]!.clips[0]!.keyframes.speed).toHaveLength(2);
+    expect(body.data.timeline).toContain('keys scale(2),speed(2)');
+
+    const cleared = await harness.client.callTool({ name: 'clip_update', arguments: { project: dir, clipId: 'clp_k', keyframes: {} } });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ keyframes: Record<string, unknown> }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]!.keyframes).toEqual({});
+    expect(clearedBody.data.timeline).not.toContain('keys ');
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({
