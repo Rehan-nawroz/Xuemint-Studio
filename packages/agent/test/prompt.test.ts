@@ -203,6 +203,43 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_under 4.00→6.00 in 0.00\n');
   });
 
+  it('briefs text extras and fonts and marks styled text in the cut list', () => {
+    const styled = parseProject({
+      ...project,
+      fonts: [{ id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'a'.repeat(64) }],
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [
+            {
+              id: 'clp_c',
+              start: 0,
+              duration: 2,
+              text: {
+                value: 'Hello',
+                runs: [{ start: 0, end: 5, bold: true }],
+                fill: 'gradient',
+                fillColor2: '#00FF00',
+                fillAngle: 90,
+                reveal: 'words',
+                revealInterval: 0.2,
+                align: 'center',
+                fontSize: 32,
+                color: '#FFFFFF',
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: styled, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Text extras');
+    expect(prompt).toContain('font_import');
+    expect(prompt).toContain('Fonts: Zmpct');
+    expect(prompt).toContain('clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2');
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
