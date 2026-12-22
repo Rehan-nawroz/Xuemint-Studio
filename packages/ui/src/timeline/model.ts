@@ -20,9 +20,18 @@ export type ClipBox = {
   label: string;
   selected: boolean;
   kind: 'media' | 'text';
+  /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
+  lane: number;
+  top: number;
+  height: number;
 };
 
-export type TrackRow = { trackId: string; top: number; height: number; clips: ClipBox[] };
+export type TrackRow = { trackId: string; top: number; height: number; lanes: number; clips: ClipBox[] };
+
+/** Vertical padding above and below the lanes inside one track row, and the gap between lanes. */
+export const ROW_PADDING = 6;
+export const LANE_GAP = 2;
+const LANE_EPSILON = 1e-6;
 
 export type TimelineLayout = {
   rows: TrackRow[];
@@ -51,21 +60,60 @@ function labelOf(project: Project, clipId: string, text: string | null, assetId:
   return asset === undefined ? clipId : (asset.path.split('/').at(-1) ?? clipId);
 }
 
+/** Greedy interval colouring: touching clips share a lane, overlapping ones stack. */
+function assignLanes(clips: Project['tracks'][number]['clips']): Map<string, number> {
+  const order = clips
+    .map((clip, index) => ({ clip, index }))
+    .sort((a, b) => a.clip.start - b.clip.start || a.index - b.index);
+  const laneEnds: number[] = [];
+  const lanes = new Map<string, number>();
+  for (const { clip } of order) {
+    let lane = laneEnds.findIndex((end) => end <= clip.start + LANE_EPSILON);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(clip.start + clip.duration);
+    } else {
+      laneEnds[lane] = clip.start + clip.duration;
+    }
+    lanes.set(clip.id, lane);
+  }
+  return lanes;
+}
+
+function laneBox(lane: number, laneCount: number, rowHeight: number): { top: number; height: number } {
+  const inner = Math.max(0, rowHeight - 2 * ROW_PADDING);
+  if (laneCount <= 1) return { top: ROW_PADDING, height: inner };
+  const height = Math.max(2, (inner - (laneCount - 1) * LANE_GAP) / laneCount);
+  return { top: ROW_PADDING + lane * (height + LANE_GAP), height };
+}
+
 export function timelineLayout(project: Project, view: TimelineView): TimelineLayout {
   const duration = durationOf(project);
-  const rows: TrackRow[] = project.tracks.map((track, index) => ({
-    trackId: track.id,
-    top: index * view.rowHeight,
-    height: view.rowHeight,
-    clips: track.clips.map((clip) => ({
-      clipId: clip.id,
-      left: view.headerWidth + clip.start * view.pixelsPerSecond - view.scrollLeft,
-      width: Math.max(2, clip.duration * view.pixelsPerSecond),
-      label: labelOf(project, clip.id, clip.text?.value ?? null, clip.assetId),
-      selected: view.selection?.clipId === clip.id,
-      kind: clip.text === null ? 'media' : 'text',
-    })),
-  }));
+  const rows: TrackRow[] = project.tracks.map((track, index) => {
+    const lanes = assignLanes(track.clips);
+    const count = lanes.size === 0 ? 1 : Math.max(...lanes.values()) + 1;
+    return {
+      trackId: track.id,
+      top: index * view.rowHeight,
+      height: view.rowHeight,
+      lanes: count,
+      clips: track.clips.map((clip) => {
+        const lane = lanes.get(clip.id) ?? 0;
+        const box = laneBox(lane, count, view.rowHeight);
+        return {
+          clipId: clip.id,
+          left: view.headerWidth + clip.start * view.pixelsPerSecond - view.scrollLeft,
+          width: Math.max(2, clip.duration * view.pixelsPerSecond),
+          label: labelOf(project, clip.id, clip.text?.value ?? null, clip.assetId),
+          selected: view.selection?.clipId === clip.id,
+          kind: clip.text === null ? 'media' : 'text',
+          lane,
+          top: box.top,
+          height: box.height,
+        };
+      }),
+    };
+  });
 
   const visibleSeconds = Math.max(duration, (view.width - view.headerWidth + view.scrollLeft) / view.pixelsPerSecond);
   const tickStep = stepFor(TICK_STEPS, TICK_ROOM, view.pixelsPerSecond);
