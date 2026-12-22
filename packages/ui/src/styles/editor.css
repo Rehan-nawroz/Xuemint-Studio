@@ -64,6 +64,8 @@
 .stage__keyed { position: absolute; inset: 0; display: block; object-fit: fill; }
 .stage__sounds { display: none; }
 .stage__tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.stage__bars { position: absolute; inset: 0; pointer-events: none; }
+.stage__bars span { position: absolute; display: block; background: var(--bar-color, #000000); }
 .stage-captions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-captions__cue { position: absolute; inset: 0; display: flex; box-sizing: border-box; }
 .stage-captions__cue--free { inset: auto; display: block; transform-origin: center center; }
