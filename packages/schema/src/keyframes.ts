@@ -19,7 +19,7 @@ export const KeyframeSchema = z
 
 export type Keyframe = z.infer<typeof KeyframeSchema>;
 
-export const KEYFRAME_PROPERTIES = ['scale', 'x', 'y', 'rotation', 'opacity', 'speed'] as const;
+export const KEYFRAME_PROPERTIES = ['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume'] as const;
 
 export type KeyframeProperty = (typeof KEYFRAME_PROPERTIES)[number];
 
@@ -31,6 +31,7 @@ export const KEYFRAME_RANGES: Record<KeyframeProperty, { min: number; max: numbe
   rotation: { min: -3600, max: 3600 },
   opacity: { min: 0, max: 1 },
   speed: { min: 0.01, max: 100 },
+  volume: { min: 0, max: 4 },
 };
 
 const optionalKeys = () => z.array(KeyframeSchema).max(240).optional();
@@ -44,6 +45,7 @@ export const ClipKeyframesSchema = z
     rotation: optionalKeys(),
     opacity: optionalKeys(),
     speed: optionalKeys(),
+    volume: optionalKeys(),
   })
   .strict()
   .default({});
