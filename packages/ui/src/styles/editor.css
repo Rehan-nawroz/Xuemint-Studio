@@ -893,7 +893,7 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .track-header[data-height='compact'] .track-header__button { width: 16px; height: 15px; }
 .track-header[data-height='tall'] { gap: 10px; }
 .clip {
-  position: absolute; top: 6px; bottom: 6px; overflow: hidden;
+  position: absolute; overflow: hidden;
   border: 1px solid var(--clip-edge); border-radius: 6px;
   background: transparent; color: var(--clip-text);
   cursor: grab; touch-action: none; user-select: none;
