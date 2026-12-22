@@ -196,6 +196,8 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     contrast: mergeScalar(base.contrast, ours.contrast, theirs.contrast, `${path}/contrast`, conflicts),
     saturation: mergeScalar(base.saturation, ours.saturation, theirs.saturation, `${path}/saturation`, conflicts),
     temperature: mergeScalar(base.temperature, ours.temperature, theirs.temperature, `${path}/temperature`, conflicts),
+    invert: mergeScalar(base.invert, ours.invert, theirs.invert, `${path}/invert`, conflicts),
+    selective: mergeScalar(base.selective, ours.selective, theirs.selective, `${path}/selective`, conflicts),
     crop: mergeScalar(base.crop, ours.crop, theirs.crop, `${path}/crop`, conflicts),
     flipH: mergeScalar(base.flipH, ours.flipH, theirs.flipH, `${path}/flipH`, conflicts),
     flipV: mergeScalar(base.flipV, ours.flipV, theirs.flipV, `${path}/flipV`, conflicts),
