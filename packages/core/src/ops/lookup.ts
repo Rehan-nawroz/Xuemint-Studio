@@ -73,6 +73,42 @@ export function assertTransition(project: Project, track: Track, clip: Clip): vo
   }
 }
 
+/**
+ * Ducking points at another track by id and expects that track to carry the voice (or other
+ * sound) the clip drops under. Refusing bad references at edit time keeps the renderer from
+ * silently skipping a key it cannot find.
+ */
+export function assertDuck(project: Project, track: Track, clip: Clip): void {
+  if (clip.duck === null) return;
+  const triggerId = clip.duck.by;
+  const trigger = project.tracks.find((candidate) => candidate.id === triggerId);
+  if (!trigger) {
+    throw new XuemintError('TRACK_NOT_FOUND', `No track ${triggerId} in this project to duck under.`, {
+      clipId: clip.id,
+      trackId: triggerId,
+    });
+  }
+  if (trigger.id === track.id) {
+    throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} cannot duck against its own track ${track.id}; pick the other track.`, {
+      clipId: clip.id,
+      trackId: track.id,
+    });
+  }
+  if (trigger.kind === 'caption') {
+    throw new XuemintError('INVALID_ARGS', `Track ${trigger.id} is a caption track; captions have no sound to duck under.`, {
+      clipId: clip.id,
+      trackId: trigger.id,
+    });
+  }
+  const asset = clip.assetId === null ? undefined : project.assets.find((candidate) => candidate.id === clip.assetId);
+  if (!asset || (asset.kind !== 'audio' && !asset.hasAudio)) {
+    throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no sound to duck; ducking is for clips whose source has audio.`, {
+      clipId: clip.id,
+      assetId: clip.assetId,
+    });
+  }
+}
+
 /** A trim or split shortens rather than fails when the cut no longer has room for the transition. */
 export function clampTransition(clip: Clip, duration: number): Clip {
   if (clip.transition === null) return clip;
