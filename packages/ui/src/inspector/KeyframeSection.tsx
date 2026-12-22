@@ -35,6 +35,7 @@ const STEPS: Record<KeyframeProperty, number> = {
   rotation: 0.1,
   opacity: 0.01,
   speed: 0.01,
+  volume: 0.01,
 };
 
 const LABEL_KEYS: Record<KeyframeProperty, MessageKey> = {
@@ -44,6 +45,7 @@ const LABEL_KEYS: Record<KeyframeProperty, MessageKey> = {
   rotation: 'inspector.rotation',
   opacity: 'inspector.opacity',
   speed: 'inspector.speed',
+  volume: 'inspector.volume',
 };
 
 function clamp(value: number, low: number, high: number): number {
@@ -82,12 +84,12 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
   const locked = track.locked;
   const picture = track.kind === 'video';
   const blend = clip.blend !== 'normal';
-  /* Blend layers scale to fill the canvas, so only rotation and speed are animatable there. */
+  /* Blend layers scale to fill the canvas, so only rotation, speed and volume are animatable there. */
   const properties: KeyframeProperty[] = picture
     ? blend
-      ? ['rotation', 'speed']
-      : ['scale', 'x', 'y', 'rotation', 'opacity', 'speed']
-    : ['speed'];
+      ? ['rotation', 'speed', 'volume']
+      : ['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume']
+    : ['speed', 'volume'];
   if (properties.length === 0) return null;
 
   const update = (keyframes: ClipKeyframes): void => {
