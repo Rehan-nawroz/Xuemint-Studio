@@ -17,7 +17,7 @@ import {
   type ProjectStore,
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
-import { XuemintError, durationOf, newId, type Project } from '@xuemint/schema';
+import { KEYFRAME_PROPERTIES, XuemintError, durationOf, newId, type Project } from '@xuemint/schema';
 import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
@@ -96,6 +96,10 @@ export function timelineOf(project: Project): string {
       if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
       if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
+      const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
+        (property) => `${property}(${clip.keyframes[property]!.length})`,
+      );
+      if (keyed.length > 0) notes.push(`keys ${keyed.join(',')}`);
       return `${clip.id} ${seconds(clip.start)}→${seconds(clip.start + clip.duration)} in ${seconds(clip.in)}${label}${notes.length === 0 ? '' : ` [${notes.join(' ')}]`}`;
     });
     lines.push(`${track.id} ${track.kind}${flags === '' ? '' : ` [${flags}]`}: ${clips.length === 0 ? '(empty)' : clips.join(' · ')}`);
