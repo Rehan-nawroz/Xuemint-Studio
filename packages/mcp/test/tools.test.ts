@@ -588,6 +588,102 @@ describe('the MCP surface', () => {
     expect((await stat(body.data.out)).size).toBeGreaterThan(0);
   });
 
+  it('advertises EQ, pitch, ducking and volume keys, reports them in the timeline and clears them', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const schema = JSON.stringify(listed.find((candidate) => candidate.name === name)?.inputSchema);
+      expect(schema).toContain('eq');
+      expect(schema).toContain('pitch');
+      expect(schema).toContain('duck');
+      expect(schema).toContain('volume');
+    }
+    const audioDir = join(root, 'audio-film');
+    await mkdir(audioDir, { recursive: true });
+    await writeFile(
+      join(audioDir, 'project.json'),
+      serializeProject(
+        parseProject({
+          ...document(),
+          assets: [
+            { id: 'ast_a', kind: 'video', path: 'assets/ast_a.mp4', duration: 10, width: 320, height: 180, hasAudio: true },
+          ],
+        }),
+      ),
+    );
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: audioDir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_bed' },
+    });
+    expect(added.isError).toBeFalsy();
+    const track = await harness.client.callTool({
+      name: 'track_add',
+      arguments: { project: audioDir, id: 'trk_voice', kind: 'audio' },
+    });
+    expect(track.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: audioDir,
+        clipId: 'clp_bed',
+        eq: { low: 6, mid: -3, high: 2 },
+        pitch: 4,
+        volume: 2,
+        duck: { by: 'trk_voice', amount: 10 },
+        keyframes: { volume: [{ at: 0, value: 0.2 }, { at: 2, value: 1.5 }] },
+      },
+    });
+    expect(updated.isError).toBeFalsy();
+    const body = JSON.parse(text(updated)) as {
+      data: {
+        timeline: string;
+        project: {
+          tracks: Array<{
+            clips: Array<{
+              eq: { low: number; mid: number; high: number };
+              pitch: number;
+              duck: { by: string; amount: number } | null;
+              keyframes: { volume?: unknown[] };
+            }>;
+          }>;
+        };
+      };
+    };
+    const clip = body.data.project.tracks[0]!.clips[0]!;
+    expect(clip.eq).toMatchObject({ low: 6, mid: -3, high: 2 });
+    expect(clip.pitch).toBe(4);
+    expect(clip.duck).toMatchObject({ by: 'trk_voice', amount: 10 });
+    expect(clip.keyframes.volume).toHaveLength(2);
+    expect(body.data.timeline).toContain('[vol 2 eq 6/-3/2 pitch 4 duck by trk_voice 10dB keys volume(2)]');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: audioDir, clipId: 'clp_bed', duck: null, pitch: 0, eq: { low: 0, mid: 0, high: 0 } },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as { data: { timeline: string } };
+    expect(clearedBody.data.timeline).not.toContain('duck by');
+    expect(clearedBody.data.timeline).not.toContain('pitch ');
+    expect(clearedBody.data.timeline).not.toContain('eq ');
+
+    const missing = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: audioDir, clipId: 'clp_bed', duck: { by: 'trk_nope' } },
+    });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toContain('TRACK_NOT_FOUND');
+    const own = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: audioDir, clipId: 'clp_bed', duck: { by: 'trk_v1' } },
+    });
+    expect(own.isError).toBe(true);
+    expect(text(own)).toMatch(/own track/);
+    const badPitch = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: audioDir, clipId: 'clp_bed', pitch: 13 },
+    });
+    expect(badPitch.isError).toBe(true);
+  });
+
   it('accepts tool-style operation ids and cleans batch keys from op args', async () => {
     const response = await harness.client.callTool({
       name: 'project_apply',
