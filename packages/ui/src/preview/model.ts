@@ -60,6 +60,8 @@ export type StageAudio = {
   volume: number;
   /* Present only when the clip has a speed ramp (speed keyframes). */
   speedKeys?: readonly Keyframe[];
+  /* Present only when the clip rides its volume along volume keyframes. */
+  volumeKeys?: readonly Keyframe[];
 };
 
 export type CaptionCue = {
@@ -93,6 +95,7 @@ export function stageAudio(project: Project): StageAudio[] {
       const asset = assetOf(project, clip.assetId);
       if (asset?.kind !== 'audio') continue;
       const speedKeys = clip.keyframes.speed;
+      const volumeKeys = clip.keyframes.volume;
       clips.push({
         clipId: clip.id,
         assetId: asset.id,
@@ -102,6 +105,7 @@ export function stageAudio(project: Project): StageAudio[] {
         speed: clip.speed,
         volume: clip.volume,
         ...(speedKeys !== undefined && speedKeys.length > 0 ? { speedKeys } : {}),
+        ...(volumeKeys !== undefined && volumeKeys.length > 0 ? { volumeKeys } : {}),
       });
     }
   }
@@ -157,6 +161,12 @@ export function audioTimeAt(sound: StageAudio, at: number): number {
 export function audioRateAt(sound: StageAudio, at: number): number {
   const local = Math.min(sound.duration, Math.max(0, at - sound.start));
   return playbackRateAt(evaluateKeyframes(sound.speedKeys, sound.speed, local));
+}
+
+/** Gain for a sound clip at film time `at`, following volume keyframes when present. */
+export function audioVolumeAt(sound: StageAudio, at: number): number {
+  const local = Math.min(sound.duration, Math.max(0, at - sound.start));
+  return Math.max(0, evaluateKeyframes(sound.volumeKeys, sound.volume, local));
 }
 
 /* The stage shows the same fade the film will, so review does not promise a harder cut. */
@@ -291,7 +301,7 @@ function makeLayer(
     height,
     rotation,
     opacity: opacityAt(clip, at),
-    volume: clip.volume,
+    volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, local)),
     src: `media/${asset.id}`,
     filter: filterFor(clip),
     selective: clip.selective,
