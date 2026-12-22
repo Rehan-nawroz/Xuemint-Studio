@@ -183,6 +183,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     scale: mergeScalar(base.scale, ours.scale, theirs.scale, `${path}/scale`, conflicts),
     rotation: mergeScalar(base.rotation, ours.rotation, theirs.rotation, `${path}/rotation`, conflicts),
     opacity: mergeScalar(base.opacity, ours.opacity, theirs.opacity, `${path}/opacity`, conflicts),
+    blend: mergeScalar(base.blend, ours.blend, theirs.blend, `${path}/blend`, conflicts),
     fadeIn: mergeScalar(base.fadeIn, ours.fadeIn, theirs.fadeIn, `${path}/fadeIn`, conflicts),
     fadeOut: mergeScalar(base.fadeOut, ours.fadeOut, theirs.fadeOut, `${path}/fadeOut`, conflicts),
     audioFadeIn: mergeScalar(base.audioFadeIn, ours.audioFadeIn, theirs.audioFadeIn, `${path}/audioFadeIn`, conflicts),
