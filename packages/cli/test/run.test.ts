@@ -105,6 +105,19 @@ describe('run', () => {
     expect(entry.ops.map((op) => op.op)).toEqual(['track.add', 'clip.add']);
   });
 
+  it('rewrites the words of an existing text clip with text --clip', async () => {
+    await newProject();
+    expect(await run(['text', dir, '--text', 'First'], makeIo({ out: [], err: [] }))).toBe(0);
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; text: { value: string } | null }> }>;
+    };
+    const clipId = before.tracks.flatMap((track) => track.clips).find((clip) => clip.text !== null)!.id;
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clipId, '--text', 'Second'], makeIo(lines))).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof before;
+    expect(after.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)!.text!.value).toBe('Second');
+  });
+
   it('moves, trims, splits and undoes a clip', async () => {
     await newProject();
     const clipId = await placeFixture('0', '3');
