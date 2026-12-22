@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon.js';
 import { Toast } from '../components/Toast.js';
 import { Home } from '../pages/Home.js';
 import { createEditorStore } from '../store/editor.js';
-import { Stage } from '../preview/Stage.js';
+import { Stage, type ScopeMode } from '../preview/Stage.js';
 import { MediaPool } from '../media/MediaPool.js';
 import { LibraryPanel, isLibrarySection } from '../library/LibraryPanel.js';
 import { MediaMismatchDialog, type MediaFitChoice } from '../media/MediaMismatchDialog.js';
@@ -109,6 +109,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
   const [safeZones, setSafeZones] = useState(false);
   const [grid, setGrid] = useState(false);
+  const [scopes, setScopes] = useState<ScopeMode>('off');
   const [fullscreen, setFullscreen] = useState(false);
   const [skipMediaFit, setSkipMediaFit] = useState(readMediaFitSkip);
   const [pendingMedia, setPendingMedia] = useState<{ asset: Asset; target: MediaTarget } | null>(null);
@@ -591,6 +592,22 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         { separator: true },
         { label: t('menu.safeZones'), checked: safeZones, onSelect: () => setSafeZones((value) => !value) },
         { label: t('menu.transparencyGrid'), checked: grid, onSelect: () => setGrid((value) => !value) },
+        {
+          label: t('menu.scopes'),
+          submenu: (
+            [
+              ['off', 'menu.scopesOff'],
+              ['histogram', 'menu.scopesHistogram'],
+              ['waveform', 'menu.scopesWaveform'],
+              ['vectorscope', 'menu.scopesVectorscope'],
+            ] as const
+          ).map(([mode, key]) => ({
+            label: t(key),
+            radio: true,
+            checked: scopes === mode,
+            onSelect: () => setScopes(mode),
+          })),
+        },
         { separator: true },
         {
           label: t('menu.timelineZoom'),
@@ -755,7 +772,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                       <span className="dock__title">{t('editor.player')}</span>
                       <span className="dock__meta"><bdi>{project.width} × {project.height} · {t('common.fps', { fps: project.fps })}</bdi></span>
                     </header>
-                    <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} />
+                    <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} scopes={scopes} />
                     <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
                   </section>
                   <aside className="dock dock--inspector" aria-label={t('editor.panelsAria')} data-testid="inspector-placeholder">
