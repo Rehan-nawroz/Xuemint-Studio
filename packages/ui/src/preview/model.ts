@@ -42,6 +42,7 @@ export type StageLayer = {
   tintOpacity: number;
   visual: StageVisual;
   crop: Clip['crop'];
+  bars: Clip['bars'];
   flipH: boolean;
   flipV: boolean;
   transition: StageTransition | null;
@@ -297,6 +298,7 @@ function makeLayer(
     tintOpacity: tint.opacity,
     visual: visualFor(clip, width, height),
     crop: clip.crop,
+    bars: clip.bars,
     flipH: clip.flipH,
     flipV: clip.flipV,
     transition: null,
