@@ -45,6 +45,32 @@ function text(result: unknown): string {
   return content.find((part) => part.type === 'text')?.text ?? '';
 }
 
+/* Minimal sfnt with one Windows UTF-16BE `name` table record (nameID 1, English). */
+function ttf(family: string): Buffer {
+  const bytes = Buffer.alloc(family.length * 2);
+  for (let i = 0; i < family.length; i++) bytes.writeUInt16BE(family.charCodeAt(i), i * 2);
+  const nameHeader = Buffer.alloc(6);
+  nameHeader.writeUInt16BE(0, 0);
+  nameHeader.writeUInt16BE(1, 2);
+  nameHeader.writeUInt16BE(18, 4);
+  const record = Buffer.alloc(12);
+  record.writeUInt16BE(3, 0);
+  record.writeUInt16BE(1, 2);
+  record.writeUInt16BE(0x0409, 4);
+  record.writeUInt16BE(1, 6);
+  record.writeUInt16BE(bytes.length, 8);
+  record.writeUInt16BE(0, 10);
+  const nameTable = Buffer.concat([nameHeader, record, bytes]);
+  const directory = Buffer.alloc(12 + 16);
+  directory.writeUInt32BE(0x00010000, 0);
+  directory.writeUInt16BE(1, 4);
+  directory.write('name', 12, 'ascii');
+  directory.writeUInt32BE(0, 16);
+  directory.writeUInt32BE(28, 20);
+  directory.writeUInt32BE(nameTable.length, 24);
+  return Buffer.concat([directory, nameTable]);
+}
+
 async function connect(deps: ServerDeps): Promise<Harness> {
   const server = await createServer(deps);
   const client = new Client({ name: 'xuemint-test', version: '0.0.0' });
@@ -89,6 +115,7 @@ describe('the MCP surface', () => {
       'canvas_apply',
       'canvas_read',
       'film_inspect',
+      'font_import',
       'motion_init',
       'motion_list',
       'motion_remove',
@@ -427,6 +454,105 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.project.tracks[0]!.clips[0]!.aboveText).toBe(false);
     expect(clearedBody.data.timeline).not.toContain('above text');
     expect(clearedBody.data.timeline).toContain('clp_above 0→2 in 0');
+  });
+
+  it('imports a bundled font, reports it in the timeline and removes it', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    expect(listed.find((tool) => tool.name === 'font_import')?.description).toContain('font');
+    expect(listed.map((tool) => tool.name)).toContain('font_remove');
+    const file = join(root, 'Probe.ttf');
+    await writeFile(file, ttf('Zmpct'));
+    const imported = await harness.client.callTool({ name: 'font_import', arguments: { project: dir, file } });
+    expect(imported.isError).toBeFalsy();
+    const body = JSON.parse(text(imported)) as {
+      ok: boolean;
+      revision: number;
+      data: {
+        timeline: string;
+        font: { id: string; family: string; path: string; sha256: string };
+        project: { fonts: Array<{ id: string }> };
+      };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.revision).toBe(1);
+    expect(body.data.font).toMatchObject({ family: 'Zmpct', path: `fonts/${body.data.font.id}.ttf` });
+    expect(body.data.font.sha256).toHaveLength(64);
+    expect(body.data.project.fonts).toHaveLength(1);
+    expect(body.data.timeline).toContain(`fonts: ${body.data.font.id} Zmpct`);
+
+    const removed = await harness.client.callTool({
+      name: 'font_remove',
+      arguments: { project: dir, fontId: body.data.font.id },
+    });
+    expect(removed.isError).toBeFalsy();
+    const removedBody = JSON.parse(text(removed)) as {
+      data: { timeline: string; project: { fonts: unknown[] } };
+    };
+    expect(removedBody.data.project.fonts).toEqual([]);
+    expect(removedBody.data.timeline).not.toContain('fonts:');
+  });
+
+  it('advertises text runs, gradient fill and reveal, and reports them in the timeline', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_add', 'clip_set_text']) {
+      const schema = JSON.stringify(listed.find((candidate) => candidate.name === name)?.inputSchema);
+      expect(schema).toContain('runs');
+      expect(schema).toContain('fillColor2');
+      expect(schema).toContain('revealInterval');
+    }
+    const track = await harness.client.callTool({
+      name: 'track_add',
+      arguments: { project: dir, id: 'trk_c', kind: 'caption' },
+    });
+    expect(track.isError).toBeFalsy();
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: {
+        project: dir,
+        id: 'clp_txt',
+        trackId: 'trk_c',
+        start: 0,
+        duration: 2,
+        text: {
+          value: 'Hello world',
+          runs: [{ start: 0, end: 5, bold: true }],
+          fill: 'gradient',
+          fillColor2: '#00FF00',
+          fillAngle: 90,
+          reveal: 'words',
+          revealInterval: 0.2,
+        },
+      },
+    });
+    expect(added.isError).toBeFalsy();
+    const body = JSON.parse(text(added)) as {
+      data: {
+        timeline: string;
+        project: {
+          tracks: Array<{ id: string; clips: Array<{ text: { runs: unknown[]; fill: string; reveal: string } }> }>;
+        };
+      };
+    };
+    const clip = body.data.project.tracks.find((candidate) => candidate.id === 'trk_c');
+    expect(clip?.clips[0]!.text).toMatchObject({ fill: 'gradient', reveal: 'words' });
+    expect(clip?.clips[0]!.text.runs).toHaveLength(1);
+    expect(body.data.timeline).toContain('runs 1 gradient #00FF00 90 reveal words 0.2');
+
+    const bad = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: 'clp_txt', value: 'Hello world', runs: [{ start: 0, end: 99, bold: true }] },
+    });
+    expect(bad.isError).toBe(true);
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: 'clp_txt', value: 'Hello world', runs: [], fill: 'solid', reveal: 'none' },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as { data: { timeline: string } };
+    expect(clearedBody.data.timeline).not.toContain('runs 1');
+    expect(clearedBody.data.timeline).not.toContain('gradient');
+    expect(clearedBody.data.timeline).not.toContain('reveal');
   });
 
   it('renders the film to a file', async () => {
