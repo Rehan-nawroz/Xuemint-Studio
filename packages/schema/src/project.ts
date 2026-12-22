@@ -3,6 +3,7 @@ import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
+import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
 import { SelectiveSchema } from './selective.js';
 import {
@@ -194,6 +195,8 @@ export const ClipSchema = z
     saturation: z.number().finite().min(-1).max(2).default(0),
     /** Negative cools the picture, positive warms it. */
     temperature: z.number().finite().min(-1).max(1).default(0),
+    /** Full colour grade (exposure, ranges, curves, wheels, HSL, split tone, LUT, effects); runs after the look/sliders above. */
+    grade: GradeSchema.default(neutralGrade),
     /** How far the picture mixes toward its negative: 0 is normal, 1 is a full negative. */
     invert: z.number().finite().min(0).max(1).default(0),
     /** Selective colour key: push only pixels near one colour, optionally inside a region. */
@@ -216,6 +219,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['text', 'runs'],
           message: problem,
+        });
+      }
+      if (!isNeutralAdvancedGrade(clip.grade)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['grade'],
+          message: 'An advanced grade is for picture clips; text layers keep their own style.',
         });
       }
       if (clip.invert !== 0) {
@@ -390,6 +400,7 @@ export const ProjectSchema = z
     tracks: z.array(TrackSchema).default([]),
     assets: z.array(AssetSchema).default([]),
     fonts: z.array(FontSchema).default([]),
+    luts: z.array(LutSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
