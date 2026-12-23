@@ -229,7 +229,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
   description:
-    'Rewrite the words of a text clip and change its look, placement, animation, inline style runs, gradient fill or word/letter reveal timing.',
+    'Rewrite the words of a text clip and change its look, placement, animation (28 entrance motions incl. slide-left/right/up/down, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor) or curved arc text (curve, degrees -180..180).',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -256,6 +256,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.bold !== undefined) merged.bold = args.bold;
       if (args.italic !== undefined) merged.italic = args.italic;
       if (args.underline !== undefined) merged.underline = args.underline;
+      if (args.uppercase !== undefined) merged.uppercase = args.uppercase;
       if (args.letterSpacing !== undefined) merged.letterSpacing = args.letterSpacing;
       if (args.outlineColor !== undefined) merged.outlineColor = args.outlineColor;
       if (args.outlineWidth !== undefined) merged.outlineWidth = args.outlineWidth;
@@ -270,6 +271,8 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.fillAngle !== undefined) merged.fillAngle = args.fillAngle;
       if (args.reveal !== undefined) merged.reveal = args.reveal;
       if (args.revealInterval !== undefined) merged.revealInterval = args.revealInterval;
+      if (args.highlightColor !== undefined) merged.highlightColor = args.highlightColor;
+      if (args.curve !== undefined) merged.curve = args.curve;
       if (args.x === null) delete merged.x;
       else if (args.x !== undefined) merged.x = args.x;
       if (args.y === null) delete merged.y;
