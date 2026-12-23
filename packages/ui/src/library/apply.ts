@@ -25,8 +25,11 @@ function clipIdOf(selection: Selection | null): string | undefined {
   return selection === null ? undefined : selection.clipId;
 }
 
-/** A styled title at the playhead. */
-export function textPresetOps(project: Project, preset: TextPreset, playhead: number, value = 'Your title'): Op[] {
+/**
+ * A styled title at the playhead. Without explicit words the preset's own sample text is used,
+ * falling back to a plain placeholder in core.
+ */
+export function textPresetOps(project: Project, preset: TextPreset, playhead: number, value?: string): Op[] {
   return coreTextPresetOps(project, preset, playhead, value) as Op[];
 }
 
