@@ -144,7 +144,7 @@ describe('run', () => {
     expect(after.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)!.text!.value).toBe('Second');
   });
 
-  it('styles captions with runs, gradient fill and reveal when creating and editing text', async () => {
+  it('styles captions with runs, gradient fill, reveal, animation, karaoke highlight and curve when creating and editing text', async () => {
     await newProject();
     const runs = JSON.stringify([{ start: 0, end: 5, bold: true }]);
     expect(
@@ -166,6 +166,12 @@ describe('run', () => {
           'words',
           '--reveal-interval',
           '0.2',
+          '--animation',
+          'karaoke',
+          '--highlight-color',
+          '#FF0000',
+          '--curve',
+          '12',
           '--json',
         ],
         makeIo({ out: [], err: [] }),
@@ -182,13 +188,34 @@ describe('run', () => {
       fillAngle: 90,
       reveal: 'words',
       revealInterval: 0.2,
+      animation: 'karaoke',
+      curve: 12,
     });
+    expect(String(clip.text!.highlightColor).toUpperCase()).toBe('#FF0000');
 
     const file = join(dir, 'runs.json');
     await writeFile(file, JSON.stringify([{ start: 6, end: 11, italic: true, color: '#FF0000' }]), 'utf8');
     expect(
       await run(
-        ['text', dir, '--clip', clip.id, '--text', 'Hello world', '--runs-file', file, '--fill', 'solid', '--reveal', 'none', '--json'],
+        [
+          'text',
+          dir,
+          '--clip',
+          clip.id,
+          '--text',
+          'Hello world',
+          '--runs-file',
+          file,
+          '--fill',
+          'solid',
+          '--reveal',
+          'none',
+          '--animation',
+          'typewriter',
+          '--curve',
+          '-24',
+          '--json',
+        ],
         makeIo({ out: [], err: [] }),
       ),
     ).toBe(0);
@@ -197,7 +224,15 @@ describe('run', () => {
       runs: [{ start: 6, end: 11, italic: true, color: '#FF0000' }],
       fill: 'solid',
       reveal: 'none',
+      animation: 'typewriter',
+      curve: -24,
     });
+
+    const badAnimation: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'Hello world', '--animation', 'moonwalk'], makeIo(badAnimation))).toBe(1);
+    expect(badAnimation.err.join('\n')).toMatch(/animation|INVALID/i);
+    const badCurve: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'Hello world', '--curve', '999'], makeIo(badCurve))).toBe(1);
   });
 
   it('refuses malformed runs JSON and passing both --runs and --runs-file', async () => {
