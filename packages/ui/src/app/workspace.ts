@@ -4,6 +4,7 @@ export type WorkspaceSection =
   | 'text'
   | 'stickers'
   | 'effects'
+  | 'transitions'
   | 'filters'
   | 'captions'
   | 'templates'
@@ -17,6 +18,7 @@ const SECTIONS: WorkspaceSection[] = [
   'text',
   'stickers',
   'effects',
+  'transitions',
   'filters',
   'captions',
   'templates',
