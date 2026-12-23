@@ -70,6 +70,8 @@
 .stage-captions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-captions__cue { position: absolute; inset: 0; display: flex; box-sizing: border-box; }
 .stage-captions__cue--free { inset: auto; display: block; transform-origin: center center; }
+/* Curved text anchors at its centre point and places each glyph itself. */
+.stage-captions__cue--curve { inset: auto; display: block; }
 .stage-captions__text { display: inline-block; max-width: 100%; box-sizing: border-box; transform-origin: center center; }
 .stage-captions__text[role='button'] { pointer-events: auto; }
 .stage-captions__text[data-draggable='true'] { cursor: grab; touch-action: none; user-select: none; }
@@ -334,6 +336,25 @@
 .text-animation.is-active .text-animation__glyph--zoom { animation: text-panel-zoom 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .text-animation.is-active .text-animation__glyph--blur { animation: text-panel-blur 520ms ease both; }
 .text-animation.is-active .text-animation__glyph--stamp { animation: text-panel-stamp 520ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--slide-left { animation: text-panel-slide-left 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--slide-right { animation: text-panel-slide-right 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--slide-up { animation: text-panel-slide-up 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--slide-down { animation: text-panel-slide-down 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--flip { animation: text-panel-flip 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--spin { animation: text-panel-spin 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--swing { animation: text-panel-swing 620ms ease both; }
+.text-animation.is-active .text-animation__glyph--bounce { animation: text-panel-bounce 560ms ease both; }
+.text-animation.is-active .text-animation__glyph--elastic { animation: text-panel-elastic 640ms ease both; }
+.text-animation.is-active .text-animation__glyph--wave { animation: text-panel-wave 640ms ease both; }
+.text-animation.is-active .text-animation__glyph--scatter { animation: text-panel-scatter 540ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.text-animation.is-active .text-animation__glyph--glitch { animation: text-panel-glitch 520ms steps(1, end) both; }
+.text-animation.is-active .text-animation__glyph--flicker { animation: text-panel-flicker 520ms steps(1, end) both; }
+.text-animation.is-active .text-animation__glyph--wipe { animation: text-panel-wipe 520ms ease both; }
+.text-animation.is-active .text-animation__glyph--shutter { animation: text-panel-shutter 520ms ease both; }
+.text-animation.is-active .text-animation__glyph--focus { animation: text-panel-focus 520ms ease both; }
+.text-animation.is-active .text-animation__glyph--typewriter { animation: text-panel-typewriter 520ms steps(4, end) both; }
+.text-animation.is-active .text-animation__glyph--karaoke { animation: text-panel-karaoke 520ms ease both; }
+.text-animation.is-active .text-animation__glyph--sway { animation: text-panel-sway 520ms ease both; }
 .text-panel__hint { color: var(--faint); font-size: 10.5px; line-height: 1.45; }
 .text-panel__footer { position: sticky; bottom: -12px; z-index: 1; display: flex; justify-content: space-between; gap: 8px; padding: 9px 0 2px; border-top: 1px solid var(--line); background: var(--surface); }
 .text-panel__footer .button { min-height: 29px; }
@@ -346,6 +367,25 @@
 @keyframes text-panel-zoom { from { opacity: 0; transform: scale(0.78); } to { opacity: 1; transform: scale(1); } }
 @keyframes text-panel-blur { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
 @keyframes text-panel-stamp { from { opacity: 0; transform: scale(0.72) rotate(-6deg); } 70% { opacity: 1; transform: scale(1.05) rotate(0); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes text-panel-slide-left { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes text-panel-slide-right { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes text-panel-slide-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes text-panel-slide-down { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes text-panel-flip { from { opacity: 0; transform: perspective(200px) rotateY(90deg); } to { opacity: 1; transform: perspective(200px) rotateY(0); } }
+@keyframes text-panel-spin { from { opacity: 0; transform: rotate(-180deg) scale(0.5); } to { opacity: 1; transform: rotate(0) scale(1); } }
+@keyframes text-panel-swing { from { opacity: 0; transform: rotate(-16deg); } 68% { opacity: 1; transform: rotate(6deg); } to { opacity: 1; transform: rotate(0); } }
+@keyframes text-panel-bounce { from { opacity: 0; transform: translateY(-12px) scale(0.55); } 50% { opacity: 1; transform: translateY(0) scale(1.12); } 75% { transform: translateY(0) scale(0.92); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes text-panel-elastic { from { opacity: 0; transform: scale(0.35); } 30% { opacity: 1; transform: scale(1.28); } 52% { transform: scale(0.86); } 70% { transform: scale(1.12); } 86% { transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+@keyframes text-panel-wave { from { opacity: 0; transform: rotate(-12deg); } 35% { opacity: 1; transform: rotate(8deg); } 65% { transform: rotate(-4deg); } to { opacity: 1; transform: rotate(0); } }
+@keyframes text-panel-scatter { from { opacity: 0; transform: translate(-8px, -6px) rotate(-38deg) scale(0.5); } to { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); } }
+@keyframes text-panel-glitch { 0% { opacity: 0; transform: translate(4px, -1px); } 15% { opacity: 1; transform: translate(-3px, 2px); } 30% { transform: translate(2px, 1px); } 45% { transform: translate(-2px, -1px); } 60% { opacity: 0.4; transform: translate(1px, 0); } 75% { opacity: 1; transform: translate(0, 0); } to { opacity: 1; transform: translate(0, 0); } }
+@keyframes text-panel-flicker { 0% { opacity: 0.1; } 20% { opacity: 0.8; } 40% { opacity: 0.25; } 60% { opacity: 1; } 80% { opacity: 0.5; } to { opacity: 1; } }
+@keyframes text-panel-wipe { from { opacity: 1; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes text-panel-shutter { from { opacity: 1; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes text-panel-focus { from { opacity: 0; filter: blur(5px); transform: scale(1.12); } to { opacity: 1; filter: blur(0); transform: scale(1); } }
+@keyframes text-panel-typewriter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes text-panel-karaoke { from { opacity: 1; color: var(--accent); } to { opacity: 1; color: var(--text); } }
+@keyframes text-panel-sway { from { opacity: 0; transform: translateX(-5px) rotate(-5deg); } to { opacity: 1; transform: translateX(0) rotate(0); } }
 
 .project-info { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .project-info__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1343,6 +1383,13 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .creative__fav:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .creative__glyph { padding: 3px 6px; font-size: 19px; line-height: 1.15; }
 .creative__glyph--small { font-size: 9px; }
+/* Text presets use their sample words in the thumb, so long samples stay one tidy line. */
+.creative__glyph--sample { max-width: 100%; padding: 3px 5px; overflow: hidden; font-size: 10px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+/* Curved samples place each glyph themselves inside a centred, sized box. */
+.creative__glyph--curve { position: relative; display: block; padding: 0; }
+.creative__glyph--curve > span { line-height: 1; }
+.creative__textthumb { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; }
+.creative__badge { position: absolute; top: -5px; right: -6px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 8px; line-height: 1; pointer-events: none; }
 .creative__sticker { object-fit: contain; }
 .creative__swatch { width: 100%; height: 100%; }
 .creative__fx { display: grid; place-items: center; width: 100%; height: 100%; color: var(--accent-ink); background: var(--accent-soft); }
