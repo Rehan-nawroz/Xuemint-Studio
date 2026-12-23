@@ -256,12 +256,12 @@ describe('LibraryPanel', () => {
     expect(onInsert).not.toHaveBeenCalled();
   });
 
-  it('browses all 104 effect presets across 10 category rails and searches by tag and motion', async () => {
+  it('browses all 176 effect presets (104 motion + 72 VFX) across 16 category rails and searches by tag and motion', async () => {
     const user = userEvent.setup();
     setup('effects');
     const grid = screen.getByTestId('library-grid');
-    expect(grid.querySelectorAll('.creative__card')).toHaveLength(104);
-    for (const label of ['Motion', 'Cinematic', 'Zoom', 'Pan', 'Whip', 'Shake', 'Beat', 'Tilt', 'Drift', 'Social']) {
+    expect(grid.querySelectorAll('.creative__card')).toHaveLength(176);
+    for (const label of ['Motion', 'Cinematic', 'Zoom', 'Pan', 'Whip', 'Shake', 'Beat', 'Tilt', 'Drift', 'Social', 'Glitch', 'Light', 'Blur', 'Stylize', 'Distort', 'Film']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
     await user.click(screen.getByRole('button', { name: 'Whip' }));
