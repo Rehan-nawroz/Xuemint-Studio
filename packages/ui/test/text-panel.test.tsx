@@ -186,6 +186,61 @@ describe('TextPanel', () => {
     expect(ops).toEqual([{ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', revealInterval: 0.4 } }]);
   });
 
+  it('offers the full animation catalogue and sets the newer looks', () => {
+    const { ops, container } = setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'Animation' }));
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.text-animation'));
+    expect(buttons).toHaveLength(28);
+    const labels = buttons.map((button) => button.querySelector('span:last-child')?.textContent);
+    for (const label of [
+      'Slide left',
+      'Slide right',
+      'Slide up',
+      'Slide down',
+      'Flip',
+      'Spin',
+      'Swing',
+      'Bounce',
+      'Elastic',
+      'Wave',
+      'Scatter',
+      'Glitch',
+      'Flicker',
+      'Wipe',
+      'Shutter',
+      'Focus',
+      'Typewriter',
+      'Karaoke',
+      'Sway',
+    ]) {
+      expect(labels).toContain(label);
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Glitch/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Typewriter/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Karaoke/ }));
+    expect(ops.map((entry) => entry.args.animation)).toEqual(['glitch', 'typewriter', 'karaoke']);
+  });
+
+  it('edits the karaoke highlight colour and clamps the curve angle', () => {
+    const { ops } = setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'Animation' }));
+    const highlight = screen.getByLabelText('Highlight color');
+    expect(highlight).toHaveValue('#ffd166');
+    fireEvent.change(highlight, { target: { value: '#00ff00' } });
+    fireEvent.blur(highlight);
+    expect(ops[0]).toEqual({
+      op: 'clip.setText',
+      args: { clipId: 'clp_c', value: 'Hello', highlightColor: '#00ff00' },
+    });
+    const curve = screen.getByLabelText('Curve');
+    fireEvent.change(curve, { target: { value: '45' } });
+    fireEvent.blur(curve);
+    expect(ops[1]).toEqual({ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', curve: 45 } });
+    fireEvent.change(curve, { target: { value: '500' } });
+    fireEvent.blur(curve);
+    expect(ops[2]).toEqual({ op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', curve: 180 } });
+  });
+
   it('lists, removes and uploads project fonts', async () => {
     const project = projectWithCaption();
     project.fonts = [{ id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc' }];
