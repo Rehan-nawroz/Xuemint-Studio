@@ -13,6 +13,8 @@ import {
   LUMA_B,
   LUMA_G,
   LUMA_R,
+  motionExpressions,
+  motionMaxAngle,
   resolveGrade,
   resolveSelective,
   speedSourceSpan,
@@ -140,24 +142,6 @@ function outgoingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition 
   return duration >= 0.1 ? { kind: next.transition.kind, duration } : null;
 }
 
-/**
- * How far the picture travels while it plays, as ffmpeg expressions in film time. A held last
- * frame (a dissolve tail) keeps its end pose because the progress is clamped to the clip.
- */
-function motionProgress(clip: Clip): string {
-  /* At the sped-up rate the clip lasts duration*speed on the timeline. */
-  const span = Math.max(clip.duration * clip.speed, 0.01);
-  return `min(max((t-${num(clip.start)})/${num(span)},0),1)`;
-}
-
-/** The zoom a motion carries: 1 is the clip's own scale, and the travel rides on top of it. */
-function motionZoom(clip: Clip): string | null {
-  if (clip.motion !== 'zoom-in' && clip.motion !== 'zoom-out') return null;
-  const travel = num(0.1 * clip.motionStrength);
-  const progress = motionProgress(clip);
-  return clip.motion === 'zoom-in' ? `${travel}*${progress}` : `${travel}*(1-${progress})`;
-}
-
 type Keys = readonly Keyframe[];
 
 /** A track with at least one key; empty or missing tracks fall back to the base field. */
@@ -252,31 +236,6 @@ function speedAudioChunks(keys: Keys, speed: number, duration: number): { sFrom:
     }
   }
   return chunks;
-}
-
-/** The drift a motion adds to the clip's centre, in fractions of the canvas. */
-function motionOffset(clip: Clip): { x: string; y: string } {
-  const progress = motionProgress(clip);
-  const travel = num(0.06 * clip.motionStrength);
-  switch (clip.motion) {
-    case 'pan-left':
-      return { x: `-${travel}*${progress}`, y: '0' };
-    case 'pan-right':
-      return { x: `${travel}*${progress}`, y: '0' };
-    case 'pan-up':
-      return { x: '0', y: `-${travel}*${progress}` };
-    case 'pan-down':
-      return { x: '0', y: `${travel}*${progress}` };
-    case 'shake': {
-      const amp = num(0.008 * clip.motionStrength);
-      return {
-        x: `${amp}*(sin(t*7.3)+0.6*sin(t*13.7))`,
-        y: `${amp}*(cos(t*8.1)+0.6*sin(t*11.3))`,
-      };
-    }
-    default:
-      return { x: '0', y: '0' };
-  }
 }
 
 /**
@@ -615,7 +574,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const span = speedKeys
       ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
       : clip.duration * clip.speed;
-    const zoom = motionZoom(clip);
+    const motion = motionExpressions(
+      clip.motion,
+      clip.motionStrength,
+      clip.start,
+      Math.max(clip.duration * clip.speed, 0.01),
+    );
+    const zoom = motion.zoom;
     /* Fit the picture into the clip's box, then crop the box and fit the kept picture again.
        The stage draws the same two fits, so a crop zooms exactly as much as the export does. */
     const fit = [
@@ -683,9 +648,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       base = `[b${index}]`;
       return;
     }
-    const maxRad = rotationKeys
+    const motionRad = (motionMaxAngle(clip.motion, clip.motionStrength) * Math.PI) / 180;
+    const keyMaxRad = rotationKeys
       ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
       : 0;
+    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null;
+    const maxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    let rotateAngleExpr: string | null = null;
+    if (rotationKeys && motion.rotateDeg !== null) {
+      rotateAngleExpr = `(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})+(${motion.rotateDeg})`;
+    } else if (rotationKeys) {
+      rotateAngleExpr = curveExpr(rotationKeys, clip.start, clip.duration, 't');
+    } else if (motion.rotateDeg !== null) {
+      rotateAngleExpr =
+        clip.rotation !== 0 ? `${num(clip.rotation)}+(${motion.rotateDeg})` : motion.rotateDeg;
+    }
     let scaleFilter: string | null = null;
     if (scaleKeys) {
       /* boxW already folds in the clip's base scale, so the curve is expressed relative to it. */
@@ -709,7 +686,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       crop,
       ...(crop === null ? [] : fit),
       /* `c=none` keeps the corners a rotation uncovers transparent instead of black. */
-      clip.rotation !== 0 && !rotationKeys
+      clip.rotation !== 0 && !hasDynRotate
         ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
         : null,
       `trim=start=${num(clip.in)}:duration=${num(span)}`,
@@ -724,8 +701,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
               : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
           ]),
-      rotationKeys
-        ? `rotate=angle='(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
+      rotateAngleExpr !== null
+        ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
         : null,
       scaleFilter,
       gradeChain(clip),
@@ -745,15 +722,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     ];
     emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
-    const offset = motionOffset(clip);
     let xExpr = xKeys
       ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
       : `main_w*${num(clip.x)}-overlay_w/2`;
     let yExpr = yKeys
       ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
       : `main_h*${num(clip.y)}-overlay_h/2`;
-    if (offset.x !== '0') xExpr += `+${offset.x}`;
-    if (offset.y !== '0') yExpr += `+${offset.y}`;
+    if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
+    if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
     const slide =
       incoming?.kind === 'slide'
         ? `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`
