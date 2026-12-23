@@ -93,7 +93,7 @@ describe('compile with overlapping clips on one track', () => {
       ],
     });
     const graph = compile(project, { projectDir: 'C:/p' }).filterComplex;
-    expect(graph).toContain('fade=t=in:st=4:d=0.2:alpha=1:color=white');
+    expect(graph).toContain('fade=t=in:st=4:d=0.2:color=white');
   });
 
   it('holds the outgoing last frame under a dissolve onto a clip whose cut is overlapped', () => {
