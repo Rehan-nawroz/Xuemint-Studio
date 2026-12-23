@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { Inspector } from '../src/inspector/Inspector.js';
 import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
-import type { Project } from '@xuemint/schema';
+import { MOTIONS, type Project } from '@xuemint/schema';
 import { makeClip, makeProject, makeTrack } from './project-fixtures.js';
 
 function fakeClient(initial: Project) {
@@ -310,5 +310,15 @@ describe('finishing inspector', () => {
     });
     renderInspector(project, { trackId: 'trk_a', clipId: 'clp_a' });
     expect(screen.queryByRole('region', { name: 'Colour' })).not.toBeInTheDocument();
+  });
+
+  it('lists all 52 camera motions in the Motion picker and sends the chosen motion', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const select = screen.getByRole('combobox', { name: 'Motion' }) as HTMLSelectElement;
+    expect(select.options).toHaveLength(MOTIONS.length);
+    expect(MOTIONS.length).toBe(52);
+    await user.selectOptions(select, 'dutch-right');
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', motion: 'dutch-right' } });
   });
 });
