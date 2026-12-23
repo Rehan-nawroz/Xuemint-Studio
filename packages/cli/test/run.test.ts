@@ -667,4 +667,21 @@ describe('run', () => {
     expect(body.ok).toBe(true);
     expect(body.ops.map((op) => op.name)).toEqual(expect.arrayContaining(['clip.add', 'project.replace']));
   });
+
+  it('sets camera motion and strength on a picture clip and refuses unknown motions', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+
+    expect(await run(['set', dir, 'clip', clipId, '--motion', 'dutch-right', '--motion-strength', '1.4'], makeIo({ out: [], err: [] }))).toBe(0);
+    const updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ motion: string; motionStrength: number }> }>;
+    };
+    const clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
+    expect(clip.motion).toBe('dutch-right');
+    expect(clip.motionStrength).toBe(1.4);
+
+    const errLines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--motion', 'barrel-roll'], makeIo(errLines))).toBe(1);
+    expect(errLines.err.join('\n')).toMatch(/invalid|enum|barrel-roll/i);
+  });
 });
