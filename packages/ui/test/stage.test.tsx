@@ -410,4 +410,111 @@ describe('Stage', () => {
     expect(first.style.fontWeight).toBe('800');
     expect(first.style.color).toBe('rgb(255, 0, 0)');
   });
+
+  it('lays curved text out glyph by glyph along the arc', () => {
+    const project = projectWithCaption({
+      text: 'ARC',
+      style: { curve: 60, fontSize: 40, fill: 'gradient', fillColor2: '#000000', fillAngle: 90 },
+    });
+    render(<Stage store={storeWith(project)} />);
+    const cue = document.querySelector<HTMLElement>('.stage-captions__cue--curve')!;
+    expect(cue).toBeTruthy();
+    expect(cue.style.width).toBe('0px');
+    const glyphs = Array.from(document.querySelectorAll<HTMLElement>('[data-curve-char]'));
+    expect(glyphs.map((glyph) => glyph.textContent)).toEqual(['A', 'R', 'C']);
+    expect(glyphs[0]!.style.transform).toContain('translate(-50%, -50%)');
+    expect(glyphs[0]!.style.transform).toContain('rotate(-20deg)');
+    expect(glyphs[1]!.style.transform).not.toContain('rotate(');
+    expect(glyphs[2]!.style.transform).toContain('rotate(20deg)');
+    // Gradient curved text blends per glyph along the fill angle, so the ends differ.
+    expect(glyphs[0]!.style.color).not.toBe(glyphs[2]!.style.color);
+    expect(document.querySelector('[data-chunk]')).toBeNull();
+
+    cleanup();
+    render(<Stage store={storeWith(projectWithCaption({ text: 'ARC', style: { curve: 0 } }))} />);
+    expect(document.querySelector('.stage-captions__cue--curve')).toBeNull();
+  });
+
+  it('reflects flip and wipe in the line transform and clip path', () => {
+    const flipProject = projectWithCaption({ text: 'FLIP' });
+    const flipClip = flipProject.tracks[1]!.clips[0]!;
+    flipClip.duration = 3;
+    flipClip.text = { ...flipClip.text!, animation: 'flip' };
+    const flipStore = storeWith(flipProject);
+    flipStore.setState({ playhead: 0.1 });
+    render(<Stage store={flipStore} />);
+    const flipText = document.querySelector<HTMLElement>('.stage-captions__text')!;
+    expect(flipText.style.transform).toContain('perspective(900px)');
+    expect(flipText.style.transform).toContain('rotateY(70deg)');
+
+    cleanup();
+    const wipeProject = projectWithCaption({ text: 'WIPE' });
+    const wipeClip = wipeProject.tracks[1]!.clips[0]!;
+    wipeClip.duration = 3;
+    wipeClip.text = { ...wipeClip.text!, animation: 'wipe' };
+    const wipeStore = storeWith(wipeProject);
+    wipeStore.setState({ playhead: 0.225 });
+    render(<Stage store={wipeStore} />);
+    expect(document.querySelector<HTMLElement>('.stage-captions__text')!.style.clipPath).toBe(
+      'inset(0px 50% 0px 0px)',
+    );
+  });
+
+  it('steps a glitch entrance through its shared jitter offsets', () => {
+    const project = projectWithCaption({ text: 'GLITCH' });
+    const clip = project.tracks[1]!.clips[0]!;
+    clip.duration = 3;
+    clip.text = { ...clip.text!, animation: 'glitch' };
+    const store = storeWith(project);
+    store.setState({ playhead: 0.01 });
+    render(<Stage store={store} />);
+    const text = document.querySelector<HTMLElement>('.stage-captions__text')!;
+    expect(Number(text.style.opacity)).toBeCloseTo(0.3);
+    act(() => store.setState({ playhead: 0.4 }));
+    const settled = document.querySelector<HTMLElement>('.stage-captions__text')!;
+    expect(Number(settled.style.opacity)).toBe(1);
+  });
+
+  it('types words out one delay at a time', () => {
+    const project = projectWithCaption({
+      text: 'ONE TWO THREE',
+      style: { reveal: 'words', revealInterval: 0.1 },
+    });
+    project.tracks[1]!.clips[0]!.text = { ...project.tracks[1]!.clips[0]!.text!, animation: 'typewriter' };
+    project.tracks[1]!.clips[0]!.duration = 3;
+    const store = storeWith(project);
+    store.setState({ playhead: 0.05 });
+    render(<Stage store={store} />);
+    const opacities = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-chunk]')).map((chunk) =>
+        chunk.style.opacity === '' ? 1 : Number(chunk.style.opacity),
+      );
+    expect(opacities()).toEqual([1, 0, 0]);
+    act(() => store.setState({ playhead: 0.15 }));
+    expect(opacities()).toEqual([1, 1, 0]);
+    act(() => store.setState({ playhead: 0.35 }));
+    expect(opacities()).toEqual([1, 1, 1]);
+  });
+
+  it('highlights karaoke words in the highlight colour at their delay', () => {
+    const project = projectWithCaption({
+      text: 'ONE TWO',
+      style: {
+        reveal: 'words',
+        revealInterval: 0.1,
+        color: '#FFFFFF',
+        highlightColor: '#FFD166',
+      },
+    });
+    project.tracks[1]!.clips[0]!.text = { ...project.tracks[1]!.clips[0]!.text!, animation: 'karaoke' };
+    project.tracks[1]!.clips[0]!.duration = 3;
+    const store = storeWith(project);
+    store.setState({ playhead: 0.05 });
+    render(<Stage store={store} />);
+    const colours = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-chunk]')).map((chunk) => chunk.style.color);
+    expect(colours()).toEqual(['rgb(255, 209, 102)', '']);
+    act(() => store.setState({ playhead: 0.25 }));
+    expect(colours()).toEqual(['rgb(255, 209, 102)', 'rgb(255, 209, 102)']);
+  });
 });
