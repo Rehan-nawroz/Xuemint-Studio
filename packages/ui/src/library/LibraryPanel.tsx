@@ -367,6 +367,7 @@ export function LibraryPanel({
         id: preset.id,
         name: preset.name,
         category: preset.category,
+        search: [preset.name, preset.category, preset.motion, ...preset.tags].join(' ').toLowerCase(),
         thumb: motionThumb(preset),
         apply: () => run(effectOps(project, preset, targets)),
       }));
