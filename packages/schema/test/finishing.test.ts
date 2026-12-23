@@ -68,7 +68,7 @@ describe('finishing fields', () => {
       expect(projectWith({ transition: { kind, duration: 0.1 } }).tracks[0]!.clips[0]!.transition).toEqual({ kind, duration: 0.1 });
       expect(projectWith({ transition: { kind, duration: 5 } }).tracks[0]!.clips[0]!.transition).toEqual({ kind, duration: 5 });
     }
-    expect(() => projectWith({ transition: { kind: 'dissolve', duration: 0.09 } })).toThrowError();
+    expect(() => projectWith({ transition: { kind: 'dissolve', duration: 0.02 } })).toThrowError();
     expect(() => projectWith({ transition: { kind: 'dissolve', duration: 5.01 } })).toThrowError();
     expect(() => projectWith({ transition: { kind: 'wipe', duration: 1 } })).toThrowError();
   });
