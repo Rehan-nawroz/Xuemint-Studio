@@ -1,9 +1,13 @@
 import {
+  GLITCH_STEPS,
   REVEAL_FADE_SECONDS,
+  TOKEN_REVEAL_ANIMATIONS,
   baseStyleFor,
+  curveLayout,
   gradientDirection,
   mixHex,
   resolveTextStyle,
+  scatterSeed,
   textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
@@ -13,6 +17,7 @@ import {
   type ClipText,
   type Project,
   type ResolvedTextStyle,
+  type TextAnimation,
   type Track,
 } from '@xuemint/schema';
 
@@ -194,10 +199,19 @@ function freePosition(text: ClipText): boolean {
 
 /** ASS stores opacity as an inverted alpha byte; the line-level alpha from clip opacity. */
 function lineAlpha(clip: Clip): string {
-  return Math.round((1 - Math.max(0, Math.min(1, clip.opacity))) * 255)
+  return alphaByte(clip.opacity);
+}
+
+function alphaByte(opacity: number): string {
+  return Math.round((1 - Math.max(0, Math.min(1, opacity))) * 255)
     .toString(16)
     .padStart(2, '0')
     .toUpperCase();
+}
+
+/** A per-token animation only drives tokens when reveal is on; otherwise the line animates. */
+function tokenAnimationOf(animation: TextAnimation, reveal: string): TextAnimation | null {
+  return reveal !== 'none' && TOKEN_REVEAL_ANIMATIONS.has(animation) ? animation : null;
 }
 
 const RUN_KEYS = ['bold', 'italic', 'underline', 'fontFamily', 'fontSize', 'color'] as const;
@@ -226,6 +240,70 @@ const GRADIENT_BANDS = 32;
  * or reveal timing are set. Run tags override the style line and are reset on the next chunk;
  * reveal tags start each token transparent and animate it to the line's base alpha.
  */
+function tokenRevealTags(
+  token: number,
+  animation: TextAnimation | null,
+  cue: Cue,
+  baseColor: string,
+  baseRotation = 0,
+): string[] {
+  const style = cue.resolved;
+  const fadeMs = Math.round(REVEAL_FADE_SECONDS * 1000);
+  const stepMs = Math.round(style.revealInterval * 1000);
+  const alpha = lineAlpha(cue.clip);
+  const delay = token * stepMs;
+  const rest = Math.round(baseRotation * 100) / 100;
+  if (animation === 'typewriter') {
+    /* Hard switch: a letter is either typed or not, no fade. */
+    return [`\\alpha&HFF&`, `\\t(${delay},${delay + 10},\\alpha&H${alpha}&)`];
+  }
+  if (animation === 'karaoke') {
+    /* The word starts in the line colour and switches to the highlight at its turn. */
+    return [`\\c${assColor(baseColor)}&`, `\\t(${delay},${delay + 10},\\c${assColor(style.highlightColor)}&)`];
+  }
+  if (animation === 'wave') {
+    return [
+      `\\alpha&HFF&\\frz${rest - 10}\\fscx84\\fscy84`,
+      `\\t(${delay},${delay + 150},\\alpha&H${alpha}&\\frz${rest + 7}\\fscx108\\fscy108)`,
+      `\\t(${delay + 150},${delay + 330},\\frz${rest - 4}\\fscx96\\fscy96)`,
+      `\\t(${delay + 330},${delay + 540},\\frz${rest}\\fscx100\\fscy100)`,
+    ];
+  }
+  if (animation === 'bounce') {
+    return [
+      `\\alpha&HFF&\\fscx30\\fscy30`,
+      `\\t(${delay},${delay + 90},\\alpha&H${alpha}&\\fscx118\\fscy118)`,
+      `\\t(${delay + 90},${delay + 190},\\fscx88\\fscy88)`,
+      `\\t(${delay + 190},${delay + 310},\\fscx105\\fscy105)`,
+      `\\t(${delay + 310},${delay + 430},\\fscx100\\fscy100)`,
+    ];
+  }
+  if (animation === 'elastic') {
+    return [
+      `\\alpha&HFF&\\fscx40\\fscy40`,
+      `\\t(${delay},${delay + 120},\\alpha&H${alpha}&\\fscx132\\fscy132)`,
+      `\\t(${delay + 120},${delay + 240},\\fscx86\\fscy86)`,
+      `\\t(${delay + 240},${delay + 360},\\fscx110\\fscy110)`,
+      `\\t(${delay + 360},${delay + 470},\\fscx95\\fscy95)`,
+      `\\t(${delay + 470},${delay + 580},\\fscx100\\fscy100)`,
+    ];
+  }
+  if (animation === 'scatter') {
+    const seedA = scatterSeed(token * 2);
+    const seedB = scatterSeed(token * 2 + 1);
+    const seedC = scatterSeed(token * 2 + 7);
+    const angle = Math.round((seedA * 2 - 1) * 48);
+    const startScale = Math.round(42 + seedB * 26);
+    const settle = Math.round(320 + seedC * 160);
+    return [
+      `\\alpha&HFF&\\frz${rest + angle}\\fscx${startScale}\\fscy${startScale}`,
+      `\\t(${delay},${delay + 130},\\alpha&H${alpha}&)`,
+      `\\t(${delay},${delay + settle},\\frz${rest}\\fscx100\\fscy100)`,
+    ];
+  }
+  return [`\\alpha&HFF&`, `\\t(${delay},${delay + fadeMs},\\alpha&H${alpha}&)`];
+}
+
 function bodyOf(cue: Cue, baseColor: string): string {
   const text = cue.clip.text;
   const style = cue.resolved;
@@ -233,9 +311,7 @@ function bodyOf(cue: Cue, baseColor: string): string {
   const reveal = style.reveal !== 'none';
   if (text.runs.length === 0 && !reveal) return display(text.value);
   const chunks = textChunks(text.value, text.runs, style.reveal);
-  const fadeMs = Math.round(REVEAL_FADE_SECONDS * 1000);
-  const stepMs = Math.round(style.revealInterval * 1000);
-  const alpha = lineAlpha(cue.clip);
+  const tokenAnimation = tokenAnimationOf(style.animation, style.reveal);
   const base: Record<(typeof RUN_KEYS)[number], string> = {
     bold: style.bold ? '1' : '0',
     italic: style.italic ? '1' : '0',
@@ -268,11 +344,7 @@ function bodyOf(cue: Cue, baseColor: string): string {
         active.delete(key);
       }
     }
-    if (reveal) {
-      const delay = chunk.token * stepMs;
-      tags.push(`\\alpha&HFF&`);
-      tags.push(`\\t(${delay},${delay + fadeMs},\\alpha&H${alpha}&)`);
-    }
+    if (reveal) tags.push(...tokenRevealTags(chunk.token, tokenAnimation, cue, baseColor));
     const piece = display(chunk.text);
     out += tags.length > 0 ? `{${tags.join('')}}${piece}` : piece;
   }
@@ -339,11 +411,103 @@ function bandClips(box: Box, angle: number, opts: AssOptions): { clip: string; t
   return bands;
 }
 
-/** A line overrides only the parts of its own style that it changed. */
-function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+/**
+ * Curved text cannot ride one positioned line, so every character becomes its own Dialogue event
+ * placed along the arc from `curveLayout` (shared with the DOM preview). Each character turns to
+ * follow the tangent, takes its run styling, and a gradient fill colours it from its place across
+ * the block. Fades, clip opacity and word/letter reveal timing still apply per character.
+ */
+function curvedEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] | null {
   const { clip, name } = cue;
   const text = clip.text;
-  const gradient = cue.resolved.fill === 'gradient';
+  const resolved = cue.resolved;
+  if (resolved.curve === 0 || text.value.length === 0) return null;
+  const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
+  const point = pointOf(cue, opts);
+  const scale = clip.scale;
+  const percent = Math.round(scale * 100);
+  const rotation = clip.rotation;
+  const gradient = resolved.fill === 'gradient';
+  const dir = gradientDirection(resolved.fillAngle);
+  const extent = Math.max(1, Math.abs(dir.x) * layout.width + Math.abs(dir.y) * layout.height);
+  const fadeIn = textEntranceFadeSeconds(resolved.animation, clip.fadeIn, resolved.reveal);
+  const fadeOut = textExitFadeSeconds(resolved.animation, clip.fadeOut);
+  const entranceMs = Math.round(textEntranceSeconds(resolved.animation, clip.fadeIn) * 1000);
+  const alpha = lineAlpha(clip);
+  const chunks = textChunks(text.value, text.runs, resolved.reveal);
+  const stepMs = Math.round(resolved.revealInterval * 1000);
+  const tokenAnimation = tokenAnimationOf(resolved.animation, resolved.reveal);
+  const lines = text.value.split('\n');
+  const events: string[] = [];
+  /* libass merges events that share time, layer and style, so each curve glyph takes its own layer. */
+  let layer = 0;
+  const line = (marked: string, ownLayer = layer++): string =>
+    `Dialogue: ${ownLayer},${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
+  let lineStart = 0;
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const lineText = lines[lineIndex]!;
+    for (let ci = 0; ci < lineText.length; ci++) {
+      const glyph = layout.chars.find((candidate) => candidate.line === lineIndex && candidate.index === ci);
+      const character = lineText[ci]!;
+      if (glyph === undefined || character === ' ') continue;
+      const globalIndex = lineStart + ci;
+      const chunk = chunks.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex);
+      const run = chunk?.run ?? text.runs.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex) ?? null;
+      const token = chunk?.token ?? 0;
+      let colour = resolved.color;
+      if (gradient) {
+        const u = glyph.x * dir.x + glyph.y * dir.y;
+        colour = mixHex(resolved.color, resolved.fillColor2, Math.min(1, Math.max(0, 0.5 + u / extent)));
+      }
+      const baseColour = run?.color ?? colour;
+      const tags: string[] = [
+        `\\an5`,
+        `\\pos(${Math.round(point.x + glyph.x * scale)},${Math.round(point.y + glyph.y * scale)})`,
+        `\\fs${Math.round(resolved.fontSize)}`,
+        `\\fscx${percent}\\fscy${percent}`,
+      ];
+      const glyphRotation = rotation + glyph.rotation;
+      if (glyphRotation !== 0) tags.push(`\\frz${Math.round(glyphRotation * 100) / 100}`);
+      if (run?.bold !== undefined) tags.push(`\\b${run.bold ? '1' : '0'}`);
+      if (run?.italic !== undefined) tags.push(`\\i${run.italic ? '1' : '0'}`);
+      if (run?.underline !== undefined) tags.push(`\\u${run.underline ? '1' : '0'}`);
+      if (run?.fontFamily !== undefined) tags.push(`\\fn${run.fontFamily}`);
+      if (run?.fontSize !== undefined) tags.push(`\\fs${run.fontSize}`);
+      if (clip.opacity < 1) tags.push(`\\alpha&H${alpha}&`);
+      if (fadeIn > 0 || fadeOut > 0) tags.push(`\\fad(${Math.round(fadeIn * 1000)},${Math.round(fadeOut * 1000)})`);
+      if (resolved.reveal !== 'none') {
+        tags.push(...tokenRevealTags(token, tokenAnimation, cue, baseColour, glyphRotation));
+        if (tokenAnimation !== 'karaoke') tags.push(`\\c${assColor(baseColour)}&`);
+      } else if (resolved.animation === 'karaoke') {
+        if (entranceMs > 0) {
+          tags.push(`\\c${assColor(resolved.highlightColor)}&`);
+          tags.push(`\\t(0,${Math.round(entranceMs * 0.35)},\\c${assColor(baseColour)}&)`);
+        } else {
+          tags.push(`\\c${assColor(baseColour)}&`);
+        }
+      } else {
+        tags.push(`\\c${assColor(baseColour)}&`);
+      }
+      const piece = escapeAssText(resolved.uppercase ? character.toUpperCase() : character);
+      events.push(line(`{${tags.join('')}}${piece}`));
+    }
+    lineStart += lineText.length + 1;
+  }
+  return events;
+}
+
+/** A line overrides only the parts of its own style that it changed. */
+function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+  const curved = curvedEvents(cue, style, opts);
+  if (curved !== null) return curved;
+
+  const { clip, name } = cue;
+  const text = clip.text;
+  const resolved = cue.resolved;
+  const gradient = resolved.fill === 'gradient';
+  const animation = resolved.animation;
+  /* When reveal is on, wave/bounce/elastic/scatter animate tokens instead of the whole line. */
+  const lineAnim: TextAnimation = tokenAnimationOf(animation, resolved.reveal) !== null ? 'none' : animation;
   /* libass merges events that share start, end, layer and style, so each gradient band takes its own layer. */
   const line = (marked: string, layer = 0): string =>
     `Dialogue: ${layer},${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,${marked}`;
@@ -351,74 +515,204 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   const lineAlignment = alignmentOf(text, style);
   if (lineAlignment !== alignment(style, 'center')) overrides.push(`\\an${lineAlignment}`);
   if (!cue.advanced) {
-    if (cue.resolved.fontSize !== style.fontSize) overrides.push(`\\fs${cue.resolved.fontSize}`);
-    if (!gradient && cue.resolved.color !== style.color) overrides.push(`\\c${assColor(cue.resolved.color)}&`);
+    if (resolved.fontSize !== style.fontSize) overrides.push(`\\fs${resolved.fontSize}`);
+    if (!gradient && resolved.color !== style.color) overrides.push(`\\c${assColor(resolved.color)}&`);
   }
 
-  const animation = cue.resolved.animation;
-  const scalesIn = animation === 'pop' || animation === 'zoom' || animation === 'stamp';
+  const scalesIn =
+    lineAnim === 'pop' ||
+    lineAnim === 'zoom' ||
+    lineAnim === 'stamp' ||
+    lineAnim === 'spin' ||
+    lineAnim === 'bounce' ||
+    lineAnim === 'elastic' ||
+    lineAnim === 'focus';
   if (clip.scale !== 1 && !scalesIn) {
     const percent = Math.round(clip.scale * 100);
     overrides.push(`\\fscx${percent}\\fscy${percent}`);
   }
-  if (clip.rotation !== 0 && animation !== 'stamp') overrides.push(`\\frz${clip.rotation}`);
+  if (clip.rotation !== 0 && animation !== 'stamp' && animation !== 'swing') overrides.push(`\\frz${clip.rotation}`);
   if (clip.opacity < 1) overrides.push(`\\alpha&H${lineAlpha(clip)}&`);
 
-  const fadeIn = textEntranceFadeSeconds(animation, clip.fadeIn);
+  const fadeIn = textEntranceFadeSeconds(animation, clip.fadeIn, resolved.reveal);
   const fadeOut = textExitFadeSeconds(animation, clip.fadeOut);
-  const entrance = textEntranceSeconds(animation, clip.fadeIn);
+  /* A karaoke line with no per-word reveal sweeps its colour over a normal entrance time. */
+  const entrance =
+    animation === 'karaoke' && resolved.reveal === 'none' && clip.fadeIn === 0
+      ? 0.45
+      : textEntranceSeconds(animation, clip.fadeIn);
   const entranceMs = Math.round(entrance * 1000);
-  if (fadeIn > 0 || fadeOut > 0) {
+  const fadeHandledBySteps = animation === 'glitch' || animation === 'flicker';
+  if (!fadeHandledBySteps && (fadeIn > 0 || fadeOut > 0)) {
     overrides.push(`\\fad(${Math.round(fadeIn * 1000)},${Math.round(fadeOut * 1000)})`);
+  } else if (fadeHandledBySteps && fadeOut > 0) {
+    overrides.push(`\\fad(0,${Math.round(fadeOut * 1000)})`);
   }
 
   const point = pointOf(cue, opts);
-  const em = cue.resolved.fontSize * clip.scale;
-  if (animation === 'rise' || animation === 'drop' || animation === 'slide') {
-    const startX = animation === 'slide' ? point.x + (text.align === 'right' ? em * 0.28 : -em * 0.28) : point.x;
-    const startY = animation === 'rise' ? point.y + em * 0.24 : animation === 'drop' ? point.y - em * 0.24 : point.y;
+  const em = resolved.fontSize * clip.scale;
+  const moveStart = (startX: number, startY: number): void => {
     overrides.push(
       `\\move(${Math.round(startX)},${Math.round(startY)},${Math.round(point.x)},${Math.round(point.y)},0,${entranceMs})`,
     );
-  } else if (freePosition(text)) {
+  };
+  if (lineAnim === 'rise') moveStart(point.x, point.y + em * 0.24);
+  else if (lineAnim === 'drop') moveStart(point.x, point.y - em * 0.24);
+  else if (lineAnim === 'slide') {
+    moveStart(point.x + (text.align === 'right' ? em * 0.28 : -em * 0.28), point.y);
+  } else if (lineAnim === 'slide-left') moveStart(point.x + em * 0.6, point.y);
+  else if (lineAnim === 'slide-right') moveStart(point.x - em * 0.6, point.y);
+  else if (lineAnim === 'slide-up') moveStart(point.x, point.y + em * 0.5);
+  else if (lineAnim === 'slide-down') moveStart(point.x, point.y - em * 0.5);
+  else if (lineAnim === 'sway') moveStart(point.x - em * 0.18, point.y);
+  else if (lineAnim === 'bounce') moveStart(point.x, point.y - em * 0.35);
+  else if (lineAnim !== 'glitch' && freePosition(text)) {
     overrides.push(`\\pos(${Math.round(point.x)},${Math.round(point.y)})`);
   }
 
   const base = Math.round(clip.scale * 100);
-  if (animation === 'pop') {
+  if (lineAnim === 'pop') {
     const start = Math.round(base * 0.4);
     const peak = Math.round(base * 1.05);
     const peakAt = Math.round(entranceMs * 0.7);
     overrides.push(`\\fscx${start}\\fscy${start}`);
     overrides.push(`\\t(0,${peakAt},\\fscx${peak}\\fscy${peak})`);
     overrides.push(`\\t(${peakAt},${entranceMs},\\fscx${base}\\fscy${base})`);
-  } else if (animation === 'zoom') {
+  } else if (lineAnim === 'zoom') {
     const start = Math.round(base * 0.84);
     overrides.push(`\\fscx${start}\\fscy${start}`);
     overrides.push(`\\t(0,${entranceMs},\\fscx${base}\\fscy${base})`);
-  } else if (animation === 'stamp') {
+  } else if (lineAnim === 'stamp') {
     const start = Math.round(base * 0.6);
     const peak = Math.round(base * 1.05);
     const peakAt = Math.round(entranceMs * 0.7);
     overrides.push(`\\frz${clip.rotation - 3}\\fscx${start}\\fscy${start}`);
     overrides.push(`\\t(0,${peakAt},\\frz${clip.rotation}\\fscx${peak}\\fscy${peak})`);
     overrides.push(`\\t(${peakAt},${entranceMs},\\fscx${base}\\fscy${base})`);
-  } else if (animation === 'blur') {
+  } else if (lineAnim === 'blur') {
     overrides.push(`\\blur10\\t(0,${entranceMs},\\blur0)`);
+  } else if (lineAnim === 'flip') {
+    overrides.push(`\\fry90\\t(0,${entranceMs},\\fry0)`);
+  } else if (lineAnim === 'spin') {
+    const start = Math.round(base * 0.5);
+    overrides.push(`\\frz${clip.rotation - 180}\\fscx${start}\\fscy${start}`);
+    overrides.push(`\\t(0,${entranceMs},\\frz${clip.rotation}\\fscx${base}\\fscy${base})`);
+  } else if (lineAnim === 'swing') {
+    const left = Math.round(entranceMs * 0.68);
+    overrides.push(`\\frz${clip.rotation - 14}`);
+    overrides.push(`\\t(0,${left},\\frz${clip.rotation + 5})`);
+    overrides.push(`\\t(${left},${entranceMs},\\frz${clip.rotation})`);
+  } else if (lineAnim === 'bounce') {
+    const start = Math.round(base * 0.5);
+    overrides.push(`\\fscx${start}\\fscy${start}`);
+    overrides.push(`\\t(0,${Math.round(entranceMs * 0.5)},\\fscx${Math.round(base * 1.12)}\\fscy${Math.round(base * 1.12)})`);
+    overrides.push(`\\t(${Math.round(entranceMs * 0.5)},${Math.round(entranceMs * 0.75)},\\fscx${Math.round(base * 0.92)}\\fscy${Math.round(base * 0.92)})`);
+    overrides.push(`\\t(${Math.round(entranceMs * 0.75)},${entranceMs},\\fscx${base}\\fscy${base})`);
+  } else if (lineAnim === 'elastic') {
+    const at = (fraction: number): number => Math.round(entranceMs * fraction);
+    overrides.push(`\\fscx${Math.round(base * 0.35)}\\fscy${Math.round(base * 0.35)}`);
+    overrides.push(`\\t(0,${at(0.3)},\\fscx${Math.round(base * 1.28)}\\fscy${Math.round(base * 1.28)})`);
+    overrides.push(`\\t(${at(0.3)},${at(0.52)},\\fscx${Math.round(base * 0.86)}\\fscy${Math.round(base * 0.86)})`);
+    overrides.push(`\\t(${at(0.52)},${at(0.7)},\\fscx${Math.round(base * 1.12)}\\fscy${Math.round(base * 1.12)})`);
+    overrides.push(`\\t(${at(0.7)},${at(0.86)},\\fscx${Math.round(base * 0.95)}\\fscy${Math.round(base * 0.95)})`);
+    overrides.push(`\\t(${at(0.86)},${entranceMs},\\fscx${base}\\fscy${base})`);
+  } else if (lineAnim === 'wave') {
+    const left = Math.round(entranceMs * 0.35);
+    const middle = Math.round(entranceMs * 0.65);
+    overrides.push(`\\frz${clip.rotation - 10}`);
+    overrides.push(`\\t(0,${left},\\frz${clip.rotation + 7})`);
+    overrides.push(`\\t(${left},${middle},\\frz${clip.rotation - 4})`);
+    overrides.push(`\\t(${middle},${entranceMs},\\frz${clip.rotation})`);
+  } else if (lineAnim === 'sway') {
+    overrides.push(`\\frz${clip.rotation - 4}`);
+    overrides.push(`\\t(0,${entranceMs},\\frz${clip.rotation})`);
+  } else if (lineAnim === 'focus') {
+    overrides.push(`\\blur14\\fscx${Math.round(base * 1.08)}\\fscy${Math.round(base * 1.08)}`);
+    overrides.push(`\\t(0,${entranceMs},\\blur0\\fscx${base}\\fscy${base})`);
+  } else if (lineAnim === 'wipe' || lineAnim === 'shutter') {
+    const box = textBox(cue, opts);
+    const pad = em * 0.25;
+    const clampX = (value: number): number => Math.max(0, Math.min(opts.width, Math.round(value)));
+    const clampY = (value: number): number => Math.max(0, Math.min(opts.height, Math.round(value)));
+    const x0 = clampX(box.x0 - pad);
+    const x1 = clampX(box.x1 + pad);
+    const y0 = clampY(box.y0 - pad);
+    const y1 = clampY(box.y1 + pad);
+    const full = `\\clip(${x0},${y0},${x1},${y1})`;
+    const start = lineAnim === 'wipe' ? `\\clip(${x0},${y0},${x0},${y1})` : `\\clip(${x0},${y0},${x1},${y0})`;
+    overrides.push(`${start}\\t(0,${entranceMs},${full})`);
+  } else if (lineAnim === 'flicker') {
+    const first = GLITCH_STEPS[0]!;
+    const stepTime = Math.max(1, Math.round((entranceMs * 0.6) / Math.max(1, GLITCH_STEPS.length - 1)));
+    overrides.push(`\\alpha&H${alphaByte(clip.opacity * first.alpha)}&`);
+    for (let index = 1; index < GLITCH_STEPS.length; index++) {
+      const step = GLITCH_STEPS[index]!;
+      const at = index * stepTime;
+      overrides.push(`\\t(${at},${at + 1},\\alpha&H${alphaByte(clip.opacity * step.alpha)}&)`);
+    }
+  } else if (lineAnim === 'karaoke') {
+    if (entranceMs > 0) {
+      overrides.push(`\\c${assColor(resolved.highlightColor)}&`);
+      overrides.push(`\\t(0,${Math.round(entranceMs * 0.35)},\\c${assColor(resolved.color)}&)`);
+    }
+  }
+
+  const bodyFor = (colour: string, extra: string[] = []): string =>
+    `{${[...overrides, ...extra].join('')}}${bodyOf(cue, colour)}`;
+
+  if (animation === 'glitch') {
+    /* Each glitch step is a short event at its own offset; the last step settles on the true spot. */
+    const steps = GLITCH_STEPS;
+    const events: string[] = [];
+    const bands =
+      gradient ? bandClips(textBox(cue, opts), resolved.fillAngle, opts) : [];
+    for (let index = 0; index < steps.length; index++) {
+      /* Layers restart per step so gradient bands stay distinct within a step and never collide. */
+      let layer = 0;
+      const step = steps[index]!;
+      const nextAt = index + 1 < steps.length ? steps[index + 1]!.at : null;
+      const start = clip.start + (step.at * entranceMs) / 1000;
+      const end =
+        nextAt !== null
+          ? clip.start + (nextAt * entranceMs) / 1000
+          : clip.start + clip.duration;
+      if (end <= start) continue;
+      const fade = index === steps.length - 1 && fadeOut > 0 ? `\\fad(0,${Math.round(fadeOut * 1000)})` : '';
+      const offsetX = Math.round(point.x + step.dx * em);
+      const offsetY = Math.round(point.y + step.dy * em);
+      const position = `\\pos(${offsetX},${offsetY})${fade}`;
+      const stepAlpha = step.alpha < 1 ? `\\alpha&H${alphaByte(clip.opacity * step.alpha)}&` : '';
+      if (gradient && bands.length > 0) {
+        const baseOverrides = overrides.filter((entry) => !entry.startsWith('\\pos(') && !entry.startsWith('\\move(') && !entry.startsWith('\\alpha&') && !entry.startsWith('\\fad('));
+        for (const band of bands) {
+          const colour = mixHex(resolved.color, resolved.fillColor2, band.t);
+          const marked = `{${[...baseOverrides, position, stepAlpha, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour)}`;
+          events.push(
+            `Dialogue: ${layer++},${assTime(start)},${assTime(end)},${name},,0,0,0,,${marked}`,
+          );
+        }
+        continue;
+      }
+      const baseOverrides = overrides.filter((entry) => !entry.startsWith('\\pos(') && !entry.startsWith('\\move(') && !entry.startsWith('\\alpha&') && !entry.startsWith('\\fad('));
+      const body = bodyOf(cue, resolved.color);
+      const marked = `{${[...baseOverrides, position, stepAlpha].join('')}}${body}`;
+      events.push(`Dialogue: ${layer++},${assTime(start)},${assTime(end)},${name},,0,0,0,,${marked}`);
+    }
+    return events;
   }
 
   if (gradient) {
-    const bands = bandClips(textBox(cue, opts), cue.resolved.fillAngle, opts);
+    const bands = bandClips(textBox(cue, opts), resolved.fillAngle, opts);
     if (bands.length > 0) {
       return bands.map((band, index) => {
-        const colour = mixHex(cue.resolved.color, cue.resolved.fillColor2, band.t);
-        const marked = `{${[...overrides, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour)}`;
-        return line(marked, index);
+        const colour = mixHex(resolved.color, resolved.fillColor2, band.t);
+        const extra = [`\\c${assColor(colour)}&`, band.clip];
+        return line(bodyFor(colour, extra), index);
       });
     }
   }
 
-  const body = bodyOf(cue, cue.resolved.color);
+  const body = bodyOf(cue, resolved.color);
   const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
   return [line(marked)];
 }
