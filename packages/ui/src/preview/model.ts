@@ -1,5 +1,6 @@
 import {
   evaluateKeyframes,
+  evaluateMotion,
   isNeutralAdvancedGrade,
   isNeutralGrade,
   resolveGrade,
@@ -252,34 +253,12 @@ function transitionAt(
 /**
  * How far the picture has travelled at this moment: the same camera the renderer pretends to
  * have, so the stage and the export stay frame-for-frame. `zoom` multiplies the clip's own
- * scale and `dx`/`dy` shift its centre as a fraction of the canvas.
+ * scale, `dx`/`dy` shift its centre as a fraction of the canvas, and `rotateDeg` adds to rotation.
  */
-export function motionAt(clip: Clip, at: number): { zoom: number; dx: number; dy: number } {
+export function motionAt(clip: Clip, at: number): { zoom: number; dx: number; dy: number; rotateDeg: number } {
   const span = Math.max(clip.duration * clip.speed, 0.01);
   const progress = Math.min(1, Math.max(0, (at - clip.start) / span));
-  const strength = clip.motionStrength;
-  switch (clip.motion) {
-    case 'zoom-in':
-      return { zoom: 1 + 0.1 * strength * progress, dx: 0, dy: 0 };
-    case 'zoom-out':
-      return { zoom: 1 + 0.1 * strength * (1 - progress), dx: 0, dy: 0 };
-    case 'pan-left':
-      return { zoom: 1, dx: -0.06 * strength * progress, dy: 0 };
-    case 'pan-right':
-      return { zoom: 1, dx: 0.06 * strength * progress, dy: 0 };
-    case 'pan-up':
-      return { zoom: 1, dx: 0, dy: -0.06 * strength * progress };
-    case 'pan-down':
-      return { zoom: 1, dx: 0, dy: 0.06 * strength * progress };
-    case 'shake':
-      return {
-        zoom: 1,
-        dx: 0.008 * strength * (Math.sin(at * 7.3) + 0.6 * Math.sin(at * 13.7)),
-        dy: 0.008 * strength * (Math.cos(at * 8.1) + 0.6 * Math.sin(at * 11.3)),
-      };
-    default:
-      return { zoom: 1, dx: 0, dy: 0 };
-  }
+  return evaluateMotion(clip.motion, clip.motionStrength, progress, at);
 }
 
 function makeLayer(
@@ -292,13 +271,13 @@ function makeLayer(
 ): StageLayer | null {
   const asset = assetOf(project, clip.assetId);
   if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
-  const motion = frozen ? { zoom: 1, dx: 0, dy: 0 } : motionAt(clip, at);
+  const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
   /* Keyframed fields ride on the clip's own clock; absent tracks fall back to the base field. */
   const local = at - clip.start;
   const scale = evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
   const x = evaluateKeyframes(clip.keyframes.x, clip.x, local);
   const y = evaluateKeyframes(clip.keyframes.y, clip.y, local);
-  const rotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local);
+  const rotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
   const width = project.width * scale * motion.zoom * fit;
   const height = project.height * scale * motion.zoom * fit;
   const tint = tintFor(clip);
