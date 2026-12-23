@@ -6,6 +6,8 @@ import {
   adjustmentOps as coreAdjustmentOps,
   templateOps as coreTemplateOps,
   textPresetOps as coreTextPresetOps,
+  transitionOps as coreTransitionOps,
+  vfxOps as coreVfxOps,
 } from '@xuemint/core';
 import type { Selection, Op } from '../store/editor.js';
 import type {
@@ -14,6 +16,8 @@ import type {
   FilterPreset,
   TemplatePreset,
   TextPreset,
+  TransitionPreset,
+  VfxPreset,
 } from './catalog.js';
 
 /**
@@ -41,6 +45,16 @@ export function filterOps(project: Project, preset: FilterPreset, selection: Sel
 /** A picture effect: how the frame moves while the clip plays. */
 export function effectOps(project: Project, preset: EffectPreset, selection: Selection | null): Op[] {
   return coreEffectOps(project, preset, clipIdOf(selection)) as Op[];
+}
+
+/** A visual effect stack preset applied to the selected picture clip (or all picture clips). */
+export function vfxOps(project: Project, preset: VfxPreset, selection: Selection | null): Op[] {
+  return coreVfxOps(project, preset, clipIdOf(selection)) as Op[];
+}
+
+/** A transition preset applied to the selected cut clip. */
+export function transitionOps(project: Project, preset: TransitionPreset, selection: Selection | null): Op[] {
+  return coreTransitionOps(project, preset, clipIdOf(selection)) as Op[];
 }
 
 /** The adjustment sliders: one update per touched clip, only the fields the panel sends. */
