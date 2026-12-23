@@ -5,8 +5,19 @@ import {
   type Look,
   type Motion,
   type Project,
-  type TextAnimation,
 } from '@xuemint/schema';
+import {
+  CAPTION_PRESETS,
+  TEXT_PRESETS,
+  type CaptionCategory,
+  type CaptionPreset,
+  type TextPreset,
+  type TextPresetCategory,
+  type TextStyleFields,
+} from './text-catalogue.js';
+
+export { CAPTION_PRESETS, TEXT_PRESETS };
+export type { CaptionCategory, CaptionPreset, TextPreset, TextPresetCategory, TextStyleFields };
 
 /**
  * The creative catalog, shared by the panel and the agent: one vocabulary of named presets
@@ -18,43 +29,10 @@ import {
 /** An editing operation as the store and the tools pass them: a dotted id and its arguments. */
 export type PresetOp = { op: string; args: Record<string, unknown> };
 
-export type TextPresetCategory = 'titles' | 'subtitles' | 'lower' | 'outro';
 export type StickerCategory = 'shapes' | 'badges' | 'symbols' | 'faces';
 export type EffectCategory = 'motion' | 'energy' | 'drift';
 export type FilterCategory = 'film' | 'mood' | 'mono' | 'vivid';
-export type CaptionCategory = 'basic' | 'boxed' | 'bold';
 export type TemplateCategory = 'social' | 'promo' | 'music';
-
-/** A text look: which typeface fields a preset sets. Font size comes from `size` × canvas height. */
-export type TextStyleFields = {
-  fontFamily: string;
-  color: string;
-  bold?: boolean;
-  italic?: boolean;
-  uppercase?: boolean;
-  letterSpacing?: number;
-  outlineColor: string;
-  outlineWidth: number;
-  shadow: number;
-  shadowColor: string;
-  box?: boolean;
-  boxColor?: string;
-  boxOpacity?: number;
-  boxPadding?: number;
-  align?: 'left' | 'center' | 'right';
-  x?: number;
-  y?: number;
-  animation: TextAnimation;
-};
-
-export type TextPreset = {
-  id: string;
-  name: string;
-  category: TextPresetCategory;
-  /** Text height as a fraction of the canvas height, like the built-in title. */
-  size: number;
-  style: TextStyleFields;
-};
 
 export type StickerPreset = { id: string; name: string; category: StickerCategory };
 
@@ -79,15 +57,6 @@ export type FilterPreset = {
   grade?: GradePatch;
 };
 
-export type CaptionPreset = {
-  id: string;
-  name: string;
-  category: CaptionCategory;
-  position: 'bottom' | 'center' | 'top';
-  margin: number;
-  style: TextStyleFields;
-};
-
 export type TemplatePreset = {
   id: string;
   name: string;
@@ -99,222 +68,6 @@ export type TemplatePreset = {
   caption: string;
   transition: 'dissolve' | 'fade' | 'slide' | 'flash';
 };
-
-export const TEXT_PRESETS: TextPreset[] = [
-  {
-    id: 'text-punch',
-    name: 'Punch',
-    category: 'titles',
-    size: 0.1,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFFFFF',
-      bold: true,
-      uppercase: true,
-      letterSpacing: 2,
-      outlineColor: '#000000',
-      outlineWidth: 5,
-      shadow: 3,
-      shadowColor: '#000000',
-      animation: 'pop',
-    },
-  },
-  {
-    id: 'text-clean-slate',
-    name: 'Clean Slate',
-    category: 'titles',
-    size: 0.09,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 2,
-      shadowColor: '#000000',
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'text-editorial',
-    name: 'Editorial',
-    category: 'titles',
-    size: 0.09,
-    style: {
-      fontFamily: 'Georgia',
-      color: '#F2E9DC',
-      italic: true,
-      letterSpacing: 1,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 3,
-      shadowColor: '#000000',
-      animation: 'rise',
-    },
-  },
-  {
-    id: 'text-boxed-header',
-    name: 'Boxed Header',
-    category: 'titles',
-    size: 0.08,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      bold: true,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 0,
-      shadowColor: '#000000',
-      box: true,
-      boxColor: '#141618',
-      boxOpacity: 0.85,
-      boxPadding: 26,
-      animation: 'slide',
-    },
-  },
-  {
-    id: 'text-sub-light',
-    name: 'Light Sub',
-    category: 'subtitles',
-    size: 0.05,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 2,
-      shadow: 1,
-      shadowColor: '#000000',
-      y: 0.82,
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'text-sub-bold',
-    name: 'Bold Sub',
-    category: 'subtitles',
-    size: 0.055,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 3,
-      shadow: 2,
-      shadowColor: '#000000',
-      y: 0.82,
-      animation: 'rise',
-    },
-  },
-  {
-    id: 'text-karaoke',
-    name: 'Karaoke',
-    category: 'subtitles',
-    size: 0.06,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFD166',
-      bold: true,
-      outlineColor: '#000000',
-      outlineWidth: 3,
-      shadow: 2,
-      shadowColor: '#000000',
-      y: 0.8,
-      animation: 'pop',
-    },
-  },
-  {
-    id: 'text-lower-bar',
-    name: 'Lower Bar',
-    category: 'lower',
-    size: 0.055,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      bold: true,
-      align: 'left',
-      x: 0.36,
-      y: 0.8,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 0,
-      shadowColor: '#000000',
-      box: true,
-      boxColor: '#141618',
-      boxOpacity: 0.8,
-      boxPadding: 20,
-      animation: 'slide',
-    },
-  },
-  {
-    id: 'text-lower-line',
-    name: 'Lower Line',
-    category: 'lower',
-    size: 0.05,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      bold: true,
-      align: 'left',
-      x: 0.36,
-      y: 0.82,
-      outlineColor: '#D6336C',
-      outlineWidth: 1,
-      shadow: 2,
-      shadowColor: '#000000',
-      animation: 'rise',
-    },
-  },
-  {
-    id: 'text-end-card',
-    name: 'End Card',
-    category: 'outro',
-    size: 0.11,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFFFFF',
-      uppercase: true,
-      letterSpacing: 3,
-      outlineColor: '#000000',
-      outlineWidth: 4,
-      shadow: 3,
-      shadowColor: '#000000',
-      animation: 'zoom',
-    },
-  },
-  {
-    id: 'text-call-out',
-    name: 'Call Out',
-    category: 'outro',
-    size: 0.08,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#D6336C',
-      bold: true,
-      uppercase: true,
-      letterSpacing: 2,
-      outlineColor: '#FFFFFF',
-      outlineWidth: 2,
-      shadow: 2,
-      shadowColor: '#000000',
-      animation: 'stamp',
-    },
-  },
-  {
-    id: 'text-credits',
-    name: 'Credits',
-    category: 'outro',
-    size: 0.045,
-    style: {
-      fontFamily: 'Georgia',
-      color: '#F2E9DC',
-      italic: true,
-      letterSpacing: 2,
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 1,
-      shadowColor: '#000000',
-      animation: 'fade',
-    },
-  },
-];
 
 export const STICKER_PRESETS: StickerPreset[] = [
   { id: 'sticker-star', name: 'Star', category: 'shapes' },
@@ -411,95 +164,6 @@ export const FILTER_PRESETS: FilterPreset[] = [
   },
 ];
 
-export const CAPTION_PRESETS: CaptionPreset[] = [
-  {
-    id: 'caption-clean',
-    name: 'Clean',
-    category: 'basic',
-    position: 'bottom',
-    margin: 10,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 2,
-      shadow: 1,
-      shadowColor: '#000000',
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'caption-top-note',
-    name: 'Top Note',
-    category: 'basic',
-    position: 'top',
-    margin: 12,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 2,
-      shadow: 1,
-      shadowColor: '#000000',
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'caption-boxed',
-    name: 'Boxed',
-    category: 'boxed',
-    position: 'bottom',
-    margin: 12,
-    style: {
-      fontFamily: 'Arial',
-      color: '#FFFFFF',
-      outlineColor: '#000000',
-      outlineWidth: 0,
-      shadow: 0,
-      shadowColor: '#000000',
-      box: true,
-      boxColor: '#141618',
-      boxOpacity: 0.85,
-      boxPadding: 18,
-      animation: 'fade',
-    },
-  },
-  {
-    id: 'caption-bold',
-    name: 'Bold',
-    category: 'bold',
-    position: 'bottom',
-    margin: 10,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFFFFF',
-      bold: true,
-      outlineColor: '#000000',
-      outlineWidth: 3,
-      shadow: 2,
-      shadowColor: '#000000',
-      animation: 'rise',
-    },
-  },
-  {
-    id: 'caption-warm',
-    name: 'Warm',
-    category: 'bold',
-    position: 'bottom',
-    margin: 10,
-    style: {
-      fontFamily: 'Arial Black',
-      color: '#FFD166',
-      bold: true,
-      outlineColor: '#000000',
-      outlineWidth: 3,
-      shadow: 2,
-      shadowColor: '#000000',
-      animation: 'pop',
-    },
-  },
-];
-
 export const TEMPLATE_PRESETS: TemplatePreset[] = [
   {
     id: 'template-punch-cut',
@@ -571,11 +235,11 @@ export const TEMPLATE_PRESETS: TemplatePreset[] = [
 
 /** The category rails the panel shows, Favorites first; sections without categories use just those. */
 export const CATEGORY_ORDER: Record<string, string[]> = {
-  text: ['titles', 'subtitles', 'lower', 'outro'],
+  text: ['titles', 'kinetic', 'cinematic', 'neon', 'retro', 'social', 'minimal', 'subtitles', 'lower', 'outro'],
   stickers: ['shapes', 'badges', 'symbols', 'faces'],
   effects: ['motion', 'energy', 'drift'],
   filters: ['film', 'mood', 'mono', 'vivid'],
-  captions: ['basic', 'boxed', 'bold'],
+  captions: ['basic', 'boxed', 'bold', 'social'],
   templates: ['social', 'promo', 'music'],
 };
 
@@ -696,16 +360,39 @@ function styleArgs(style: TextStyleFields, fontSize: number): Record<string, unk
     x: style.x ?? 0.5,
     y: style.y ?? 0.5,
     animation: style.animation,
+    underline: style.underline ?? false,
+    fill: style.fill ?? 'solid',
+    fillColor2: style.fillColor2 ?? '#000000',
+    fillAngle: style.fillAngle ?? 180,
+    reveal: style.reveal ?? 'none',
+    revealInterval: style.revealInterval ?? 0.16,
+    highlightColor: style.highlightColor ?? '#FFD166',
+    curve: style.curve ?? 0,
   };
 }
 
 /** A styled title at the playhead: place it first, then dress it with one style pass. */
-export function textPresetOps(project: Project, preset: TextPreset, playhead: number, value = 'Your title'): PresetOp[] {
+export function textPresetOps(
+  project: Project,
+  preset: TextPreset,
+  playhead: number,
+  value?: string,
+): PresetOp[] {
+  const words = value ?? preset.value ?? 'Your title';
+  const runs = preset.value === words && preset.runs !== undefined ? preset.runs : undefined;
   const placement = titlePlacementOps(project, playhead);
   const fontSize = Math.round(Math.min(200, Math.max(28, project.height * preset.size)));
   return [
     ...placement.ops,
-    { op: 'clip.setText', args: { clipId: placement.clipId, value, ...styleArgs(preset.style, fontSize) } },
+    {
+      op: 'clip.setText',
+      args: {
+        clipId: placement.clipId,
+        value: words,
+        ...(runs === undefined ? {} : { runs }),
+        ...styleArgs(preset.style, fontSize),
+      },
+    },
   ];
 }
 
@@ -768,6 +455,14 @@ export function captionStyleOps(project: Project, preset: CaptionPreset): Preset
     boxColor: s.boxColor ?? '#000000',
     boxOpacity: s.boxOpacity ?? 1,
     boxPadding: s.boxPadding ?? 18,
+    underline: s.underline ?? false,
+    fill: s.fill ?? 'solid',
+    fillColor2: s.fillColor2 ?? '#000000',
+    fillAngle: s.fillAngle ?? 180,
+    reveal: s.reveal ?? 'none',
+    revealInterval: s.revealInterval ?? 0.16,
+    highlightColor: s.highlightColor ?? '#FFD166',
+    curve: s.curve ?? 0,
     position: preset.position,
     margin: preset.margin,
   };
@@ -777,8 +472,8 @@ export function captionStyleOps(project: Project, preset: CaptionPreset): Preset
   }
   const trackId = `trk-${preset.id}`;
   return [
-    { op: 'track.add', args: { id: trackId, kind: 'caption', name: 'Captions' } },
-    { op: 'track.update', args: { trackId, caption: style } },
+    { op: 'track.add', args: { id: trackId, kind: 'caption' } },
+    { op: 'track.update', args: { trackId, name: 'Captions', caption: style } },
   ];
 }
 
@@ -849,7 +544,7 @@ export function presetOps(project: Project, request: PresetRequest): PresetOp[] 
   const kind = presetKind(request.preset);
   if (kind === 'text') {
     const preset = findText(request.preset)!;
-    return textPresetOps(project, preset, request.at ?? 0, request.value ?? preset.name);
+    return textPresetOps(project, preset, request.at ?? 0, request.value ?? preset.value ?? preset.name);
   }
   if (kind === 'effect') return effectOps(project, findEffect(request.preset)!, request.clipId);
   if (kind === 'filter') return filterOps(project, findFilter(request.preset)!, request.clipId);
