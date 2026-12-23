@@ -155,7 +155,31 @@ function gradeArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, keyframes, the colour key, grade, frame bars and sound extras, and booleans for the track itself. */
+/** Visual effects arrive as inline JSON or a JSON file; `[]` clears them. */
+function effectsArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'effects');
+  const file = value(parsed, 'effects-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --effects or --effects-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read effects file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--effects must be JSON, for example \'[{"id":"rgb-split","strength":1}]\'');
+  }
+}
+
+/** `set` is the field-by-field edit: numeric clip fields, motion, blend, effects, transition, keyframes, the colour key, grade, frame bars and sound extras, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -171,6 +195,21 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     }
     const motion = value(parsed, 'motion');
     if (motion !== undefined) args.motion = motion;
+    const blend = value(parsed, 'blend');
+    if (blend !== undefined) args.blend = blend;
+    const effects = effectsArg(context);
+    if (effects !== undefined) args.effects = effects;
+    const transition = value(parsed, 'transition');
+    if (transition !== undefined) {
+      if (transition === 'none' || transition === 'null') args.transition = null;
+      else {
+        try {
+          args.transition = JSON.parse(transition) as unknown;
+        } catch {
+          throw new UsageError('--transition must be JSON like \'{"kind":"wipe-left","duration":0.4}\' or "none"');
+        }
+      }
+    }
     const keyframes = keyframesArg(context);
     if (keyframes !== undefined) args.keyframes = keyframes;
     const selective = selectiveArg(context);
@@ -187,7 +226,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
