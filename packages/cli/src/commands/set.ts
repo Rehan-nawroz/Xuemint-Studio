@@ -4,7 +4,7 @@ import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
-const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch'] as const;
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch', 'motion-strength'] as const;
 const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
 
 function field(name: string): string {
@@ -169,6 +169,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     for (const name of CLIP_FLAGS) {
       if (value(parsed, name) !== undefined) args[field(name)] = number(parsed, name);
     }
+    const motion = value(parsed, 'motion');
+    if (motion !== undefined) args.motion = motion;
     const keyframes = keyframesArg(context);
     if (keyframes !== undefined) args.keyframes = keyframes;
     const selective = selectiveArg(context);
@@ -185,7 +187,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
