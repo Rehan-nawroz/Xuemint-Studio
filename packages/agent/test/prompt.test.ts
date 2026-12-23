@@ -224,6 +224,8 @@ describe('systemPrompt', () => {
                 fillAngle: 90,
                 reveal: 'words',
                 revealInterval: 0.2,
+                highlightColor: '#FF0000',
+                curve: 24,
                 align: 'center',
                 fontSize: 32,
                 color: '#FFFFFF',
@@ -236,8 +238,14 @@ describe('systemPrompt', () => {
     const prompt = systemPrompt({ project: styled, dir: 'trip', revision: 0 });
     expect(prompt).toContain('Text extras');
     expect(prompt).toContain('font_import');
+    expect(prompt).toContain('highlightColor for karaoke');
+    expect(prompt).toContain('curve -180..180');
+    expect(prompt).toContain('typewriter, karaoke, sway');
+    expect(prompt).toContain('text-* (104 looks');
     expect(prompt).toContain('Fonts: Zmpct');
-    expect(prompt).toContain('clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2');
+    expect(prompt).toContain(
+      'clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2 curve 24 highlight #FF0000',
+    );
   });
 
   it('briefs the advanced grade and LUTs and marks a graded clip in the cut list', () => {
