@@ -1,4 +1,4 @@
-import { XuemintError, touchingBefore, type Asset, type Clip, type ClipText, type Project, type Track } from '@xuemint/schema';
+import { MIN_TRANSITION_DURATION, XuemintError, touchingBefore, type Asset, type Clip, type ClipText, type Project, type Track } from '@xuemint/schema';
 
 /** A clip and the track it sits on, which every clip operation needs. */
 export type ClipLocation = { track: Track; clip: Clip };
@@ -112,7 +112,7 @@ export function assertDuck(project: Project, track: Track, clip: Clip): void {
 export function clampTransition(clip: Clip, duration: number): Clip {
   if (clip.transition === null) return clip;
   const next = Math.min(clip.transition.duration, duration);
-  return next >= 0.1 ? { ...clip, transition: { ...clip.transition, duration: next } } : { ...clip, transition: null };
+  return next >= MIN_TRANSITION_DURATION ? { ...clip, transition: { ...clip.transition, duration: next } } : { ...clip, transition: null };
 }
 
 /**
@@ -131,7 +131,7 @@ export function reconcileTransitions(track: Track): Track {
       continue;
     }
     const duration = Math.min(clip.transition.duration, previous.duration, clip.duration);
-    if (duration < 0.1) fixed.set(clip.id, { ...clip, transition: null });
+    if (duration < MIN_TRANSITION_DURATION) fixed.set(clip.id, { ...clip, transition: null });
     else if (duration !== clip.transition.duration) fixed.set(clip.id, { ...clip, transition: { ...clip.transition, duration } });
   }
   if (fixed.size === 0) return track;
