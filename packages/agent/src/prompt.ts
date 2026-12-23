@@ -22,24 +22,25 @@ const PERSONA = [
 /** How the film is actually cut here, so one request becomes one small, correct set of steps. */
 const PLAYBOOK = [
   'Editing playbook:',
-  '- Times are seconds. Every change returns the new timeline; treat that as the truth and read it before the next step.',
-  '- To drop a head or tail, trim that clip with clip.trim; its source in point follows the trim.',
-  '- A cut that leaves a gap must close it with clip.move, so the film never shows black unless asked; trim the head, then move clips back to 0. A trimmed tail leaves no gap.',
-  '- To cut a middle section: clip.split at both ends, clip.remove the piece, clip.move later clips earlier to close the gap.',
-  '- To change how a clip looks, sits or sounds, use clip.update; clip.add only places it. look, lookStrength, contrast, saturation, brightness, temperature are clip.update work.',
-  '- Grade extras (clip.update grade): exposure; highlights/shadows/whites/blacks; vibrance; hue; levels; curves; wheels; hsl; split; lut {id,intensity}; effects (vignette, grain, glow, glowRadius, sharpen, blur). Changed fields only; null resets; lut_import/lut_remove .cube.',
-  '- Invert/selective colour key (picture, clip.update): invert (0..1) mixes toward the negative; selective {target:"#rrggbb", hue -180..180, saturation -1..1, tolerance, softness, amount, region?} shifts pixels near the target (blue eyes: hue -120, saturation 0.2); region {x,y,width,height,shape:"ellipse"|"rect",feather} canvas fractions; send whole, null clears, text refuses.',
-  '- Frame bars: clip.update bars {top,right,bottom,left,color} clip-box fractions 0..0.45, #rrggbb default #000000; zeros clear, picture clips only.',
-  '- Above text: picture-clip clip.update aboveText true draws over titles; false default, text refuses.',
-  '- Words ride the text block of clip.add (no assetId) and clip.setText: value, bold, uppercase, box, align, animation (none, fade, rise, drop, slide, pop, zoom, blur, stamp, slide-left/right/up/down, flip, spin, swing, bounce, elastic, wave, scatter, glitch, flicker, wipe, shutter, focus, typewriter, karaoke, sway). Titles are text clips, captions ride a caption track; titles 8–10% of canvas height with an outline.',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}] (whole list; [] clears); fill gradient + fillColor2 + fillAngle; reveal words|letters + revealInterval (typewriter/karaoke/wave/bounce/elastic/scatter per token); highlightColor for karaoke; curve -180..180 for arc text; font_import/font_remove.',
-  '- Titles and captions sit inside the film\'s real length: a film runs as long as its material, so a 20 s ask on 7 s of source is a 7 s film - scale beats, captions and fades inside it; never loop source.',
-  '- Clips on one track may overlap: the later-starting clip draws on top and sound mixes, so an overlay needs no extra track.',
-  '- A transition rides on the arriving clip: clip.update transition {kind: dissolve|fade|slide|flash, duration}; a flash lands a beat hard.',
-  '- Motion is the edit\'s camera: clip.update motion (52 moves: zooms, snaps, punches, dolly, breathe/pulse/heartbeat, pans, diagonal drifts, whips, shakes, bass/impact/earthquake/glitch, dutch/roll, pendulum/sway/wobble, orbit/swirl) + motionStrength; picture only.',
+  '- Times are seconds; treat that as the truth from each write.',
+  '- Drop head/tail with clip.trim (keeps source in sync).',
+  '- A gap must close it with clip.move so cuts never show black.',
+  '- Cut middle: clip.split both ends, clip.remove, clip.move later clips.',
+  '- Change look/placement/sound via clip.update (not clip.add).',
+  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, hue, levels, curves, wheels, hsl, split, lut {id,intensity}, effects (vignette, grain, glow, glowRadius, sharpen, blur); null resets; lut_import/lut_remove.',
+  '- Invert/selective colour key (picture, clip.update): invert (0..1); selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
+  '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
+  '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
+  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: none, fade, rise, drop, slide, pop, zoom, blur, stamp, slide-*, flip, spin, swing, bounce, elastic, wave, scatter, glitch, flicker, wipe, shutter, focus, typewriter, karaoke, sway).',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}] ([] clears); fill gradient + fillColor2 + fillAngle; reveal words|letters + revealInterval; highlightColor for karaoke; curve -180..180; font_import/font_remove.',
+  '- Keep titles/captions inside the real film length; never loop source.',
+  '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
+  '- Transition (incoming clip): clip.update transition {kind (52: dissolve, fade, slide*, wipe*, iris, zoom, pixelize, flash, flash-black, strobe, glitch-cut...), duration>=0.03}.',
+  '- Motion (picture): clip.update motion (52 moves: zooms, snaps, dolly, breathe, pans, whips, shakes, bass/impact/glitch, dutch/roll, sway, orbit/swirl) + motionStrength.',
+  '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48: rgb-split, glitch-slices, vhs, crt, scanlines, pixelate, bloom, halation, light-leak-*, film-burn, strobe-flash, spotlight, blur, posterize, edge-neon, emboss, sketch, duotone-*, thermal, xray, mirror-*, fisheye, film-grain-*, flicker, sepia-vintage, bleach-bypass, cinema-scope); [] clears. blend: 16 modes (screen, add, overlay, hardlight, softlight, exclusion, dodge, ...).',
   '- Keyframes animate a clip over its own clock: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} - at seconds from clip start, ease linear (default), ease-in, ease-out, ease-in-out or hold; send all, {} clears. A speed track is a speed ramp (linear/hold only): picture and sound retime together, trim/split keep it aligned.',
   '- Sound extras (clip.update): pitch -12..12 semitones; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold} lowers under that track; send eq/duck whole, null clears. Volume 0..4.',
-  '- One call each through preset_apply: text-* (104 looks, at + value), sticker-* (at), fx-* (104 motions), filter-* grade, caption-* look, template-* whole film; reach for it first, write clip.update by hand only outside presets.',
+  '- One call each via preset_apply: text-* (104 looks), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
   '- A song or bed rides on an audio track: clip.add with the asset and volume, then audioFadeIn/audioFadeOut; keep the bed under any voice. An intense music edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, a punch grade, one loud title (text-punch), fadeIn first, fadeOut + audioFadeOut last.',
   '- Every write returns clip lines with fades, volume, look, motion and arrivals in brackets, plus keys scale(2),speed(2); read them.',
   '- fadeIn/fadeOut move picture and sound together; for separate sound fades use audioFadeIn/audioFadeOut (- 0 keeps the picture\'s fades). A silent clip still carries the level. Fade the first clip and the last, never every clip (fades at each cut read as black gaps) unless asked.',
@@ -84,6 +85,8 @@ function clipLine(clip: Clip): string {
   const bars = isNeutralBars(clip.bars)
     ? ''
     : ` bars ${at(clip.bars.top)}/${at(clip.bars.right)}/${at(clip.bars.bottom)}/${at(clip.bars.left)} ${clip.bars.color}`;
+  const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
+  const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
   const above = clip.aboveText ? ' above text' : '';
   const grade = gradeSummary(clip.grade);
   const graded = grade === '' ? '' : ` grade ${grade}`;
@@ -95,7 +98,7 @@ function clipLine(clip: Clip): string {
     clip.text === null
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${keys}${sound}${negative}${key}${bars}${above}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${keys}${sound}${negative}${key}${bars}${vfx}${blend}${above}${graded}`;
 }
 
 function trackLine(track: Track): string {
