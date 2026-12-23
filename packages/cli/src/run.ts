@@ -57,7 +57,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   text: {
     summary: 'Add a caption, or change one with --clip',
     usage:
-      'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>] [--runs \'[{"start":0,"end":4,"bold":true}]\' | --runs-file <file.json>] [--fill solid|gradient] [--fill-color2 #rrggbb] [--fill-angle 180] [--reveal none|words|letters] [--reveal-interval 0.16]',
+      'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>] [--runs \'[{"start":0,"end":4,"bold":true}]\' | --runs-file <file.json>] [--fill solid|gradient] [--fill-color2 #rrggbb] [--fill-angle 180] [--reveal none|words|letters] [--reveal-interval 0.16] [--animation none|fade|rise|drop|slide|pop|zoom|blur|stamp|slide-left|slide-right|slide-up|slide-down|flip|spin|swing|bounce|elastic|wave|scatter|glitch|flicker|wipe|shutter|focus|typewriter|karaoke|sway] [--highlight-color #rrggbb] [--curve 0]',
     ops: ['clip.add', 'clip.setText', 'track.add'],
   },
   mv: { summary: 'Move a clip', usage: 'mv <dir> --clip <id> [--to <s>] [--track <id>]', ops: ['clip.move'] },
