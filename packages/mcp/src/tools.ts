@@ -18,6 +18,7 @@ import {
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
 import {
+  DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
   KEYFRAME_PROPERTIES,
   LOUDNESS_RANGE,
@@ -136,6 +137,10 @@ export function timelineOf(project: Project): string {
         if (clip.text.fill === 'gradient') notes.push(`gradient ${clip.text.fillColor2} ${clip.text.fillAngle}`);
         const reveal = clip.text.reveal ?? 'none';
         if (reveal !== 'none') notes.push(`reveal ${reveal} ${clip.text.revealInterval ?? DEFAULT_REVEAL_INTERVAL}`);
+        const curve = clip.text.curve ?? 0;
+        if (curve !== 0) notes.push(`curve ${curve}`);
+        const highlight = clip.text.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR;
+        if (highlight.toUpperCase() !== DEFAULT_HIGHLIGHT_COLOR) notes.push(`highlight ${highlight}`);
       }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
@@ -476,7 +481,7 @@ const PRESET_APPLY = z
       .nonnegative()
       .optional()
       .describe('Where a title, sticker or template starts, in seconds. Defaults to 0.'),
-    value: z.string().max(1500).optional().describe('The words a text preset carries. Defaults to the preset name.'),
+    value: z.string().max(1500).optional().describe('The words a text preset carries. Defaults to the preset\'s sample words, or its name.'),
     clipId: z.string().min(1).optional().describe('Aim a grade or effect at one clip. Omit for every picture clip.'),
   })
   .strict();
@@ -491,7 +496,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
