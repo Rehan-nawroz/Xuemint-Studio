@@ -10,12 +10,16 @@ export {
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
   TEXT_PRESETS,
+  TRANSITION_PRESETS,
+  VFX_PRESETS,
   findCaption,
   findEffect,
   findFilter,
   findSticker,
   findTemplate,
   findText,
+  findTransition,
+  findVfx,
 } from '@xuemint/core';
 export type {
   CaptionCategory,
@@ -32,4 +36,6 @@ export type {
   TextPreset,
   TextPresetCategory,
   TextStyleFields,
+  TransitionPreset,
+  VfxPreset,
 } from '@xuemint/core';
