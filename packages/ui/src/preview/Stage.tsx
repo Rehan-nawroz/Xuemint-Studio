@@ -745,7 +745,9 @@ export function Stage({
                       width: layer.width,
                       height: layer.height,
                       opacity: layer.opacity,
-                      transform: `translateX(${layer.transition?.slide ?? 0}px) rotate(${layer.rotation}deg)`,
+                      mixBlendMode: layer.blendCss === 'normal' ? undefined : (layer.blendCss as React.CSSProperties['mixBlendMode']),
+                      clipPath: layer.transition?.clipPath,
+                      transform: `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)`,
                       cursor: 'grab',
                       ...hidden,
                     }
@@ -770,6 +772,7 @@ export function Stage({
                         width: layer.visual.width,
                         height: layer.visual.height,
                         clipPath: cropPath(layer.crop),
+                        transform: layer.vfx?.transform ?? undefined,
                       }
                 }
               >
@@ -821,6 +824,41 @@ export function Stage({
                     project={project}
                     cubeTick={cubeTick}
                   />
+                ) : null}
+                {layer !== undefined && layer.vfx?.tint != null ? (
+                  <span
+                    className="stage__tint stage__vfx-tint"
+                    aria-hidden="true"
+                    style={{
+                      background: layer.vfx.tint,
+                      opacity: layer.vfx.tintOpacity,
+                      mixBlendMode: layer.vfx.tintBlend as React.CSSProperties['mixBlendMode'],
+                    }}
+                  />
+                ) : null}
+                {layer !== undefined && layer.vfx?.scanlines ? (
+                  <span className="stage__vfx-scanlines" aria-hidden="true" />
+                ) : null}
+                {layer !== undefined && (layer.vfx?.vignette ?? 0) > 0 ? (
+                  <span
+                    className="stage__vfx-vignette"
+                    aria-hidden="true"
+                    style={{ opacity: layer.vfx!.vignette }}
+                  />
+                ) : null}
+                {layer !== undefined && (layer.vfx?.letterbox ?? 0) > 0 ? (
+                  <>
+                    <span
+                      className="stage__vfx-bar stage__vfx-bar--top"
+                      aria-hidden="true"
+                      style={{ height: `${layer.vfx!.letterbox * 100}%` }}
+                    />
+                    <span
+                      className="stage__vfx-bar stage__vfx-bar--bottom"
+                      aria-hidden="true"
+                      style={{ height: `${layer.vfx!.letterbox * 100}%` }}
+                    />
+                  </>
                 ) : null}
                 {layer !== undefined && layer.tint !== null ? (
                   <span
