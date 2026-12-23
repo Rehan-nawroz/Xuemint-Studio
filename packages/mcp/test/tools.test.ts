@@ -717,6 +717,29 @@ describe('the MCP surface', () => {
     expect(clipLine(clearedBody.data.timeline)).toBe('clp_txt 0→2 in 0 "Hello world"');
   });
 
+  it('carries all 104 fx-* motion presets in preset_apply and applies a new camera motion', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    const presetTool = listed.find((candidate) => candidate.name === 'preset_apply');
+    expect(presetTool?.description).toContain('104 camera motions');
+    const enumValues = (presetTool?.inputSchema as { properties?: { preset?: { enum?: string[] } } }).properties?.preset?.enum ?? [];
+    const fxIds = enumValues.filter((id) => id.startsWith('fx-'));
+    expect(fxIds).toHaveLength(104);
+    expect(fxIds).toEqual(expect.arrayContaining(['fx-slow-zoom', 'fx-dutch-right', 'fx-snap-in', 'fx-swirl-in']));
+
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, id: 'clp_fx', trackId: 'trk_v1', start: 0, duration: 2, assetId: 'ast_a' },
+    });
+    expect(added.isError).toBeFalsy();
+    const applied = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'fx-dutch-right', clipId: 'clp_fx' },
+    });
+    expect(applied.isError).toBeFalsy();
+    const body = JSON.parse(text(applied)) as { data: { timeline: string } };
+    expect(body.data.timeline).toContain('motion dutch-right');
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({
