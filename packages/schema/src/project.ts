@@ -6,6 +6,8 @@ import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.j
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
 import { MotionSchema, type Motion } from './motion.js';
+import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
+import { TransitionKindSchema, TransitionSchema, type Transition, type TransitionKind } from './transitions.js';
 import { SelectiveSchema } from './selective.js';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
@@ -166,17 +168,7 @@ export type Crop = z.infer<typeof CropSchema>;
 export const CROP_NONE: Crop = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /** A transition belongs to the incoming clip and runs from its first frame. */
-export const TransitionKindSchema = z.enum(['dissolve', 'fade', 'slide', 'flash']);
-
-export const TransitionSchema = z
-  .object({
-    kind: TransitionKindSchema,
-    duration: z.number().finite().min(0.1).max(5),
-  })
-  .strict();
-
-export type TransitionKind = z.infer<typeof TransitionKindSchema>;
-export type Transition = z.infer<typeof TransitionSchema>;
+export { TransitionKindSchema, TransitionSchema, type TransitionKind, type Transition };
 
 /**
  * The way a picture clip moves while it plays: the camera the edit pretends to have.
@@ -189,9 +181,7 @@ export { MotionSchema, type Motion };
  * the others combine it with the frame below, so a fire or light-leak shot on black adds to
  * the scene instead of hiding it. `add` is ffmpeg's addition mode.
  */
-export const BlendSchema = z.enum(['normal', 'screen', 'add', 'lighten', 'multiply', 'darken', 'difference']);
-
-export type Blend = z.infer<typeof BlendSchema>;
+export { BlendSchema, type Blend };
 
 /**
  * One clip on a track. `start`/`duration` are timeline seconds; `in` is the offset into the
@@ -233,6 +223,8 @@ export const ClipSchema = z
     motion: MotionSchema.default('none'),
     /** How far the motion moves the picture; 1 is the built-in travel. */
     motionStrength: z.number().finite().min(0).max(2).default(1),
+    /** Ordered stack of per-clip visual effects (glitch, glow, blur, stylize, distort, film). */
+    effects: ClipEffectsSchema,
     look: LookSchema.default('none'),
     lookStrength: z.number().finite().min(0).max(1).default(1),
     brightness: z.number().finite().min(-1).max(1).default(0),
@@ -292,6 +284,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['bars'],
           message: 'Frame bars are for picture clips; text layers keep their own style.',
+        });
+      }
+      if (!isNeutralEffects(clip.effects)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['effects'],
+          message: 'Visual effects are for picture clips; text layers keep their own style.',
         });
       }
       if (clip.aboveText) {
