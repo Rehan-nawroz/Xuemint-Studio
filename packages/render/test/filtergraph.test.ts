@@ -141,7 +141,7 @@ describe('compile', () => {
       ],
     });
     const graph = compile(flash, { projectDir: 'C:/p' }).filterComplex;
-    expect(graph).toContain('fade=t=in:st=2:d=0.2:alpha=1:color=white');
+    expect(graph).toContain('fade=t=in:st=2:d=0.2:color=white');
     expect(graph).not.toContain('tpad=stop_mode=clone');
   });
 
