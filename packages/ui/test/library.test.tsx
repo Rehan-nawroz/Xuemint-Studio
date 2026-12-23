@@ -9,6 +9,7 @@ import { LibraryPanel, type LibrarySection } from '../src/library/LibraryPanel.j
 import type { StudioApi } from '../src/api/client.js';
 import { makeProject, projectWithCaption } from './project-fixtures.js';
 import { filterGradeStyle } from '../src/library/previews.js';
+import { TEXT_PRESETS } from '../src/library/catalog.js';
 
 const stickerAsset: Asset = {
   id: 'ast_st',
@@ -150,6 +151,89 @@ describe('LibraryPanel', () => {
     await user.type(screen.getByLabelText('Search text'), 'editorial');
     expect(screen.getByRole('button', { name: 'Add Editorial' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Punch' })).toBeNull();
+  });
+
+  it('browses every text preset across the ten categories', () => {
+    setup('text');
+    const cards = document.querySelectorAll('.creative__card');
+    expect(cards.length).toBe(TEXT_PRESETS.length);
+    expect(cards.length).toBeGreaterThanOrEqual(100);
+    const nav = screen.getByRole('navigation', { name: 'Text categories' });
+    expect(Array.from(nav.querySelectorAll('.creative__category')).map((button) => button.textContent)).toEqual([
+      'All',
+      'Favorites',
+      'Titles',
+      'Kinetic',
+      'Cinematic',
+      'Neon',
+      'Retro',
+      'Social',
+      'Minimal',
+      'Subtitles',
+      'Lower',
+      'Outro',
+    ]);
+  });
+
+  it('filters to one text category', async () => {
+    setup('text');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Neon' }));
+    const neon = TEXT_PRESETS.filter((preset) => preset.category === 'neon');
+    expect(document.querySelectorAll('.creative__card')).toHaveLength(neon.length);
+    expect(screen.queryByRole('button', { name: 'Add Punch' })).toBeNull();
+    expect(screen.getByRole('button', { name: `Add ${neon[0]!.name}` })).toBeInTheDocument();
+  });
+
+  it('searches text presets by tag and sample words, not just the name', async () => {
+    setup('text');
+    const user = userEvent.setup();
+    const search = screen.getByLabelText('Search text');
+    await user.type(search, 'tiktok');
+    const byTag = TEXT_PRESETS.filter((preset) => preset.tags?.includes('tiktok'));
+    expect(byTag.length).toBeGreaterThan(1);
+    expect(document.querySelectorAll('.creative__card')).toHaveLength(byTag.length);
+    for (const preset of byTag) {
+      expect(screen.getByRole('button', { name: `Add ${preset.name}` })).toBeInTheDocument();
+    }
+    await user.clear(search);
+    await user.type(search, 'loud');
+    const loud = TEXT_PRESETS.filter((preset) =>
+      [preset.name, preset.category, preset.value ?? '', ...(preset.tags ?? [])].join(' ').toLowerCase().includes('loud'),
+    );
+    expect(document.querySelectorAll('.creative__card')).toHaveLength(loud.length);
+    expect(screen.getByRole('button', { name: 'Add Block Stack' })).toBeInTheDocument();
+  });
+
+  it('draws sample words, gradients, curves and animation badges in the text thumbs', () => {
+    setup('text');
+    const stack = screen.getByTestId('library-item-text-block-stack');
+    const sample = stack.querySelector('.creative__glyph--sample');
+    expect(sample?.textContent).toBe('MAKE IT LOUD');
+    const colours = Array.from(sample?.querySelectorAll('span') ?? []).map((span) => (span as HTMLElement).style.color);
+    expect(colours).toContain('rgb(255, 77, 109)');
+    expect(stack.querySelector('.creative__badge')?.getAttribute('data-animation')).toBe('stamp');
+
+    const arc = screen.getByTestId('library-item-text-arc-banner');
+    expect(arc.querySelectorAll('.creative__glyph--curve > span').length).toBeGreaterThan(1);
+    expect((arc.querySelector('.creative__glyph--curve') as HTMLElement).style.backgroundImage).toContain('linear-gradient');
+    expect(arc.querySelector('.creative__badge')?.getAttribute('data-animation')).toBe('rise');
+
+    const punch = screen.getByTestId('library-item-text-punch');
+    expect(punch.querySelector('.creative__glyph')?.textContent).toBe('Aa');
+    expect(punch.querySelector('.creative__badge')?.getAttribute('data-animation')).toBe('pop');
+  });
+
+  it('applies a preset that carries sample words and mixed runs', async () => {
+    const { fake } = setup('text');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add Block Stack' }));
+    const setText = fake.ops.find((op) => op.op === 'clip.setText');
+    expect(setText?.args).toMatchObject({
+      value: 'MAKE IT LOUD',
+      fontFamily: 'Impact',
+      animation: 'stamp',
+      runs: [{ start: 8, end: 12, color: '#FF4D6D' }],
+    });
   });
 
   it('remembers a favorite per section', async () => {
