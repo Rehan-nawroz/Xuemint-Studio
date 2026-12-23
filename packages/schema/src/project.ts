@@ -7,11 +7,13 @@ import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './
 import { LookSchema } from './looks.js';
 import { SelectiveSchema } from './selective.js';
 import {
+  DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
   FillSchema,
   RevealSchema,
   TextRunSchema,
   runsProblem,
+  type Reveal,
 } from './text.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
@@ -32,7 +34,56 @@ const ALIGN = z.enum(['left', 'center', 'right']);
 /** The longest text one layer can carry; the panel counts the same limit. */
 export const TEXT_MAX = 1500;
 
-export const TextAnimationSchema = z.enum(['none', 'fade', 'rise', 'drop', 'slide', 'pop', 'zoom', 'blur', 'stamp']);
+/**
+ * Every entrance or reveal a text layer can play. The first nine are the classic looks; the rest
+ * add directional slides, 3D-ish turns, elastic settles, wipes, per-word typewriter/karaoke timing
+ * and the glitch jitter. Values are part of the project file, so never rename one.
+ */
+export const TEXT_ANIMATIONS = [
+  'none',
+  'fade',
+  'rise',
+  'drop',
+  'slide',
+  'pop',
+  'zoom',
+  'blur',
+  'stamp',
+  'slide-left',
+  'slide-right',
+  'slide-up',
+  'slide-down',
+  'flip',
+  'spin',
+  'swing',
+  'bounce',
+  'elastic',
+  'wave',
+  'scatter',
+  'glitch',
+  'flicker',
+  'wipe',
+  'shutter',
+  'focus',
+  'typewriter',
+  'karaoke',
+  'sway',
+] as const;
+
+export const TextAnimationSchema = z.enum(TEXT_ANIMATIONS);
+
+/** Animations that mean something per token when `reveal` is words/letters; the line stays still. */
+export const TOKEN_REVEAL_ANIMATIONS: ReadonlySet<TextAnimation> = new Set([
+  'typewriter',
+  'karaoke',
+  'wave',
+  'bounce',
+  'elastic',
+  'scatter',
+]);
+
+/** Animations whose own tokens carry all the visibility, so the line itself never fades in. */
+const TOKEN_ONLY_ANIMATIONS: ReadonlySet<TextAnimation> = new Set(['typewriter', 'karaoke']);
 
 /**
  * Every look a text layer can override. The track supplies a base and the clip fills only the
@@ -66,6 +117,10 @@ const TextStyleBase = z.object({
   /** Per-word or per-letter entrance timing. */
   reveal: RevealSchema.default('none'),
   revealInterval: z.number().finite().min(0.02).max(5).default(DEFAULT_REVEAL_INTERVAL),
+  /** Colour a karaoke token switches to once its turn comes. */
+  highlightColor: z.string().regex(COLOR).default(DEFAULT_HIGHLIGHT_COLOR),
+  /** Arc angle in degrees: 0 is a straight line, positive arches upward, negative dips into a smile. */
+  curve: z.number().finite().min(-180).max(180).default(0),
 });
 
 /** The optional part of a text block; the edit operation validates it against the same shape. */
@@ -427,14 +482,19 @@ export type ResolvedTextStyle = CaptionStyle & {
  */
 export function textEntranceSeconds(animation: TextAnimation, fadeIn: number): number {
   if (fadeIn > 0) return fadeIn;
-  if (animation === 'none') return 0;
+  if (animation === 'none' || TOKEN_ONLY_ANIMATIONS.has(animation)) return 0;
   return animation === 'fade' ? 0.35 : 0.45;
 }
 
-/** Opacity ramp for an entrance. Moving looks fade as they arrive unless told otherwise. */
-export function textEntranceFadeSeconds(animation: TextAnimation, fadeIn: number): number {
+/**
+ * Opacity ramp for an entrance. Moving looks fade as they arrive unless told otherwise; a
+ * typewriter or karaoke line gets its visibility from the tokens, and a bounced/waved/scattered
+ * reveal animates each token itself, so neither fades the whole line.
+ */
+export function textEntranceFadeSeconds(animation: TextAnimation, fadeIn: number, reveal: Reveal = 'none'): number {
   if (fadeIn > 0) return fadeIn;
-  if (animation === 'none') return 0;
+  if (animation === 'none' || TOKEN_ONLY_ANIMATIONS.has(animation)) return 0;
+  if (reveal !== 'none' && TOKEN_REVEAL_ANIMATIONS.has(animation)) return 0;
   return animation === 'fade' ? 0.35 : 0.4;
 }
 
@@ -488,6 +548,8 @@ export function resolveTextStyle(
     fillAngle: text.fillAngle ?? base.fillAngle,
     reveal: text.reveal ?? base.reveal,
     revealInterval: text.revealInterval ?? base.revealInterval,
+    highlightColor: text.highlightColor ?? base.highlightColor,
+    curve: text.curve ?? base.curve,
   };
 }
 
