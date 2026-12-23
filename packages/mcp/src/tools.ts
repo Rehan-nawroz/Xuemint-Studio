@@ -9,6 +9,8 @@ import {
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
   TEXT_PRESETS,
+  TRANSITION_PRESETS,
+  VFX_PRESETS,
   opNames,
   presetKind,
   presetOps,
@@ -115,6 +117,8 @@ export function timelineOf(project: Project): string {
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
       if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
       if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
+      if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
+      if (clip.blend !== 'normal') notes.push(`blend ${clip.blend}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
@@ -465,6 +469,8 @@ const PRESET_IDS = [
   ...TEXT_PRESETS,
   ...STICKER_PRESETS,
   ...EFFECT_PRESETS,
+  ...VFX_PRESETS,
+  ...TRANSITION_PRESETS,
   ...FILTER_PRESETS,
   ...CAPTION_PRESETS,
   ...TEMPLATE_PRESETS,
@@ -496,7 +502,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (52 transitions across fades, slides, wipes, zoom, energy) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
