@@ -106,7 +106,7 @@ describe('compile', () => {
     const zoom = moved('zoom-in');
     expect(zoom).toContain("scale=eval=frame:w='floor(iw*(1+0.1*min(max((t-1)/2,0),1)))'");
     const pan = moved('pan-right');
-    expect(pan).toContain("overlay=x='main_w*0.5-overlay_w/2+0.06*min(max((t-1)/2,0),1)'");
+    expect(pan).toContain("overlay=x='main_w*0.5-overlay_w/2+main_w*(0.06*min(max((t-1)/2,0),1))'");
     const shake = moved('shake');
     expect(shake).toContain('sin(t*7.3)');
     /* Zoom travels on the clip's own clock, so a sped-up clip does not lag. */
