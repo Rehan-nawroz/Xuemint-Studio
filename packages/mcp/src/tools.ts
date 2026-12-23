@@ -496,7 +496,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. Grades and effects land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
