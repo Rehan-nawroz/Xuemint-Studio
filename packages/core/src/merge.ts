@@ -209,6 +209,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     duck: mergeScalar(base.duck, ours.duck, theirs.duck, `${path}/duck`, conflicts),
     motion: mergeScalar(base.motion, ours.motion, theirs.motion, `${path}/motion`, conflicts),
     motionStrength: mergeScalar(base.motionStrength, ours.motionStrength, theirs.motionStrength, `${path}/motionStrength`, conflicts),
+    effects: mergeScalar(base.effects, ours.effects, theirs.effects, `${path}/effects`, conflicts),
     look: mergeScalar(base.look, ours.look, theirs.look, `${path}/look`, conflicts),
     lookStrength: mergeScalar(base.lookStrength, ours.lookStrength, theirs.lookStrength, `${path}/lookStrength`, conflicts),
     brightness: mergeScalar(base.brightness, ours.brightness, theirs.brightness, `${path}/brightness`, conflicts),
