@@ -14,12 +14,16 @@ import {
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
   TEXT_PRESETS,
+  TRANSITION_PRESETS,
+  VFX_PRESETS,
   type CaptionPreset,
   type EffectPreset,
   type FilterPreset,
   type TemplatePreset,
   type TextPreset,
   type TextStyleFields,
+  type TransitionPreset,
+  type VfxPreset,
 } from './catalog.js';
 import {
   adjustmentOps,
@@ -30,17 +34,20 @@ import {
   templateOps,
   textPresetOps,
   toggleFavorite,
+  transitionOps,
+  vfxOps,
 } from './apply.js';
-import { effectMotion, filterGradeStyle, previewSrc } from './previews.js';
+import { effectMotion, filterGradeStyle, previewSrc, transitionPreviewKey, vfxPresetPreview } from './previews.js';
 
 /** The creative sections the rail offers; Media and the workspaces live outside this panel. */
-export type LibrarySection = 'audio' | 'text' | 'stickers' | 'effects' | 'filters' | 'captions' | 'templates' | 'adjustments';
+export type LibrarySection = 'audio' | 'text' | 'stickers' | 'effects' | 'transitions' | 'filters' | 'captions' | 'templates' | 'adjustments';
 
 export const LIBRARY_SECTIONS: Array<{ id: LibrarySection; label: string }> = [
   { id: 'audio', label: 'Audio' },
   { id: 'text', label: 'Text' },
   { id: 'stickers', label: 'Stickers' },
   { id: 'effects', label: 'Effects' },
+  { id: 'transitions', label: 'Transitions' },
   { id: 'filters', label: 'Filters' },
   { id: 'captions', label: 'Captions' },
   { id: 'templates', label: 'Templates' },
@@ -66,7 +73,8 @@ const TITLES: Record<LibrarySection, { heading: string; hint: string }> = {
   audio: { heading: 'Audio', hint: 'Sound in this film' },
   text: { heading: 'Text', hint: 'Titles and subtitles' },
   stickers: { heading: 'Stickers', hint: 'Place art on the canvas' },
-  effects: { heading: 'Effects', hint: 'How the picture moves' },
+  effects: { heading: 'Effects', hint: 'Camera motion & visual FX' },
+  transitions: { heading: 'Transitions', hint: 'How cuts arrive' },
   filters: { heading: 'Filters', hint: 'Grades and tones' },
   captions: { heading: 'Captions', hint: 'How captions read' },
   templates: { heading: 'Templates', hint: 'Dress the whole film' },
@@ -203,6 +211,48 @@ function motionThumb(preset: EffectPreset): React.ReactNode {
   );
 }
 
+/** A visual-effect preset preview: the still wears CSS approximations of the VFX stack. */
+function vfxThumb(preset: VfxPreset): React.ReactNode {
+  const fx = vfxPresetPreview(preset);
+  return (
+    <span className="creative__preview" data-motion="breathe" style={{ '--fx-strength': 0.8 } as React.CSSProperties}>
+      <img
+        className="creative__preview-img"
+        src={previewSrc(preset.id)}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        style={{ filter: fx.filter ?? undefined, transform: fx.transform ?? undefined }}
+      />
+      {fx.tint !== null ? (
+        <span
+          className="creative__preview-tint"
+          style={{ background: fx.tint, opacity: fx.tintOpacity, mixBlendMode: fx.tintBlend as React.CSSProperties['mixBlendMode'] }}
+        />
+      ) : null}
+      {fx.scanlines ? <span className="creative__preview-scanlines" aria-hidden="true" /> : null}
+      {fx.vignette > 0 ? <span className="creative__preview-vignette" style={{ opacity: fx.vignette }} aria-hidden="true" /> : null}
+      {fx.letterbox > 0 ? (
+        <>
+          <span className="creative__preview-bar creative__preview-bar--top" style={{ height: `${fx.letterbox * 100}%` }} aria-hidden="true" />
+          <span className="creative__preview-bar creative__preview-bar--bottom" style={{ height: `${fx.letterbox * 100}%` }} aria-hidden="true" />
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+/** A transition preset preview: hover animates the cut style on a real still. */
+function transitionThumb(preset: TransitionPreset): React.ReactNode {
+  const key = transitionPreviewKey(preset.kind);
+  return (
+    <span className="creative__preview" data-motion={key} style={{ '--fx-strength': 1 } as React.CSSProperties}>
+      <img className="creative__preview-img" src={previewSrc(preset.id)} alt="" loading="lazy" draggable={false} />
+      <span className="creative__trans-pill">{preset.duration.toFixed(2)}s</span>
+    </span>
+  );
+}
+
 /** A grade: the still already wears the tone, with a warm/cool wash for the temperature. */
 function gradeThumb(preset: FilterPreset): React.ReactNode {
   const grade = filterGradeStyle(preset);
@@ -304,7 +354,10 @@ export function LibraryPanel({
   if (project === null) return null;
 
   const title = TITLES[section];
-  const categories = CATEGORY_ORDER[section] ?? [];
+  const categories =
+    section === 'effects'
+      ? [...(CATEGORY_ORDER.effects ?? []), ...(CATEGORY_ORDER.vfx ?? [])]
+      : (CATEGORY_ORDER[section] ?? []);
 
   function run(ops: Op[]): void {
     if (ops.length === 0) return;
@@ -363,13 +416,32 @@ export function LibraryPanel({
       }));
     }
     if (section === 'effects') {
-      return EFFECT_PRESETS.map((preset) => ({
+      const motions: CatalogItem[] = EFFECT_PRESETS.map((preset) => ({
         id: preset.id,
         name: preset.name,
         category: preset.category,
-        search: [preset.name, preset.category, preset.motion, ...preset.tags].join(' ').toLowerCase(),
+        search: [preset.name, preset.category, preset.motion, 'motion', 'camera', ...preset.tags].join(' ').toLowerCase(),
         thumb: motionThumb(preset),
         apply: () => run(effectOps(project, preset, targets)),
+      }));
+      const visuals: CatalogItem[] = VFX_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        search: [preset.name, preset.category, 'vfx', 'effect', ...preset.effects.map((e) => e.id), ...preset.tags].join(' ').toLowerCase(),
+        thumb: vfxThumb(preset),
+        apply: () => run(vfxOps(project, preset, targets)),
+      }));
+      return [...motions, ...visuals];
+    }
+    if (section === 'transitions') {
+      return TRANSITION_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        category: preset.category,
+        search: [preset.name, preset.category, preset.kind, 'transition', ...preset.tags].join(' ').toLowerCase(),
+        thumb: transitionThumb(preset),
+        apply: () => run(transitionOps(project, preset, targets)),
       }));
     }
     if (section === 'filters') {
