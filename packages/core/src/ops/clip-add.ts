@@ -2,6 +2,7 @@ import {
   AudioEqSchema,
   BarsSchema,
   BlendSchema,
+  ClipEffectsSchema,
   ClipKeyframesSchema,
   ClipSchema,
   ClipTextSchema,
@@ -52,7 +53,7 @@ export const clipAddArgs = z
     rotation: z.number().finite().min(-360).max(360).optional(),
     opacity: z.number().finite().min(0).max(1).optional(),
     blend: BlendSchema.optional().describe(
-      'How the picture mixes with the layers under it: normal (default), screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
+      'How the picture mixes with the layers under it: normal (default), screen, add, lighten, multiply, darken, difference, overlay, hardlight, softlight, exclusion, dodge, vividlight, linearlight, negation or phoenix. Non-normal layers fill the canvas.',
     ),
     aboveText: z
       .boolean()
@@ -64,7 +65,7 @@ export const clipAddArgs = z
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     transition: TransitionSchema.nullable()
       .optional()
-      .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration in seconds}.'),
+      .describe('The way this clip arrives over the one before it: {kind (52 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe), duration >= 0.03 in seconds}.'),
     keyframes: ClipKeyframesSchema.optional().describe(
       "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only); volume keys ride the sound level 0..4.",
     ),
@@ -73,6 +74,9 @@ export const clipAddArgs = z
     motion: MotionSchema.optional()
       .describe('How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.'),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    effects: ClipEffectsSchema.optional().describe(
+      'Ordered stack of up to 6 visual effects on picture clips: [{id, strength 0..2}] (glitch, light, blur, stylize, distort, film). Omit or [] for none.',
+    ),
     look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
     lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
@@ -178,6 +182,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       audioFadeOut: args.audioFadeOut,
       motion: args.motion,
       motionStrength: args.motionStrength,
+      effects: args.effects,
       transition: args.transition ?? null,
       keyframes: args.keyframes,
     });
