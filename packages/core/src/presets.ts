@@ -3,9 +3,14 @@ import {
   type CaptionStyle,
   type GradePatch,
   type Look,
-  type Motion,
   type Project,
 } from '@xuemint/schema';
+import {
+  EFFECT_CATEGORY_ORDER,
+  EFFECT_PRESETS,
+  type EffectCategory,
+  type EffectPreset,
+} from './motion-catalogue.js';
 import {
   CAPTION_PRESETS,
   TEXT_PRESETS,
@@ -16,8 +21,16 @@ import {
   type TextStyleFields,
 } from './text-catalogue.js';
 
-export { CAPTION_PRESETS, TEXT_PRESETS };
-export type { CaptionCategory, CaptionPreset, TextPreset, TextPresetCategory, TextStyleFields };
+export { CAPTION_PRESETS, EFFECT_CATEGORY_ORDER, EFFECT_PRESETS, TEXT_PRESETS };
+export type {
+  CaptionCategory,
+  CaptionPreset,
+  EffectCategory,
+  EffectPreset,
+  TextPreset,
+  TextPresetCategory,
+  TextStyleFields,
+};
 
 /**
  * The creative catalog, shared by the panel and the agent: one vocabulary of named presets
@@ -30,19 +43,10 @@ export type { CaptionCategory, CaptionPreset, TextPreset, TextPresetCategory, Te
 export type PresetOp = { op: string; args: Record<string, unknown> };
 
 export type StickerCategory = 'shapes' | 'badges' | 'symbols' | 'faces';
-export type EffectCategory = 'motion' | 'energy' | 'drift';
 export type FilterCategory = 'film' | 'mood' | 'mono' | 'vivid';
 export type TemplateCategory = 'social' | 'promo' | 'music';
 
 export type StickerPreset = { id: string; name: string; category: StickerCategory };
-
-export type EffectPreset = {
-  id: string;
-  name: string;
-  category: EffectCategory;
-  motion: Motion;
-  motionStrength: number;
-};
 
 export type FilterTone = { brightness?: number; contrast?: number; saturation?: number; temperature?: number };
 
@@ -82,18 +86,6 @@ export const STICKER_PRESETS: StickerPreset[] = [
   { id: 'sticker-bubble', name: 'Bubble', category: 'symbols' },
   { id: 'sticker-note', name: 'Note', category: 'symbols' },
   { id: 'sticker-smile', name: 'Smile', category: 'faces' },
-];
-
-export const EFFECT_PRESETS: EffectPreset[] = [
-  { id: 'fx-slow-zoom', name: 'Slow Zoom', category: 'motion', motion: 'zoom-in', motionStrength: 0.35 },
-  { id: 'fx-push-in', name: 'Push In', category: 'motion', motion: 'zoom-in', motionStrength: 0.8 },
-  { id: 'fx-pull-back', name: 'Pull Back', category: 'motion', motion: 'zoom-out', motionStrength: 0.6 },
-  { id: 'fx-pulse', name: 'Pulse', category: 'energy', motion: 'zoom-in', motionStrength: 1.3 },
-  { id: 'fx-handheld', name: 'Handheld', category: 'energy', motion: 'shake', motionStrength: 0.5 },
-  { id: 'fx-drift-left', name: 'Drift Left', category: 'drift', motion: 'pan-left', motionStrength: 0.5 },
-  { id: 'fx-drift-right', name: 'Drift Right', category: 'drift', motion: 'pan-right', motionStrength: 0.5 },
-  { id: 'fx-rise', name: 'Rise', category: 'drift', motion: 'pan-up', motionStrength: 0.4 },
-  { id: 'fx-float', name: 'Float', category: 'drift', motion: 'pan-down', motionStrength: 0.3 },
 ];
 
 export const FILTER_PRESETS: FilterPreset[] = [
@@ -237,7 +229,7 @@ export const TEMPLATE_PRESETS: TemplatePreset[] = [
 export const CATEGORY_ORDER: Record<string, string[]> = {
   text: ['titles', 'kinetic', 'cinematic', 'neon', 'retro', 'social', 'minimal', 'subtitles', 'lower', 'outro'],
   stickers: ['shapes', 'badges', 'symbols', 'faces'],
-  effects: ['motion', 'energy', 'drift'],
+  effects: [...EFFECT_CATEGORY_ORDER],
   filters: ['film', 'mood', 'mono', 'vivid'],
   captions: ['basic', 'boxed', 'bold', 'social'],
   templates: ['social', 'promo', 'music'],
