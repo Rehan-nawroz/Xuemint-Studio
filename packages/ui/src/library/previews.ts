@@ -36,9 +36,33 @@ const PHOTO: Record<string, string> = {
 
 const FALLBACK = 'desert-caravan';
 
-/** Absolute URL of a preset's preview still. */
+/** Absolute URL of a preset's preview still; unmapped effects cycle cleanly across the bundled photos. */
+const EFFECT_PHOTOS = [
+  'forest-light',
+  'desert-caravan',
+  'alpine-lake',
+  'studio-fashion',
+  'city-walk',
+  'ocean-waves',
+  'jungle-trail',
+  'mossy-waterfall',
+  'cherry-blossom',
+  'misty-meadow',
+];
+
+function hashString(value: string): number {
+  let h = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    h = (h * 31 + value.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
 export function previewSrc(id: string): string {
-  return `/previews/${PHOTO[id] ?? FALLBACK}.jpg`;
+  const mapped = PHOTO[id];
+  if (mapped) return `/previews/${mapped}.jpg`;
+  if (id.startsWith('fx-')) return `/previews/${EFFECT_PHOTOS[hashString(id) % EFFECT_PHOTOS.length]}.jpg`;
+  return `/previews/${FALLBACK}.jpg`;
 }
 
 /* ---- grade: CSS and ffmpeg receive the same numbers, only the spelling differs ---- */
@@ -84,19 +108,70 @@ export function filterGradeStyle(preset: FilterPreset): GradeStyle {
 export function motionKey(motion: Motion): string {
   switch (motion) {
     case 'zoom-in':
+    case 'zoom-in-ease':
+    case 'dolly-zoom-in':
       return 'zoom-in';
     case 'zoom-out':
+    case 'zoom-out-ease':
+    case 'dolly-zoom-out':
       return 'zoom-out';
+    case 'snap-zoom-in':
+    case 'punch-in':
+    case 'crash-zoom':
+    case 'zoom-bounce':
+      return 'punch';
+    case 'snap-zoom-out':
+    case 'punch-out':
+      return 'zoom-out';
+    case 'breathe':
+    case 'pulse':
+    case 'heartbeat':
+      return 'breathe';
     case 'pan-left':
+    case 'pan-left-ease':
+    case 'whip-left':
+    case 'drift-diag-tl':
+    case 'drift-diag-bl':
       return 'pan-left';
     case 'pan-right':
+    case 'pan-right-ease':
+    case 'whip-right':
+    case 'drift-diag-tr':
+    case 'drift-diag-br':
       return 'pan-right';
     case 'pan-up':
+    case 'pan-up-ease':
+    case 'whip-up':
       return 'pan-up';
     case 'pan-down':
+    case 'pan-down-ease':
+    case 'whip-down':
       return 'pan-down';
     case 'shake':
+    case 'handheld':
+    case 'handheld-heavy':
+    case 'camera-bump':
+    case 'bass-hit':
+    case 'impact-slam':
+    case 'earthquake':
+    case 'jitter':
+    case 'shiver':
+    case 'glitch-shake':
       return 'shake';
+    case 'dutch-left':
+    case 'roll-ccw':
+      return 'tilt-left';
+    case 'dutch-right':
+    case 'roll-cw':
+    case 'swirl-in':
+      return 'tilt-right';
+    case 'pendulum':
+    case 'sway':
+    case 'wobble':
+      return 'sway';
+    case 'orbit-left':
+    case 'orbit-right':
+      return 'orbit';
     default:
       return 'none';
   }
