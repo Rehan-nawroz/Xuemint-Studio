@@ -1460,6 +1460,24 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .creative__thumb:focus-visible [data-motion='sway'] .creative__preview-img { animation: fx-sway 1.6s ease-in-out infinite alternate; }
 .creative__card:hover [data-motion='orbit'] .creative__preview-img,
 .creative__thumb:focus-visible [data-motion='orbit'] .creative__preview-img { animation: fx-orbit 2.4s linear infinite; }
+@keyframes fx-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fx-iris { from { clip-path: circle(8% at 50% 50%); } to { clip-path: circle(75% at 50% 50%); } }
+@keyframes fx-flash { 0% { filter: brightness(2.6); } 45% { filter: brightness(1); } 100% { filter: brightness(1); } }
+@keyframes fx-fade { from { opacity: 0.15; } to { opacity: 1; } }
+.creative__card:hover [data-motion='wipe'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='wipe'] .creative__preview-img { animation: fx-wipe 1.1s ease-in-out infinite; }
+.creative__card:hover [data-motion='iris'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='iris'] .creative__preview-img { animation: fx-iris 1.2s ease-in-out infinite; }
+.creative__card:hover [data-motion='flash'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='flash'] .creative__preview-img { animation: fx-flash 0.9s ease-out infinite; }
+.creative__card:hover [data-motion='fade'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='fade'] .creative__preview-img { animation: fx-fade 1.2s ease-in-out infinite alternate; }
+.creative__preview-scanlines, .stage__vfx-scanlines { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.28) 2px 3px); }
+.creative__preview-vignette, .stage__vfx-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle, transparent 38%, rgba(0, 0, 0, 0.92) 100%); }
+.creative__preview-bar, .stage__vfx-bar { position: absolute; left: 0; right: 0; background: #000; pointer-events: none; }
+.creative__preview-bar--top, .stage__vfx-bar--top { top: 0; }
+.creative__preview-bar--bottom, .stage__vfx-bar--bottom { bottom: 0; }
+.creative__trans-pill { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 9px; font-weight: 600; pointer-events: none; }
 .creative__caption { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100%; padding: 5px; background: var(--surface); }
 .creative__caption--top { align-items: flex-start; }
 .creative__caption--center { align-items: center; }
