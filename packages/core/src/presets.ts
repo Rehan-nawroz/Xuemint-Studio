@@ -12,6 +12,14 @@ import {
   type EffectPreset,
 } from './motion-catalogue.js';
 import {
+  TRANSITION_CATEGORY_ORDER,
+  TRANSITION_PRESETS,
+  VFX_CATEGORY_ORDER,
+  VFX_PRESETS,
+  type TransitionPreset,
+  type VfxPreset,
+} from './vfx-catalogue.js';
+import {
   CAPTION_PRESETS,
   TEXT_PRESETS,
   type CaptionCategory,
@@ -21,7 +29,16 @@ import {
   type TextStyleFields,
 } from './text-catalogue.js';
 
-export { CAPTION_PRESETS, EFFECT_CATEGORY_ORDER, EFFECT_PRESETS, TEXT_PRESETS };
+export {
+  CAPTION_PRESETS,
+  EFFECT_CATEGORY_ORDER,
+  EFFECT_PRESETS,
+  TEXT_PRESETS,
+  TRANSITION_CATEGORY_ORDER,
+  TRANSITION_PRESETS,
+  VFX_CATEGORY_ORDER,
+  VFX_PRESETS,
+};
 export type {
   CaptionCategory,
   CaptionPreset,
@@ -30,6 +47,8 @@ export type {
   TextPreset,
   TextPresetCategory,
   TextStyleFields,
+  TransitionPreset,
+  VfxPreset,
 };
 
 /**
@@ -230,6 +249,8 @@ export const CATEGORY_ORDER: Record<string, string[]> = {
   text: ['titles', 'kinetic', 'cinematic', 'neon', 'retro', 'social', 'minimal', 'subtitles', 'lower', 'outro'],
   stickers: ['shapes', 'badges', 'symbols', 'faces'],
   effects: [...EFFECT_CATEGORY_ORDER],
+  vfx: [...VFX_CATEGORY_ORDER],
+  transitions: [...TRANSITION_CATEGORY_ORDER],
   filters: ['film', 'mood', 'mono', 'vivid'],
   captions: ['basic', 'boxed', 'bold', 'social'],
   templates: ['social', 'promo', 'music'],
@@ -243,6 +264,12 @@ export function findSticker(id: string): StickerPreset | undefined {
 }
 export function findEffect(id: string): EffectPreset | undefined {
   return EFFECT_PRESETS.find((preset) => preset.id === id);
+}
+export function findVfx(id: string): VfxPreset | undefined {
+  return VFX_PRESETS.find((preset) => preset.id === id);
+}
+export function findTransition(id: string): TransitionPreset | undefined {
+  return TRANSITION_PRESETS.find((preset) => preset.id === id);
 }
 export function findFilter(id: string): FilterPreset | undefined {
   return FILTER_PRESETS.find((preset) => preset.id === id);
@@ -413,6 +440,23 @@ export function effectOps(project: Project, preset: EffectPreset, clipId?: strin
   }));
 }
 
+/** A visual-effect preset: sets the clip's ordered VFX stack (picture clips only). */
+export function vfxOps(project: Project, preset: VfxPreset, clipId?: string): PresetOp[] {
+  return targets(project, clipId).map((target) => ({
+    op: 'clip.update',
+    args: { clipId: target.clipId, effects: preset.effects.map((item) => ({ ...item })) },
+  }));
+}
+
+/** A transition preset: attaches the arrival transition to a clip that sits on a cut. */
+export function transitionOps(project: Project, preset: TransitionPreset, clipId?: string): PresetOp[] {
+  const candidates = clipId !== undefined ? targets(project, clipId) : pictureClips(project);
+  return candidates.map((target) => ({
+    op: 'clip.update',
+    args: { clipId: target.clipId, transition: { kind: preset.kind, duration: preset.duration } },
+  }));
+}
+
 /** The adjustment sliders: one update per touched clip, only the fields the caller sends. */
 export function adjustmentOps(
   project: Project,
@@ -508,10 +552,12 @@ export function templateOps(project: Project, preset: TemplatePreset, playhead: 
 }
 
 /** Every preset id the tools accept, grouped by what the id dresses. */
-export function presetKind(id: string): 'text' | 'sticker' | 'effect' | 'filter' | 'caption' | 'template' | null {
+export function presetKind(id: string): 'text' | 'sticker' | 'effect' | 'vfx' | 'transition' | 'filter' | 'caption' | 'template' | null {
   if (findText(id) !== undefined) return 'text';
   if (findSticker(id) !== undefined) return 'sticker';
   if (findEffect(id) !== undefined) return 'effect';
+  if (findVfx(id) !== undefined) return 'vfx';
+  if (findTransition(id) !== undefined) return 'transition';
   if (findFilter(id) !== undefined) return 'filter';
   if (findCaption(id) !== undefined) return 'caption';
   if (findTemplate(id) !== undefined) return 'template';
@@ -539,6 +585,8 @@ export function presetOps(project: Project, request: PresetRequest): PresetOp[] 
     return textPresetOps(project, preset, request.at ?? 0, request.value ?? preset.value ?? preset.name);
   }
   if (kind === 'effect') return effectOps(project, findEffect(request.preset)!, request.clipId);
+  if (kind === 'vfx') return vfxOps(project, findVfx(request.preset)!, request.clipId);
+  if (kind === 'transition') return transitionOps(project, findTransition(request.preset)!, request.clipId);
   if (kind === 'filter') return filterOps(project, findFilter(request.preset)!, request.clipId);
   if (kind === 'caption') return captionStyleOps(project, findCaption(request.preset)!);
   if (kind === 'template') return templateOps(project, findTemplate(request.preset)!, request.at ?? 0);
