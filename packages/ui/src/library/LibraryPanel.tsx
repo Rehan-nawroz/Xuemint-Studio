@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
-import type { Asset } from '@xuemint/schema';
+import { curveLayout, textChunks, type Asset } from '@xuemint/schema';
 import type { EditorState, Op, Selection } from '../store/editor.js';
 import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
@@ -56,6 +56,8 @@ type CatalogItem = {
   id: string;
   name: string;
   category: string;
+  /** Extra lowercase words matched by the search box (tags, sample words, …). */
+  search?: string;
   thumb: React.ReactNode;
   apply: () => void | Promise<void>;
 };
@@ -81,25 +83,89 @@ function outlineShadow(style: TextStyleFields, scale: number): string {
   return parts.join(', ');
 }
 
+function animationBadge(animation: string | undefined): React.ReactNode {
+  if (animation === undefined || animation === 'none') return null;
+  return (
+    <span className="creative__badge" data-animation={animation} aria-hidden="true">
+      ✦
+    </span>
+  );
+}
+
 function textThumb(preset: TextPreset): React.ReactNode {
   const style = preset.style;
+  const label = preset.value ?? 'Aa';
+  const gradient = style.fill === 'gradient';
+  const curved = (style.curve ?? 0) !== 0;
+  const colourStyle: React.CSSProperties = gradient
+    ? {
+        color: 'transparent',
+        backgroundImage: `linear-gradient(${style.fillAngle ?? 180}deg, ${style.color}, ${style.fillColor2 ?? '#000000'})`,
+        WebkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+        WebkitTextFillColor: 'transparent',
+      }
+    : { color: style.color };
+  const glyphStyle: React.CSSProperties = {
+    fontFamily: style.fontFamily,
+    fontWeight: style.bold ? 800 : 400,
+    fontStyle: style.italic ? 'italic' : 'normal',
+    letterSpacing: curved ? undefined : `${(style.letterSpacing ?? 0) / 16}em`,
+    textTransform: style.uppercase ? 'uppercase' : 'none',
+    textShadow: outlineShadow(style, 0.32),
+    backgroundColor: style.box ? `rgba(20, 22, 24, ${style.boxOpacity ?? 1})` : undefined,
+    padding: style.box ? '4px 12px' : undefined,
+    borderRadius: style.box ? 'var(--radius)' : undefined,
+    ...colourStyle,
+  };
+  if (curved) {
+    const layout = curveLayout(label, style.curve ?? 0, 12, (style.letterSpacing ?? 0) * 0.4);
+    const scale = Math.min(1, 64 / Math.max(1, layout.width));
+    return (
+      <span className="creative__textthumb">
+        <span
+          className="creative__glyph creative__glyph--curve"
+          style={{ ...glyphStyle, width: layout.width * scale, height: layout.height * scale }}
+        >
+          {layout.chars.map((glyph, index) =>
+            glyph.char === ' ' ? null : (
+              <span
+                key={`${glyph.line}-${glyph.index}-${index}`}
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  transform: `translate(-50%, -50%) translate(${glyph.x * scale}px, ${glyph.y * scale}px) rotate(${glyph.rotation}deg)`,
+                }}
+              >
+                {style.uppercase ? glyph.char.toUpperCase() : glyph.char}
+              </span>
+            ),
+          )}
+        </span>
+        {animationBadge(style.animation)}
+      </span>
+    );
+  }
+  const pieces =
+    preset.runs !== undefined && preset.runs.length > 0 && preset.value !== undefined && !gradient
+      ? textChunks(preset.value, preset.runs)
+      : null;
   return (
-    <span
-      className="creative__glyph"
-      style={{
-        fontFamily: style.fontFamily,
-        color: style.color,
-        fontWeight: style.bold ? 800 : 400,
-        fontStyle: style.italic ? 'italic' : 'normal',
-        letterSpacing: `${(style.letterSpacing ?? 0) / 16}em`,
-        textTransform: style.uppercase ? 'uppercase' : 'none',
-        textShadow: outlineShadow(style, 0.32),
-        background: style.box ? `rgba(20, 22, 24, ${style.boxOpacity ?? 1})` : undefined,
-        padding: style.box ? '4px 12px' : undefined,
-        borderRadius: style.box ? 'var(--radius)' : undefined,
-      }}
-    >
-      Aa
+    <span className="creative__textthumb">
+      <span
+        className={`creative__glyph${preset.value !== undefined ? ' creative__glyph--sample' : ''}`}
+        style={glyphStyle}
+      >
+        {pieces === null
+          ? label
+          : pieces.map((chunk, index) => (
+              <span key={`${chunk.start}-${chunk.end}-${index}`} style={{ color: chunk.run?.color }}>
+                {chunk.text}
+              </span>
+            ))}
+      </span>
+      {animationBadge(style.animation)}
     </span>
   );
 }
@@ -158,21 +224,36 @@ function gradeThumb(preset: FilterPreset): React.ReactNode {
 }
 
 function captionThumb(preset: CaptionPreset): React.ReactNode {
+  const style = preset.style;
+  const gradient = style.fill === 'gradient';
   return (
     <span className={`creative__caption creative__caption--${preset.position}`}>
-      <span
-        className="creative__glyph creative__glyph--small"
-        style={{
-          fontFamily: preset.style.fontFamily,
-          color: preset.style.color,
-          fontWeight: preset.style.bold ? 800 : 400,
-          textShadow: outlineShadow(preset.style, 0.28),
-          background: preset.style.box ? `rgba(20, 22, 24, ${preset.style.boxOpacity ?? 1})` : undefined,
-          padding: preset.style.box ? '2px 8px' : undefined,
-          borderRadius: preset.style.box ? 'calc(var(--radius) / 2)' : undefined,
-        }}
-      >
-        Caption
+      <span className="creative__textthumb">
+        <span
+          className="creative__glyph creative__glyph--small"
+          style={{
+            fontFamily: style.fontFamily,
+            fontWeight: style.bold ? 800 : 400,
+            fontStyle: style.italic ? 'italic' : 'normal',
+            textTransform: style.uppercase ? 'uppercase' : 'none',
+            textShadow: outlineShadow(style, 0.28),
+            backgroundColor: style.box ? `rgba(20, 22, 24, ${style.boxOpacity ?? 1})` : undefined,
+            padding: style.box ? '2px 8px' : undefined,
+            borderRadius: style.box ? 'calc(var(--radius) / 2)' : undefined,
+            ...(gradient
+              ? {
+                  color: 'transparent',
+                  backgroundImage: `linear-gradient(${style.fillAngle ?? 180}deg, ${style.color}, ${style.fillColor2 ?? '#000000'})`,
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                }
+              : { color: style.color }),
+          }}
+        >
+          Caption
+        </span>
+        {animationBadge(style.animation)}
       </span>
     </span>
   );
@@ -267,6 +348,7 @@ export function LibraryPanel({
         id: preset.id,
         name: preset.name,
         category: preset.category,
+        search: [preset.name, preset.category, preset.value ?? '', ...(preset.tags ?? [])].join(' ').toLowerCase(),
         thumb: textThumb(preset),
         apply: () => run(textPresetOps(project, preset, playhead)),
       }));
@@ -322,7 +404,10 @@ export function LibraryPanel({
   }, [section, project, selection, playhead, pending]);
 
   const visible = items.filter((item) => {
-    if (query.trim() !== '' && !item.name.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    const needle = query.trim().toLowerCase();
+    if (needle !== '' && !item.name.toLowerCase().includes(needle) && !(item.search?.includes(needle) ?? false)) {
+      return false;
+    }
     if (category === 'all') return true;
     if (category === 'favorites') return favorites.includes(item.id);
     return item.category === category;
