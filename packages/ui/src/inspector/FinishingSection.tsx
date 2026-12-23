@@ -3,12 +3,14 @@ import {
   GRADE_NONE,
   HSL_BANDS,
   LOOK_IDS,
+  MOTIONS,
   curveProblem,
   type Clip,
   type CurvePoint,
   type GradePatch,
   type HslBand,
   type Look,
+  type Motion,
   type Project,
   type Selective,
   type SelectiveRegion,
@@ -18,6 +20,61 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { Field } from './Field.js';
+
+const MOTION_KEYS: Record<Motion, MessageKey> = {
+  none: 'inspector.motionStill',
+  'zoom-in': 'inspector.motionZoomIn',
+  'zoom-out': 'inspector.motionZoomOut',
+  'zoom-in-ease': 'inspector.motionZoomInEase',
+  'zoom-out-ease': 'inspector.motionZoomOutEase',
+  'snap-zoom-in': 'inspector.motionSnapZoomIn',
+  'snap-zoom-out': 'inspector.motionSnapZoomOut',
+  'punch-in': 'inspector.motionPunchIn',
+  'punch-out': 'inspector.motionPunchOut',
+  'crash-zoom': 'inspector.motionCrashZoom',
+  'dolly-zoom-in': 'inspector.motionDollyZoomIn',
+  'dolly-zoom-out': 'inspector.motionDollyZoomOut',
+  breathe: 'inspector.motionBreathe',
+  pulse: 'inspector.motionPulse',
+  heartbeat: 'inspector.motionHeartbeat',
+  'zoom-bounce': 'inspector.motionZoomBounce',
+  'pan-left': 'inspector.motionPanLeft',
+  'pan-right': 'inspector.motionPanRight',
+  'pan-up': 'inspector.motionPanUp',
+  'pan-down': 'inspector.motionPanDown',
+  'pan-left-ease': 'inspector.motionPanLeftEase',
+  'pan-right-ease': 'inspector.motionPanRightEase',
+  'pan-up-ease': 'inspector.motionPanUpEase',
+  'pan-down-ease': 'inspector.motionPanDownEase',
+  'drift-diag-tl': 'inspector.motionDriftDiagTl',
+  'drift-diag-tr': 'inspector.motionDriftDiagTr',
+  'drift-diag-bl': 'inspector.motionDriftDiagBl',
+  'drift-diag-br': 'inspector.motionDriftDiagBr',
+  'whip-left': 'inspector.motionWhipLeft',
+  'whip-right': 'inspector.motionWhipRight',
+  'whip-up': 'inspector.motionWhipUp',
+  'whip-down': 'inspector.motionWhipDown',
+  shake: 'inspector.motionShake',
+  handheld: 'inspector.motionHandheld',
+  'handheld-heavy': 'inspector.motionHandheldHeavy',
+  'camera-bump': 'inspector.motionCameraBump',
+  'bass-hit': 'inspector.motionBassHit',
+  'impact-slam': 'inspector.motionImpactSlam',
+  earthquake: 'inspector.motionEarthquake',
+  jitter: 'inspector.motionJitter',
+  shiver: 'inspector.motionShiver',
+  'glitch-shake': 'inspector.motionGlitchShake',
+  'dutch-left': 'inspector.motionDutchLeft',
+  'dutch-right': 'inspector.motionDutchRight',
+  'roll-cw': 'inspector.motionRollCw',
+  'roll-ccw': 'inspector.motionRollCcw',
+  pendulum: 'inspector.motionPendulum',
+  sway: 'inspector.motionSway',
+  wobble: 'inspector.motionWobble',
+  'orbit-left': 'inspector.motionOrbitLeft',
+  'orbit-right': 'inspector.motionOrbitRight',
+  'swirl-in': 'inspector.motionSwirlIn',
+};
 
 const LOOK_KEYS: Record<Look, MessageKey> = {
   none: 'common.none',
@@ -790,14 +847,11 @@ export function FinishingSection({
             disabled={locked}
             onChange={(event) => update({ motion: event.target.value })}
           >
-            <option value="none">{t('inspector.motionStill')}</option>
-            <option value="zoom-in">{t('inspector.motionZoomIn')}</option>
-            <option value="zoom-out">{t('inspector.motionZoomOut')}</option>
-            <option value="pan-left">{t('inspector.motionPanLeft')}</option>
-            <option value="pan-right">{t('inspector.motionPanRight')}</option>
-            <option value="pan-up">{t('inspector.motionPanUp')}</option>
-            <option value="pan-down">{t('inspector.motionPanDown')}</option>
-            <option value="shake">{t('inspector.motionShake')}</option>
+            {MOTIONS.map((motion) => (
+              <option key={motion} value={motion}>
+                {t(MOTION_KEYS[motion])}
+              </option>
+            ))}
           </select>
         </label>
         <Field
