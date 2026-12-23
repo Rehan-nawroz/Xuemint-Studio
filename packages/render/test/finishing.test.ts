@@ -86,7 +86,7 @@ it('flips before the crop and the fit', () => {
 it('holds the outgoing last frame through a dissolve and fades both sides of the cut', () => {
   const filters = graph(pair({ kind: 'dissolve', duration: 1 }));
   expect(filters).toContain('tpad=stop_mode=clone:stop_duration=1');
-  expect(filters).toContain('fade=t=in:st=2:d=1:alpha=1');
+  expect(filters).toContain('xfade=transition=dissolve:duration=1:offset=0');
   expect(filters).toContain('afade=t=out:st=1:d=1');
   expect(filters).toContain('afade=t=in:st=0:d=1');
 });
@@ -113,7 +113,7 @@ it('slides the incoming clip over the held outgoing frame', () => {
 it('clamps a transition that no longer fits either clip', () => {
   const filters = graph(pair({ kind: 'dissolve', duration: 4 }));
   expect(filters).toContain('tpad=stop_mode=clone:stop_duration=2');
-  expect(filters).toContain('fade=t=in:st=2:d=2:alpha=1');
+  expect(filters).toContain('xfade=transition=dissolve:duration=2:offset=0');
 });
 
 it('inverts with a per-channel lut and leaves a neutral clip alone', () => {
