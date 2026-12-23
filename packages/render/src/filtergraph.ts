@@ -1,18 +1,22 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import {
+  blendIdentityColor,
   buildGradeLut,
   duckRatio,
+  GLITCH_CUT_STEPS,
   gradeCubeFor,
   hasGradeColour,
   isNeutralAdvancedGrade,
   isNeutralBars,
+  isNeutralEffects,
   isNeutralEq,
   isNeutralGrade,
   isNeutralSelective,
   LUMA_B,
   LUMA_G,
   LUMA_R,
+  MIN_TRANSITION_DURATION,
   motionExpressions,
   motionMaxAngle,
   resolveGrade,
@@ -20,6 +24,8 @@ import {
   speedSourceSpan,
   toCube,
   touchingBefore,
+  transitionHoldsPrevious,
+  xfadeNameFor,
   XuemintError,
   type Asset,
   type AudioEq,
@@ -29,16 +35,7 @@ import {
   type Project,
   type TransitionKind,
 } from '@xuemint/schema';
-
-/** Schema blend names mapped to ffmpeg's blend filter modes. */
-const BLEND_MODE: Record<Exclude<Clip['blend'], 'normal'>, string> = {
-  screen: 'screen',
-  add: 'addition',
-  lighten: 'lighten',
-  multiply: 'multiply',
-  darken: 'darken',
-  difference: 'difference',
-};
+import { BLEND_MODE, emitVfxStack } from './vfx.js';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -132,14 +129,14 @@ function cutMap(project: Project): Map<string, Cut> {
 function incomingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition | null {
   if (!clip.transition || !cut?.previous) return null;
   const duration = Math.min(clip.transition.duration, clip.duration, cut.previous.duration);
-  return duration >= 0.1 ? { kind: clip.transition.kind, duration } : null;
+  return duration >= MIN_TRANSITION_DURATION ? { kind: clip.transition.kind, duration } : null;
 }
 
 function outgoingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition | null {
   const next = cut?.next;
   if (!next?.transition) return null;
   const duration = Math.min(next.transition.duration, clip.duration, next.duration);
-  return duration >= 0.1 ? { kind: next.transition.kind, duration } : null;
+  return duration >= MIN_TRANSITION_DURATION ? { kind: next.transition.kind, duration } : null;
 }
 
 type Keys = readonly Keyframe[];
@@ -535,18 +532,36 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
+    const hasVfx = !isNeutralEffects(clip.effects);
     const glow = clip.grade.effects.glow;
-    if (glow <= 0) {
+    if (glow <= 0 && !hasVfx) {
       segments.push(`${source}${clean([...prefix, colour, ...effects, ...suffix]).join(',')}${outLabel}`);
       return;
     }
-    const mid = `[p${tag}]`;
-    const head = clean([...prefix, colour]);
-    segments.push(`${source}${[...head, 'null'].join(',')}${mid}`);
-    segments.push(`${mid}format=gbrp,split[p${tag}a][p${tag}b]`);
-    segments.push(`[p${tag}b]gblur=sigma=${num(Math.max(0.1, clip.grade.effects.glowRadius / 2))}[p${tag}l]`);
-    segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}m]`);
-    segments.push(`[p${tag}m]${clean(['format=rgba', ...effects, ...suffix]).join(',')}${outLabel}`);
+    let stage = source;
+    if (glow > 0) {
+      const mid = `[p${tag}]`;
+      const head = clean([...prefix, colour]);
+      segments.push(`${source}${[...head, 'null'].join(',')}${mid}`);
+      segments.push(`${mid}format=gbrp,split[p${tag}a][p${tag}b]`);
+      segments.push(`[p${tag}b]gblur=sigma=${num(Math.max(0.1, clip.grade.effects.glowRadius / 2))}[p${tag}l]`);
+      segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}m]`);
+      const postGlow = clean(['format=rgba', ...effects]);
+      if (hasVfx) {
+        stage = `[p${tag}g]`;
+        segments.push(`[p${tag}m]${postGlow.join(',')}${stage}`);
+      } else {
+        segments.push(`[p${tag}m]${clean([...postGlow, ...suffix]).join(',')}${outLabel}`);
+        return;
+      }
+    } else {
+      const preVfx = clean([...prefix, colour, ...effects, 'format=rgba']);
+      stage = `[p${tag}v]`;
+      segments.push(`${source}${preVfx.join(',')}${stage}`);
+    }
+    const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start, segments);
+    const tail = clean(suffix);
+    segments.push(`${vfxOut}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
   }
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
@@ -557,8 +572,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
-    /* A dissolve or slide holds the outgoing last frame under the incoming one. */
-    const freeze = outgoing !== null && outgoing.kind !== 'fade' && outgoing.kind !== 'flash' ? outgoing.duration : 0;
+    /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
+    const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     const input = ensureInput(clip.assetId!);
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
     const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
@@ -595,7 +610,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
        multiply/darken), so blending it across the film leaves every other frame untouched.
        Speed, grade and crop apply; positioning, fades and transitions do not. */
     if (clip.blend !== 'normal') {
-      const identity = clip.blend === 'multiply' || clip.blend === 'darken' ? 'white' : 'black';
+      const identity = blendIdentityColor(clip.blend);
       const fullW = Math.max(2, Math.trunc(width / 2) * 2);
       const fullH = Math.max(2, Math.trunc(height / 2) * 2);
       /* A blend layer covers the whole canvas like a light leak or fire footage, so it is scaled to
@@ -707,18 +722,52 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       scaleFilter,
       gradeChain(clip),
     ];
+    /* Dip to white / black: the stage paints the incoming clip with a tint that ramps to full at
+       the midpoint and back (2p then 2(1-p)). ffmpeg's xfade fadewhite/fadeblack dips from the
+       previous clip asymmetrically, so these two are drawn as a tint copy of the incoming clip
+       whose alpha ramps 0 -> 1 -> 0 and is overlaid on the clip, matching the stage frame for
+       frame. */
+    const dipWhite = incoming !== null && incoming.kind === 'fade-white';
+    const dipBlack = incoming !== null && incoming.kind === 'fade-black';
+    const xfName = incoming !== null && !dipWhite && !dipBlack ? xfadeNameFor(incoming.kind) : null;
+    /* A flash paints the incoming clip white (or black) at its first frame and fades the picture in
+       over the transition. ffmpeg's fade with `alpha=1` only ramps alpha (and pure black also ramps
+       alpha on RGBA), so the white flash is an RGB fade on RGBA and the black flash fades on rgb24
+       before alpha is applied again. The legacy `fade` stays an alpha fade to the background. */
+    const plainFadeIn =
+      incoming !== null && xfName === null && incoming.kind === 'fade'
+        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1`
+        : null;
+    const blackFlash =
+      incoming !== null && xfName === null && incoming.kind === 'flash-black'
+        ? `format=rgb24,fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:color=black,format=rgba`
+        : null;
+    const whiteFlash =
+      incoming !== null && xfName === null && (incoming.kind === 'flash' || incoming.kind === 'strobe')
+        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:color=white`
+        : null;
+    const strobeFilter =
+      incoming !== null && incoming.kind === 'strobe'
+        ? `format=yuv420p,hue=b='if(between(t,${num(clip.start)},${num(clip.start + incoming.duration)}),4.5*(0.5+0.5*cos((t-${num(clip.start)})/${num(incoming.duration)}*PI*5))*(1-(t-${num(clip.start)})/${num(incoming.duration)}),0)',format=rgba`
+        : null;
+    const glitchFilter =
+      incoming !== null && incoming.kind === 'glitch-cut'
+        ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start)},${num(clip.start + incoming.duration)})',format=rgba`
+        : null;
     const chainSuffix = [
       selectiveChain(clip),
       invertChain(clip),
       barsChain(clip),
+      blackFlash,
       opacityFilter,
       clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
       clip.fadeOut > 0
         ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
         : null,
-      incoming !== null && incoming.kind !== 'slide'
-        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1${incoming.kind === 'flash' ? ':color=white' : ''}`
-        : null,
+      plainFadeIn,
+      whiteFlash,
+      strobeFilter,
+      glitchFilter,
     ];
     emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
@@ -730,14 +779,57 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       : `main_h*${num(clip.y)}-overlay_h/2`;
     if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
     if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
-    const slide =
-      incoming?.kind === 'slide'
-        ? `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`
-        : '';
-    xExpr += slide;
-    segments.push(
-      `${base}[ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
-    );
+    if (incoming?.kind === 'slide') {
+      xExpr += `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`;
+    } else if (incoming?.kind === 'glitch-cut') {
+      const steps = GLITCH_CUT_STEPS;
+      const d = incoming.duration;
+      let jExpr = '0';
+      for (let si = steps.length - 1; si >= 0; si -= 1) {
+        jExpr = `if(lt(t-${num(clip.start)},${num(((si + 1) / steps.length) * d)}),${num(steps[si]!)},${jExpr})`;
+      }
+      xExpr += `+if(lt(t-${num(clip.start)},${num(d)}),main_w*(${jExpr}),0)`;
+    }
+    if (incoming !== null && xfName !== null) {
+      const d = incoming.duration;
+      const cutEnd = Math.min(clip.start + d, end);
+      const xW = Math.max(2, Math.trunc(width / 2) * 2);
+      const xH = Math.max(2, Math.trunc(height / 2) * 2);
+      segments.push(`${base}split[xbga${index}][xbgb${index}]`);
+      segments.push(
+        `[xbgb${index}]trim=start=${num(clip.start)}:duration=${num(d)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xprev${index}]`,
+      );
+      segments.push(`[ov${index}]split[xova${index}][xovb${index}]`);
+      segments.push(
+        `[xova${index}]trim=start=${num(clip.start)}:duration=${num(d)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xnext${index}]`,
+      );
+      segments.push(
+        `[xprev${index}][xnext${index}]xfade=transition=${xfName}:duration=${num(d)}:offset=0,setpts=PTS-STARTPTS+${num(clip.start)}/TB,format=rgba[xwin${index}]`,
+      );
+      segments.push(
+        `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(clip.start)})*lt(t,${num(cutEnd)})':eof_action=pass[xmid${index}]`,
+      );
+      segments.push(
+        `[xmid${index}][xovb${index}]overlay=x='${xExpr}':y='${yExpr}':enable='gte(t,${num(cutEnd)})*lte(t,${num(end)})':eof_action=pass[b${index}]`,
+      );
+    } else {
+      let ovRef = `[ov${index}]`;
+      if ((dipWhite || dipBlack) && incoming !== null) {
+        const d = incoming.duration;
+        const hi = dipWhite ? 255 : 0;
+        segments.push(`[ov${index}]split[dipa${index}][dipb${index}]`);
+        segments.push(
+          `[dipb${index}]lutrgb=r=${hi}:g=${hi}:b=${hi},fade=t=in:st=${num(clip.start)}:d=${num(d / 2)}:alpha=1,fade=t=out:st=${num(clip.start + d / 2)}:d=${num(d / 2)}:alpha=1[dipw${index}]`,
+        );
+        segments.push(
+          `[dipa${index}][dipw${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start)},${num(clip.start + d)})':eof_action=pass[dip${index}]`,
+        );
+        ovRef = `[dip${index}]`;
+      }
+      segments.push(
+        `${base}${ovRef}overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
+      );
+    }
     base = `[b${index}]`;
   });
   }
