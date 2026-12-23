@@ -126,6 +126,39 @@ describe('Stage', () => {
     expect(video.closest('.stage__visual')).toHaveStyle({ clipPath: 'inset(20% 30% 40% 10%)' });
     expect(video).toHaveStyle({ filter: 'brightness(1.2)', transform: 'scale(-1, 1)' });
   });
+
+  it('previews VFX stacks with their filter, tint, letterbox and mirror transform', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              id: 'clp_vfx',
+              effects: [
+                { id: 'mirror-h', strength: 1 },
+                { id: 'cinema-scope', strength: 1 },
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    render(<Stage store={storeWith(project)} />);
+    const video = screen.getByTestId('stage-video');
+    expect(video.closest('.stage__visual')).toHaveStyle({ transform: 'scaleX(-1)' });
+    expect(screen.getByText((_, element) => element?.classList.contains('stage__vfx-bar--top') ?? false)).toHaveStyle({
+      height: '12%',
+    });
+    cleanup();
+    const plain = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ id: 'clp_vfx', effects: [{ id: 'duotone-cyber', strength: 1 }] })] })],
+    });
+    render(<Stage store={storeWith(plain)} />);
+    const tint = document.querySelector('.stage__vfx-tint') as HTMLElement;
+    expect(tint.style.background).toContain('linear-gradient');
+    expect(tint.style.opacity).toBe('0.58');
+    expect(tint.style.mixBlendMode).toBe('color');
+  });
   it('draws frame bars over the picture inside its layer and leaves neutral clips clean', () => {
     const project = makeProject({
       tracks: [makeTrack({ clips: [makeClip({ bars: { top: 0.12, right: 0, bottom: 0.12, left: 0, color: '#ffffff' } })] })],
