@@ -188,16 +188,35 @@ const PRESETS: Preset[] = [
   },
 ];
 
-const ANIMATIONS: { id: TextAnimation; name: string }[] = [
-  { id: 'none', name: 'None' },
-  { id: 'fade', name: 'Fade' },
-  { id: 'rise', name: 'Rise' },
-  { id: 'drop', name: 'Drop' },
-  { id: 'slide', name: 'Slide' },
-  { id: 'pop', name: 'Pop' },
-  { id: 'zoom', name: 'Zoom' },
-  { id: 'blur', name: 'Blur' },
-  { id: 'stamp', name: 'Stamp' },
+const ANIMATIONS: { id: TextAnimation; key: string }[] = [
+  { id: 'none', key: 'text.animNone' },
+  { id: 'fade', key: 'text.animFade' },
+  { id: 'rise', key: 'text.animRise' },
+  { id: 'drop', key: 'text.animDrop' },
+  { id: 'slide', key: 'text.animSlide' },
+  { id: 'pop', key: 'text.animPop' },
+  { id: 'zoom', key: 'text.animZoom' },
+  { id: 'blur', key: 'text.animBlur' },
+  { id: 'stamp', key: 'text.animStamp' },
+  { id: 'slide-left', key: 'text.animSlideLeft' },
+  { id: 'slide-right', key: 'text.animSlideRight' },
+  { id: 'slide-up', key: 'text.animSlideUp' },
+  { id: 'slide-down', key: 'text.animSlideDown' },
+  { id: 'flip', key: 'text.animFlip' },
+  { id: 'spin', key: 'text.animSpin' },
+  { id: 'swing', key: 'text.animSwing' },
+  { id: 'bounce', key: 'text.animBounce' },
+  { id: 'elastic', key: 'text.animElastic' },
+  { id: 'wave', key: 'text.animWave' },
+  { id: 'scatter', key: 'text.animScatter' },
+  { id: 'glitch', key: 'text.animGlitch' },
+  { id: 'flicker', key: 'text.animFlicker' },
+  { id: 'wipe', key: 'text.animWipe' },
+  { id: 'shutter', key: 'text.animShutter' },
+  { id: 'focus', key: 'text.animFocus' },
+  { id: 'typewriter', key: 'text.animTypewriter' },
+  { id: 'karaoke', key: 'text.animKaraoke' },
+  { id: 'sway', key: 'text.animSway' },
 ];
 
 function useTextDraft(store: StoreApi<EditorState>, clipId: string, remote: string) {
@@ -885,7 +904,7 @@ export function TextPanel({
                   onClick={() => commit({ animation: animation.id })}
                 >
                   <span className={`text-animation__glyph text-animation__glyph--${animation.id}`}>A</span>
-                  <span>{animation.name}</span>
+                  <span>{t(animation.key as Parameters<typeof t>[0])}</span>
                 </button>
               ))}
             </div>
@@ -935,6 +954,23 @@ export function TextPanel({
                   onCommit={(value) => commit({ revealInterval: Number(value) })}
                 />
               ) : null}
+            </div>
+            <div className="text-panel__grid">
+              <Field
+                label={t('text.highlightColor')}
+                type="color"
+                value={style.highlightColor}
+                onCommit={(value) => commit({ highlightColor: String(value) })}
+              />
+              <Field
+                label={t('text.curve')}
+                type="number"
+                value={style.curve}
+                min={-180}
+                max={180}
+                step={1}
+                onCommit={(value) => commit({ curve: Number(value) })}
+              />
             </div>
             <p className="text-panel__hint">{t('text.timingHint')}</p>
           </div>
