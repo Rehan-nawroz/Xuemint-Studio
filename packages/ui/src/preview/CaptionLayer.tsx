@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import {
-  REVEAL_FADE_SECONDS,
+  curveLayout,
+  gradientDirection,
+  mixHex,
   textChunks,
   textEntranceFadeSeconds,
-  textEntranceSeconds,
   textExitFadeSeconds,
   type Project,
 } from '@xuemint/schema';
+import { lineAnimationAt, lineEntranceSeconds, tokenAnimationAt, tokenAnimationFor } from './caption-animation.js';
 import { rotationFrom, scaleFrom, turnOrigin } from './caption-transform.js';
 import type { CaptionCue } from './model.js';
 
@@ -103,49 +105,43 @@ export function CaptionLayer({
       {cues.map((cue) => {
         const style = cue.style;
         const animation = style.animation;
-        const fadeIn = textEntranceFadeSeconds(animation, cue.fadeIn);
+        const fadeIn = textEntranceFadeSeconds(animation, cue.fadeIn, style.reveal);
         const fadeOut = textExitFadeSeconds(animation, cue.fadeOut);
-        const entrance = textEntranceSeconds(animation, cue.fadeIn);
         const local = Math.max(0, cue.elapsed);
         const tail = Math.max(0, cue.duration - cue.elapsed);
-        let fade = 1;
-        if (fadeIn > 0) fade *= Math.min(1, local / fadeIn);
-        if (fadeOut > 0) fade *= Math.min(1, tail / fadeOut);
-        const opacity = Math.min(1, Math.max(0, cue.opacity * fade));
+        let tailFade = 1;
+        if (fadeOut > 0) tailFade *= Math.min(1, tail / fadeOut);
+        const curved = (style.curve ?? 0) !== 0;
+        const highlightColour = style.highlightColor ?? '#FFD166';
+        const gradientEnd = style.fillColor2 ?? '#000000';
+        const gradientAngle = style.fillAngle ?? 180;
+        /* Curved text places every glyph itself, so the line-level entrance motion is skipped. */
+        const line = curved ? null : lineAnimationAt(animation, style, local, cue.fadeIn, cue.align);
+        const lineOpacity = line?.opacity ?? (fadeIn > 0 ? Math.min(1, local / fadeIn) : 1);
+        const opacity = Math.min(1, Math.max(0, cue.opacity * tailFade * lineOpacity));
         /* Inline runs and per-token reveal split the line into spans, matching the ASS chunks. */
         const gradient = style.fill === 'gradient';
-        const chunks = cue.runs.length > 0 || style.reveal !== 'none' ? textChunks(cue.text, cue.runs, style.reveal) : null;
-        const tokenOpacity = (token: number): number =>
-          style.reveal === 'none'
-            ? 1
-            : Math.min(1, Math.max(0, (local - token * style.revealInterval) / REVEAL_FADE_SECONDS));
+        const reveal = style.reveal !== 'none';
+        const tokenAnimation = tokenAnimationFor(animation, style.reveal);
+        const chunks = cue.runs.length > 0 || reveal ? textChunks(cue.text, cue.runs, style.reveal) : null;
+        const tokenStateAt = (token: number) =>
+          reveal ? tokenAnimationAt(tokenAnimation, token, local, style.revealInterval) : null;
 
-        const progress = entrance > 0 ? Math.min(1, local / entrance) : 1;
-        /* The browser's ease-out curve settles like the final film's timed tags. */
-        const eased = 1 - (1 - progress) * (1 - progress) * (1 - progress);
         const adjusting = adjust?.clipId === cue.clipId ? adjust : null;
         const settled = adjusting === null && settleTransform?.clipId === cue.clipId ? settleTransform : null;
         const scale = adjusting?.scale ?? settled?.scale ?? cue.scale;
         const rotation = adjusting?.rotation ?? settled?.rotation ?? cue.rotation;
         const textScale = fit * scale;
         const em = style.fontSize * textScale;
-        let shiftX = 0;
-        let shiftY = 0;
-        let pop = 1;
-        let turn = 0;
-        let blur = 0;
-        if (animation === 'rise') shiftY = (1 - eased) * em * 0.24;
-        else if (animation === 'drop') shiftY = -(1 - eased) * em * 0.24;
-        else if (animation === 'slide') shiftX = (1 - eased) * em * 0.28 * (cue.align === 'right' ? 1 : -1);
-        else if (animation === 'pop') {
-          if (progress < 0.7) pop = 0.4 + 0.65 * (progress / 0.7);
-          else pop = 1.05 - 0.05 * ((progress - 0.7) / 0.3);
-        } else if (animation === 'zoom') pop = 0.84 + 0.16 * eased;
-        else if (animation === 'stamp') {
-          if (progress < 0.7) pop = 0.6 + 0.45 * (progress / 0.7);
-          else pop = 1.05 - 0.05 * ((progress - 0.7) / 0.3);
-          turn = -3 * (1 - Math.min(1, progress / 0.7));
-        } else if (animation === 'blur') blur = 10 * (1 - eased);
+        const shiftX = (line?.shiftX ?? 0) * em;
+        const shiftY = (line?.shiftY ?? 0) * em;
+        const pop = line?.scale ?? 1;
+        const turn = line?.rotate ?? 0;
+        const flipAngle = line?.rotateY ?? 0;
+        const blur = line?.blur ?? 0;
+        const clip = line?.clip ?? null;
+        const clipProgress = line?.clipProgress ?? 1;
+        const lineColour = !gradient && line?.color != null ? line.color : style.color;
         const track = project.tracks.find((candidate) => candidate.id === cue.trackId);
         const draggable = onPosition !== undefined && track?.locked !== true;
         const editable = selectedClipId === cue.clipId && onTransform !== undefined && track?.locked !== true;
@@ -173,6 +169,116 @@ export function CaptionLayer({
             : style.position === 'center'
               ? '50%'
               : '100%';
+        const curveX =
+          x !== null
+            ? x * width
+            : cue.align === 'left'
+              ? style.margin * fit
+              : cue.align === 'right'
+                ? width - style.margin * fit
+                : width / 2;
+        const curveY =
+          y !== null
+            ? y * height
+            : style.position === 'top'
+              ? style.margin * fit
+              : style.position === 'center'
+                ? height / 2
+                : height - style.margin * fit;
+        const layout = curved ? curveLayout(cue.text, style.curve ?? 0, style.fontSize, style.letterSpacing) : null;
+        const gradientDir = gradient ? gradientDirection(gradientAngle) : null;
+        const gradientExtent =
+          layout !== null && gradientDir !== null
+            ? Math.max(1, Math.abs(gradientDir.x) * layout.width + Math.abs(gradientDir.y) * layout.height)
+            : 1;
+
+        /* Curved text: one positioned, rotated span per glyph, laid out by the shared curve helper. */
+        const lineEntrance = curved ? lineEntranceSeconds(animation, cue.fadeIn, style.reveal) : 0;
+        const lineSweep =
+          curved && animation === 'karaoke' && !reveal
+            ? lineEntrance > 0
+              ? Math.min(1, local / (0.35 * lineEntrance))
+              : 1
+            : null;
+        let curvedGlyphs: ReactNode = null;
+        if (curved && layout !== null) {
+          const lineStarts: number[] = [];
+          let cursor = 0;
+          for (const lineText of cue.text.split('\n')) {
+            lineStarts.push(cursor);
+            cursor += lineText.length + 1;
+          }
+          const lines = cue.text.split('\n');
+          curvedGlyphs = layout.chars.map((glyph, index) => {
+            const lineText = lines[glyph.line] ?? '';
+            const character = lineText[glyph.index] ?? '';
+            if (character === ' ') return null;
+            const globalIndex = (lineStarts[glyph.line] ?? 0) + glyph.index;
+            const chunk =
+              chunks?.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex) ?? null;
+            const run =
+              chunk?.run ??
+              cue.runs.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex) ??
+              null;
+            let fill = style.color;
+            if (gradient && gradientDir !== null) {
+              const along = glyph.x * gradientDir.x + glyph.y * gradientDir.y;
+              fill = mixHex(style.color, gradientEnd, Math.min(1, Math.max(0, 0.5 + along / gradientExtent)));
+            }
+            let colour = run?.color ?? fill;
+            const tokenState = tokenStateAt(chunk?.token ?? 0);
+            if (tokenState !== null) {
+              if (tokenAnimation === 'karaoke') colour = mixHex(colour, highlightColour, tokenState.karaoke);
+            } else if (lineSweep !== null) {
+              colour = mixHex(highlightColour, colour, lineSweep);
+            }
+            const transforms = [
+              `translate(-50%, -50%)`,
+              `translate(${glyph.x * textScale}px, ${glyph.y * textScale}px)`,
+            ];
+            if (rotation + glyph.rotation + (tokenState?.rotation ?? 0) !== 0) {
+              transforms.push(`rotate(${rotation + glyph.rotation + (tokenState?.rotation ?? 0)}deg)`);
+            }
+            if (tokenState !== null && tokenState.scale !== 1) transforms.push(`scale(${tokenState.scale})`);
+            return (
+              <span
+                key={`${glyph.line}-${glyph.index}-${index}`}
+                data-curve-char={index}
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  display: 'inline-block',
+                  whiteSpace: 'pre',
+                  fontFamily: run?.fontFamily ?? style.fontFamily,
+                  fontSize: (run?.fontSize ?? style.fontSize) * textScale,
+                  fontWeight: (run?.bold ?? style.bold) ? 800 : 400,
+                  fontStyle: (run?.italic ?? style.italic) ? 'italic' : 'normal',
+                  textDecoration: (run?.underline ?? style.underline) ? 'underline' : 'none',
+                  textDecorationThickness: '0.055em',
+                  color: colour,
+                  WebkitTextFillColor: colour,
+                  opacity: tokenState !== null && tokenState.opacity < 1 ? tokenState.opacity : undefined,
+                  transform: transforms.join(' '),
+                }}
+              >
+                {style.uppercase ? character.toUpperCase() : character}
+              </span>
+            );
+          });
+        }
+
+        const lineTransforms: string[] = [];
+        if (flipAngle > 0.01) lineTransforms.push(`perspective(900px) rotateY(${flipAngle}deg)`);
+        if (rotation + turn !== 0) lineTransforms.push(`rotate(${rotation + turn}deg)`);
+        if (pop !== 1) lineTransforms.push(`scale(${pop})`);
+        const lineTransform = lineTransforms.length > 0 ? lineTransforms.join(' ') : undefined;
+        const clipPath =
+          clip === 'wipe'
+            ? `inset(0 ${(1 - clipProgress) * 100}% 0 0)`
+            : clip === 'shutter'
+              ? `inset(0 0 ${(1 - clipProgress) * 100}% 0)`
+              : undefined;
 
         function down(event: PointerEvent<HTMLSpanElement>): void {
           if (event.button !== 0) return;
@@ -339,23 +445,30 @@ export function CaptionLayer({
         return (
           <div
             key={cue.clipId}
-            className={`stage-captions__cue${free ? ' stage-captions__cue--free' : ''}`}
+            className={`stage-captions__cue${free ? ' stage-captions__cue--free' : ''}${curved ? ' stage-captions__cue--curve' : ''}`}
             style={
-              free
+              curved
                 ? {
-                    left: `${(x ?? 0.5) * 100}%`,
-                    top: `${(y ?? (style.position === 'top' ? 0.08 : style.position === 'center' ? 0.5 : 0.92)) * 100}%`,
-                    justifyContent: cue.align === 'left' ? 'flex-start' : cue.align === 'right' ? 'flex-end' : 'center',
-                    transform,
+                    left: `${curveX}px`,
+                    top: `${curveY}px`,
+                    width: 0,
+                    height: 0,
                   }
-                : {
-                    alignItems:
-                      style.position === 'top' ? 'flex-start' : style.position === 'center' ? 'center' : 'flex-end',
-                    justifyContent:
-                      cue.align === 'left' ? 'flex-start' : cue.align === 'right' ? 'flex-end' : 'center',
-                    padding: style.margin * fit,
-                    transform,
-                  }
+                : free
+                  ? {
+                      left: `${(x ?? 0.5) * 100}%`,
+                      top: `${(y ?? (style.position === 'top' ? 0.08 : style.position === 'center' ? 0.5 : 0.92)) * 100}%`,
+                      justifyContent: cue.align === 'left' ? 'flex-start' : cue.align === 'right' ? 'flex-end' : 'center',
+                      transform,
+                    }
+                  : {
+                      alignItems:
+                        style.position === 'top' ? 'flex-start' : style.position === 'center' ? 'center' : 'flex-end',
+                      justifyContent:
+                        cue.align === 'left' ? 'flex-start' : cue.align === 'right' ? 'flex-end' : 'center',
+                      padding: style.margin * fit,
+                      transform,
+                    }
             }
           >
             <span
@@ -381,6 +494,16 @@ export function CaptionLayer({
                 onSelect(cue.trackId, cue.clipId);
               }}
               style={{
+                ...(curved && layout !== null
+                  ? {
+                      position: 'absolute' as const,
+                      left: 0,
+                      top: 0,
+                      width: layout.width * textScale,
+                      height: layout.height * textScale,
+                      maxWidth: 'none',
+                    }
+                  : {}),
                 fontFamily: style.fontFamily,
                 fontSize: style.fontSize * textScale,
                 fontWeight: style.bold ? 800 : 400,
@@ -390,11 +513,14 @@ export function CaptionLayer({
                 textUnderlineOffset: '0.12em',
                 letterSpacing: style.letterSpacing * textScale,
                 lineHeight: 1.12,
-                color: gradient ? 'transparent' : style.color,
-                backgroundImage: gradient ? `linear-gradient(${style.fillAngle}deg, ${style.color}, ${style.fillColor2})` : undefined,
-                WebkitBackgroundClip: gradient ? 'text' : undefined,
-                backgroundClip: gradient ? 'text' : undefined,
-                WebkitTextFillColor: gradient ? 'transparent' : undefined,
+                color: gradient && !curved ? 'transparent' : curved ? style.color : lineColour,
+                backgroundImage:
+                  gradient && !curved
+                    ? `linear-gradient(${gradientAngle}deg, ${style.color}, ${gradientEnd})`
+                    : undefined,
+                WebkitBackgroundClip: gradient && !curved ? 'text' : undefined,
+                backgroundClip: gradient && !curved ? 'text' : undefined,
+                WebkitTextFillColor: gradient && !curved ? 'transparent' : undefined,
                 textAlign: cue.align,
                 textTransform: style.uppercase ? 'uppercase' : 'none',
                 whiteSpace: 'pre-wrap',
@@ -410,37 +536,50 @@ export function CaptionLayer({
                   !style.box && style.outlineWidth > 0
                     ? `${style.outlineWidth * textScale}px ${style.outlineColor}`
                     : undefined,
-                transform: rotation !== 0 || turn !== 0 || pop !== 1 ? `rotate(${rotation + turn}deg) scale(${pop})` : undefined,
-                transformOrigin: `${rotateX} ${rotateY}`,
+                transform: curved ? 'translate(-50%, -50%)' : lineTransform,
+                transformOrigin: curved ? 'center center' : `${rotateX} ${rotateY}`,
                 filter: blur > 0.05 ? `blur(${blur * textScale}px)` : undefined,
+                clipPath,
                 opacity,
               }}
             >
-              {chunks === null
-                ? cue.text
-                : chunks.map((chunk, index) => {
-                    const run = chunk.run;
-                    const token = tokenOpacity(chunk.token);
-                    const runColour = run?.color;
-                    return (
-                      <span
-                        key={`${chunk.start}-${chunk.end}-${index}`}
-                        data-chunk={index}
-                        style={{
-                          fontFamily: run?.fontFamily,
-                          fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
-                          fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
-                          fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
-                          textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
-                          color: runColour,
-                          WebkitTextFillColor: runColour,
-                          opacity: token < 1 ? token : undefined,
-                        }}
-                      >
-                        {chunk.text}
-                      </span>
-                    );
-                  })}
+              {curved
+                ? curvedGlyphs
+                : chunks === null
+                  ? cue.text
+                  : chunks.map((chunk, index) => {
+                      const run = chunk.run;
+                      const tokenState = tokenStateAt(chunk.token);
+                      const runColour = run?.color;
+                      let chunkColour = runColour;
+                      if (tokenState !== null && tokenAnimation === 'karaoke' && tokenState.karaoke > 0) {
+                        chunkColour = mixHex(runColour ?? style.color, highlightColour, tokenState.karaoke);
+                      }
+                      const moving = tokenState !== null && (tokenState.rotation !== 0 || tokenState.scale !== 1);
+                      return (
+                        <span
+                          key={`${chunk.start}-${chunk.end}-${index}`}
+                          data-chunk={index}
+                          style={{
+                            fontFamily: run?.fontFamily,
+                            fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
+                            fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
+                            fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
+                            textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
+                            color: chunkColour,
+                            WebkitTextFillColor: chunkColour,
+                            display: moving ? 'inline-block' : undefined,
+                            transform: moving
+                              ? `rotate(${tokenState.rotation}deg) scale(${tokenState.scale})`
+                              : undefined,
+                            transformOrigin: 'center',
+                            opacity: tokenState !== null && tokenState.opacity < 1 ? tokenState.opacity : undefined,
+                          }}
+                        >
+                          {chunk.text}
+                        </span>
+                      );
+                    })}
               {editable ? (
                 <span className="stage-captions__frame" aria-hidden="true">
                   <span className="stage-captions__stem" />
