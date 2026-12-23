@@ -2,6 +2,7 @@ import {
   AudioEqSchema,
   BarsSchema,
   BlendSchema,
+  ClipEffectsSchema,
   ClipKeyframesSchema,
   ClipSchema,
   CropSchema,
@@ -29,7 +30,7 @@ export const clipUpdateArgs = z
     rotation: z.number().finite().min(-360).max(360).optional().describe('Turn the picture, in degrees.'),
     opacity: z.number().finite().min(0).max(1).optional().describe('How solid the picture is; 0 is invisible.'),
     blend: BlendSchema.optional().describe(
-      'How the picture mixes with the layers under it: normal, screen, add, lighten, multiply, darken or difference. Non-normal layers fill the canvas; black is neutral for screen/add/lighten.',
+      'How the picture mixes with the layers under it: normal, screen, add, lighten, multiply, darken, difference, overlay, hardlight, softlight, exclusion, dodge, vividlight, linearlight, negation or phoenix. Non-normal layers fill the canvas.',
     ),
     aboveText: z
       .boolean()
@@ -45,6 +46,9 @@ export const clipUpdateArgs = z
       'How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.',
     ),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    effects: ClipEffectsSchema.nullable().optional().describe(
+      'Replace the clip\'s visual effect stack (up to 6 items, picture clips only): [{id, strength 0..2}]. Send [] or null to clear.',
+    ),
     speed: z.number().finite().positive().optional().describe('Playback rate; 2 is double speed, 0.5 is half.'),
     volume: z.number().finite().min(0).max(4).optional().describe('Sound level of the clip; 1 is the source level, up to 4 boosts.'),
     eq: AudioEqSchema.optional().describe(
@@ -85,7 +89,7 @@ export const clipUpdateArgs = z
     flipV: z.boolean().optional(),
     transition: TransitionSchema.nullable()
       .optional()
-      .describe('The way this clip arrives over the one before it: {kind: dissolve|fade|slide|flash, duration} in seconds. Null clears it.'),
+      .describe('The way this clip arrives over the one before it: {kind (52 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe), duration >= 0.03 in seconds}. Null clears it.'),
     keyframes: ClipKeyframesSchema.nullable()
       .optional()
       .describe(
@@ -138,6 +142,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.audioFadeOut !== undefined) merged.audioFadeOut = args.audioFadeOut;
     if (args.motion !== undefined) merged.motion = args.motion;
     if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
+    if (args.effects !== undefined) merged.effects = args.effects ?? [];
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
     if (args.eq !== undefined) merged.eq = args.eq;
