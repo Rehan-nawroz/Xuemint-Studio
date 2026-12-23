@@ -121,6 +121,8 @@ const TEXT_OPTIONAL = [
   'fillAngle',
   'reveal',
   'revealInterval',
+  'highlightColor',
+  'curve',
 ] as const;
 
 function mergeText(
@@ -175,6 +177,8 @@ function mergeCaption(
     fillAngle: mergeScalar(base.fillAngle, ours.fillAngle, theirs.fillAngle, `${path}/fillAngle`, conflicts),
     reveal: mergeScalar(base.reveal, ours.reveal, theirs.reveal, `${path}/reveal`, conflicts),
     revealInterval: mergeScalar(base.revealInterval, ours.revealInterval, theirs.revealInterval, `${path}/revealInterval`, conflicts),
+    highlightColor: mergeScalar(base.highlightColor, ours.highlightColor, theirs.highlightColor, `${path}/highlightColor`, conflicts),
+    curve: mergeScalar(base.curve, ours.curve, theirs.curve, `${path}/curve`, conflicts),
   };
   return merged;
 }
