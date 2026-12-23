@@ -1,12 +1,17 @@
 import {
+  blendToCss,
   evaluateKeyframes,
   evaluateMotion,
+  glitchCutOffset,
   isNeutralAdvancedGrade,
-  isNeutralGrade,
+  isNeutralEffects,
+  MIN_TRANSITION_DURATION,
   resolveGrade,
   resolveTextStyle,
   speedSourceSpan,
+  strobeFlashAmount,
   touchingBefore,
+  transitionHoldsPrevious,
   type Asset,
   type Clip,
   type ClipText,
@@ -18,10 +23,19 @@ import {
   type Track,
   type TransitionKind,
 } from '@xuemint/schema';
+import { vfxPreviewStyle, type VfxCssPreview } from '../library/previews.js';
 
 export type StageCanvas = { width: number; height: number };
 
-export type StageTransition = { kind: TransitionKind; progress: number; slide: number };
+export type StageTransition = {
+  kind: TransitionKind;
+  progress: number;
+  slide: number;
+  slideY?: number;
+  clipPath?: string;
+  scaleX?: number;
+  scaleY?: number;
+};
 
 /** The picture's box inside its layer after crop and fit, in layer pixels. */
 export type StageVisual = { left: number; top: number; width: number; height: number };
@@ -36,9 +50,12 @@ export type StageLayer = {
   height: number;
   rotation: number;
   opacity: number;
+  blend: Clip['blend'];
+  blendCss: string;
   volume: number;
   src: string;
   filter: string | null;
+  vfx: VfxCssPreview | null;
   /* The selective colour key and invert, applied on a canvas when `selective` is set. */
   selective: Selective | null;
   invert: number;
@@ -245,7 +262,7 @@ function transitionAt(
   if (!clip.transition || previous === null || previous.text !== null || previous.assetId === null) return null;
   if (Math.abs(previous.start + previous.duration - clip.start) > 0.001) return null;
   const duration = Math.min(clip.transition.duration, clip.duration, previous.duration);
-  if (duration < 0.1) return null;
+  if (duration < MIN_TRANSITION_DURATION) return null;
   const progress = Math.min(1, Math.max(0, (at - clip.start) / duration));
   return { kind: clip.transition.kind, progress, duration, previous };
 }
@@ -281,6 +298,12 @@ function makeLayer(
   const width = project.width * scale * motion.zoom * fit;
   const height = project.height * scale * motion.zoom * fit;
   const tint = tintFor(clip);
+  const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
+  const baseFilter = filterFor(clip);
+  const combinedFilter =
+    baseFilter !== null && vfx?.filter != null
+      ? `${baseFilter} ${vfx.filter}`
+      : (baseFilter ?? vfx?.filter ?? null);
   return {
     clipId: clip.id,
     assetId: asset.id,
@@ -292,9 +315,12 @@ function makeLayer(
     height,
     rotation,
     opacity: opacityAt(clip, at),
+    blend: clip.blend,
+    blendCss: blendToCss(clip.blend),
     volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, local)),
     src: `media/${asset.id}`,
-    filter: filterFor(clip),
+    filter: combinedFilter,
+    vfx,
     selective: clip.selective,
     invert: clip.invert,
     grade: clip.grade,
@@ -351,8 +377,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
       const incoming = transitionAt(clip, touchingBefore(pictures, clip), at);
       if (
         incoming !== null &&
-        incoming.kind !== 'fade' &&
-        incoming.kind !== 'flash' &&
+        transitionHoldsPrevious(incoming.kind) &&
         incoming.progress < 1 &&
         !layers.some((layer) => layer.clipId === incoming.previous.id)
       ) {
@@ -369,19 +394,83 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
       const layer = makeLayer(project, canvas, fit, clip, at, false);
       if (layer === null) continue;
       if (incoming !== null) {
-        layer.transition = {
-          kind: incoming.kind,
-          progress: incoming.progress,
-          slide: incoming.kind === 'slide' ? (canvas.width - layer.left + 24) * (1 - incoming.progress) : 0,
-        };
-        if (incoming.kind === 'flash') {
-          /* A flash covers the cut in white and clears to the picture, as the renderer fades it. */
+        const p = incoming.progress;
+        const k = incoming.kind;
+        const q = 1 - p;
+        const spanW = canvas.width - layer.left + 24;
+        const spanH = canvas.height - layer.top + 24;
+        const tr: StageTransition = { kind: k, progress: p, slide: 0 };
+        if (k === 'slide' || k === 'slide-left' || k === 'smooth-left' || k === 'cover-left') {
+          tr.slide = spanW * q;
+        } else if (k === 'slide-right' || k === 'smooth-right' || k === 'cover-right') {
+          tr.slide = -spanW * q;
+        } else if (k === 'slide-up' || k === 'smooth-up') {
+          tr.slideY = spanH * q;
+        } else if (k === 'slide-down' || k === 'smooth-down') {
+          tr.slideY = -spanH * q;
+        } else if (k === 'reveal-left') {
+          tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
+        } else if (k === 'reveal-right') {
+          tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
+        } else if (k === 'wipe-left' || k === 'slice-hl') {
+          tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
+        } else if (k === 'wipe-right' || k === 'slice-hr' || k === 'wind-hr') {
+          tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
+        } else if (k === 'wipe-up' || k === 'slice-vu') {
+          tr.clipPath = `inset(${q * 100}% 0 0 0)`;
+        } else if (k === 'wipe-down' || k === 'slice-vd') {
+          tr.clipPath = `inset(0 0 ${q * 100}% 0)`;
+        } else if (k === 'wipe-tl' || k === 'diag-tl') {
+          tr.clipPath = `inset(0 ${q * 100}% ${q * 100}% 0)`;
+        } else if (k === 'wipe-tr' || k === 'diag-tr') {
+          tr.clipPath = `inset(0 0 ${q * 100}% ${q * 100}%)`;
+        } else if (k === 'wipe-bl') {
+          tr.clipPath = `inset(${q * 100}% ${q * 100}% 0 0)`;
+        } else if (k === 'wipe-br') {
+          tr.clipPath = `inset(${q * 100}% 0 0 ${q * 100}%)`;
+        } else if (k === 'circle-open' || k === 'radial') {
+          tr.clipPath = `circle(${Math.max(0.5, p * 75)}% at 50% 50%)`;
+        } else if (k === 'circle-close') {
+          tr.clipPath = `circle(${Math.max(0.5, (0.35 + p * 0.65) * 75)}% at 50% 50%)`;
+        } else if (k === 'rect-crop') {
+          const inset = (q * 50).toFixed(2);
+          tr.clipPath = `inset(${inset}% ${inset}% ${inset}% ${inset}%)`;
+        } else if (k === 'horz-open') {
+          tr.clipPath = `inset(0 ${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}%)`;
+        } else if (k === 'vert-open') {
+          tr.clipPath = `inset(${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}% 0)`;
+        } else if (k === 'zoom-in') {
+          tr.scaleX = 0.72 + 0.28 * p;
+          tr.scaleY = 0.72 + 0.28 * p;
+          layer.opacity *= Math.min(1, p * 1.4);
+        } else if (k === 'squeeze-h') {
+          tr.scaleX = Math.max(0.08, p);
+        } else if (k === 'squeeze-v') {
+          tr.scaleY = Math.max(0.08, p);
+        } else if (k === 'flash') {
           layer.tint = '#FFFFFF';
-          layer.tintOpacity = 1 - incoming.progress;
-        } else if (incoming.kind !== 'slide') {
-          layer.opacity *= incoming.progress;
+          layer.tintOpacity = q;
+        } else if (k === 'flash-black') {
+          layer.tint = '#000000';
+          layer.tintOpacity = q;
+        } else if (k === 'strobe') {
+          layer.tint = '#FFFFFF';
+          layer.tintOpacity = strobeFlashAmount(p);
+        } else if (k === 'glitch-cut') {
+          tr.slide = glitchCutOffset(p) * canvas.width;
+          layer.tint = 'linear-gradient(90deg, rgba(255,30,90,0.5), transparent 50%, rgba(0,220,255,0.5))';
+          layer.tintOpacity = q * 0.7;
+        } else if (k === 'fade-white') {
+          layer.tint = '#FFFFFF';
+          layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
+        } else if (k === 'fade-black') {
+          layer.tint = '#000000';
+          layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
+        } else {
+          layer.opacity *= p;
         }
-        layer.volume *= incoming.progress;
+        layer.transition = tr;
+        layer.volume *= p;
       }
       layers.push(layer);
     }
