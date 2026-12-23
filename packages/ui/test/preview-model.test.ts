@@ -132,3 +132,23 @@ describe('stageAudio', () => {
     ]);
   });
 });
+
+describe('motionAt (A16 primitives)', () => {
+  it('evaluates dutch tilt, snap zoom and orbit and folds rotateDeg into stage layer rotation', () => {
+    const dutch = makeClip({ motion: 'dutch-right', motionStrength: 1.5, rotation: 5 });
+    const sampleAt = dutch.start + dutch.duration * 0.8;
+    const atSample = motionAt(dutch, sampleAt);
+    expect(atSample.rotateDeg).toBeGreaterThan(0);
+
+    const project = makeProject({ tracks: [makeTrack({ clips: [dutch] })] });
+    const model = stageModel(project, sampleAt, { width: 1280, height: 720 });
+    expect(model.layers[0]!.rotation).toBeCloseTo(5 + atSample.rotateDeg, 4);
+
+    const snap = makeClip({ motion: 'snap-zoom-in', motionStrength: 1 });
+    expect(motionAt(snap, snap.start + snap.duration * 0.25).zoom).toBeGreaterThan(1.1);
+
+    const orbit = makeClip({ motion: 'orbit-left', motionStrength: 1 });
+    const orbitMid = motionAt(orbit, orbit.start + orbit.duration * 0.25);
+    expect(Math.hypot(orbitMid.dx, orbitMid.dy)).toBeGreaterThan(0.01);
+  });
+});
