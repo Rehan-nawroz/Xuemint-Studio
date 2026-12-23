@@ -84,6 +84,11 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
   const reveal = value(parsed, 'reveal');
   if (reveal !== undefined) args.reveal = reveal;
   if (value(parsed, 'reveal-interval') !== undefined) args.revealInterval = number(parsed, 'reveal-interval');
+  const animation = value(parsed, 'animation');
+  if (animation !== undefined) args.animation = animation;
+  const highlight = value(parsed, 'highlight-color');
+  if (highlight !== undefined) args.highlightColor = highlight;
+  if (value(parsed, 'curve') !== undefined) args.curve = number(parsed, 'curve');
   return args;
 }
 
