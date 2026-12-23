@@ -20,6 +20,9 @@ export const REVEAL_FADE_SECONDS = 0.1;
 
 export const DEFAULT_REVEAL_INTERVAL = 0.16;
 
+/** The karaoke word highlight when a text style does not name one. */
+export const DEFAULT_HIGHLIGHT_COLOR = '#FFD166';
+
 /**
  * A styled span inside a text layer's value. Offsets are character indexes in JavaScript string
  * units, `start` inclusive and `end` exclusive, matching `selectionStart`/`selectionEnd`.
@@ -222,4 +225,90 @@ export function mixHex(from: string, to: string, t: number): string {
 export function gradientDirection(angle: number): { x: number; y: number } {
   const radians = (angle * Math.PI) / 180;
   return { x: Math.sin(radians), y: -Math.cos(radians) };
+}
+
+/**
+ * Deterministic pseudo-random value in [0, 1) for token `index`. The ASS renderer and the DOM
+ * preview both call this, so a scatter reveal lands every letter in the same spot.
+ */
+export function scatterSeed(index: number): number {
+  const raw = Math.sin((index + 1) * 12.9898) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
+export type GlitchStep = { at: number; dx: number; dy: number; alpha: number };
+
+/**
+ * Stepped jitter for the glitch entrance. `at` is a fraction of the entrance time, `dx`/`dy` are
+ * offsets in em, `alpha` scales the line's own opacity. The last step settles on the true place.
+ */
+export const GLITCH_STEPS: readonly GlitchStep[] = [
+  { at: 0, dx: -0.22, dy: 0.04, alpha: 0.3 },
+  { at: 0.1, dx: 0.24, dy: -0.05, alpha: 0.85 },
+  { at: 0.2, dx: -0.14, dy: 0.03, alpha: 0.45 },
+  { at: 0.3, dx: 0.16, dy: -0.02, alpha: 1 },
+  { at: 0.42, dx: -0.07, dy: 0.02, alpha: 0.65 },
+  { at: 0.55, dx: 0.04, dy: -0.01, alpha: 1 },
+  { at: 0.75, dx: 0, dy: 0, alpha: 1 },
+];
+
+/** The letter advance estimate the gradient box and curve layout share, in em. */
+export const TEXT_ADVANCE_EM = 0.58;
+
+export type CurveChar = {
+  char: string;
+  line: number;
+  index: number;
+  /** Offset from the block's centre anchor, in unscaled canvas pixels. */
+  x: number;
+  y: number;
+  /** Clockwise rotation in degrees at the char's place on the arc. */
+  rotation: number;
+};
+
+export type CurveLayout = {
+  chars: CurveChar[];
+  /** Widest line width; the anchor box the DOM uses for placement. */
+  width: number;
+  height: number;
+  lineHeight: number;
+};
+
+/**
+ * Lay a text block out along an arc for curved text. `curve` is the arc angle in degrees: positive
+ * arches upward (ends drop), negative dips into a smile. Characters are evenly spaced by the same
+ * em advance the renderer uses to guess a text box, and each turns to follow the tangent. Lines
+ * are stacked on top of each other, each with its own centred arc. A straight (`0`) curve lays
+ * the characters out on a line so the same consumer handles both cases.
+ */
+export function curveLayout(
+  value: string,
+  curve: number,
+  fontSize: number,
+  letterSpacing: number,
+  lineHeightFactor = 1.18,
+): CurveLayout {
+  const lines = value.split('\n');
+  const advance = fontSize * TEXT_ADVANCE_EM + letterSpacing;
+  const lineHeight = fontSize * lineHeightFactor;
+  const sign = curve >= 0 ? 1 : -1;
+  const radians = (Math.min(180, Math.abs(curve)) * Math.PI) / 180;
+  const chars: CurveChar[] = [];
+  let widest = 1;
+  lines.forEach((line, lineIndex) => {
+    if (line.length === 0) return;
+    const width = line.length * advance;
+    widest = Math.max(widest, width);
+    const radius = radians > 1e-6 && line.length > 1 ? width / radians : 0;
+    const rowY = (lineIndex - (lines.length - 1) / 2) * lineHeight;
+    for (let i = 0; i < line.length; i++) {
+      const s = (i + 0.5) * advance - width / 2;
+      const theta = radius > 0 ? s / radius : 0;
+      const x = radius > 0 ? radius * Math.sin(theta) : s;
+      const localY = radius > 0 ? sign * radius * (1 - Math.cos(theta)) : 0;
+      const rotation = radius > 0 ? (sign * theta * 180) / Math.PI : 0;
+      chars.push({ char: line[i]!, line: lineIndex, index: i, x, y: rowY + localY, rotation });
+    }
+  });
+  return { chars, width: widest, height: Math.max(1, lines.length) * lineHeight, lineHeight };
 }
