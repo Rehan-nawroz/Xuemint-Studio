@@ -230,6 +230,46 @@ describe('the MCP surface', () => {
     expect(sticker.isError).toBeFalsy();
     const placed = JSON.parse(text(sticker)) as { ok: boolean; data: { project: { tracks: Array<{ clips: Array<{ assetId: string | null }> }> } } };
     expect(placed.data.project.tracks.some((track) => track.clips.some((clip) => clip.assetId !== null && clip.assetId !== 'ast_a'))).toBe(true);
+
+    /* The enum carries the whole catalogue: 104 text looks in ten categories, sample runs and curved/aligned looks included. */
+    const listed = (await harness.client.listTools()).tools;
+    const apply = listed.find((candidate) => candidate.name === 'preset_apply');
+    const presetEnum = (apply?.inputSchema as { properties?: { preset?: { enum?: string[] } } }).properties?.preset?.enum ?? [];
+    const textIds = presetEnum.filter((id) => id.startsWith('text-'));
+    expect(textIds).toHaveLength(104);
+    expect(textIds).toEqual(expect.arrayContaining(['text-punch', 'text-block-stack', 'text-arc-banner', 'text-kinetic-glitch', 'text-kinetic-karaoke']));
+    expect(JSON.stringify(apply?.description)).toContain('104 looks');
+
+    const styled = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'text-block-stack', at: 0.5 },
+    });
+    expect(styled.isError).toBeFalsy();
+    const styledBody = JSON.parse(text(styled)) as {
+      data: {
+        project: {
+          tracks: Array<{
+            kind: string;
+            clips: Array<{ text: { value: string; runs: unknown[]; animation: string } | null; start: number }>;
+          }>;
+        };
+      };
+    };
+    const styledClip = styledBody.data.project.tracks
+      .flatMap((track) => track.clips)
+      .find((clip) => clip.text?.value === 'MAKE IT LOUD');
+    expect(styledClip?.text).toMatchObject({ value: 'MAKE IT LOUD', animation: 'stamp' });
+    expect(styledClip?.text?.runs.length).toBeGreaterThan(0);
+
+    const arc = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'text-arc-banner', at: 3 },
+    });
+    expect(arc.isError).toBeFalsy();
+    const arcBody = JSON.parse(text(arc)) as { data: { project: { tracks: Array<{ clips: Array<{ text: { curve: number; fill: string } | null }> }> } } };
+    const arcClip = arcBody.data.project.tracks.flatMap((track) => track.clips).find((clip) => (clip.text?.curve ?? 0) !== 0);
+    expect(arcClip?.text?.fill).toBe('gradient');
+    expect(arcClip?.text?.curve).toBeGreaterThan(0);
   });
 
   it('renders at a preset', async () => {
@@ -581,13 +621,18 @@ describe('the MCP surface', () => {
     expect(removedBody.data.timeline).not.toContain('luts:');
   });
 
-  it('advertises text runs, gradient fill and reveal, and reports them in the timeline', async () => {
+  it('advertises text runs, gradient fill, reveal, karaoke highlight, curve and the wider animation list, and reports them in the timeline', async () => {
     const listed = (await harness.client.listTools()).tools;
     for (const name of ['clip_add', 'clip_set_text']) {
       const schema = JSON.stringify(listed.find((candidate) => candidate.name === name)?.inputSchema);
       expect(schema).toContain('runs');
       expect(schema).toContain('fillColor2');
       expect(schema).toContain('revealInterval');
+      expect(schema).toContain('highlightColor');
+      expect(schema).toContain('curve');
+      for (const animation of ['typewriter', 'karaoke', 'glitch', 'sway', 'slide-left', 'bounce']) {
+        expect(schema).toContain(`"${animation}"`);
+      }
     }
     const track = await harness.client.callTool({
       name: 'track_add',
@@ -610,6 +655,9 @@ describe('the MCP surface', () => {
           fillAngle: 90,
           reveal: 'words',
           revealInterval: 0.2,
+          animation: 'karaoke',
+          highlightColor: '#FF0000',
+          curve: 24,
         },
       },
     });
@@ -618,14 +666,18 @@ describe('the MCP surface', () => {
       data: {
         timeline: string;
         project: {
-          tracks: Array<{ id: string; clips: Array<{ text: { runs: unknown[]; fill: string; reveal: string } }> }>;
+          tracks: Array<{
+            id: string;
+            clips: Array<{ text: { runs: unknown[]; fill: string; reveal: string; animation: string; highlightColor: string; curve: number } }>;
+          }>;
         };
       };
     };
     const clip = body.data.project.tracks.find((candidate) => candidate.id === 'trk_c');
-    expect(clip?.clips[0]!.text).toMatchObject({ fill: 'gradient', reveal: 'words' });
+    expect(clip?.clips[0]!.text).toMatchObject({ fill: 'gradient', reveal: 'words', animation: 'karaoke', curve: 24 });
+    expect(clip?.clips[0]!.text.highlightColor.toUpperCase()).toBe('#FF0000');
     expect(clip?.clips[0]!.text.runs).toHaveLength(1);
-    expect(body.data.timeline).toContain('runs 1 gradient #00FF00 90 reveal words 0.2');
+    expect(body.data.timeline).toContain('runs 1 gradient #00FF00 90 reveal words 0.2 curve 24 highlight #FF0000');
 
     const bad = await harness.client.callTool({
       name: 'clip_set_text',
@@ -633,15 +685,36 @@ describe('the MCP surface', () => {
     });
     expect(bad.isError).toBe(true);
 
+    const curved = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: 'clp_txt', value: 'Hello world', animation: 'sway', curve: 45 },
+    });
+    expect(curved.isError).toBeFalsy();
+    const curvedBody = JSON.parse(text(curved)) as { data: { timeline: string } };
+    const clipLine = (timeline: string): string => {
+      const line = timeline.split('\n').find((candidate) => candidate.includes('clp_txt ')) ?? '';
+      return (line.split(' · ').find((segment) => segment.includes('clp_txt ')) ?? '').replace(/^[^:]*:\s*/, '');
+    };
+    expect(clipLine(curvedBody.data.timeline)).toContain('curve 45');
+    expect(clipLine(curvedBody.data.timeline)).toContain('highlight #FF0000');
+
     const cleared = await harness.client.callTool({
       name: 'clip_set_text',
-      arguments: { project: dir, clipId: 'clp_txt', value: 'Hello world', runs: [], fill: 'solid', reveal: 'none' },
+      arguments: {
+        project: dir,
+        clipId: 'clp_txt',
+        value: 'Hello world',
+        runs: [],
+        fill: 'solid',
+        reveal: 'none',
+        curve: 0,
+        highlightColor: '#FFD166',
+        animation: 'none',
+      },
     });
     expect(cleared.isError).toBeFalsy();
     const clearedBody = JSON.parse(text(cleared)) as { data: { timeline: string } };
-    expect(clearedBody.data.timeline).not.toContain('runs 1');
-    expect(clearedBody.data.timeline).not.toContain('gradient');
-    expect(clearedBody.data.timeline).not.toContain('reveal');
+    expect(clipLine(clearedBody.data.timeline)).toBe('clp_txt 0→2 in 0 "Hello world"');
   });
 
   it('renders the film to a file', async () => {
