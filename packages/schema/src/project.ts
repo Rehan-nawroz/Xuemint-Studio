@@ -5,6 +5,7 @@ import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
+import { MotionSchema, type Motion } from './motion.js';
 import { SelectiveSchema } from './selective.js';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
@@ -181,18 +182,7 @@ export type Transition = z.infer<typeof TransitionSchema>;
  * The way a picture clip moves while it plays: the camera the edit pretends to have.
  * Text layers move through their own animation instead, so what the stage shows is what renders.
  */
-export const MotionSchema = z.enum([
-  'none',
-  'zoom-in',
-  'zoom-out',
-  'pan-left',
-  'pan-right',
-  'pan-up',
-  'pan-down',
-  'shake',
-]);
-
-export type Motion = z.infer<typeof MotionSchema>;
+export { MotionSchema, type Motion };
 
 /**
  * How a picture clip mixes with the layers under it. `normal` covers the picture as usual;
