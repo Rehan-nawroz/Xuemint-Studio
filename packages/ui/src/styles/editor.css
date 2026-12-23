@@ -1414,11 +1414,32 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
   100% { transform: scale(1.08) translate(0, 0); }
 }
 @keyframes fx-breathe { from { transform: scale(1.02); } to { transform: scale(1.08); } }
+@keyframes fx-punch {
+  0% { transform: scale(1); }
+  25% { transform: scale(calc(1 + var(--fx-strength, 1) * 0.2)); }
+  55% { transform: scale(calc(1 + var(--fx-strength, 1) * 0.14)); }
+  100% { transform: scale(calc(1 + var(--fx-strength, 1) * 0.16)); }
+}
+@keyframes fx-tilt-left { from { transform: scale(1.12) rotate(0deg); } to { transform: scale(1.12) rotate(calc(var(--fx-strength, 1) * -6deg)); } }
+@keyframes fx-tilt-right { from { transform: scale(1.12) rotate(0deg); } to { transform: scale(1.12) rotate(calc(var(--fx-strength, 1) * 6deg)); } }
+@keyframes fx-sway {
+  0% { transform: scale(1.1) rotate(calc(var(--fx-strength, 1) * -3deg)) translateX(-2%); }
+  100% { transform: scale(1.1) rotate(calc(var(--fx-strength, 1) * 3deg)) translateX(2%); }
+}
+@keyframes fx-orbit {
+  0% { transform: scale(1.12) translate(3%, 0); }
+  25% { transform: scale(1.12) translate(0, 2.5%); }
+  50% { transform: scale(1.12) translate(-3%, 0); }
+  75% { transform: scale(1.12) translate(0, -2.5%); }
+  100% { transform: scale(1.12) translate(3%, 0); }
+}
 
 .creative__card:hover [data-motion='zoom-in'] .creative__preview-img,
 .creative__thumb:focus-visible [data-motion='zoom-in'] .creative__preview-img { animation: fx-zoom-in 2.4s ease-in-out infinite alternate; }
 .creative__card:hover [data-motion='zoom-out'] .creative__preview-img,
 .creative__thumb:focus-visible [data-motion='zoom-out'] .creative__preview-img { animation: fx-zoom-out 2.4s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='punch'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='punch'] .creative__preview-img { animation: fx-punch 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
 .creative__card:hover [data-motion='pan-left'] .creative__preview-img,
 .creative__thumb:focus-visible [data-motion='pan-left'] .creative__preview-img { animation: fx-pan-left 2.4s ease-in-out infinite alternate; }
 .creative__card:hover [data-motion='pan-right'] .creative__preview-img,
@@ -1431,6 +1452,14 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .creative__thumb:focus-visible [data-motion='shake'] .creative__preview-img { animation: fx-shake 0.5s ease-in-out infinite; }
 .creative__card:hover [data-motion='breathe'] .creative__preview-img,
 .creative__thumb:focus-visible [data-motion='breathe'] .creative__preview-img { animation: fx-breathe 1.8s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='tilt-left'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='tilt-left'] .creative__preview-img { animation: fx-tilt-left 1.8s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='tilt-right'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='tilt-right'] .creative__preview-img { animation: fx-tilt-right 1.8s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='sway'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='sway'] .creative__preview-img { animation: fx-sway 1.6s ease-in-out infinite alternate; }
+.creative__card:hover [data-motion='orbit'] .creative__preview-img,
+.creative__thumb:focus-visible [data-motion='orbit'] .creative__preview-img { animation: fx-orbit 2.4s linear infinite; }
 .creative__caption { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100%; padding: 5px; background: var(--surface); }
 .creative__caption--top { align-items: flex-start; }
 .creative__caption--center { align-items: center; }
