@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BLEND_MODES,
   GRADE_NONE,
   HSL_BANDS,
   LOOK_IDS,
+  MAX_CLIP_EFFECTS,
+  MIN_TRANSITION_DURATION,
   MOTIONS,
+  TRANSITIONS,
+  VFX_IDS,
   curveProblem,
+  transitionCategory,
+  type Blend,
   type Clip,
   type CurvePoint,
   type GradePatch,
@@ -15,6 +22,8 @@ import {
   type Selective,
   type SelectiveRegion,
   type Track,
+  type TransitionKind,
+  type VfxId,
 } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
@@ -685,7 +694,7 @@ export function FinishingSection({
   const previous = previousPicture(track, clip);
   const transition = clip.transition;
   const limit = previous === null ? 0 : Math.min(previous.duration, clip.duration, 5);
-  const canTransition = previous !== null && limit >= 0.1;
+  const canTransition = previous !== null && limit >= MIN_TRANSITION_DURATION;
   const duration = transition?.duration ?? Math.min(0.5, limit);
 
   function setTransition(kind: string): void {
@@ -693,8 +702,37 @@ export function FinishingSection({
       update({ transition: null });
       return;
     }
-    update({ transition: { kind, duration: Math.max(0.1, Math.min(duration, limit)) } });
+    update({ transition: { kind, duration: Math.max(MIN_TRANSITION_DURATION, Math.min(duration, limit)) } });
   }
+
+  function addVfx(id: VfxId): void {
+    const current = clip.effects ?? [];
+    if (current.length >= MAX_CLIP_EFFECTS) return;
+    update({ effects: [...current, { id, strength: 1 }] });
+  }
+
+  function setVfxStrength(index: number, strength: number): void {
+    const next = (clip.effects ?? []).map((item, i) => (i === index ? { ...item, strength } : item));
+    update({ effects: next });
+  }
+
+  function removeVfx(index: number): void {
+    update({ effects: (clip.effects ?? []).filter((_, i) => i !== index) });
+  }
+
+  const labelFor = (slug: string): string =>
+    slug
+      .split('-')
+      .map((part) => (part.length === 0 ? part : part[0]!.toUpperCase() + part.slice(1)))
+      .join(' ');
+
+  const transitionGroups: Array<{ label: string; kinds: TransitionKind[] }> = [
+    { label: 'Fades & Dissolves', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'fades') },
+    { label: 'Slides & Covers', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'slides') },
+    { label: 'Wipes & Geometry', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'wipes') },
+    { label: 'Zoom & Slices', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'zoom') },
+    { label: 'Energy & Glitch', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'energy') },
+  ];
 
   return (
     <>
@@ -792,6 +830,22 @@ export function FinishingSection({
 
       <section className="inspector__section" aria-label={t('inspector.layerOrder')}>
         <h3>{t('inspector.layerOrder')}</h3>
+        <label className="field">
+          <span className="field__label">{t('inspector.blendMode')}</span>
+          <select
+            className="field__input"
+            aria-label={t('inspector.blendMode')}
+            value={clip.blend}
+            disabled={locked}
+            onChange={(event) => update({ blend: event.target.value as Blend })}
+          >
+            {BLEND_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {labelFor(mode)}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="finishing__toggle">
           <input
             type="checkbox"
@@ -866,6 +920,67 @@ export function FinishingSection({
         />
       </section>
 
+      <section className="inspector__section" aria-label={t('inspector.vfx')}>
+        <div className="finishing__head">
+          <h3>{t('inspector.vfx')}</h3>
+          {(clip.effects ?? []).length > 0 ? (
+            <button
+              type="button"
+              className="button button--ghost finishing__reset"
+              disabled={locked}
+              onClick={() => update({ effects: [] })}
+            >
+              {t('inspector.vfxClear')}
+            </button>
+          ) : null}
+        </div>
+        <p className="inspector__meta">{t('inspector.vfxHint')}</p>
+        {(clip.effects ?? []).map((effect, index) => (
+          <div key={`${effect.id}-${index}`} className="field-row">
+            <Field
+              label={labelFor(effect.id)}
+              type="number"
+              min={0}
+              max={2}
+              step={0.1}
+              value={effect.strength}
+              disabled={locked}
+              onCommit={(val) => setVfxStrength(index, Number(val))}
+            />
+            <button
+              type="button"
+              className="button button--ghost finishing__reset"
+              disabled={locked}
+              aria-label={`${t('inspector.vfxRemove')} ${labelFor(effect.id)}`}
+              onClick={() => removeVfx(index)}
+            >
+              {t('inspector.vfxRemove')}
+            </button>
+          </div>
+        ))}
+        {(clip.effects ?? []).length < MAX_CLIP_EFFECTS ? (
+          <label className="field">
+            <span className="field__label">{t('inspector.vfxAdd')}</span>
+            <select
+              className="field__input"
+              aria-label={t('inspector.vfxAdd')}
+              value=""
+              disabled={locked}
+              onChange={(event) => {
+                if (event.target.value !== '') addVfx(event.target.value as VfxId);
+              }}
+            >
+              <option value="">{t('inspector.vfxChoose')}</option>
+              {VFX_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {labelFor(id)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </section>
+
       {canTransition ? (
         <section className="inspector__section" aria-label={t('inspector.transitionIn')}>
           <h3>{t('inspector.transitionIn')}</h3>
@@ -879,21 +994,33 @@ export function FinishingSection({
               onChange={(event) => setTransition(event.target.value)}
             >
               <option value="none">{t('common.none')}</option>
-              <option value="dissolve">{t('inspector.transDissolve')}</option>
-              <option value="fade">{t('inspector.transFadeBg')}</option>
-              <option value="slide">{t('inspector.transSlide')}</option>
-              <option value="flash">{t('inspector.transFlash')}</option>
+              {transitionGroups.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.kinds.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {labelFor(kind)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </label>
           <Field
             label={t('inspector.transitionLength')}
             type="number"
-            min={0.1}
-            max={Math.max(0.1, limit)}
-            step={0.1}
+            min={MIN_TRANSITION_DURATION}
+            max={Math.max(MIN_TRANSITION_DURATION, limit)}
+            step={0.01}
             value={duration}
             disabled={locked || transition === null}
-            onCommit={(next) => update({ transition: { kind: transition!.kind, duration: Math.max(0.1, Math.min(Number(next), limit)) } })}
+            onCommit={(next) =>
+              update({
+                transition: {
+                  kind: transition!.kind,
+                  duration: Math.max(MIN_TRANSITION_DURATION, Math.min(Number(next), limit)),
+                },
+              })
+            }
           />
           <p className="inspector__meta">
             {transition === null
