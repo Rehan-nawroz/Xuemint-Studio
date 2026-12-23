@@ -43,6 +43,8 @@ const PRESETS: Record<string, CaptionStyle> = {
     fillAngle: 180,
     reveal: 'none',
     revealInterval: 0.16,
+    highlightColor: '#FFD166',
+    curve: 0,
   },
   Bold: {
     fontFamily: 'Arial Black',
@@ -68,6 +70,8 @@ const PRESETS: Record<string, CaptionStyle> = {
     fillAngle: 180,
     reveal: 'none',
     revealInterval: 0.16,
+    highlightColor: '#FFD166',
+    curve: 0,
   },
   Box: {
     fontFamily: 'Segoe UI',
@@ -93,6 +97,8 @@ const PRESETS: Record<string, CaptionStyle> = {
     fillAngle: 180,
     reveal: 'none',
     revealInterval: 0.16,
+    highlightColor: '#FFD166',
+    curve: 0,
   },
   Top: {
     fontFamily: 'Segoe UI',
@@ -118,6 +124,8 @@ const PRESETS: Record<string, CaptionStyle> = {
     fillAngle: 180,
     reveal: 'none',
     revealInterval: 0.16,
+    highlightColor: '#FFD166',
+    curve: 0,
   },
 };
 
