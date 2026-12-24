@@ -15,7 +15,7 @@ describe('compile', () => {
 
   it('gives every visual clip an overlay window of its own length', () => {
     expect(compile(twoClipProject, { projectDir: 'C:/p' }).filterComplex).toContain(
-      "overlay=x='main_w*0.5-overlay_w/2':y='main_h*0.5-overlay_h/2':enable='between(t,0,2)':eof_action=pass",
+      "overlay=x='main_w*0.5-overlay_w/2':y='main_h*0.5-overlay_h/2':enable='between(t,-0.025,2.025)':eof_action=pass",
     );
   });
 
@@ -188,7 +188,7 @@ describe('compile', () => {
     });
     const graph = compile(fast, { projectDir: 'C:/p' }).filterComplex;
     expect(graph).toContain('trim=start=0:duration=4');
-    expect(graph).toContain('setpts=(PTS-STARTPTS)/2+1/TB');
+    expect(graph).toContain('setpts=round((PTS-STARTPTS)/2+1/TB)');
   });
 
   it('chains atempo without leaving the supported range', () => {
@@ -505,8 +505,8 @@ describe('keyframes and speed ramps', () => {
     const graph = keyed(ramp);
     /* ∫0..2 (1 + t) dt = 4 source seconds. */
     expect(graph).toContain('trim=start=0:duration=4');
-    expect(graph).toContain("setpts='(");
-    expect(graph).toContain('+1)/TB');
+    expect(graph).toContain("setpts='round((");
+    expect(graph).toContain('+1)/TB)');
     expect(graph).toContain('sqrt(max(0,');
     expect(graph).not.toContain('setpts=(PTS-STARTPTS)/1+');
   });
