@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import type { FilmRange } from '@xuemint/schema';
 import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -6,6 +7,13 @@ import type { CommandContext, CommandResult } from '../run.js';
 export async function renderCommand(context: CommandContext): Promise<CommandResult> {
   const { store, project, parsed, io } = context;
   const outPath = resolve(io.cwd, required(parsed, 'out'));
+  const rangeRaw = value(parsed, 'range');
+  let range: FilmRange | undefined;
+  if (rangeRaw !== undefined) {
+    const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(rangeRaw);
+    if (!match) throw new UsageError(`--range must be <start:end> in seconds, not "${rangeRaw}"`);
+    range = { start: Number(match[1]), end: Number(match[2]) };
+  }
   const raw = value(parsed, 'preset');
   let preset: PresetName | undefined;
   if (raw !== undefined) {
@@ -28,10 +36,12 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(masterGain === undefined ? {} : { masterGain }),
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(loudnessRange === undefined ? {} : { loudnessRange }),
+    ...(range === undefined ? {} : { range }),
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
+  const span = range === undefined ? '' : ` from ${range.start}s to ${range.end}s`;
   return {
     project,
-    note: `Rendered ${rendered.frames} frames (${rendered.duration}s)${target} to ${rendered.outPath}.`,
+    note: `Rendered ${rendered.frames} frames (${rendered.duration}s)${target}${span} to ${rendered.outPath}.`,
   };
 }
