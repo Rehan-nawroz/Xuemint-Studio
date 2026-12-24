@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { XuemintError, masteringProblem, resolveMastering, type FilmRange, type Project } from '@xuemint/schema';
+import { XuemintError, masteringProblem, resolveMastering, resolveSampleRate, sampleRateProblem, type FilmRange, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
@@ -37,6 +37,8 @@ export type RenderOptions = {
   truePeak?: number;
   /* Final trim in dB, -40..+24, applied on top of the loudness target before the limiter. */
   masterGain?: number;
+  /* Output audio sample rate in Hz: 44100, 48000 (default) or 96000. */
+  sampleRate?: number;
   ffmpegPath?: string;
   /** A development override; packaged builds choose a platform encoder instead. */
   encoder?: string;
@@ -71,6 +73,7 @@ function buildArgs(
   outPath: string,
   codec: EncoderChoice,
   start = 0,
+  sampleRate = 48000,
 ): string[] {
   const hasAudio = graph.audioLabel !== null;
   return [
@@ -94,7 +97,7 @@ function buildArgs(
     '-pix_fmt',
     'yuv420p',
     ...codec.args,
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE, '-ar', num(sampleRate)] : []),
     '-movflags',
     '+faststart',
     /* The work file ends in `.part`, so the muxer has to be named. */
@@ -207,7 +210,7 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
  *
  * @param project The parsed project document (tracks, clips, assets, grade, luts...).
  * @param opts Options: `projectDir` + `outPath`, optional `preset`, mastering (`loudness`,
- *   `truePeak`, `masterGain`), `range`, `onProgress` and `signal`. `onProgress` receives
+ *   `truePeak`, `masterGain`), output `sampleRate`, `range`, `onProgress` and `signal`. `onProgress` receives
  *   `{ frame, outTime }` each time ffmpeg prints progress (see {@link RenderProgress}).
  * @returns {@link RenderResult}: the final `outPath`, rendered `duration` in seconds and `frames`.
  * @throws XuemintError with code `INVALID_ARGS` for bad ranges/mastering, `ASSET_UNREADABLE`
@@ -232,7 +235,10 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const masteringInput = { loudness: opts.loudness, truePeak: opts.truePeak, masterGain: opts.masterGain };
   const problem = masteringProblem(masteringInput);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, masteringInput);
+  const rateProblem = sampleRateProblem(opts.sampleRate);
+  if (rateProblem !== null) throw new XuemintError('INVALID_ARGS', rateProblem, { sampleRate: opts.sampleRate });
   const mastering = resolveMastering(masteringInput);
+  const sampleRate = resolveSampleRate(opts.sampleRate);
   const start = range?.start ?? 0;
   const duration = range === undefined ? film.duration : range.end - range.start;
   const frames = range === undefined ? film.frames : Math.max(1, Math.round(duration * project.fps));
@@ -247,6 +253,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ffmpeg,
     start,
     duration,
+    sampleRate,
     signal: opts.signal,
   });
   const master: AudioMaster | undefined = plan === null ? undefined : { gainDb: plan.gainDb, ceiling: plan.ceiling };
@@ -255,6 +262,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     projectDir: opts.projectDir,
     ...(master === undefined ? {} : { master }),
     ...(size === null ? {} : { width: size.width, height: size.height }),
+    sampleRate,
     cubes: importedCubes,
   });
 
@@ -278,7 +286,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
     );
     graphScript = filter.script;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, start), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, start, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
