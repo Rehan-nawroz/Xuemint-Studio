@@ -1,9 +1,16 @@
 import { stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
 import { describeFilm } from '@xuemint/core';
 import { XuemintError } from '@xuemint/schema';
-import { contactSheetTimes, exportContactSheet, exportStill } from '@xuemint/render';
+import {
+  compareToReference,
+  contactSheetTimes,
+  detectCuts,
+  exportContactSheet,
+  exportStill,
+  matchReferenceShot,
+} from '@xuemint/render';
 import type { TaskQueue } from '../tasks.js';
 
 function cacheName(raw: unknown): string {
@@ -81,6 +88,104 @@ export function filmContactSheet(tasks: TaskQueue, store: ProjectStore, projectD
     return { path: outPath, name };
   });
   return task.id;
+}
+
+function insideDir(projectDir: string, raw: unknown, field: string): string {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new XuemintError('INVALID_ARGS', `${field} must be a project-relative video path.`);
+  }
+  const root = resolve(projectDir);
+  const full = resolve(root, raw);
+  if (full !== root && !full.startsWith(root + sep)) {
+    throw new XuemintError('INVALID_ARGS', `${field} "${raw}" must stay inside the project directory.`, {
+      [field]: raw,
+    });
+  }
+  return full;
+}
+
+export async function filmCompare(projectDir: string, input: unknown) {
+  const body = (input ?? {}) as {
+    file?: unknown;
+    reference?: unknown;
+    fps?: unknown;
+    start?: unknown;
+    end?: unknown;
+    detectCuts?: unknown;
+    cutsFps?: unknown;
+    cutsThreshold?: unknown;
+    matchSource?: { file?: unknown; at?: unknown; searchStart?: unknown; searchEnd?: unknown } | null;
+  };
+  const filePath = insideDir(projectDir, body.file, 'file');
+  const refPath = body.reference === undefined || body.reference === null || body.reference === ''
+    ? undefined
+    : insideDir(projectDir, body.reference, 'reference');
+  const fps = body.fps === undefined ? undefined : Number(body.fps);
+  const start = body.start === undefined ? undefined : Number(body.start);
+  const end = body.end === undefined ? undefined : Number(body.end);
+  const cutsFps = body.cutsFps === undefined ? undefined : Number(body.cutsFps);
+  const cutsThreshold = body.cutsThreshold === undefined ? undefined : Number(body.cutsThreshold);
+
+  if (fps !== undefined && (!Number.isFinite(fps) || fps < 1 || fps > 60)) {
+    throw new XuemintError('INVALID_ARGS', 'fps must be between 1 and 60.');
+  }
+  if (start !== undefined && (!Number.isFinite(start) || start < 0)) {
+    throw new XuemintError('INVALID_ARGS', 'start must be a non-negative number of seconds.');
+  }
+  if (end !== undefined && (!Number.isFinite(end) || end <= (start ?? 0))) {
+    throw new XuemintError('INVALID_ARGS', 'end must be after start.');
+  }
+
+  const comparison =
+    refPath === undefined
+      ? undefined
+      : await compareToReference({
+          file: filePath,
+          reference: refPath,
+          ...(fps === undefined ? {} : { fps }),
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        });
+
+  const cuts =
+    body.detectCuts === true
+      ? await detectCuts({
+          file: refPath ?? filePath,
+          ...(cutsFps === undefined ? {} : { fps: cutsFps }),
+          ...(cutsThreshold === undefined ? {} : { threshold: cutsThreshold }),
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        })
+      : undefined;
+
+  let match;
+  if (body.matchSource !== undefined && body.matchSource !== null) {
+    const srcPath = insideDir(projectDir, body.matchSource.file, 'matchSource.file');
+    const at = Number(body.matchSource.at);
+    if (!Number.isFinite(at) || at < 0) {
+      throw new XuemintError('INVALID_ARGS', 'matchSource.at must be a non-negative number of seconds.');
+    }
+    const searchStart =
+      body.matchSource.searchStart === undefined ? undefined : Number(body.matchSource.searchStart);
+    const searchEnd = body.matchSource.searchEnd === undefined ? undefined : Number(body.matchSource.searchEnd);
+    match = await matchReferenceShot({
+      reference: refPath ?? filePath,
+      source: srcPath,
+      at,
+      ...(searchStart === undefined ? {} : { searchStart }),
+      ...(searchEnd === undefined ? {} : { searchEnd }),
+    });
+  }
+
+  if (comparison === undefined && cuts === undefined && match === undefined) {
+    throw new XuemintError('INVALID_ARGS', 'Pass reference, detectCuts: true, or matchSource.');
+  }
+
+  return {
+    ...(comparison === undefined ? {} : { comparison }),
+    ...(cuts === undefined ? {} : { cuts }),
+    ...(match === undefined ? {} : { match }),
+  };
 }
 
 export function filmCachePath(projectDir: string, raw: unknown): string {
