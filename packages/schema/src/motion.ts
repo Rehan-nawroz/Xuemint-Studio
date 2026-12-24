@@ -481,13 +481,16 @@ export function motionExpressions(
   strength: number,
   start: number,
   span: number,
+  timeOffset = 0,
 ): MotionExpressions {
   const s = strength;
   if (motion === 'none' || s === 0) {
     return { zoom: null, dx: '0', dy: '0', rotateDeg: null };
   }
   const safeSpan = Math.max(span, 0.01);
-  const p = `min(max((t-${fmt(start)})/${fmt(safeSpan)},0),1)`;
+  /* `t` in the graph is window-relative; absolute motions (shake, pulse) read film time instead. */
+  const T = timeOffset === 0 ? 't' : `(t+${fmt(timeOffset)})`;
+  const p = `min(max((${T}-${fmt(start)})/${fmt(safeSpan)},0),1)`;
   const eio = `((${p})*(${p})*(3-2*(${p})))`;
   const eo = `(1-pow(1-(${p}),3))`;
   const ei = `pow(${p},3)`;
@@ -510,8 +513,8 @@ export function motionExpressions(
       const a = fmt(0.008 * s);
       return {
         zoom: null,
-        dx: `${a}*(sin(t*7.3)+0.6*sin(t*13.7))`,
-        dy: `${a}*(cos(t*8.1)+0.6*sin(t*11.3))`,
+        dx: `${a}*(sin(${T}*7.3)+0.6*sin(${T}*13.7))`,
+        dy: `${a}*(cos(${T}*8.1)+0.6*sin(${T}*11.3))`,
         rotateDeg: null,
       };
     }
@@ -552,21 +555,21 @@ export function motionExpressions(
       return { zoom: `${fmt(0.18 * s)}*(1-${ei})`, dx: '0', dy: '0', rotateDeg: null };
     case 'breathe':
       return {
-        zoom: `${fmt(0.055 * s)}*(0.5-0.5*cos(t*1.4))`,
+        zoom: `${fmt(0.055 * s)}*(0.5-0.5*cos(${T}*1.4))`,
         dx: '0',
         dy: '0',
         rotateDeg: null,
       };
     case 'pulse':
       return {
-        zoom: `${fmt(0.075 * s)}*pow(0.5+0.5*sin(t*6.283185),2)`,
+        zoom: `${fmt(0.075 * s)}*pow(0.5+0.5*sin(${T}*6.283185),2)`,
         dx: '0',
         dy: '0',
         rotateDeg: null,
       };
     case 'heartbeat':
       return {
-        zoom: `${fmt(0.07 * s)}*(pow(0.5+0.5*sin(t*6.283185),6)+0.65*pow(0.5+0.5*sin(t*6.283185-0.9),8))`,
+        zoom: `${fmt(0.07 * s)}*(pow(0.5+0.5*sin(${T}*6.283185),6)+0.65*pow(0.5+0.5*sin(${T}*6.283185-0.9),8))`,
         dx: '0',
         dy: '0',
         rotateDeg: null,
@@ -611,65 +614,65 @@ export function motionExpressions(
     case 'handheld':
       return {
         zoom: null,
-        dx: `${fmt(0.008 * s)}*(sin(t*2.1)+0.55*sin(t*4.7)+0.25*sin(t*9.3))`,
-        dy: `${fmt(0.008 * s)}*(cos(t*1.9)+0.55*sin(t*5.3)+0.25*cos(t*8.9))`,
-        rotateDeg: `${fmt(0.6 * s)}*(sin(t*1.7)+0.4*sin(t*3.9))`,
+        dx: `${fmt(0.008 * s)}*(sin(${T}*2.1)+0.55*sin(${T}*4.7)+0.25*sin(${T}*9.3))`,
+        dy: `${fmt(0.008 * s)}*(cos(${T}*1.9)+0.55*sin(${T}*5.3)+0.25*cos(${T}*8.9))`,
+        rotateDeg: `${fmt(0.6 * s)}*(sin(${T}*1.7)+0.4*sin(${T}*3.9))`,
       };
     case 'handheld-heavy':
       return {
         zoom: null,
-        dx: `${fmt(0.016 * s)}*(sin(t*2.8)+0.6*sin(t*6.3)+0.35*sin(t*12.1))`,
-        dy: `${fmt(0.016 * s)}*(cos(t*2.5)+0.6*sin(t*5.9)+0.35*cos(t*11.7))`,
-        rotateDeg: `${fmt(1.4 * s)}*(sin(t*2.2)+0.45*sin(t*4.8))`,
+        dx: `${fmt(0.016 * s)}*(sin(${T}*2.8)+0.6*sin(${T}*6.3)+0.35*sin(${T}*12.1))`,
+        dy: `${fmt(0.016 * s)}*(cos(${T}*2.5)+0.6*sin(${T}*5.9)+0.35*cos(${T}*11.7))`,
+        rotateDeg: `${fmt(1.4 * s)}*(sin(${T}*2.2)+0.45*sin(${T}*4.8))`,
       };
     case 'camera-bump':
       return {
         zoom: null,
-        dx: `${fmt(0.028 * s)}*exp(-8*${p})*sin(t*28)`,
-        dy: `${fmt(0.032 * s)}*exp(-8*${p})*cos(t*23)`,
-        rotateDeg: `${fmt(1.8 * s)}*exp(-8*${p})*sin(t*19)`,
+        dx: `${fmt(0.028 * s)}*exp(-8*${p})*sin(${T}*28)`,
+        dy: `${fmt(0.032 * s)}*exp(-8*${p})*cos(${T}*23)`,
+        rotateDeg: `${fmt(1.8 * s)}*exp(-8*${p})*sin(${T}*19)`,
       };
     case 'bass-hit':
       return {
         zoom: `${fmt(0.14 * s)}*exp(-7*${p})`,
-        dx: `${fmt(0.022 * s)}*exp(-7*${p})*sin(t*37)`,
-        dy: `${fmt(0.022 * s)}*exp(-7*${p})*cos(t*31)`,
+        dx: `${fmt(0.022 * s)}*exp(-7*${p})*sin(${T}*37)`,
+        dy: `${fmt(0.022 * s)}*exp(-7*${p})*cos(${T}*31)`,
         rotateDeg: null,
       };
     case 'impact-slam':
       return {
         zoom: `${fmt(0.24 * s)}*exp(-9*${p})`,
-        dx: `${fmt(0.018 * s)}*exp(-9*${p})*sin(t*43)`,
-        dy: `${fmt(0.042 * s)}*exp(-9*${p})*cos(t*35)`,
-        rotateDeg: `${fmt(2.2 * s)}*exp(-9*${p})*sin(t*29)`,
+        dx: `${fmt(0.018 * s)}*exp(-9*${p})*sin(${T}*43)`,
+        dy: `${fmt(0.042 * s)}*exp(-9*${p})*cos(${T}*35)`,
+        rotateDeg: `${fmt(2.2 * s)}*exp(-9*${p})*sin(${T}*29)`,
       };
     case 'earthquake':
       return {
         zoom: null,
-        dx: `${fmt(0.024 * s)}*(sin(t*23)+0.65*sin(t*41)+0.35*cos(t*67))`,
-        dy: `${fmt(0.024 * s)}*(cos(t*29)+0.65*sin(t*47)+0.35*sin(t*71))`,
-        rotateDeg: `${fmt(1.1 * s)}*sin(t*17)`,
+        dx: `${fmt(0.024 * s)}*(sin(${T}*23)+0.65*sin(${T}*41)+0.35*cos(${T}*67))`,
+        dy: `${fmt(0.024 * s)}*(cos(${T}*29)+0.65*sin(${T}*47)+0.35*sin(${T}*71))`,
+        rotateDeg: `${fmt(1.1 * s)}*sin(${T}*17)`,
       };
     case 'jitter':
       return {
         zoom: null,
-        dx: `${fmt(0.014 * s)}*(sin(t*43)+0.5*cos(t*79))`,
-        dy: `${fmt(0.014 * s)}*(cos(t*47)+0.5*sin(t*83))`,
+        dx: `${fmt(0.014 * s)}*(sin(${T}*43)+0.5*cos(${T}*79))`,
+        dy: `${fmt(0.014 * s)}*(cos(${T}*47)+0.5*sin(${T}*83))`,
         rotateDeg: null,
       };
     case 'shiver':
       return {
         zoom: null,
-        dx: `${fmt(0.016 * s)}*sin(t*58)`,
-        dy: `${fmt(0.004 * s)}*cos(t*49)`,
+        dx: `${fmt(0.016 * s)}*sin(${T}*58)`,
+        dy: `${fmt(0.004 * s)}*cos(${T}*49)`,
         rotateDeg: null,
       };
     case 'glitch-shake':
       return {
-        zoom: `${fmt(0.06 * s)}*abs(sin(t*31))`,
-        dx: `${fmt(0.03 * s)}*sin(t*53)*cos(t*17)`,
-        dy: `${fmt(0.016 * s)}*cos(t*61)*sin(t*19)`,
-        rotateDeg: `${fmt(2.0 * s)}*sin(t*41)*cos(t*13)`,
+        zoom: `${fmt(0.06 * s)}*abs(sin(${T}*31))`,
+        dx: `${fmt(0.03 * s)}*sin(${T}*53)*cos(${T}*17)`,
+        dy: `${fmt(0.016 * s)}*cos(${T}*61)*sin(${T}*19)`,
+        rotateDeg: `${fmt(2.0 * s)}*sin(${T}*41)*cos(${T}*13)`,
       };
 
     // --- Tilts, rolls, swings, orbits & swirl ---
@@ -682,13 +685,13 @@ export function motionExpressions(
     case 'roll-ccw':
       return { zoom: null, dx: '0', dy: '0', rotateDeg: `-${fmt(18 * s)}*${p}` };
     case 'pendulum':
-      return { zoom: null, dx: '0', dy: '0', rotateDeg: `${fmt(5 * s)}*sin(t*2.2)` };
+      return { zoom: null, dx: '0', dy: '0', rotateDeg: `${fmt(5 * s)}*sin(${T}*2.2)` };
     case 'sway':
       return {
         zoom: null,
-        dx: `${fmt(0.025 * s)}*sin(t*1.6)`,
-        dy: `${fmt(0.008 * s)}*cos(t*3.2)`,
-        rotateDeg: `${fmt(2.5 * s)}*sin(t*1.6)`,
+        dx: `${fmt(0.025 * s)}*sin(${T}*1.6)`,
+        dy: `${fmt(0.008 * s)}*cos(${T}*3.2)`,
+        rotateDeg: `${fmt(2.5 * s)}*sin(${T}*1.6)`,
       };
     case 'wobble':
       return {
@@ -700,15 +703,15 @@ export function motionExpressions(
     case 'orbit-left':
       return {
         zoom: fmt(0.06 * s),
-        dx: `${fmt(0.032 * s)}*cos(t*1.8)`,
-        dy: `${fmt(0.024 * s)}*sin(t*1.8)`,
+        dx: `${fmt(0.032 * s)}*cos(${T}*1.8)`,
+        dy: `${fmt(0.024 * s)}*sin(${T}*1.8)`,
         rotateDeg: null,
       };
     case 'orbit-right':
       return {
         zoom: fmt(0.06 * s),
-        dx: `${fmt(0.032 * s)}*cos(-t*1.8)`,
-        dy: `${fmt(0.024 * s)}*sin(-t*1.8)`,
+        dx: `${fmt(0.032 * s)}*cos(-${T}*1.8)`,
+        dy: `${fmt(0.024 * s)}*sin(-${T}*1.8)`,
         rotateDeg: null,
       };
     case 'swirl-in':
