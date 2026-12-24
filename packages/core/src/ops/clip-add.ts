@@ -13,6 +13,8 @@ import {
   XuemintError,
   MotionSchema,
   SelectiveSchema,
+  TEXT_ANCHOR_X_HINT,
+  TEXT_ANCHOR_Y_HINT,
   TransitionSchema,
   mergeGrade,
   newId,
@@ -24,8 +26,13 @@ import { z } from 'zod';
 import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
 import { defineOp } from './registry.js';
 
-/* A text block may arrive with only words; the look fields fall back to the document defaults. */
-const TextBlockArgs = ClipTextSchema.extend({ value: z.string() }).strict();
+/* A text block may arrive with only words; the look fields fall back to the document defaults.
+   x/y document the ASS anchor (not the box corner) so tool schemas carry the same note. */
+const TextBlockArgs = ClipTextSchema.extend({
+  value: z.string(),
+  x: ClipTextSchema.shape.x.describe(TEXT_ANCHOR_X_HINT),
+  y: ClipTextSchema.shape.y.describe(TEXT_ANCHOR_Y_HINT),
+}).strict();
 
 export const clipAddArgs = z
   .object({
@@ -46,9 +53,23 @@ export const clipAddArgs = z
       .describe(
         "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Null or omit for no ducking.",
       ),
-    text: TextBlockArgs.optional(),
-    x: z.number().finite().min(0).max(1).optional(),
-    y: z.number().finite().min(0).max(1).optional(),
+    text: TextBlockArgs.optional().describe(
+      'A block of words for a text clip: {value, align, fontFamily, fontSize, color, x, y, animation, runs, fill, reveal, curve, ...}. x and y are the ASS anchor point (align left/center/right anchors the left edge / middle / right edge at x), not the box corner; omit them to use the caption track margin and position.',
+    ),
+    x: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('Centre of a picture layer as a fraction of the canvas width (0.5 = middle), not a corner. Text clips place their words with text.x instead.'),
+    y: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('Centre of a picture layer as a fraction of the canvas height (0.5 = middle), not a corner. Text clips place their words with text.y instead.'),
     scale: z.number().finite().min(0.05).max(10).optional(),
     rotation: z.number().finite().min(-360).max(360).optional(),
     opacity: z.number().finite().min(0).max(1).optional(),
@@ -124,7 +145,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text and 28 entrance animations). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text and 28 entrance animations; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
