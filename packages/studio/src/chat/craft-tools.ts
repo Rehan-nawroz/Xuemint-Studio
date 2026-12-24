@@ -4,7 +4,17 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ProjectStore } from '@xuemint/core';
 import { timelineOf, type ToolDefinition, type ToolResult } from '@xuemint/mcp';
-import { inspectFilm, safeWavName, synthesizeScore, type ScoreCue, type ScoreKey, type ScoreMood } from '@xuemint/render';
+import {
+  compareToReference,
+  detectCuts,
+  inspectFilm,
+  matchReferenceShot,
+  safeWavName,
+  synthesizeScore,
+  type ScoreCue,
+  type ScoreKey,
+  type ScoreMood,
+} from '@xuemint/render';
 import { XuemintError } from '@xuemint/schema';
 
 export type CraftToolDeps = {
@@ -65,6 +75,47 @@ const INSPECT_SCHEMA = z
       .max(300)
       .optional()
       .describe('Where to write the contact sheet PNG, relative to the project directory; defaults to out/inspect-sheet.png.'),
+    reference: z
+      .string()
+      .min(1)
+      .max(400)
+      .optional()
+      .describe('Optional reference video path inside the project to compare against frame by frame (grayscale Pearson correlation mean/min/max and weak stretches).'),
+    compareFps: z
+      .number()
+      .finite()
+      .min(1)
+      .max(60)
+      .optional()
+      .describe('Sampling fps for reference comparison (1..60). Defaults to 10.'),
+    detectCuts: z
+      .boolean()
+      .optional()
+      .describe('Detect hard cuts in the video (or in `reference` when provided). Defaults to false.'),
+    cutsFps: z
+      .number()
+      .finite()
+      .min(1)
+      .max(60)
+      .optional()
+      .describe('Sampling fps for cut detection (1..60). Defaults to 15.'),
+    cutsThreshold: z
+      .number()
+      .finite()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe('Frame-difference threshold for cut detection (1..255). Defaults to 22.'),
+    matchSource: z
+      .object({
+        file: z.string().min(1).max(400).describe('Source video path inside the project to search.'),
+        at: z.number().finite().nonnegative().describe('Reference timestamp in seconds to locate in the source.'),
+        searchStart: z.number().finite().nonnegative().optional(),
+        searchEnd: z.number().finite().nonnegative().optional(),
+      })
+      .strict()
+      .optional()
+      .describe('Find which timestamp in a source video best matches `reference` (or `file`) at `at` seconds.'),
   })
   .strict();
 
@@ -152,7 +203,7 @@ export function craftTools(deps: CraftToolDeps): ToolDefinition[] {
     name: 'film_inspect',
     title: 'film.inspect',
     description:
-      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps, measures per-frame brightness/contrast to catch blank or frozen frames (including frame 1 and the last frame), measures audio loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png unless sheetPath says otherwise). A read of the project; nothing changes.',
+      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps, measures per-frame brightness/contrast to catch blank or frozen frames (including frame 1 and the last frame), measures audio loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png unless sheetPath says otherwise). Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
     inputSchema: INSPECT_SCHEMA,
     annotations: { title: 'film.inspect', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async run(args) {
@@ -168,17 +219,48 @@ export function craftTools(deps: CraftToolDeps): ToolDefinition[] {
         }
 
         const sheetRel = parsed.sheetPath ?? 'out/inspect-sheet.png';
-        const sheetTarget = resolve(root, sheetRel);
-        if (sheetTarget !== root && !sheetTarget.startsWith(root + sep)) {
-          throw new XuemintError('INVALID_ARGS', `sheetPath "${sheetRel}" must stay inside the project directory.`, {
-            sheetPath: sheetRel,
-          });
-        }
+        const inside = (rel: string, field: string): string => {
+          const full = resolve(root, rel);
+          if (full !== root && !full.startsWith(root + sep)) {
+            throw new XuemintError('INVALID_ARGS', `${field} "${rel}" must stay inside the project directory.`, {
+              [field]: rel,
+            });
+          }
+          return full;
+        };
+        const sheetTarget = inside(sheetRel, 'sheetPath');
         const report = await inspectFilm({
           file: target,
           ...(parsed.times === undefined ? {} : { times: parsed.times }),
           sheetPath: sheetTarget,
         });
+        const refTarget = parsed.reference === undefined ? undefined : inside(parsed.reference, 'reference');
+        const comparison =
+          refTarget === undefined
+            ? undefined
+            : await compareToReference({
+                file: target,
+                reference: refTarget,
+                ...(parsed.compareFps === undefined ? {} : { fps: parsed.compareFps }),
+              });
+        const cuts =
+          parsed.detectCuts === true
+            ? await detectCuts({
+                file: refTarget ?? target,
+                ...(parsed.cutsFps === undefined ? {} : { fps: parsed.cutsFps }),
+                ...(parsed.cutsThreshold === undefined ? {} : { threshold: parsed.cutsThreshold }),
+              })
+            : undefined;
+        const match =
+          parsed.matchSource === undefined
+            ? undefined
+            : await matchReferenceShot({
+                reference: refTarget ?? target,
+                source: inside(parsed.matchSource.file, 'matchSource.file'),
+                at: parsed.matchSource.at,
+                ...(parsed.matchSource.searchStart === undefined ? {} : { searchStart: parsed.matchSource.searchStart }),
+                ...(parsed.matchSource.searchEnd === undefined ? {} : { searchEnd: parsed.matchSource.searchEnd }),
+              });
 
         const project = store.read();
         return {
@@ -197,6 +279,9 @@ export function craftTools(deps: CraftToolDeps): ToolDefinition[] {
             frames: report.frames,
             sheetPath: report.sheetPath === null ? null : relative(root, sheetTarget).split(sep).join('/'),
             warnings: report.warnings,
+            ...(comparison === undefined ? {} : { comparison }),
+            ...(cuts === undefined ? {} : { cuts }),
+            ...(match === undefined ? {} : { match }),
           },
         };
       } catch (error) {
