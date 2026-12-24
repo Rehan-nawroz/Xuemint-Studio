@@ -923,6 +923,13 @@ export const en = {
   'film.stillSaved': 'Still saved.',
   'film.reading': 'Reading the film…',
   'film.readyToRender': 'Ready to render.',
+  'film.compareTitle': 'Reference compare',
+  'film.compareFile': 'Render path',
+  'film.compareReference': 'Reference path',
+  'film.compareRun': 'Compare & detect cuts',
+  'film.compareRunning': 'Comparing…',
+  'film.compareResult': 'Correlation mean {mean} · min {min} · max {max}',
+  'film.compareCuts': 'Detected cuts: {count}',
 
   // Browser panel
   'browser.title': 'Browser',
