@@ -3,10 +3,14 @@ import { atempoChain, compile, filmLength } from '../src/index.js';
 import { captionedProject, caption, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
 
 describe('compile', () => {
-  it('puts the background first and one input per used asset', () => {
+  it('puts the background first and one seeked input per visual clip', () => {
     const c = compile(twoClipProject, { projectDir: 'C:/p' });
     expect(c.inputs[3]).toBe('color=c=0x0F1F1B:s=320x180:r=10:d=4');
-    expect(c.inputs.filter((x) => x.endsWith('.mp4'))).toEqual(['C:/p/assets/ast_a.mp4']);
+    expect(c.inputs.filter((x) => x.endsWith('.mp4'))).toEqual(['C:/p/assets/ast_a.mp4', 'C:/p/assets/ast_a.mp4']);
+    const joined = c.inputs.join(' ');
+    expect(joined).toContain('-t 2.5 -i C:/p/assets/ast_a.mp4');
+    expect(joined).toContain('-ss 2 -t 2.5 -i C:/p/assets/ast_a.mp4');
+    expect(c.filterComplex).toContain('[2:v]trim=start=0:duration=2');
   });
 
   it('gives every visual clip an overlay window of its own length', () => {
@@ -203,7 +207,7 @@ describe('compile', () => {
     });
     const c = compile(talking, { projectDir: 'C:/p' });
     expect(c.maps).toEqual(['-map', '[vout]', '-map', '[aout]']);
-    expect(c.filterComplex).toContain('[1:a]atrim=start=1:end=5,asetpts=PTS-STARTPTS,atempo=2,volume=0.5,adelay=0|0[a0]');
+    expect(c.filterComplex).toContain('[1:a]atrim=start=0:end=4,asetpts=PTS-STARTPTS,atempo=2,volume=0.5,adelay=0|0[a0]');
   });
 
   it('adds no audio label for a video the probe found silent', () => {
@@ -315,7 +319,7 @@ describe('compile', () => {
     });
     const c = compile(still, { projectDir: 'C:/p' });
     expect(c.inputs).toContain('-loop');
-    expect(c.filterComplex).toContain('[1:v]format=rgba,scale=320:180');
+    expect(c.filterComplex).toContain('[1:v]trim=start=0:duration=2,format=rgba,scale=320:180');
   });
 
   it('stacks tracks so a higher one draws over a lower one', () => {

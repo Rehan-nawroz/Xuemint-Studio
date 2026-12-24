@@ -172,4 +172,82 @@ describe('motion renderer (A16, real ffmpeg)', () => {
     const s1 = brightStats(await frameRgb(swirl, 1.9, 320, 180), 320, 180);
     expect(s1.count).toBeGreaterThan(s0.count * 1.25);
   }, 30_000);
+
+  it('keeps the per-frame zoom working through a mono look (no transparent corners)', async () => {
+    /* `hue=s=0` makes ffmpeg auto-insert a converter with the first frame's size; the dynamic
+       zoom must run after the grade chain or later frames shrink back and uncover the rotation. */
+    const dir = await mkdtemp(join(workDir, 'run-mono-swirl-'));
+    const assetsDir = join(dir, 'assets');
+    await mkdir(assetsDir, { recursive: true });
+    await execFileAsync(ffmpegBin, [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=white:s=360x400',
+      '-frames:v',
+      '1',
+      join(assetsDir, 'card.png'),
+    ]);
+    const out = join(dir, 'out.mp4');
+    const project = ProjectSchema.parse({
+      schemaVersion: 3,
+      id: 'prj_motion_mono_test',
+      name: 'Motion Mono Test',
+      revision: 1,
+      updatedAt: '2026-12-23T00:00:00.000Z',
+      width: 360,
+      height: 400,
+      fps: 15,
+      background: '#000000',
+      assets: [
+        {
+          id: 'ast_card',
+          kind: 'image',
+          path: 'assets/card.png',
+          duration: 0,
+          width: 360,
+          height: 400,
+          hasAudio: false,
+        },
+      ],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          name: 'V1',
+          muted: false,
+          hidden: false,
+          clips: [
+            {
+              id: 'clp_card',
+              assetId: 'ast_card',
+              start: 0,
+              duration: 0.8,
+              in: 0,
+              scale: 1.06,
+              x: 0.5,
+              y: 0.5,
+              saturation: -1,
+              /* An advanced grade emits `format=rgba,lut3d` after `hue`; with the zoom before that
+                 conversion ffmpeg's auto-scaler froze the frame at its first-frame size. */
+              grade: { exposure: 0.1 },
+              motion: 'swirl-in',
+              motionStrength: 1.1,
+            },
+          ],
+        },
+      ],
+    });
+    await renderProject(project, { projectDir: dir, outPath: out });
+    const frame = await frameRgb(out, 0.7, 360, 400);
+    const luma = (x: number, y: number): number => {
+      const i = (y * 360 + x) * 3;
+      return frame[i]! + frame[i + 1]! + frame[i + 2]!;
+    };
+    /* Every corner is inside the zoomed, rotated white card — not a transparent wedge over black. */
+    for (const [x, y] of [[2, 2], [357, 2], [2, 397], [357, 397], [180, 200]]) {
+      expect(luma(x!, y!)).toBeGreaterThan(540);
+    }
+  }, 30_000);
 });

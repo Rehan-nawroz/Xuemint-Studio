@@ -146,6 +146,17 @@ function activeKeys(keys: readonly Keyframe[] | undefined): Keys | null {
   return keys && keys.length > 0 ? keys : null;
 }
 
+/** ffmpeg's expression evaluator runs out of stack past ~96 nested `if()`s. */
+const MAX_NESTED_CURVE_KEYS = 64;
+
+/** Sums terms as a balanced tree so ffmpeg's evaluation stack stays shallow for long curves. */
+function sumExpr(terms: readonly string[]): string {
+  if (terms.length === 1) return terms[0]!;
+  if (terms.length === 2) return `(${terms[0]!}+${terms[1]!})`;
+  const mid = Math.ceil(terms.length / 2);
+  return `(${sumExpr(terms.slice(0, mid))}+${sumExpr(terms.slice(mid))})`;
+}
+
 /**
  * A keyframe track as an ffmpeg expression in film time. `time` is the ffmpeg time variable
  * the host filter understands ('t' for most filters, 'T' for geq); the clip's own local time
@@ -172,6 +183,20 @@ function curveExpr(keys: Keys, start: number, duration: number, time: string): s
         return `${num(a.value)}+${delta}*${u}`;
     }
   };
+  if (keys.length > MAX_NESTED_CURVE_KEYS) {
+    // Same piecewise function as the nested form, but each segment is gated by [at, next at)
+    // and the terms are summed as a balanced tree, keeping the expression stack shallow.
+    const first = keys[0]!;
+    const last = keys[keys.length - 1]!;
+    const terms: string[] = [`${num(first.value)}*lt(${local},${num(first.at)})`];
+    for (let index = 1; index < keys.length; index += 1) {
+      const a = keys[index - 1]!;
+      const b = keys[index]!;
+      terms.push(`(${segment(index)})*gte(${local},${num(a.at)})*lt(${local},${num(b.at)})`);
+    }
+    terms.push(`${num(last.value)}*gte(${local},${num(last.at)})`);
+    return sumExpr(terms);
+  }
   let expr = num(keys[keys.length - 1]!.value);
   for (let index = keys.length - 1; index >= 1; index -= 1) {
     expr = `if(lt(${local},${num(keys[index]!.at)}),${segment(index)},${expr})`;
@@ -435,6 +460,31 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     return inputIndex.get(assetId)!;
   }
 
+  /**
+   * A visual clip gets its own input, seeked to its in-point and capped at its source span. Clips
+   * that share one asset used to split a single input and `trim` each branch: the overlay chain
+   * asks every branch for its first frame, so ffmpeg pulled the shared input forward until the
+   * latest clip's first frame, every branch graded its whole window in the meantime and the frames
+   * queued up — gigabytes of buffers and minutes before frame 0 on a graded multi-clip edit.
+   * With a seek per input each branch starts at its own window, so the film streams frame by frame.
+   * Images keep the shared looped input (cheap, and looping a still cannot fall behind).
+   */
+  const visualInputs = new Map<string, { index: number; seeked: boolean }>();
+
+  function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
+    const asset = assets.get(clip.assetId!);
+    if (!asset || asset.kind === 'image') return { index: ensureInput(clip.assetId!), seeked: false };
+    const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
+    const index = nextInput;
+    nextInput += 1;
+    if (clip.in > 0) inputs.push('-ss', num(clip.in));
+    /* Half a second of slack: the branch's own `trim` cuts to the exact span. */
+    inputs.push('-t', num(span + 0.5), '-i', path);
+    const chosen = { index, seeked: true };
+    visualInputs.set(clip.id, chosen);
+    return chosen;
+  }
+
   const cuts = cutMap(project);
   const visual: VisualClip[] = [];
   const audio: { clip: Clip; trackId: string }[] = [];
@@ -528,14 +578,24 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     clip: Clip,
     suffix: (string | null)[],
     outLabel: string,
+    scaleFilter: string | null = null,
   ): void {
     const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
     const hasVfx = !isNeutralEffects(clip.effects);
     const glow = clip.grade.effects.glow;
+    /* The per-frame zoom runs LAST, directly before the overlay. Any filter placed after the
+       dynamic `scale` either freezes the growing frame at frame 0 (`format`, `lutrgb`,
+       `colorchannelmixer`, `geq` use the link size fixed at configure time) or crashes/corrupts on
+       the size change (`unsharp`, `vignette`), and if the zoom itself sits before the mono look's
+       `hue` ffmpeg auto-inserts a fixed-size converter that shrinks every later zoomed frame and
+       uncovers rotation corners. `overlay` is the one consumer that handles a frame growing per
+       frame, so the zoom is the final step of the clip chain. The leading `format=rgba` pins the
+       zoom's input format so the overlay gets RGBA. */
+    const zoom = scaleFilter === null ? [] : ['format=rgba', scaleFilter];
     if (glow <= 0 && !hasVfx) {
-      segments.push(`${source}${clean([...prefix, colour, ...effects, ...suffix]).join(',')}${outLabel}`);
+      segments.push(`${source}${clean([...prefix, colour, ...effects, ...suffix, ...zoom]).join(',')}${outLabel}`);
       return;
     }
     let stage = source;
@@ -551,7 +611,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         stage = `[p${tag}g]`;
         segments.push(`[p${tag}m]${postGlow.join(',')}${stage}`);
       } else {
-        segments.push(`[p${tag}m]${clean([...postGlow, ...suffix]).join(',')}${outLabel}`);
+        segments.push(`[p${tag}m]${clean([...postGlow, ...suffix, ...zoom]).join(',')}${outLabel}`);
         return;
       }
     } else {
@@ -560,7 +620,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       segments.push(`${source}${preVfx.join(',')}${stage}`);
     }
     const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start, segments);
-    const tail = clean(suffix);
+    const tail = clean([...suffix, ...zoom]);
     segments.push(`${vfxOut}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
   }
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
@@ -574,7 +634,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const outgoing = outgoingTransition(clip, cut);
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
-    const input = ensureInput(clip.assetId!);
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
     const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
     const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
@@ -589,6 +648,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const span = speedKeys
       ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
       : clip.duration * clip.speed;
+    const { index: input, seeked } = clipInput(clip, span);
+    const firstTrim = seeked
+      ? `trim=start=0:duration=${num(span)}`
+      : `trim=start=${num(clip.in)}:duration=${num(span)}`;
     const motion = motionExpressions(
       clip.motion,
       clip.motionStrength,
@@ -632,7 +695,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         clip.rotation !== 0 && !rotationKeys
           ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=${identity}`
           : null,
-        `trim=start=${num(clip.in)}:duration=${num(span)}`,
+        firstTrim,
         ...(speedKeys
           ? ['setpts=PTS-STARTPTS', `setpts='(${speedPtsExpr(speedKeys, clip.speed, 'T')})/TB'`]
           : [clip.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`]),
@@ -694,6 +757,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ? `colorchannelmixer=aa=${num(clip.opacity)}`
         : null;
     const chainPrefix = [
+      /* Trim to the clip's source span first (a seeked input starts at 0, a still loops from 0). */
+      firstTrim,
       'format=rgba',
       clip.flipH ? 'hflip' : null,
       clip.flipV ? 'vflip' : null,
@@ -704,7 +769,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.rotation !== 0 && !hasDynRotate
         ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
         : null,
-      `trim=start=${num(clip.in)}:duration=${num(span)}`,
       freeze > 0 ? `tpad=stop_mode=clone:stop_duration=${num(freeze)}` : null,
       ...(speedKeys
         ? [
@@ -719,7 +783,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       rotateAngleExpr !== null
         ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
         : null,
-      scaleFilter,
       gradeChain(clip),
     ];
     /* Dip to white / black: the stage paints the incoming clip with a tint that ramps to full at
@@ -769,7 +832,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       strobeFilter,
       glitchFilter,
     ];
-    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`);
+    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`, scaleFilter);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     let xExpr = xKeys
       ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
@@ -862,7 +925,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   if (withAudio) {
     audio.forEach((item, index) => {
     const clip = item.clip;
-    const input = ensureInput(clip.assetId!);
+    /* A video clip's sound rides the clip's own seeked input, so picture and sound share one
+       decoder and one timeline. Audio-only assets and stills use the shared asset input. */
+    const own = visualInputs.get(clip.id);
+    const input = own ? own.index : ensureInput(clip.assetId!);
+    const sourceOffset = own?.seeked ? 0 : clip.in;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
@@ -903,7 +970,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       chunks.forEach((chunk, ci) => {
         const tempo = atempoChain(chunk.rate);
         const sub = [
-          `atrim=start=${num(clip.in + chunk.sFrom)}:end=${num(clip.in + chunk.sTo)}`,
+          `atrim=start=${num(sourceOffset + chunk.sFrom)}:end=${num(sourceOffset + chunk.sTo)}`,
           'asetpts=PTS-STARTPTS',
           tempo === '' ? null : tempo,
         ]
@@ -923,7 +990,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
     const tempo = atempoChain(clip.speed);
     const chain = [
-      `atrim=start=${num(clip.in)}:end=${num(clip.in + span)}`,
+      `atrim=start=${num(sourceOffset)}:end=${num(sourceOffset + span)}`,
       'asetpts=PTS-STARTPTS',
       tempo === '' ? null : tempo,
       tailChain,

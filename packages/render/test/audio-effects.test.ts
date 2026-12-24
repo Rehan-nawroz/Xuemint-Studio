@@ -175,6 +175,23 @@ describe('audio graph shapes', () => {
     expect(graph).not.toContain('volume=0.25');
   });
 
+  it('switches long volume curves to a shallow gated sum ffmpeg can evaluate', () => {
+    const keys = Array.from({ length: 121 }, (_, i) => {
+      const at = Math.round(i * 0.02 * 1000) / 1000;
+      const value = at <= 0.6 ? 0.1 : at <= 1.2 ? 0.1 + 0.9 * ((at - 0.6) / 0.6) : at <= 1.8 ? 1 : Math.max(0.2, 1 - 0.8 * ((at - 1.8) / 0.6));
+      return { at, value: Math.round(value * 1000) / 1000 };
+    });
+    const project = audioProject(
+      ['ast_tone'],
+      [audioTrack('trk_a', [{ id: 'clp_t', asset: 'ast_tone', start: 0, duration: 2.4, volume: 0.25, keyframes: { volume: keys } }])],
+      { ast_tone: 3 },
+    );
+    const graph = compile(project, { projectDir: dir, audioOnly: true }).filterComplex;
+    expect(graph).not.toContain('if(lt(min(max');
+    expect(graph).toContain('*gte(min(max(t-0,0),2.4),');
+    expect(graph).toContain('*lt(min(max(t-0,0),2.4),');
+  });
+
   it('keeps a muted-base video clip in the sound graph when a volume key lifts it', () => {
     const project = parseProject({
       ...BASE,
@@ -311,6 +328,26 @@ describe('rendered audio effects (real ffmpeg)', () => {
     /* The mid window sits halfway up the ramp: ~6 dB under the end. */
     expect(late - linear).toBeGreaterThan(3);
     expect(late - linear).toBeLessThan(10);
+  }, 60_000);
+
+  it('renders a 121-key volume curve through real ffmpeg', async () => {
+    const keys = Array.from({ length: 121 }, (_, i) => {
+      const at = Math.round(i * 0.02 * 1000) / 1000;
+      const value = at <= 0.6 ? 0.1 : at <= 1.2 ? 0.1 + 0.9 * ((at - 0.6) / 0.6) : at <= 1.8 ? 1 : Math.max(0.2, 1 - 0.8 * ((at - 1.8) / 0.6));
+      return { at, value: Math.round(value * 1000) / 1000 };
+    });
+    const project = audioProject(
+      ['ast_tone'],
+      [audioTrack('trk_a', [{ id: 'clp_t', asset: 'ast_tone', start: 0, duration: 2.4, volume: 0.25, keyframes: { volume: keys } }])],
+      { ast_tone: 3 },
+    );
+    await renderAudio(project, 'volume-long.wav');
+    const quiet = await meanDb('volume-long.wav', 'anull', 0.1, 0.4);
+    const loud = await meanDb('volume-long.wav', 'anull', 1.3, 1.6);
+    const falling = await meanDb('volume-long.wav', 'anull', 2.0, 2.2);
+    expect(loud - quiet).toBeGreaterThan(17);
+    expect(loud).toBeGreaterThan(falling + 2);
+    expect(falling).toBeGreaterThan(quiet + 5);
   }, 60_000);
 
   it('ducks the bed only while the key track speaks, leaving the key untouched', async () => {

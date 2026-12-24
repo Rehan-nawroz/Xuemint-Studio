@@ -6,6 +6,7 @@ import { XuemintError, masteringProblem, resolveMastering, type FilmRange, type 
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
+import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
 import { presetCanvas, type PresetName } from './presets.js';
@@ -40,7 +41,14 @@ function num(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
 }
 
-function buildArgs(graph: CompiledRender, duration: number, outPath: string, codec: EncoderChoice, start = 0): string[] {
+function buildArgs(
+  graph: CompiledRender,
+  filterArgs: string[],
+  duration: number,
+  outPath: string,
+  codec: EncoderChoice,
+  start = 0,
+): string[] {
   const hasAudio = graph.audioLabel !== null;
   return [
     '-hide_banner',
@@ -51,8 +59,7 @@ function buildArgs(graph: CompiledRender, duration: number, outPath: string, cod
     'pipe:1',
     '-y',
     ...graph.inputs,
-    '-filter_complex',
-    graph.filterComplex,
+    ...filterArgs,
     ...graph.maps,
     ...(start > 0 ? ['-ss', num(start)] : []),
     '-t',
@@ -227,13 +234,19 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   }
 
   const partPath = `${opts.outPath}.part`;
+  let graphScript: string | null = null;
   try {
     await writeCubes(graph.cubes);
     const codec = opts.encoder === undefined
       ? await resolveEncoder(ffmpeg)
       : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };
     await mkdir(dirname(opts.outPath), { recursive: true });
-    await runFfmpeg(ffmpeg, buildArgs(graph, duration, partPath, codec, start), { onProgress: opts.onProgress, signal: opts.signal });
+    const filter = await filterComplexArgs(
+      graph.filterComplex,
+      join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
+    );
+    graphScript = filter.script;
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, start), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
@@ -241,6 +254,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     throw error;
   } finally {
     if (captions !== null) await rm(captionsPath, { force: true });
+    if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
   }
 }

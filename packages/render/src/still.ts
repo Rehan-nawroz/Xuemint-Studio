@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
+import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 
 export type StillOptions = {
@@ -50,6 +51,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await writeFile(captionsPath, graph.ass, 'utf8');
   }
 
+  let graphScript: string | null = null;
   try {
     await writeCubes(graph.cubes);
     const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
@@ -59,6 +61,8 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
         ? graph.filterComplex
         : `${graph.filterComplex};[vout]scale=${opts.width}:-2[vstill]`;
     const label = opts.width === undefined ? '[vout]' : '[vstill]';
+    const script = await filterComplexArgs(filter, join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`));
+    graphScript = script.script;
     await run(ffmpeg, [
       '-hide_banner',
       '-loglevel',
@@ -66,8 +70,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
       '-nostats',
       '-y',
       ...graph.inputs,
-      '-filter_complex',
-      filter,
+      ...script.args,
       '-map',
       label,
       '-ss',
@@ -82,6 +85,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     throw error;
   } finally {
     if (graph.ass !== null) await rm(captionsPath, { force: true });
+    if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
   }
 }

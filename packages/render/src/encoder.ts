@@ -83,10 +83,97 @@ export function availableEncoders(ffmpegPath = 'ffmpeg'): Promise<string[]> {
 /** Tests switch ffmpeg builds; production probes only once. */
 export function resetEncoderCache(): void {
   cache = undefined;
+  resolved.clear();
 }
 
-export async function resolveEncoder(ffmpegPath?: string): Promise<EncoderChoice> {
-  return selectEncoder({ platform: process.platform, available: await availableEncoders(ffmpegPath) });
+export type EncoderProbe = (ffmpegPath: string, encoder: string) => Promise<{ ok: boolean; error: string }>;
+
+/**
+ * Many encoders appear in `ffmpeg -encoders` yet refuse to open on a given machine — an
+ * h264_nvenc build that needs a newer driver than the one installed, for example. A build
+ * that fails to open is only reported when the first frame reaches the encoder, which for a
+ * long graded timeline is minutes into the render. A two-frame test encode tells us now.
+ */
+export function probeEncoder(ffmpegPath: string, encoder: string): Promise<{ ok: boolean; error: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=black:s=256x144:r=30',
+        '-frames:v',
+        '2',
+        '-c:v',
+        encoder,
+        ...argsForEncoder(encoder),
+        '-pix_fmt',
+        'yuv420p',
+        '-f',
+        'null',
+        '-',
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    let err = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      err += chunk.toString('utf8');
+      if (err.length > 4000) err = err.slice(-2000);
+    });
+    child.on('error', (error) =>
+      reject(new XuemintError('FFMPEG_MISSING', `Could not start ffmpeg at "${ffmpegPath}".`, { bin: ffmpegPath, cause: String(error) })),
+    );
+    child.on('close', (code) => resolve({ ok: code === 0, error: err.trim().split(/\r?\n/).slice(0, 3).join(' ') }));
+  });
+}
+
+/**
+ * Pick the encoder to use, trying the explicit override first (when set) and then the platform
+ * preference list, skipping any encoder that cannot open a test encode. The chosen encoder is
+ * remembered per ffmpeg path; tests clear it with resetEncoderCache.
+ */
+const resolved = new Map<string, EncoderChoice>();
+
+export async function resolveEncoder(ffmpegPath = 'ffmpeg', probe: EncoderProbe = probeEncoder): Promise<EncoderChoice> {
+  const key = `${ffmpegPath}\u0000${process.env.XUEMINT_ENCODER?.trim() ?? ''}`;
+  const remembered = resolved.get(key);
+  if (remembered !== undefined) return remembered;
+  const available = await availableEncoders(ffmpegPath);
+  const override = process.env.XUEMINT_ENCODER?.trim();
+  let candidates: string[];
+  if (override !== undefined && override !== '') {
+    if (!available.includes(override)) return selectEncoder({ platform: process.platform, available });
+    candidates = [override];
+  } else {
+    candidates = (PREFERENCE[process.platform] ?? []).filter((name) => available.includes(name));
+    if (candidates.length === 0) return selectEncoder({ platform: process.platform, available });
+  }
+  const failures: { encoder: string; error: string }[] = [];
+  for (const encoder of candidates) {
+    const result = await probe(ffmpegPath, encoder);
+    if (result.ok) {
+      const choice: EncoderChoice = { encoder, args: argsForEncoder(encoder) };
+      resolved.set(key, choice);
+      return choice;
+    }
+    failures.push({ encoder, error: result.error });
+    /* An explicit override is the person's choice: say why it did not work rather than silently changing it. */
+    if (override !== undefined && override !== '') break;
+  }
+  if (override !== undefined && override !== '') {
+    throw new XuemintError('ENCODER_MISSING', `The encoder "${override}" cannot encode on this machine.`, {
+      encoder: override,
+      error: failures[0]?.error ?? '',
+    });
+  }
+  throw new XuemintError('ENCODER_MISSING', 'None of the H.264 encoders this ffmpeg lists could open a test encode.', {
+    platform: process.platform,
+    tried: failures,
+  });
 }
 
 /** One executable in an LGPL bundle, with the digest its lock pins when it pins one. */
