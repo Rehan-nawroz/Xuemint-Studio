@@ -3,7 +3,8 @@ import { basename, join } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
 import { XuemintError, masteringProblem, type FilmRange, type JobEvent } from '@xuemint/schema';
 import { PRESETS, exportStill, type PresetName } from '@xuemint/render';
-import type { RenderQueue } from '../jobs.js';
+import type { RenderResult } from '@xuemint/render';
+import type { JobStatus, RenderQueue } from '../jobs.js';
 
 const STUDIO = 'default-src \'none\'; img-src \'self\' data:; media-src \'self\' blob:; style-src \'self\' \'unsafe-inline\'; script-src \'self\'; connect-src \'self\''; 
 
@@ -80,6 +81,33 @@ export async function addStill(projectDir: string, store: ProjectStore, input: u
   const outPath = join(projectDir, 'out', `still-${Date.now()}.png`);
   await exportStill(store.read(), { projectDir, outPath, at: body.at });
   return outPath;
+}
+
+export type JobSnapshot = {
+  id: string;
+  status: JobStatus;
+  outPath: string;
+  result: RenderResult | null;
+  progress: { frame: number; outTime: number } | null;
+  error: { code: string; message: string } | null;
+};
+
+/**
+ * Plain JSON view of a render job for scripted clients (B4): no SSE stream, just the current
+ * status, the last progress line seen, the output path and the error once one happened.
+ */
+export function jobSnapshot(queue: RenderQueue, id: string): JobSnapshot {
+  const job = queue.get(id);
+  if (job === undefined) {
+    throw new XuemintError('JOB_NOT_FOUND', 'No render has that id.', { jobId: id });
+  }
+  let progress: JobSnapshot['progress'] = null;
+  let error: JobSnapshot['error'] = null;
+  for (const event of job.events) {
+    if (event.type === 'progress') progress = { frame: event.frame, outTime: event.outTime };
+    else if (event.type === 'error') error = { code: event.code, message: event.message };
+  }
+  return { id: job.id, status: job.status, outPath: job.outPath, result: job.result, progress, error };
 }
 
 export function sendJobEvents(
