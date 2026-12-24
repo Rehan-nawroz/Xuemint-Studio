@@ -173,6 +173,95 @@ describe('motion renderer (A16, real ffmpeg)', () => {
     expect(s1.count).toBeGreaterThan(s0.count * 1.25);
   }, 30_000);
 
+  it('keeps every corner covered for un-scaled rotation motions on tall and wide canvases', async () => {
+    async function renderCard(motion: Motion, motionStrength: number, width: number, height: number): Promise<string> {
+      const dir = await mkdtemp(join(workDir, `run-cover-${motion}-`));
+      const assetsDir = join(dir, 'assets');
+      await mkdir(assetsDir, { recursive: true });
+      await execFileAsync(ffmpegBin, [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=white:s=${width}x${height},format=rgba`,
+        '-frames:v',
+        '1',
+        join(assetsDir, 'card.png'),
+      ]);
+      const out = join(dir, 'out.mp4');
+      const project = ProjectSchema.parse({
+        schemaVersion: 3,
+        id: 'prj_motion_cover_test',
+        name: 'Motion Cover Test',
+        revision: 1,
+        updatedAt: '2026-12-23T00:00:00.000Z',
+        width,
+        height,
+        fps: 15,
+        background: '#000000',
+        assets: [
+          {
+            id: 'ast_card',
+            kind: 'image',
+            path: 'assets/card.png',
+            duration: 0,
+            width,
+            height,
+            hasAudio: false,
+          },
+        ],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            name: 'V1',
+            muted: false,
+            hidden: false,
+            clips: [
+              {
+                id: 'clp_card',
+                assetId: 'ast_card',
+                start: 0,
+                duration: 0.8,
+                in: 0,
+                scale: 1,
+                x: 0.5,
+                y: 0.5,
+                motion,
+                motionStrength,
+              },
+            ],
+          },
+        ],
+      });
+      await renderProject(project, { projectDir: dir, outPath: out });
+      return out;
+    }
+
+    const cases: Array<[Motion, number, number, number]> = [
+      ['swirl-in', 1.5, 360, 400],
+      ['earthquake', 1.5, 360, 400],
+      ['dutch-right', 2, 640, 360],
+      ['roll-cw', 2, 640, 360],
+    ];
+    for (const [motion, strength, width, height] of cases) {
+      const video = await renderCard(motion, strength, width, height);
+      for (const at of [0.2, 0.5, 0.7]) {
+        const frame = await frameRgb(video, at, width, height);
+        for (const [x, y] of [
+          [2, 2],
+          [width - 3, 2],
+          [2, height - 3],
+          [width - 3, height - 3],
+        ] as const) {
+          const i = (y * width + x) * 3;
+          const luma = frame[i]! + frame[i + 1]! + frame[i + 2]!;
+          expect(luma, `${motion} s=${strength} ${width}x${height} @${at}s corner ${x},${y}`).toBeGreaterThan(540);
+        }
+      }
+    }
+  }, 60_000);
+
   it('keeps the per-frame zoom working through a mono look (no transparent corners)', async () => {
     /* `hue=s=0` makes ffmpeg auto-insert a converter with the first frame's size; the dynamic
        zoom must run after the grade chain or later frames shrink back and uncover the rotation. */
