@@ -89,6 +89,17 @@ export const TOKEN_REVEAL_ANIMATIONS: ReadonlySet<TextAnimation> = new Set([
 const TOKEN_ONLY_ANIMATIONS: ReadonlySet<TextAnimation> = new Set(['typewriter', 'karaoke']);
 
 /**
+ * Text placement is the ASS anchor point, not the box corner: `x` places the align edge and `y`
+ * the vertical middle of the line, so right-aligned captions need `align: 'right'` with `x` at
+ * the right edge. Shared by the schema and the op/tool descriptions (B8).
+ */
+export const TEXT_ANCHOR_X_HINT =
+  'Horizontal anchor 0..1 across the canvas (0 = left edge, 1 = right edge), NOT the box corner: it is the ASS anchor point, so with align left the left edge sits at x (\\an4), with align center the middle (\\an5), and with align right the right edge (\\an6). Omit to use the track caption margin.';
+
+export const TEXT_ANCHOR_Y_HINT =
+  'Vertical anchor 0..1 down the canvas (0 = top, 1 = bottom), NOT the box corner: it is the ASS anchor point and puts the middle of the line at y (ASS middle row \\an4/5/6). Omit to use the track caption position.';
+
+/**
  * Every look a text layer can override. The track supplies a base and the clip fills only the
  * fields it sets, so a new style can arrive without rewriting every caption already on a track.
  */
@@ -109,9 +120,14 @@ const TextStyleBase = z.object({
   boxColor: z.string().regex(COLOR).default('#000000'),
   boxOpacity: z.number().finite().min(0).max(1).default(1),
   boxPadding: z.number().finite().min(0).max(100).default(18),
-  /** Free placement on the canvas; absent means the track's position and margin decide. */
-  x: z.number().finite().min(0).max(1).default(0.5),
-  y: z.number().finite().min(0).max(1).default(0.5),
+  /**
+   * Free placement on the canvas; absent means the track's position and margin decide.
+   * `x`/`y` are the ASS anchor point, not the box corner: the align column picks the anchor
+   * (\an4 left edge, \an5 centre, \an6 right edge on the middle row), so a right-aligned line
+   * needs `align: 'right'` with `x` at the right edge.
+   */
+  x: z.number().finite().min(0).max(1).default(0.5).describe(TEXT_ANCHOR_X_HINT),
+  y: z.number().finite().min(0).max(1).default(0.5).describe(TEXT_ANCHOR_Y_HINT),
   animation: TextAnimationSchema.default('none'),
   /** Flat colour or a linear gradient from `color` to `fillColor2` along `fillAngle`. */
   fill: FillSchema.default('solid'),
