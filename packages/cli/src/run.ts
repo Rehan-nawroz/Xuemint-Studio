@@ -92,7 +92,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4> [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--loudness -14] [--true-peak -1.5] [--master-gain 4]',
+    usage: 'render <dir> -o <out.mp4> [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7]',
     ops: [],
   },
   ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
