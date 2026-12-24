@@ -870,6 +870,7 @@ export const hi: Messages = {
   'export.loudness': 'लाउडनेस',
   'export.truePeak': 'ट्रू पीक',
   'export.masterGain': 'मास्टर गेन',
+  'export.loudnessRange': '??????? ???? (LRA)',
   'export.exportRange': 'रेंज एक्सपोर्ट करें',
   'export.in': 'इन',
   'export.out': 'आउट',
