@@ -924,6 +924,13 @@ export const zh: Messages = {
   'film.stillSaved': '静帧已保存。',
   'film.reading': '正在读取影片…',
   'film.readyToRender': '可以渲染了。',
+  'film.compareTitle': '参考对比',
+  'film.compareFile': '渲染路径',
+  'film.compareReference': '参考路径',
+  'film.compareRun': '对比并检测切点',
+  'film.compareRunning': '对比中…',
+  'film.compareResult': '相关性 均值 {mean} · 最低 {min} · 最高 {max}',
+  'film.compareCuts': '检测到切点：{count}',
 
   // Browser panel
   'browser.title': '浏览器',
