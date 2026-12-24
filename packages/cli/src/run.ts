@@ -66,7 +66,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   rm: { summary: 'Remove a clip', usage: 'rm <dir> --clip <id>', ops: ['clip.remove'] },
   track: {
     summary: 'Add or remove a track',
-    usage: 'track <dir> add <video|audio|caption> | track <dir> rm <id> [--force]',
+    usage: 'track <dir> add <video|audio|caption> [--name <name>] | track <dir> rm <id> [--force]',
     ops: ['track.add', 'track.remove'],
   },
   set: {
