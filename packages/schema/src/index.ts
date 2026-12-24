@@ -12,6 +12,7 @@ export * from './looks.js';
 export * from './mastering.js';
 export * from './motion.js';
 export * from './project.js';
+export * from './sample-rate.js';
 export * from './selective.js';
 export * from './skills.js';
 export * from './text.js';
