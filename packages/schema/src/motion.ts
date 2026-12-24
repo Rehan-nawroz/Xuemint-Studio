@@ -216,6 +216,110 @@ export function motionMaxAngle(motion: Motion, strength: number): number {
 }
 
 /**
+ * Uniform scale that keeps a `width`×`height` frame covered when it is rotated by `angleDeg`
+ * and shifted by `dx`/`dy` (fractions of the canvas width/height). A rotated rectangle no longer
+ * reaches the corners of its original box, so a centred frame needs
+ * `|cos a| + max(w/h, h/w)·|sin a|`; a shifted frame needs extra scale to reach the far edge on
+ * the side it moved away from. The value is 1 at multiples of 180° with no shift.
+ */
+export function rotationCoverScale(
+  angleDeg: number,
+  width: number,
+  height: number,
+  dx = 0,
+  dy = 0,
+): number {
+  if (
+    !Number.isFinite(angleDeg) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return 1;
+  }
+  const radians = ((((angleDeg % 360) + 360) % 360) * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const absCos = Math.abs(cos);
+  const absSin = Math.abs(sin);
+  const ratio = height / width;
+  const inverse = width / height;
+  /* Canvas corners in the rotated frame's local axes; translation shifts the canvas centre
+     relative to the rotating source centre. */
+  const acrossX = absCos + ratio * absSin + 2 * Math.abs(dx * cos + dy * ratio * sin);
+  const acrossY = absCos + inverse * absSin + 2 * Math.abs(dx * inverse * sin - dy * cos);
+  const cover = Math.max(acrossX, acrossY);
+  return Number.isFinite(cover) && cover > 1 ? cover : 1;
+}
+
+/** ffmpeg expression for `rotationCoverScale`; `angleDegExpr` is an angle in degrees. */
+export function rotationCoverExpr(
+  angleDegExpr: string,
+  width: number,
+  height: number,
+  dxExpr = '0',
+  dyExpr = '0',
+): string {
+  const ratio = width > 0 && height > 0 ? height / width : 1;
+  const inverse = width > 0 && height > 0 ? width / height : 1;
+  const radians = `((${angleDegExpr})*PI/180)`;
+  const cos = `cos(${radians})`;
+  const sin = `sin(${radians})`;
+  const absCos = `abs(${cos})`;
+  const absSin = `abs(${sin})`;
+  /* Most rotation motions (swirl/roll/dutch/swing) do not translate; keep their graph short. */
+  if (dxExpr === '0' && dyExpr === '0') {
+    const aspect = Math.max(ratio, inverse);
+    return `(${absCos}+${fmt(aspect)}*${absSin})`;
+  }
+  const acrossX = `${absCos}+${fmt(ratio)}*${absSin}+2*abs((${dxExpr})*${cos}+(${dyExpr})*${fmt(ratio)}*${sin})`;
+  const acrossY = `${absCos}+${fmt(inverse)}*${absSin}+2*abs((${dxExpr})*${fmt(inverse)}*${sin}-(${dyExpr})*${cos})`;
+  return `max(${acrossX},${acrossY})`;
+}
+
+/**
+ * Extra zoom a rotation motion needs so its rotated, shifted frame still covers what it did
+ * before rotating. `zoom` is the motion zoom multiplier (1 = no zoom), `scale` is the clip's
+ * live scale relative to the canvas (keyframed scale or base `clip.scale`) and `dx`/`dy` are the
+ * motion shifts. A full-canvas clip (`scale >= 1`) grows just enough to keep the whole canvas
+ * covered; a smaller picture-in-picture clip keeps its footprint and never jumps to full canvas.
+ * Returns 1 when the existing zoom/scale already covers the motion.
+ */
+export function rotationCoverZoom(
+  angleDeg: number,
+  width: number,
+  height: number,
+  zoom: number,
+  scale: number,
+  dx = 0,
+  dy = 0,
+): number {
+  const own = rotationCoverScale(angleDeg, width, height);
+  const target = scale >= 1 ? rotationCoverScale(angleDeg, width, height, dx, dy) : scale * own;
+  const current = Math.max(1e-9, scale) * Math.max(1e-9, zoom);
+  const factor = target / current;
+  return Number.isFinite(factor) && factor > 1 ? factor : 1;
+}
+
+/** ffmpeg expression for `rotationCoverZoom`; `zoomExpr` is the multiplier, not the delta. */
+export function rotationCoverZoomExpr(
+  angleDegExpr: string,
+  width: number,
+  height: number,
+  zoomExpr: string,
+  scaleExpr: string,
+  dxExpr = '0',
+  dyExpr = '0',
+): string {
+  const own = rotationCoverExpr(angleDegExpr, width, height);
+  const canvas = rotationCoverExpr(angleDegExpr, width, height, dxExpr, dyExpr);
+  return `max(1,if(gte((${scaleExpr}),1),${canvas}/((${zoomExpr})*(${scaleExpr})),${own}/(${zoomExpr})))`;
+}
+
+/**
  * Evaluate a camera motion in JS at normalised clip progress `p` (0..1) and
  * film timestamp `time` (seconds). Always matches `motionExpressions`.
  */
