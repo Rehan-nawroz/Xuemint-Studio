@@ -925,6 +925,13 @@ export const de: Messages = {
   'film.stillSaved': 'Bild gespeichert.',
   'film.reading': 'Film wird gelesen…',
   'film.readyToRender': 'Bereit zum Rendern.',
+  'film.compareTitle': 'Referenzvergleich',
+  'film.compareFile': 'Render-Pfad',
+  'film.compareReference': 'Referenzpfad',
+  'film.compareRun': 'Vergleichen & Schnitte erkennen',
+  'film.compareRunning': 'Vergleiche…',
+  'film.compareResult': 'Korrelation Mittel {mean} · Min {min} · Max {max}',
+  'film.compareCuts': 'Erkannte Schnitte: {count}',
 
   // Browser panel
   'browser.title': 'Browser',
