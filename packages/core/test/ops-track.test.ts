@@ -23,6 +23,19 @@ function fixture(): Project {
   });
 }
 
+it('adds a named track in one op (no follow-up track.update)', () => {
+  const out = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'track.add', args: { id: 'trk_music', kind: 'audio', name: 'Music' } }],
+  });
+  expect(out.project.tracks.at(-1)).toMatchObject({ id: 'trk_music', kind: 'audio', name: 'Music', clips: [] });
+  const unnamed = applyBatch(fixture(), { author: A, ops: [{ op: 'track.add', args: { kind: 'caption' } }] });
+  expect(unnamed.project.tracks.at(-1)?.name).toBe('');
+  expect(() =>
+    applyBatch(fixture(), { author: A, ops: [{ op: 'track.add', args: { kind: 'audio', name: 'x'.repeat(101) } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
 it('moves a track to the end of the stack', () => {
   const out = applyBatch(fixture(), { author: A, ops: [{ op: 'track.update', args: { trackId: 'trk_v1', index: 1 } }] });
   expect(out.project.tracks.map((track) => track.id)).toEqual(['trk_v2', 'trk_v1']);
