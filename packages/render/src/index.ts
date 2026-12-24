@@ -7,6 +7,7 @@ export * from './filter-script.js';
 export * from './inspect.js';
 export * from './master.js';
 export * from './presets.js';
+export * from './reference.js';
 export * from './render.js';
 export * from './score.js';
 export * from './sticker-art.js';
