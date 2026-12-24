@@ -36,7 +36,7 @@ import { TaskQueue } from './tasks.js';
 import { addRender, addStill, jobSnapshot, sendJobEvents } from './routes/renders.js';
 import { importFromUrl } from './routes/import-url.js';
 import { importLibraryItem, readLibrary, serveLibraryItem } from './library.js';
-import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
+import { filmCachePath, filmCompare, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
 import { sendTaskEvents } from './routes/tasks.js';
 import { readBoard, writeBoard } from './routes/board.js';
 import { saveBrowserReference } from './routes/browser.js';
@@ -443,6 +443,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const store = await openStore(params.dir!);
     const taskId = filmContactSheet(tasks, store, projectDirPath(root, params.dir!), await body());
     sendJson(res, 202, { taskId });
+  });
+  router.add('POST', '/api/projects/:dir/film/compare', async ({ res, params, body }) => {
+    await openStore(params.dir!);
+    sendJson(res, 200, await filmCompare(projectDirPath(root, params.dir!), await body()));
   });
   router.add('GET', '/api/projects/:dir/film/cache/:name', async ({ res, params }) => {
     const file = filmCachePath(projectDirPath(root, params.dir!), params.name!);
