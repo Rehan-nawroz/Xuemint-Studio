@@ -925,6 +925,13 @@ export const ja: Messages = {
   'film.stillSaved': '静止画を保存しました。',
   'film.reading': 'フィルムを読み取っています…',
   'film.readyToRender': 'レンダリングの準備完了。',
+  'film.compareTitle': 'リファレンス比較',
+  'film.compareFile': 'レンダーパス',
+  'film.compareReference': 'リファレンスパス',
+  'film.compareRun': '比較とカット検出',
+  'film.compareRunning': '比較中…',
+  'film.compareResult': '相関 平均 {mean} · 最小 {min} · 最大 {max}',
+  'film.compareCuts': '検出カット数: {count}',
 
   // Browser panel
   'browser.title': 'ブラウザ',
