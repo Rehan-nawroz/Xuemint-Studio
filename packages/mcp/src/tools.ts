@@ -24,6 +24,7 @@ import {
   DEFAULT_REVEAL_INTERVAL,
   KEYFRAME_PROPERTIES,
   LOUDNESS_RANGE,
+  LRA_RANGE,
   MASTER_GAIN_RANGE,
   TRUE_PEAK_RANGE,
   XuemintError,
@@ -404,7 +405,7 @@ const RENDER = z
       .min(TRUE_PEAK_RANGE.min)
       .max(TRUE_PEAK_RANGE.max)
       .optional()
-      .describe('True-peak ceiling in dBTP, -9..0. Defaults to -1.5 when loudness or masterGain is set.'),
+      .describe('True-peak ceiling in dBTP, -9..6. Defaults to -1.5 when loudness, loudnessRange or masterGain is set. Above 0 asks for a deliberately clipped master: the mix is hard-clipped at that level, so decoded true peaks sit above 0 dBFS.'),
     masterGain: z
       .number()
       .finite()
@@ -412,6 +413,13 @@ const RENDER = z
       .max(MASTER_GAIN_RANGE.max)
       .optional()
       .describe('Master gain trim in dB, -40..24, applied on top of the loudness target before the limiter; positive values are above unity.'),
+    loudnessRange: z
+      .number()
+      .finite()
+      .min(LRA_RANGE.min)
+      .max(LRA_RANGE.max)
+      .optional()
+      .describe('Long-term loudness range (LRA) target in LU, 0..30; the planner shapes dynamics before the gain to reach it (or settles at the closest it can).'),
     range: z
       .object({
         start: z.number().finite().nonnegative(),
@@ -427,7 +435,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling) and masterGain (dB, above 0 boosts) master the sound.',
+    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound.',
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -444,6 +452,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
           ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
           ...(parsed.masterGain === undefined ? {} : { masterGain: parsed.masterGain }),
+          ...(parsed.loudnessRange === undefined ? {} : { loudnessRange: parsed.loudnessRange }),
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
         });
         return {
