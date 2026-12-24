@@ -102,6 +102,31 @@ describe('craftTools', () => {
     await expect(stat(join(dir, 'out', 'inspect-sheet.png'))).resolves.toMatchObject({ size: expect.any(Number) });
   });
 
+  it('writes the film_inspect contact sheet to sheetPath and refuses an escaping sheetPath', async () => {
+    await mkdir(join(dir, 'out'), { recursive: true });
+    await makeClip(join(dir, 'out', 'sample.mp4'), 'video');
+
+    const tools = craftTools({ storeFor: async () => store });
+    const inspect = tools.find((tool) => tool.name === 'film_inspect')!;
+    const result = await inspect.run({
+      project: dir,
+      file: 'out/sample.mp4',
+      times: [0.5],
+      sheetPath: 'out/sheets/custom-sheet.png',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const data = result.data as { sheetPath: string | null };
+    expect(data.sheetPath).toBe('out/sheets/custom-sheet.png');
+    await expect(stat(join(dir, 'out', 'sheets', 'custom-sheet.png'))).resolves.toMatchObject({ size: expect.any(Number) });
+    await expect(stat(join(dir, 'out', 'inspect-sheet.png'))).rejects.toThrow();
+
+    const escaped = await inspect.run({ project: dir, file: 'out/sample.mp4', sheetPath: '../escape.png' });
+    expect(escaped.ok).toBe(false);
+    if (escaped.ok) return;
+    expect(escaped.code).toBe('INVALID_ARGS');
+  });
+
   it('refuses film_inspect paths that escape the project directory', async () => {
     const tools = craftTools({ storeFor: async () => store });
     const inspect = tools.find((tool) => tool.name === 'film_inspect')!;
