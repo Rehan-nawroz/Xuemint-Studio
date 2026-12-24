@@ -18,6 +18,7 @@ import {
 } from './commands/edit.js';
 import { stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
+import { compareCommand } from './commands/compare.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -95,6 +96,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'render <dir> -o <out.mp4> [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--sample-rate 44100|48000|96000]',
     ops: [],
   },
+  compare: {
+    summary: 'Compare a render against a reference, detect cuts, or match a shot',
+    usage: 'compare <dir> --file <out.mp4> [--reference <ref.mp4>] [--cuts] [--cuts-fps 15] [--cuts-threshold 22] [--match-source <src.mp4> --at <s>] [--fps 10] [--start <s>] [--end <s>] [--json]',
+    ops: [],
+  },
   ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
   plugin: {
     summary: 'Install, enable and run workspace plugins',
@@ -141,12 +147,12 @@ function summarize(project: Project, dir: string): ProjectEnvelope {
 /* Every command answers with the same envelope, so a later UI can reuse the output verbatim. */
 function emit(io: CliIo, json: boolean, result: CommandResult, dir: string): void {
   const summary = summarize(result.project, dir);
-  if (json) {
-    io.out(JSON.stringify({ ok: true, project: summary }));
-    return;
-  }
   if (result.raw !== undefined) {
     io.out(result.raw);
+    return;
+  }
+  if (json) {
+    io.out(JSON.stringify({ ok: true, project: summary }));
     return;
   }
   if (result.note !== '') io.out(result.note);
@@ -210,6 +216,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return undoCommand(context);
     case 'render':
       return renderCommand(context);
+    case 'compare':
+      return compareCommand(context);
     default:
       throw new UsageError(`unknown command "${verb}"`);
   }
