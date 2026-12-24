@@ -148,8 +148,12 @@ async function measure(ctx: MasterContext, master: AudioMaster | undefined, prob
     audioOnly: true,
     ...(master === undefined ? {} : { master }),
     ...(ctx.sampleRate === undefined ? {} : { sampleRate: ctx.sampleRate }),
+    ...(ctx.duration === undefined
+      ? {}
+      : { window: { start: ctx.start ?? 0, duration: ctx.duration } }),
   });
   if (graph.audioLabel === null) return null;
+  const seek = (ctx.start ?? 0) - graph.windowStart;
   const encode = await runFfmpeg(
     ctx.ffmpeg,
     [
@@ -161,7 +165,7 @@ async function measure(ctx: MasterContext, master: AudioMaster | undefined, prob
       '-filter_complex',
       graph.filterComplex,
       ...graph.maps,
-      ...(ctx.start !== undefined && ctx.start > 0 ? ['-ss', num(ctx.start)] : []),
+      ...(seek > 0 ? ['-ss', num(seek)] : []),
       '-t',
       num(ctx.duration ?? graph.duration),
       '-vn',
