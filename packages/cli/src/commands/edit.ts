@@ -175,8 +175,12 @@ export async function trackCommand(context: CommandContext): Promise<CommandResu
 
   if (action === 'add') {
     if (!TRACK_KINDS.has(argument)) throw new UsageError(`unknown track kind "${argument}"; use video, audio or caption`);
-    const result = await store.apply({ author, ops: [{ op: 'track.add', args: { kind: argument } }] });
-    return { project: result.project, note: `Added a ${argument} track.` };
+    const name = value(parsed, 'name');
+    const result = await store.apply({
+      author,
+      ops: [{ op: 'track.add', args: { kind: argument, ...(name === undefined ? {} : { name }) } }],
+    });
+    return { project: result.project, note: `Added a ${argument} track${name === undefined ? '' : ` "${name}"`}.` };
   }
 
   const result = await store.apply({
