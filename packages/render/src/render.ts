@@ -51,7 +51,7 @@ export type RenderOptions = {
   onProgress?: (progress: RenderProgress) => void;
   /** Abort the render; the partial file is removed and the promise rejects with RENDER_FAILED. */
   signal?: AbortSignal;
-  /** Export only this half-open span [start, end) in seconds; the film still renders from its first frame. */
+  /** Export only this half-open span [start, end) in seconds; the graph is windowed so it seeks to the span instead of rendering from frame 0. */
   range?: FilmRange;
 };
 
@@ -279,7 +279,11 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(size === null ? {} : { width: size.width, height: size.height }),
     sampleRate,
     cubes: importedCubes,
+    ...(range === undefined ? {} : { window: { start, duration } }),
   });
+  /* A windowed graph starts at graph.windowStart (which may include a short preroll), so the
+     output seek is the distance from that start to the requested range start. */
+  const seek = start - graph.windowStart;
 
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   const captions = graph.ass;
@@ -301,7 +305,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
     );
     graphScript = filter.script;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, start, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, seek, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
