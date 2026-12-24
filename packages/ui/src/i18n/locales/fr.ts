@@ -873,6 +873,7 @@ export const fr: Messages = {
   'export.loudness': 'Niveau sonore',
   'export.truePeak': 'Crête réelle',
   'export.masterGain': 'Gain maître',
+  'export.sampleRate': 'Fréquence d\'échantillonnage',
   'export.exportRange': 'Exporter une plage',
   'export.in': 'Début',
   'export.out': 'Fin',
