@@ -111,6 +111,20 @@ describe('ExportPanel', () => {
     });
   });
 
+  it('offers 44.1, 48 and 96 kHz output rates and sends the chosen one with the render', async () => {
+    const fake = renderExport();
+    const select = screen.getByLabelText('Sample rate');
+    expect(select).toHaveValue('48000');
+    expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['44100', '48000', '96000']);
+    fireEvent.change(select, { target: { value: '44100' } });
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { sampleRate: 44100 },
+    });
+  });
+
   it('cancels the running job', async () => {
     const fake = renderExport();
     const user = userEvent.setup();
