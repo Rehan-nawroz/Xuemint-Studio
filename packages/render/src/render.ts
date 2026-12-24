@@ -12,11 +12,24 @@ import { AUDIO_BITRATE, planMaster } from './master.js';
 import { presetCanvas, type PresetName } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 
+/**
+ * One progress line forwarded from ffmpeg while the output is still being written.
+ * `frame` is the number of output frames encoded so far; `outTime` is the output timestamp in
+ * seconds measured from the start of the exported span (0 is the first frame of a full render or
+ * of `range.start`, so a full render ends with `outTime` near the film duration).
+ */
 export type RenderProgress = { frame: number; outTime: number };
 
+/**
+ * Everything renderProject accepts. Only `projectDir` and `outPath` are required; the rest tune
+ * the canvas, mastering, encoder and observation of the render.
+ */
 export type RenderOptions = {
+  /** The project directory that holds project.json, assets/, luts/, fonts/ and .xuemint/. */
   projectDir: string;
+  /** Destination mp4. Work goes to `<outPath>.part` and is renamed into place only on success. */
   outPath: string;
+  /** Target canvas preset (PRESETS); omitted, the project's own width/height/fps is used. */
   preset?: PresetName;
   /* Integrated loudness target in LUFS, -70..0; values above -5 are mastered by our own stage. */
   loudness?: number;
@@ -27,12 +40,22 @@ export type RenderOptions = {
   ffmpegPath?: string;
   /** A development override; packaged builds choose a platform encoder instead. */
   encoder?: string;
+  /**
+   * Called as ffmpeg reports progress, typically many times per second per output frame:
+   * `(progress: RenderProgress) => void` with `progress.frame` and `progress.outTime`.
+   */
   onProgress?: (progress: RenderProgress) => void;
+  /** Abort the render; the partial file is removed and the promise rejects with RENDER_FAILED. */
   signal?: AbortSignal;
-  /** Export only this half-open span; the film still renders from its first frame. */
+  /** Export only this half-open span [start, end) in seconds; the film still renders from its first frame. */
   range?: FilmRange;
 };
 
+/**
+ * What renderProject resolves with once the mp4 is in place: its path, the rendered span length
+ * in seconds (`range.end - range.start` when `range` is set, otherwise the film duration) and
+ * the frame count for that span.
+ */
 export type RenderResult = { outPath: string; duration: number; frames: number };
 
 const STDERR_LINES = 20;
@@ -181,6 +204,15 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
 /**
  * Render the project to one mp4. The file appears only when the whole render succeeded: work
  * goes to `<outPath>.part`, and the caption document is removed either way.
+ *
+ * @param project The parsed project document (tracks, clips, assets, grade, luts...).
+ * @param opts Options: `projectDir` + `outPath`, optional `preset`, mastering (`loudness`,
+ *   `truePeak`, `masterGain`), `range`, `onProgress` and `signal`. `onProgress` receives
+ *   `{ frame, outTime }` each time ffmpeg prints progress (see {@link RenderProgress}).
+ * @returns {@link RenderResult}: the final `outPath`, rendered `duration` in seconds and `frames`.
+ * @throws XuemintError with code `INVALID_ARGS` for bad ranges/mastering, `ASSET_UNREADABLE`
+ *   for missing media, `ENCODER_MISSING` when a forced encoder cannot open, `FFMPEG_MISSING`
+ *   when ffmpeg is not found, and `RENDER_FAILED` for ffmpeg errors or cancellation.
  */
 export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
   if (opts.signal?.aborted) throw cancelled();
