@@ -61,8 +61,8 @@ describe('compile with overlapping clips on one track', () => {
       ],
     });
     const graph = compile(project, { projectDir: 'C:/p' }).filterComplex;
-    const first = graph.indexOf("enable='between(t,0,2)'");
-    const second = graph.indexOf("enable='between(t,1,2)'");
+    const first = graph.indexOf("enable='between(t,-0.025,2.025)'");
+    const second = graph.indexOf("enable='between(t,0.975,2.025)'");
     expect(first).toBeGreaterThan(-1);
     expect(second).toBeGreaterThan(first);
   });
