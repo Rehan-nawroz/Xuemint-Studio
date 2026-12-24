@@ -29,6 +29,12 @@ function fakeClient() {
     get: async (path: string) => path.endsWith('/film') ? summary : { project: makeProject(), history: [] },
     post: async (path: string, body?: unknown) => {
       posted.push({ path, body });
+      if (path.endsWith('/film/compare')) {
+        return {
+          comparison: { mean: 0.94, min: 0.88, max: 0.99, durationDiff: 0, worst: [] },
+          cuts: { cuts: [{ t: 1.0, diff: 42 }] },
+        };
+      }
       return { path: '/tmp/still.png' };
     },
     del: async () => undefined,
@@ -58,4 +64,22 @@ it('grabs a still at the playhead', async () => {
   await waitFor(() => expect(fake.posted).toHaveLength(1));
   expect(fake.posted[0]).toEqual({ path: 'api/projects/trip/film/still', body: { at: 2, width: 960 } });
   expect(await screen.findByText('Still saved.')).toBeInTheDocument();
+});
+
+it('runs reference compare and displays correlation and cut count', async () => {
+  const fake = fakeClient();
+  const store = createEditorStore(fake.client);
+  store.setState({ status: 'ready', project: makeProject(), playhead: 0 });
+  render(<FilmPanel store={store} dir="trip" />);
+  await screen.findByText('00:00:12:00');
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Reference path'), 'assets/ref.mp4');
+  await user.click(screen.getByRole('button', { name: 'Compare & detect cuts' }));
+  await waitFor(() => expect(fake.posted).toHaveLength(1));
+  expect(fake.posted[0]).toEqual({
+    path: 'api/projects/trip/film/compare',
+    body: { file: 'out/film.mp4', reference: 'assets/ref.mp4', detectCuts: true },
+  });
+  expect(await screen.findByText('Correlation mean 0.94 · min 0.88 · max 0.99')).toBeInTheDocument();
+  expect(screen.getByText('Detected cuts: 1')).toBeInTheDocument();
 });
