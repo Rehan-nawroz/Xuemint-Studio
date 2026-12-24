@@ -23,8 +23,10 @@ import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
   KEYFRAME_PROPERTIES,
+  DEFAULT_SAMPLE_RATE,
   LOUDNESS_RANGE,
   MASTER_GAIN_RANGE,
+  SAMPLE_RATES,
   TRUE_PEAK_RANGE,
   XuemintError,
   durationOf,
@@ -412,6 +414,10 @@ const RENDER = z
       .max(MASTER_GAIN_RANGE.max)
       .optional()
       .describe('Master gain trim in dB, -40..24, applied on top of the loudness target before the limiter; positive values are above unity.'),
+    sampleRate: z
+      .union([z.literal(SAMPLE_RATES[0]), z.literal(SAMPLE_RATES[1]), z.literal(SAMPLE_RATES[2])])
+      .optional()
+      .describe(`Output audio sample rate in Hz: ${SAMPLE_RATES[0]} (44.1 kHz), ${SAMPLE_RATES[1]} (48 kHz, default) or ${SAMPLE_RATES[2]} (96 kHz).`),
     range: z
       .object({
         start: z.number().finite().nonnegative(),
@@ -427,7 +433,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: 'Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling) and masterGain (dB, above 0 boosts) master the sound.',
+    description: `Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the AAC sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -444,6 +450,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
           ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
           ...(parsed.masterGain === undefined ? {} : { masterGain: parsed.masterGain }),
+          ...(parsed.sampleRate === undefined ? {} : { sampleRate: parsed.sampleRate }),
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
         });
         return {
