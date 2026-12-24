@@ -170,6 +170,31 @@ describe('render jobs', () => {
     const missing = await call(studio, 'GET', 'api/jobs/job_nope/events');
     expect(missing.status).toBe(404);
   });
+
+  it('reports a render job as plain JSON status without SSE', async () => {
+    await projectWithClip();
+    const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '720p' });
+    expect(created.status).toBe(202);
+    const jobId = created.body.jobId as string;
+    let snapshot: any = null;
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      const response = await call(studio, 'GET', `api/jobs/${jobId}`);
+      expect(response.status).toBe(200);
+      snapshot = response.body;
+      if (snapshot.status === 'done' || snapshot.status === 'error' || snapshot.status === 'cancelled') break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(snapshot).toMatchObject({ id: jobId, status: 'done', error: null });
+    expect(snapshot.result).toMatchObject({ outPath: snapshot.outPath, frames: expect.any(Number) });
+    expect(snapshot.outPath).toMatch(/out[\\/].*\.mp4$/);
+    expect(snapshot.progress).toMatchObject({ frame: expect.any(Number), outTime: expect.any(Number) });
+    expect(snapshot.result.outPath).toBe(snapshot.outPath);
+    expect((await stat(snapshot.outPath)).isFile()).toBe(true);
+
+    const missing = await call(studio, 'GET', 'api/jobs/job_nope');
+    expect(missing.status).toBe(404);
+    expect(missing.body.error.code).toBe('JOB_NOT_FOUND');
+  }, 120_000);
 });
 
 describe('job retention', () => {
