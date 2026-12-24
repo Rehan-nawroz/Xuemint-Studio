@@ -6,6 +6,7 @@ import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
+import { filmLength } from './timeline-duration.js';
 
 export type StillOptions = {
   projectDir: string;
@@ -40,11 +41,23 @@ function run(bin: string, args: string[]): Promise<void> {
 
 /**
  * One frame through the same graph as the film, so a poster matches what a viewer will see.
- * Seeking is on the output side, after the overlays have been composed.
+ * Only the requested frame's window is compiled: every clip input is seeked to that time and the
+ * graph starts there, instead of compositing the whole film from frame 0 and seeking on output.
  */
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
   const cubes = await readImportedCubes(project, opts.projectDir);
-  const graph = compile(project, { projectDir: opts.projectDir, includeAudio: false, cubes });
+  const fps = project.fps;
+  const film = filmLength(project, fps);
+  /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
+  const frame = Math.min(Math.max(0, film.frames - 1), Math.max(0, Math.ceil(opts.at * fps - 1e-6)));
+  const at = frame / fps;
+  const graph = compile(project, {
+    projectDir: opts.projectDir,
+    includeAudio: false,
+    cubes,
+    window: { start: at, duration: 1 / fps },
+  });
+  const seek = at - graph.windowStart;
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   if (graph.ass !== null) {
     await mkdir(dirname(captionsPath), { recursive: true });
@@ -73,8 +86,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
       ...script.args,
       '-map',
       label,
-      '-ss',
-      String(opts.at),
+      ...(seek > 0 ? ['-ss', String(seek)] : []),
       '-frames:v',
       '1',
       opts.outPath,
