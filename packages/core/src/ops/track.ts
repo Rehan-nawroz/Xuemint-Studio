@@ -7,6 +7,7 @@ export const trackAddArgs = z
   .object({
     id: z.string().min(1).optional(),
     kind: z.enum(['video', 'audio', 'caption']),
+    name: z.string().max(100).optional().describe('Optional display name for the new track, for example "Titles" or "Music".'),
     index: z.number().int().nonnegative().optional(),
   })
   .strict();
@@ -15,7 +16,8 @@ export type TrackAddArgs = z.infer<typeof trackAddArgs>;
 
 export const trackAdd = defineOp<TrackAddArgs>({
   name: 'track.add',
-  description: 'Add an empty track; appended after the existing tracks unless an index is given.',
+  description:
+    'Add an empty track, optionally named (name), so no follow-up track.update is needed; appended after the existing tracks unless an index is given.',
   schema: trackAddArgs,
   readOnly: false,
   destructive: false,
@@ -32,7 +34,16 @@ export const trackAdd = defineOp<TrackAddArgs>({
         { requestedIndex: index, tracks: project.tracks.length },
       );
     }
-    const track: Track = { id, kind: args.kind, clips: [], name: '', locked: false, hidden: false, muted: false, caption: null };
+    const track: Track = {
+      id,
+      kind: args.kind,
+      clips: [],
+      name: args.name ?? '',
+      locked: false,
+      hidden: false,
+      muted: false,
+      caption: null,
+    };
     const tracks = [...project.tracks];
     tracks.splice(index, 0, track);
     return { ...project, tracks };
