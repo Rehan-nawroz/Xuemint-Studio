@@ -153,6 +153,40 @@ describe('renderProject mastering', () => {
     ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
   });
 
+  it('renders the AAC stream at the requested sample rate while keeping duration and loudness', async () => {
+    const probeRate = async (file: string): Promise<number> => {
+      const { stdout } = await run(paths.ffprobe, [
+        '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', file,
+      ]);
+      return Number(stdout.toString('utf8').trim());
+    };
+    const plainOut = join(dir, 'rate-plain.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: plainOut });
+    expect(await probeRate(plainOut)).toBe(48000);
+    const lowOut = join(dir, 'rate-44100.mp4');
+    const lowResult = await renderProject(audioProject(true), { projectDir: dir, outPath: lowOut, sampleRate: 44100 });
+    expect(lowResult.frames).toBe(20);
+    expect(await probeRate(lowOut)).toBe(44100);
+    const lowLoud = await measure(paths.ffmpeg, lowOut);
+    expect(lowLoud.lufs).not.toBeNull();
+    expect(Math.abs(lowLoud.lufs! - raw.lufs!)).toBeLessThan(0.3);
+    const masteredOut = join(dir, 'rate-master.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: masteredOut, sampleRate: 44100, loudness: -14, truePeak: -1.5 });
+    expect(await probeRate(masteredOut)).toBe(44100);
+    const masteredLoud = await measure(paths.ffmpeg, masteredOut);
+    expect(Math.abs(masteredLoud.lufs! - -14)).toBeLessThanOrEqual(0.5);
+    const highOut = join(dir, 'rate-96000.mp4');
+    await renderProject(audioProject(true), { projectDir: dir, outPath: highOut, sampleRate: 96000 });
+    expect(await probeRate(highOut)).toBe(96000);
+  }, 120_000);
+
+  it('refuses a sample rate it does not support before spawning a render', async () => {
+    const bad = join(dir, 'bad-rate.mp4');
+    await expect(
+      renderProject(audioProject(true), { projectDir: dir, outPath: bad, sampleRate: 22050 }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' });
+  });
+
   it('renders a silent film with a loudness target without failing', async () => {
     const out = join(dir, 'silent.mp4');
     const result = await renderProject(audioProject(false), { projectDir: dir, outPath: out, loudness: -14 });
