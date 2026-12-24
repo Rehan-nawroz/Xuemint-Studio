@@ -1,0 +1,169 @@
+import { sliceKeyframes, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
+
+/**
+ * Windowed compilation: compile only the part of a film a still or range render asks for, so
+ * ffmpeg seeks every clip's input to the requested time instead of decoding and compositing the
+ * whole film from frame 0. Clips are sliced at the window head (source in-point advanced, keyframes
+ * rebased), clips outside the window are dropped, and the graph clock starts at 0. A short preroll
+ * epss transitions, fades and captions that are already in flight at the window head exact.
+ */
+
+export type WindowSpec = { start: number; duration: number };
+
+export type WindowPlan = {
+  project: Project;
+  /* Film time (seconds) that the compiled graph's t=0 corresponds to. */
+  graphStart: number;
+  /* Length of the compiled graph, including any preroll before the requested start. */
+  graphDuration: number;
+  /* Film time where the requested window ends. */
+  windowEnd: number;
+};
+
+/** Extra per-clip timing the graph needs after a head slice (non-enumerable on the clip). */
+export type ClipWindowInfo = { head: number; originalDuration: number };
+
+const WINDOW_INFO = Symbol('xuemint.window');
+
+export function clipWindowInfo(clip: Clip): ClipWindowInfo | null {
+  const info = (clip as unknown as Record<symbol, ClipWindowInfo | undefined>)[WINDOW_INFO];
+  return info ?? null;
+}
+
+function attachWindowInfo(clip: Clip, info: ClipWindowInfo): Clip {
+  Object.defineProperty(clip, WINDOW_INFO, { value: info, enumerable: false, configurable: false });
+  return clip;
+}
+
+/** The clip's own duration before a head slice; transition lengths are judged on it. */
+export function clipFullDuration(clip: Clip): number {
+  return clipWindowInfo(clip)?.originalDuration ?? clip.duration;
+}
+
+/* A sidechain compressor needs its envelope history to be ducked at the very first frame. */
+function duckPreroll(clip: Clip): number {
+  const duck = clip.duck;
+  if (duck === null || duck.amount <= 0) return 0;
+  return Math.max(0.5, (duck.attack + duck.release) / 1000 + 0.25);
+}
+
+/**
+ * Earliest film time the graph must start at so nothing in flight at the requested start is cut:
+ * text animations already running, transitions already started, fades already begun and ducking
+ * envelopes already active.
+ */
+function rawGraphStart(project: Project, start: number, end: number, fps: number): number {
+  const eps = 1e-9;
+  let raw = start;
+  for (const track of project.tracks) {
+    if (track.hidden) continue;
+    const pictures = track.clips.filter((clip) => clip.text === null && clip.assetId !== null);
+    for (const clip of track.clips) {
+      if (clip.text !== null) {
+        if (clip.start < start - eps && clip.start + clip.duration > start + eps) {
+          raw = Math.min(raw, Math.max(0, clip.start));
+        }
+        continue;
+      }
+      if (clip.assetId === null) continue;
+      const clipEnd = clip.start + clip.duration;
+      const previous = touchingBefore(pictures, clip);
+      if (previous !== null && clip.transition !== null) {
+        const duration = Math.min(clip.transition.duration, clip.duration, previous.duration);
+        if (clip.start <= start + eps && clip.start + duration > start + eps) {
+          /* The transition is at or past its first frame: include the outgoing clip's last frame. */
+          raw = Math.min(raw, Math.max(0, clip.start - 1 / fps));
+        }
+      }
+      const crossing = clip.start < start - eps && clipEnd > start + eps;
+      if (crossing) {
+        const audioFadeIn = clip.audioFadeIn > 0 ? clip.audioFadeIn : clip.fadeIn;
+        const audioFadeOut = clip.audioFadeOut > 0 ? clip.audioFadeOut : clip.fadeOut;
+        if (clip.fadeIn > 0 && clip.start + clip.fadeIn > start + eps) raw = Math.min(raw, Math.max(0, clip.start));
+        if (audioFadeIn > 0 && clip.start + audioFadeIn > start + eps) raw = Math.min(raw, Math.max(0, clip.start));
+        if (clip.fadeOut > 0 && clipEnd - clip.fadeOut < start - eps) {
+          raw = Math.min(raw, Math.max(0, clipEnd - clip.fadeOut));
+        }
+        if (audioFadeOut > 0 && clipEnd - audioFadeOut < start - eps) {
+          raw = Math.min(raw, Math.max(0, clipEnd - audioFadeOut));
+        }
+      }
+      if (clip.duck !== null && clip.duck.amount > 0 && clipEnd > start + eps && clip.start < end - eps) {
+        raw = Math.min(raw, Math.max(0, start - duckPreroll(clip)));
+      }
+    }
+  }
+  return raw;
+}
+
+/**
+ * Build the project view for the requested window. `start`/`duration` describe the output span;
+ * `fps` aligns the graph clock (and any preroll) to the film's frame grid so every output frame is
+ * the same frame a full render produces.
+ */
+export function windowProject(project: Project, start: number, duration: number, fps: number): WindowPlan {
+  const windowEnd = start + duration;
+  const raw = rawGraphStart(project, start, windowEnd, fps);
+  const graphStart = Math.max(0, Math.floor(raw * fps + 1e-6) / fps);
+  /* xfade needs both sides of a transition to run for its full duration even when the window ends
+     inside it, so let the graph carry a tail past the output end when a transition is in flight.
+     Output is always cut back to the requested duration by the caller. */
+  let tail = 0;
+  const eps = 1e-9;
+  for (const track of project.tracks) {
+    if (track.hidden) continue;
+    const pictures = track.clips.filter((clip) => clip.text === null && clip.assetId !== null);
+    for (const clip of track.clips) {
+      if (clip.text !== null || clip.transition === null || clip.start >= windowEnd - eps) continue;
+      const previous = touchingBefore(pictures, clip);
+      if (previous === null) continue;
+      const span = Math.min(clip.transition.duration, clip.duration, previous.duration);
+      const transitionEnd = clip.start + span;
+      if (transitionEnd > windowEnd - eps) tail = Math.max(tail, transitionEnd - windowEnd + 2 / fps);
+    }
+  }
+  const graphDuration = windowEnd - graphStart + tail;
+  const kinds = new Map(project.assets.map((asset) => [asset.id, asset.kind]));
+
+  const tracks: Track[] = project.tracks.map((track) => {
+    if (track.hidden) return { ...track, clips: [] };
+    const clips: Clip[] = [];
+    for (const clip of track.clips) {
+      const clipEnd = clip.start + clip.duration;
+      if (clipEnd <= graphStart + eps) continue;
+      if (clip.start >= windowEnd - eps) continue;
+      if (clip.text !== null) {
+        /* Captions eps their full clock so entrance animations stay in phase; the head is only
+           kept when the caption starts at or after the graph start (preroll guarantees this for
+           captions already visible at the requested start). */
+        if (clip.start < graphStart - eps) continue;
+        clips.push({ ...clip, start: Math.max(0, clip.start - graphStart) });
+        continue;
+      }
+      const head = Math.max(0, graphStart - clip.start);
+      if (head <= eps) {
+        const shifted = { ...clip, start: clip.start - graphStart };
+        clips.push(attachWindowInfo(shifted, { head: 0, originalDuration: clip.duration }));
+        continue;
+      }
+      const kind = clip.assetId === null ? undefined : kinds.get(clip.assetId);
+      const consumed = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, head);
+      const sourceIn = kind === 'image' ? clip.in : clip.in + consumed;
+      const sliced: Clip = {
+        ...clip,
+        start: 0,
+        duration: clip.duration - head,
+        in: sourceIn,
+        keyframes: sliceKeyframes(clip.keyframes, head, clip.duration),
+        /* Any fade still in flight at the requested start made the preroll eps the clip whole. */
+        fadeIn: 0,
+        audioFadeIn: 0,
+        transition: null,
+      };
+      clips.push(attachWindowInfo(sliced, { head, originalDuration: clip.duration }));
+    }
+    return { ...track, clips };
+  });
+
+  return { project: { ...project, tracks }, graphStart, graphDuration, windowEnd };
+}
