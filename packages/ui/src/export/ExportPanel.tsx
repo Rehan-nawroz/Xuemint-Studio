@@ -17,6 +17,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [loudness, setLoudness] = useState('');
   const [truePeak, setTruePeak] = useState('');
   const [masterGain, setMasterGain] = useState('');
+  const [loudnessRange, setLoudnessRange] = useState('');
   const [filename, setFilename] = useState('');
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
@@ -51,12 +52,14 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     const lufs = numberOrNone(loudness);
     const peak = numberOrNone(truePeak);
     const gain = numberOrNone(masterGain);
+    const lra = numberOrNone(loudnessRange);
     void start({
       preset,
       ...(chosenRange === null ? {} : { range: chosenRange }),
       ...(lufs === undefined ? {} : { loudness: lufs }),
       ...(peak === undefined ? {} : { truePeak: peak }),
       ...(gain === undefined ? {} : { masterGain: gain }),
+      ...(lra === undefined ? {} : { loudnessRange: lra }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
     });
   }
@@ -124,6 +127,19 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
             placeholder="0"
             value={masterGain}
             onChange={(changed) => setMasterGain(changed.target.value)}
+          />
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field">
+          <span className="field__label">{t('export.loudnessRange')}</span>
+          <input
+            className="field__input"
+            type="number"
+            aria-label={t('export.loudnessRange')}
+            placeholder="7"
+            value={loudnessRange}
+            onChange={(changed) => setLoudnessRange(changed.target.value)}
           />
         </label>
       </div>
