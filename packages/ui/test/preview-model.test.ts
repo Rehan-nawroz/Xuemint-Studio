@@ -1,3 +1,4 @@
+import { rotationCoverZoom } from '@xuemint/schema';
 import { describe, expect, it } from 'vitest';
 import { effectiveCaptionStyle, motionAt, stageAudio, stageModel } from '../src/preview/model.js';
 import { makeClip, makeProject, makeTrack, projectWithCaption } from './project-fixtures.js';
@@ -134,6 +135,43 @@ describe('stageAudio', () => {
 });
 
 describe('motionAt (A16 primitives)', () => {
+  it('auto-covers rotation-motion layers by the same zoom as the renderer', () => {
+    const clip = makeClip({ motion: 'dutch-right', motionStrength: 1.5, rotation: 4 });
+    const project = makeProject({ width: 360, height: 400, tracks: [makeTrack({ clips: [clip] })] });
+    const at = clip.start + clip.duration * 0.8;
+    const pose = motionAt(clip, at);
+    const cover = rotationCoverZoom(4 + pose.rotateDeg, 360, 400, pose.zoom, 1, pose.dx, pose.dy);
+    expect(cover).toBeGreaterThan(1);
+    const layer = stageModel(project, at, { width: 360, height: 400 }).layers[0]!;
+    expect(layer.width).toBeCloseTo(360 * pose.zoom * cover, 6);
+    expect(layer.height).toBeCloseTo(400 * pose.zoom * cover, 6);
+    expect(layer.rotation).toBeCloseTo(4 + pose.rotateDeg, 6);
+    expect(layer.left).toBeCloseTo(180 - layer.width / 2 + pose.dx * 360, 6);
+  });
+
+  it('leaves zoom-only, static-rotation and PIP layers without full-canvas auto-cover', () => {
+    const canvas = { width: 360, height: 400 };
+    const layerOf = (extra: Parameters<typeof makeClip>[0]) => {
+      const clip = makeClip(extra);
+      const project = makeProject({ width: 360, height: 400, tracks: [makeTrack({ clips: [clip] })] });
+      const at = clip.start + clip.duration * 0.8;
+      return { clip, at, layer: stageModel(project, at, canvas).layers[0]! };
+    };
+    const zoomOnly = layerOf({ motion: 'zoom-in', motionStrength: 1.2 });
+    const zoomPose = motionAt(zoomOnly.clip, zoomOnly.at);
+    expect(zoomOnly.layer.width).toBeCloseTo(360 * zoomPose.zoom, 6);
+
+    const staticRotation = layerOf({ rotation: 20 });
+    expect(staticRotation.layer.width).toBeCloseTo(360, 6);
+    expect(staticRotation.layer.rotation).toBe(20);
+
+    const pip = layerOf({ motion: 'dutch-right', motionStrength: 1.5, scale: 0.45 });
+    const pipPose = motionAt(pip.clip, pip.at);
+    const ownCover = rotationCoverZoom(pipPose.rotateDeg, 360, 400, pipPose.zoom, 0.45);
+    expect(pip.layer.width).toBeCloseTo(360 * 0.45 * pipPose.zoom * ownCover, 6);
+    expect(pip.layer.width).toBeLessThan(360);
+  });
+
   it('evaluates dutch tilt, snap zoom and orbit and folds rotateDeg into stage layer rotation', () => {
     const dutch = makeClip({ motion: 'dutch-right', motionStrength: 1.5, rotation: 5 });
     const sampleAt = dutch.start + dutch.duration * 0.8;

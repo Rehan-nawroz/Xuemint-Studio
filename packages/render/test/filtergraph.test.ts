@@ -235,6 +235,47 @@ describe('compile', () => {
     expect(rotated(0)).not.toContain('rotate=');
     expect(rotated(45)).toContain('rotate=0.785398');
     expect(rotated(45)).toContain('c=none');
+    /* A plain static rotation is a deliberate composition; it is not auto-covered. */
+    expect(rotated(45)).not.toContain('scale=eval=frame');
+  });
+
+  it('auto-covers rotation motions on tall canvases, including their translation and base rotation', () => {
+    const motionGraph = (motion: string, extra: Record<string, unknown> = {}): string =>
+      compile(
+        makeProject({
+          width: 360,
+          height: 400,
+          assets: [videoAsset],
+          tracks: [
+            {
+              id: 'trk_v1',
+              kind: 'video',
+              clips: [{ id: 'clp_r', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null, motion, ...extra }],
+            },
+          ],
+        }),
+        { projectDir: 'C:/p' },
+      ).filterComplex;
+    const dutch = motionGraph('dutch-right');
+    expect(dutch).toContain("scale=eval=frame:w='floor(iw*(1)*max(1,if(gte((1),1),");
+    expect(dutch).toContain('1.111111*abs(sin(');
+    /* Pure rotation uses the short aspect-only cover; translation adds the shift terms. */
+    expect(dutch).not.toContain('2*abs(');
+    const swirl = motionGraph('swirl-in');
+    expect(swirl).toContain("floor(iw*((1+0.16*");
+    expect(swirl).toContain('max(1,if(gte((1),1),');
+    /* Static rotation rides along in the live angle, so its tilt is covered too. */
+    const combined = motionGraph('dutch-right', { rotation: 10 });
+    expect(combined).toContain("rotate=angle='(10+(6*");
+    /* Motions that also translate pull the frame away from the far edges. */
+    const quake = motionGraph('earthquake');
+    const scalePart = quake.slice(quake.indexOf('scale=eval=frame'));
+    expect(scalePart).toContain('0.9*abs(sin(');
+    expect(scalePart).toContain('2*abs(');
+    expect(scalePart).toContain('sin(t*23)');
+    /* A PIP stays small and covers its own footprint instead of the canvas. */
+    const pip = motionGraph('dutch-right', { scale: 0.45 });
+    expect(pip).toContain('gte((0.45),1)');
   });
 
   it('adds a master stage only when asked', () => {
@@ -375,6 +416,7 @@ describe('compile', () => {
     });
     const c = compile(still, { projectDir: 'C:/p' });
     expect(c.inputs).toContain('-loop');
+    expect(c.inputs.join(' ')).toContain('-loop 1 -framerate 10 -i C:/p/assets/ast_i.png');
     expect(c.filterComplex).toContain('[1:v]trim=start=0:duration=2,format=rgba,scale=320:180');
   });
 
@@ -482,6 +524,37 @@ describe('keyframes and speed ramps', () => {
     expect(graph).toContain('c=none');
     /* No static rotate remains for the same clip. */
     expect(graph).not.toContain('rotate=0.785398:');
+    /* A keyframed angle alone is not a rotation motion, so it stays un-covered. */
+    expect(graph).not.toContain('scale=eval=frame');
+  });
+
+  it('auto-covers a rotation motion combined with rotation and scale keyframes', () => {
+    const graph = keyed(
+      {
+        rotation: [
+          { at: 0, value: 0, ease: 'linear' },
+          { at: 2, value: 45, ease: 'linear' },
+        ],
+      },
+      { motion: 'dutch-right' },
+    );
+    expect(graph).toContain("rotate=angle='((if(");
+    expect(graph).toContain("scale=eval=frame:w='floor(iw*(1)*max(1,if(gte((1),1),");
+    const scaled = keyed(
+      {
+        scale: [
+          { at: 0, value: 0.5, ease: 'linear' },
+          { at: 2, value: 1.5, ease: 'linear' },
+        ],
+      },
+      { motion: 'roll-cw' },
+    );
+    const zoomed = scaled.slice(scaled.indexOf('scale=eval=frame'));
+    expect(zoomed).toContain('max(1,if(gte((');
+    expect(zoomed).toContain('1.777778*abs(sin(');
+    expect(zoomed).toContain('18*min(max((t-1)/2,0),1)');
+    /* The keyframed scale is the live scale input to the cover zoom. */
+    expect(zoomed).toContain('if(lt(min(max(t-1,0),2),0),0.5');
   });
 
   it('animates opacity through the geq alpha plane', () => {
