@@ -31,6 +31,11 @@ function clock(seconds: number): string {
   return [hours, minutes, rest].map((part) => String(part).padStart(2, '0')).join(':');
 }
 
+type CompareResult = {
+  comparison?: { mean: number; min: number; max: number; durationDiff: number; worst: Array<{ start: number; end: number; meanCorr: number }> };
+  cuts?: { cuts: Array<{ t: number; diff: number }> };
+};
+
 export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
   const project = useStore(store, (state) => state.project);
   const playhead = useStore(store, (state) => state.playhead);
@@ -40,6 +45,10 @@ export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
   const [sheet, setSheet] = useState<string | null>(null);
   const [count, setCount] = useState(12);
   const [busy, setBusy] = useState(false);
+  const [compareFile, setCompareFile] = useState('out/film.mp4');
+  const [compareRef, setCompareRef] = useState('');
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
   const task = useTask(store);
   const revision = project?.revision ?? 0;
 
@@ -88,6 +97,24 @@ export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
   function makeSheet(): void {
     setSheet(null);
     void task.start(`api/projects/${encodeURIComponent(dir)}/film/contact-sheet`, { count, columns: 4, width: 320 });
+  }
+
+  async function runCompare(): Promise<void> {
+    setCompareBusy(true);
+    setError(null);
+    try {
+      const payload: Record<string, unknown> = { file: compareFile.trim(), detectCuts: true };
+      if (compareRef.trim() !== '') payload.reference = compareRef.trim();
+      const result = await store.getState().client.post<CompareResult>(
+        `api/projects/${encodeURIComponent(dir)}/film/compare`,
+        payload,
+      );
+      setCompareResult(result);
+    } catch (failure) {
+      setError(describeError(failure));
+    } finally {
+      setCompareBusy(false);
+    }
   }
 
   const t = useT();
@@ -151,6 +178,42 @@ export function FilmPanel({ store, dir }: { store: StoreApi<EditorState>; dir: s
           <ul>
             {summary.issues.map((issue, index) => <li key={`${issue.kind}-${index}`}>{issue.message}</li>)}
           </ul>
+        )}
+      </div>
+      <div className="film-panel__compare">
+        <h4>{t('film.compareTitle')}</h4>
+        <div className="film-panel__actions">
+          <input
+            type="text"
+            aria-label={t('film.compareFile')}
+            value={compareFile}
+            onChange={(event) => setCompareFile(event.target.value)}
+            placeholder="out/film.mp4"
+          />
+          <input
+            type="text"
+            aria-label={t('film.compareReference')}
+            value={compareRef}
+            onChange={(event) => setCompareRef(event.target.value)}
+            placeholder="assets/ref.mp4"
+          />
+          <Button variant="ghost" onClick={() => void runCompare()} disabled={compareBusy || compareFile.trim() === ''}>
+            {compareBusy ? t('film.compareRunning') : t('film.compareRun')}
+          </Button>
+        </div>
+        {compareResult?.comparison === undefined ? null : (
+          <p className="film-panel__ok">
+            {t('film.compareResult', {
+              mean: compareResult.comparison.mean,
+              min: compareResult.comparison.min,
+              max: compareResult.comparison.max,
+            })}
+          </p>
+        )}
+        {compareResult?.cuts === undefined ? null : (
+          <p className="film-panel__ok">
+            {t('film.compareCuts', { count: compareResult.cuts.cuts.length })}
+          </p>
         )}
       </div>
     </section>
