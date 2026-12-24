@@ -10,11 +10,15 @@ function portFrom(value: string | undefined): number | undefined {
   return port;
 }
 
+/* A chosen token lets scripts call the Studio without scraping stdout; unset keeps the random one. */
+const chosenToken = process.env.XUEMINT_STUDIO_TOKEN?.trim();
+
 const studio = await startStudio({
   root: process.env.XUEMINT_STUDIO_ROOT ?? './studio',
   port: portFrom(process.env.XUEMINT_STUDIO_PORT),
   uiDir: process.env.XUEMINT_STUDIO_UI,
   version: process.env.npm_package_version ?? '0.0.0',
+  ...(chosenToken === undefined || chosenToken === '' ? {} : { token: chosenToken }),
 });
 
 process.stdout.write(`Xuemint Studio is listening at ${studio.url}?token=${encodeURIComponent(studio.token)}\n`);
