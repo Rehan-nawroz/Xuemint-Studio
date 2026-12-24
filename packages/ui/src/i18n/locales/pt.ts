@@ -925,6 +925,13 @@ export const pt: Messages = {
   'film.stillSaved': 'Imagem salva.',
   'film.reading': 'Lendo o filme…',
   'film.readyToRender': 'Pronto para renderizar.',
+  'film.compareTitle': 'Comparar referência',
+  'film.compareFile': 'Caminho do render',
+  'film.compareReference': 'Caminho da referência',
+  'film.compareRun': 'Comparar e detectar cortes',
+  'film.compareRunning': 'Comparando…',
+  'film.compareResult': 'Correlação média {mean} · mín {min} · máx {max}',
+  'film.compareCuts': 'Cortes detectados: {count}',
 
   // Browser panel
   'browser.title': 'Navegador',
