@@ -264,7 +264,16 @@ const INSPECT = z
       .max(12)
       .optional()
       .describe('Timestamps in seconds to sample. Omit to check the first frame, the last frame, and evenly spaced interior frames.'),
-    sheet: z.boolean().optional().describe('Also write a contact sheet PNG to out/inspect-sheet.png. Defaults to true.'),
+    sheet: z
+      .boolean()
+      .optional()
+      .describe('Also write a contact sheet PNG (to out/inspect-sheet.png unless sheetPath says otherwise). Defaults to true.'),
+    sheetPath: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('Where to write the contact sheet PNG, relative to the project directory; defaults to out/inspect-sheet.png.'),
   })
   .strict();
 
@@ -758,7 +767,7 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
     name: 'film_inspect',
     title: 'film.inspect',
     description:
-      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png). A read of the project; nothing changes.',
+      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png by default; pass sheetPath to write it elsewhere inside the project). A read of the project; nothing changes.',
     inputSchema: INSPECT,
     annotations: { title: 'film.inspect', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -777,11 +786,12 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
         } catch {
           throw new XuemintError('ASSET_NOT_FOUND', `No rendered file at "${parsed.file}" inside the project.`, { file: parsed.file });
         }
-        const sheetRel = 'out/inspect-sheet.png';
+        const sheetTarget =
+          parsed.sheet === false ? undefined : insideProject(root, parsed.sheetPath ?? 'out/inspect-sheet.png', 'sheetPath');
         const report = await inspectFilm({
           file: target,
           ...(parsed.times === undefined ? {} : { times: parsed.times }),
-          ...(parsed.sheet === false ? {} : { sheetPath: join(root, sheetRel) }),
+          ...(sheetTarget === undefined ? {} : { sheetPath: sheetTarget }),
         });
         const project = store.read();
         return {
@@ -798,7 +808,7 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
             audioCodec: report.audioCodec,
             audio: report.audio,
             frames: report.frames,
-            sheetPath: report.sheetPath === null ? null : sheetRel,
+            sheetPath: report.sheetPath === null || sheetTarget === undefined ? null : posixRelative(root, sheetTarget),
             warnings: report.warnings,
           },
         };
