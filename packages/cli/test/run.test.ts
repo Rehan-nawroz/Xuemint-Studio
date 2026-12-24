@@ -684,4 +684,22 @@ describe('run', () => {
     expect(await run(['set', dir, 'clip', clipId, '--motion', 'barrel-roll'], makeIo(errLines))).toBe(1);
     expect(errLines.err.join('\n')).toMatch(/invalid|enum|barrel-roll/i);
   });
+
+  it('adds a named track in one command', async () => {
+    await newProject();
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['track', dir, 'add', 'caption', '--name', 'Titles', '--json'], makeIo(lines))).toBe(0);
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; name: string }>;
+    };
+    expect(document.tracks.at(-1)).toMatchObject({ kind: 'caption', name: 'Titles' });
+
+    const plain: Lines = { out: [], err: [] };
+    expect(await run(['track', dir, 'add', 'audio'], makeIo(plain))).toBe(0);
+    expect(plain.out.join('\n')).toContain('Added a audio track.');
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; name: string }>;
+    };
+    expect(after.tracks.at(-1)).toMatchObject({ kind: 'audio', name: '' });
+  });
 });
