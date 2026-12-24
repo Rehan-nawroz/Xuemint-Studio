@@ -3,7 +3,17 @@ import { randomUUID } from 'node:crypto';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { XuemintError, newId, type Project } from '@xuemint/schema';
 import { z } from 'zod';
-import { inspectFilm, safeWavName, synthesizeScore, type ScoreCue, type ScoreKey, type ScoreMood } from '@xuemint/render';
+import {
+  compareToReference,
+  detectCuts,
+  inspectFilm,
+  matchReferenceShot,
+  safeWavName,
+  synthesizeScore,
+  type ScoreCue,
+  type ScoreKey,
+  type ScoreMood,
+} from '@xuemint/render';
 import type { MotionBridge, MotionRenderResult, MotionWorkspace } from '@xuemint/motion';
 import type { ToolDefinition, ToolDeps, ToolResult } from './tools.js';
 import { timelineOf, withStore } from './tools.js';
@@ -274,6 +284,47 @@ const INSPECT = z
       .max(300)
       .optional()
       .describe('Where to write the contact sheet PNG, relative to the project directory; defaults to out/inspect-sheet.png.'),
+    reference: z
+      .string()
+      .min(1)
+      .max(400)
+      .optional()
+      .describe('Optional reference video path inside the project to compare against frame by frame (reports grayscale Pearson correlation mean/min/max and weak stretches).'),
+    compareFps: z
+      .number()
+      .finite()
+      .min(1)
+      .max(60)
+      .optional()
+      .describe('Sampling fps for reference comparison (1..60). Defaults to 10.'),
+    detectCuts: z
+      .boolean()
+      .optional()
+      .describe('Detect hard cuts in the video (or in `reference` when provided). Defaults to false.'),
+    cutsFps: z
+      .number()
+      .finite()
+      .min(1)
+      .max(60)
+      .optional()
+      .describe('Sampling fps for cut detection (1..60). Defaults to 15.'),
+    cutsThreshold: z
+      .number()
+      .finite()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe('Frame-difference threshold for cut detection (1..255). Defaults to 22.'),
+    matchSource: z
+      .object({
+        file: z.string().min(1).max(400).describe('Source video path inside the project to search.'),
+        at: z.number().finite().nonnegative().describe('Reference timestamp in seconds to locate in the source.'),
+        searchStart: z.number().finite().nonnegative().optional(),
+        searchEnd: z.number().finite().nonnegative().optional(),
+      })
+      .strict()
+      .optional()
+      .describe('Find which timestamp in a source video best matches `reference` (or `file`) at `at` seconds.'),
   })
   .strict();
 
@@ -767,7 +818,7 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
     name: 'film_inspect',
     title: 'film.inspect',
     description:
-      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png by default; pass sheetPath to write it elsewhere inside the project). A read of the project; nothing changes.',
+      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png by default; pass sheetPath to write it elsewhere inside the project). Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
     inputSchema: INSPECT,
     annotations: { title: 'film.inspect', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -793,6 +844,33 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.times === undefined ? {} : { times: parsed.times }),
           ...(sheetTarget === undefined ? {} : { sheetPath: sheetTarget }),
         });
+        const refTarget = parsed.reference === undefined ? undefined : insideProject(root, parsed.reference, 'reference');
+        const comparison =
+          refTarget === undefined
+            ? undefined
+            : await compareToReference({
+                file: target,
+                reference: refTarget,
+                ...(parsed.compareFps === undefined ? {} : { fps: parsed.compareFps }),
+              });
+        const cuts =
+          parsed.detectCuts === true
+            ? await detectCuts({
+                file: refTarget ?? target,
+                ...(parsed.cutsFps === undefined ? {} : { fps: parsed.cutsFps }),
+                ...(parsed.cutsThreshold === undefined ? {} : { threshold: parsed.cutsThreshold }),
+              })
+            : undefined;
+        const match =
+          parsed.matchSource === undefined
+            ? undefined
+            : await matchReferenceShot({
+                reference: refTarget ?? target,
+                source: insideProject(root, parsed.matchSource.file, 'matchSource.file'),
+                at: parsed.matchSource.at,
+                ...(parsed.matchSource.searchStart === undefined ? {} : { searchStart: parsed.matchSource.searchStart }),
+                ...(parsed.matchSource.searchEnd === undefined ? {} : { searchEnd: parsed.matchSource.searchEnd }),
+              });
         const project = store.read();
         return {
           ok: true,
@@ -810,6 +888,9 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
             frames: report.frames,
             sheetPath: report.sheetPath === null || sheetTarget === undefined ? null : posixRelative(root, sheetTarget),
             warnings: report.warnings,
+            ...(comparison === undefined ? {} : { comparison }),
+            ...(cuts === undefined ? {} : { cuts }),
+            ...(match === undefined ? {} : { match }),
           },
         };
       });
