@@ -2,6 +2,8 @@ import {
   ClipSchema,
   ClipTextSchema,
   ClipTextStyleSchema,
+  TEXT_ANCHOR_X_HINT,
+  TEXT_ANCHOR_Y_HINT,
   TextRunSchema,
   XuemintError,
   newId,
@@ -217,8 +219,8 @@ export const clipSetTextArgs = z
     runs: z.array(TextRunSchema).optional(),
     ...ClipTextStyleSchema.shape,
     /** Clear one axis of free placement without touching the rest of the look. */
-    x: z.number().finite().min(0).max(1).nullable().optional(),
-    y: z.number().finite().min(0).max(1).nullable().optional(),
+    x: z.number().finite().min(0).max(1).nullable().optional().describe(`${TEXT_ANCHOR_X_HINT} Null clears it.`),
+    y: z.number().finite().min(0).max(1).nullable().optional().describe(`${TEXT_ANCHOR_Y_HINT} Null clears it.`),
     /** Drop every style override and return the layer to its untracked defaults. */
     resetStyle: z.boolean().optional(),
   })
@@ -229,7 +231,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
   description:
-    'Rewrite the words of a text clip and change its look, placement, animation (28 entrance motions incl. slide-left/right/up/down, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor) or curved arc text (curve, degrees -180..180).',
+    'Rewrite the words of a text clip and change its look, placement, animation (28 entrance motions incl. slide-left/right/up/down, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor) or curved arc text (curve, degrees -180..180). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
