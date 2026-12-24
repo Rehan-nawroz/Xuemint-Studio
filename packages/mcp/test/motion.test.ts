@@ -615,6 +615,33 @@ describe('motion_score and film_inspect', () => {
     await expect(stat(join(dir, 'out', 'inspect-sheet.png'))).resolves.toMatchObject({ size: expect.any(Number) });
   }, 20000);
 
+  it('writes the film_inspect contact sheet to sheetPath and refuses escapes', async () => {
+    await mkdir(join(dir, 'out'), { recursive: true });
+    await makeClip(join(dir, 'out', 'sample.mp4'));
+
+    const custom = await call(stubBridge(), 'film_inspect', {
+      project: dir,
+      file: 'out/sample.mp4',
+      times: [0.04, 0.5, 0.9],
+      sheetPath: 'out/sheets/custom-sheet.png',
+    });
+    expect(custom.ok).toBe(true);
+    expect((data(custom) as { sheetPath: string | null }).sheetPath).toBe('out/sheets/custom-sheet.png');
+    await expect(stat(join(dir, 'out', 'sheets', 'custom-sheet.png'))).resolves.toMatchObject({ size: expect.any(Number) });
+    await expect(stat(join(dir, 'out', 'inspect-sheet.png'))).rejects.toThrow();
+
+    const escape = await call(stubBridge(), 'film_inspect', {
+      project: dir,
+      file: 'out/sample.mp4',
+      sheetPath: '../escape.png',
+    });
+    expect(escape).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+
+    const off = await call(stubBridge(), 'film_inspect', { project: dir, file: 'out/sample.mp4', sheet: false });
+    expect(off.ok).toBe(true);
+    expect((data(off) as { sheetPath: string | null }).sheetPath).toBeNull();
+  }, 30000);
+
   it('refuses film_inspect paths that escape the project or name a missing file', async () => {
     const escape = await call(stubBridge(), 'film_inspect', { project: dir, file: '../outside.mp4' });
     expect(escape).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
