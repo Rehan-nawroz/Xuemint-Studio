@@ -254,6 +254,27 @@ describe('compile', () => {
     expect(limited.filterComplex).not.toContain('[aout]volume=');
   });
 
+  it('keeps the 48 kHz default graph untouched and resamples only when another rate is asked for', () => {
+    const plain = compile(twoAudioProject, { projectDir: 'C:/p' });
+    expect(plain.filterComplex).not.toContain('[arate]');
+    expect(plain.audioLabel).toBe('[aout]');
+    const low = compile(twoAudioProject, { projectDir: 'C:/p', sampleRate: 44100 });
+    expect(low.filterComplex).toContain('[aout]aresample=44100[arate]');
+    expect(low.audioLabel).toBe('[arate]');
+    expect(low.maps).toEqual(['-map', '[vout]', '-map', '[arate]']);
+    const high = compile(twoAudioProject, { projectDir: 'C:/p', master: { gainDb: 0, ceiling: 0.5 }, sampleRate: 96000 });
+    expect(high.filterComplex).toContain(
+      '[aout]aresample=192000,alimiter=limit=0.5:attack=0.1:release=1:level=0:latency=1,aresample=96000[amaster]',
+    );
+    expect(high.filterComplex).not.toContain('[arate]');
+    expect(high.audioLabel).toBe('[amaster]');
+    const lowMaster = compile(twoAudioProject, { projectDir: 'C:/p', audioOnly: true, master: { gainDb: 3, ceiling: 0.841395 }, sampleRate: 44100 });
+    expect(lowMaster.filterComplex).toContain(
+      '[aout]volume=3dB,aresample=192000,alimiter=limit=0.841395:attack=0.1:release=1:level=0:latency=1,aresample=44100[amaster]',
+    );
+    expect(lowMaster.maps).toEqual(['-map', '[amaster]']);
+  });
+
   it('builds an audio-only graph with no video input or filter', () => {
     const measure = compile(twoAudioProject, {
       projectDir: 'C:/p',
