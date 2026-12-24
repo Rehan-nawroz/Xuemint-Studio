@@ -717,6 +717,33 @@ describe('the MCP surface', () => {
     expect(clipLine(clearedBody.data.timeline)).toBe('clp_txt 0→2 in 0 "Hello world"');
   });
 
+  it('documents text x/y as the ASS anchor (not the box corner) and names a track in track_add', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    const addSchema = listed.find((candidate) => candidate.name === 'clip_add')?.inputSchema as {
+      properties?: { text?: { properties?: { x?: { description?: string }; y?: { description?: string } } } };
+    };
+    for (const field of ['x', 'y'] as const) {
+      const description = addSchema.properties?.text?.properties?.[field]?.description ?? '';
+      expect(description).toContain('ASS anchor');
+      expect(description).toContain('NOT the box corner');
+    }
+    const setSchema = listed.find((candidate) => candidate.name === 'clip_set_text')?.inputSchema as {
+      properties?: { x?: { description?: string }; y?: { description?: string } };
+    };
+    expect(setSchema.properties?.x?.description).toContain('ASS anchor point');
+    expect(setSchema.properties?.x?.description).toContain('\\an4');
+    expect(setSchema.properties?.y?.description).toContain('NOT the box corner');
+    expect(listed.find((candidate) => candidate.name === 'clip_set_text')?.description).toContain('ASS anchor');
+
+    const track = await harness.client.callTool({
+      name: 'track_add',
+      arguments: { project: dir, id: 'trk_named', kind: 'caption', name: 'Titles' },
+    });
+    expect(track.isError).toBeFalsy();
+    const body = JSON.parse(text(track)) as { data: { project: { tracks: Array<{ id: string; name: string }> } } };
+    expect(body.data.project.tracks.find((candidate) => candidate.id === 'trk_named')?.name).toBe('Titles');
+  });
+
   it('carries all 104 fx-* motion presets in preset_apply and applies a new camera motion', async () => {
     const listed = (await harness.client.listTools()).tools;
     const presetTool = listed.find((candidate) => candidate.name === 'preset_apply');
