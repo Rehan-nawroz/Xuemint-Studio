@@ -643,6 +643,41 @@ describe('run', () => {
     expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   }, 60_000);
 
+  it('renders audio at the requested sample rate and refuses unsupported rates', async () => {
+    const voiced = join(root, 'voiced.mp4');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'lavfi', '-i', 'color=c=blue:s=64x36:r=5:d=3',
+          '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3',
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', voiced,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const audioRate = (file: string): Promise<number> =>
+      new Promise((resolve, reject) => {
+        execFile(
+          'ffprobe',
+          ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', file],
+          (error, stdout) => (error ? reject(error) : resolve(Number(String(stdout).trim()))),
+        );
+      });
+    await newProject();
+    expect(await run(['add', dir, '--asset', voiced, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const low = join(root, 'rate-44100.mp4');
+    expect(await run(['render', dir, '-o', low, '--sample-rate', '44100', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await audioRate(low)).toBe(44100);
+    const plain = join(root, 'rate-default.mp4');
+    expect(await run(['render', dir, '-o', plain, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await audioRate(plain)).toBe(48000);
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', low, '--sample-rate', '22050', '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  }, 60_000);
+
   it('writes a still and subtitle sidecars', async () => {
     await newProject();
     expect(await run(['text', dir, '--text', 'Hi', '--at', '0', '--duration', '2'], makeIo({ out: [], err: [] }))).toBe(0);
