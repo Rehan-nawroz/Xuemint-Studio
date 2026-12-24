@@ -873,6 +873,7 @@ export const ru: Messages = {
   'export.loudness': 'Громкость',
   'export.truePeak': 'Истинный пик',
   'export.masterGain': 'Усиление мастера',
+  'export.loudnessRange': '???????? ????????? (LRA)',
   'export.exportRange': 'Экспорт диапазона',
   'export.in': 'Начало',
   'export.out': 'Конец',
