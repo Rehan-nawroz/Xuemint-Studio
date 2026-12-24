@@ -925,6 +925,13 @@ export const ru: Messages = {
   'film.stillSaved': 'Кадр сохранён.',
   'film.reading': 'Чтение фильма…',
   'film.readyToRender': 'Готово к рендеру.',
+  'film.compareTitle': 'Сравнение с референсом',
+  'film.compareFile': 'Путь к рендеру',
+  'film.compareReference': 'Путь к референсу',
+  'film.compareRun': 'Сравнить и найти склейки',
+  'film.compareRunning': 'Сравнение…',
+  'film.compareResult': 'Корреляция ср. {mean} · мин {min} · макс {max}',
+  'film.compareCuts': 'Найдено склеек: {count}',
 
   // Browser panel
   'browser.title': 'Браузер',
