@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
-import { XuemintError, masteringProblem, type FilmRange, type JobEvent } from '@xuemint/schema';
+import { XuemintError, masteringProblem, sampleRateProblem, type FilmRange, type JobEvent } from '@xuemint/schema';
 import { PRESETS, exportStill, type PresetName } from '@xuemint/render';
 import type { RenderResult } from '@xuemint/render';
 import type { JobStatus, RenderQueue } from '../jobs.js';
@@ -22,6 +22,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     loudness?: unknown;
     truePeak?: unknown;
     masterGain?: unknown;
+    sampleRate?: unknown;
     filename?: unknown;
     range?: unknown;
   };
@@ -46,6 +47,15 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
   };
   const problem = masteringProblem(mastering);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, mastering);
+  let sampleRate: number | undefined;
+  if (body.sampleRate !== undefined) {
+    if (typeof body.sampleRate !== 'number' || !Number.isFinite(body.sampleRate)) {
+      throw new XuemintError('INVALID_ARGS', 'Sample rate must be a number in Hz.', { sampleRate: body.sampleRate });
+    }
+    const rateProblem = sampleRateProblem(body.sampleRate);
+    if (rateProblem !== null) throw new XuemintError('INVALID_ARGS', rateProblem, { sampleRate: body.sampleRate });
+    sampleRate = body.sampleRate;
+  }
   let range: FilmRange | undefined;
   if (body.range !== undefined) {
     const raw = body.range as { start?: unknown; end?: unknown };
@@ -68,6 +78,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     name: requested === '' ? name : requested,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
     ...mastering,
+    ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(range === undefined ? {} : { range }),
   });
   return job.id;
