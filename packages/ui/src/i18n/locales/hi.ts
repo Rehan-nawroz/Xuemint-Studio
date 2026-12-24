@@ -922,6 +922,13 @@ export const hi: Messages = {
   'film.stillSaved': 'स्टिल सहेजा गया।',
   'film.reading': 'फ़िल्म पढ़ी जा रही है…',
   'film.readyToRender': 'रेंडर के लिए तैयार।',
+  'film.compareTitle': 'रेफ़रेंस तुलना',
+  'film.compareFile': 'रेंडर पाथ',
+  'film.compareReference': 'रेफ़रेंस पाथ',
+  'film.compareRun': 'तुलना करें और कट खोजें',
+  'film.compareRunning': 'तुलना जारी…',
+  'film.compareResult': 'सहसंबंध औसत {mean} · न्यूनतम {min} · अधिकतम {max}',
+  'film.compareCuts': 'मिले कट: {count}',
 
   // Browser panel
   'browser.title': 'ब्राउज़र',
