@@ -925,6 +925,13 @@ export const fr: Messages = {
   'film.stillSaved': 'Image enregistrée.',
   'film.reading': 'Lecture du film…',
   'film.readyToRender': 'Prêt pour le rendu.',
+  'film.compareTitle': 'Comparer la référence',
+  'film.compareFile': 'Chemin du rendu',
+  'film.compareReference': 'Chemin de référence',
+  'film.compareRun': 'Comparer et détecter les coupes',
+  'film.compareRunning': 'Comparaison…',
+  'film.compareResult': 'Corrélation moy. {mean} · min {min} · max {max}',
+  'film.compareCuts': 'Coupes détectées : {count}',
 
   // Browser panel
   'browser.title': 'Navigateur',
