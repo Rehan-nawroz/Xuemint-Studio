@@ -20,10 +20,12 @@ export type RenderOptions = {
   preset?: PresetName;
   /* Integrated loudness target in LUFS, -70..0; values above -5 are mastered by our own stage. */
   loudness?: number;
-  /* True-peak ceiling in dBTP, -9..0; defaults to -1.5 when loudness or master gain is set. */
+  /* True-peak ceiling in dBTP, -9..+6; above 0 requests a hard-clipped master, defaults to -1.5 when loudness, loudness range or master gain is set. */
   truePeak?: number;
   /* Final trim in dB, -40..+24, applied on top of the loudness target before the limiter. */
   masterGain?: number;
+  /* Long-term loudness range (LRA) target in LU, 0..30; shapes the dynamics before the gain. */
+  loudnessRange?: number;
   ffmpegPath?: string;
   /** A development override; packaged builds choose a platform encoder instead. */
   encoder?: string;
@@ -197,7 +199,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       });
     }
   }
-  const masteringInput = { loudness: opts.loudness, truePeak: opts.truePeak, masterGain: opts.masterGain };
+  const masteringInput = {
+    loudness: opts.loudness,
+    truePeak: opts.truePeak,
+    masterGain: opts.masterGain,
+    loudnessRange: opts.loudnessRange,
+  };
   const problem = masteringProblem(masteringInput);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, masteringInput);
   const mastering = resolveMastering(masteringInput);
@@ -217,7 +224,15 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     duration,
     signal: opts.signal,
   });
-  const master: AudioMaster | undefined = plan === null ? undefined : { gainDb: plan.gainDb, ceiling: plan.ceiling };
+  const master: AudioMaster | undefined =
+    plan === null
+      ? undefined
+      : {
+          gainDb: plan.gainDb,
+          ceiling: plan.ceiling,
+          ...(plan.mode === 'clip' ? { mode: 'clip' as const } : {}),
+          ...(plan.range === null ? {} : { range: plan.range }),
+        };
   const importedCubes = await readImportedCubes(project, opts.projectDir);
   const graph = compile(project, {
     projectDir: opts.projectDir,
