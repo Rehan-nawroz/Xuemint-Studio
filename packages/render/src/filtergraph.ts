@@ -20,6 +20,7 @@ import {
   motionExpressions,
   motionMaxAngle,
   resolveGrade,
+  resolveSampleRate,
   resolveSelective,
   speedSourceSpan,
   toCube,
@@ -77,6 +78,8 @@ export type CompileOptions = {
   includeAudio?: boolean;
   /* The parsed tables of the project's imported `.cube` LUTs, keyed by lut id. */
   cubes?: ImportedCubes;
+  /* Output audio sample rate in Hz (SAMPLE_RATES); omitted renders at 48 kHz. */
+  sampleRate?: number;
 };
 
 /**
@@ -1075,24 +1078,33 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
   }
   let audioLabel: string | null = withAudio && audio.length > 0 ? '[aout]' : null;
+  /* The chosen output sample rate: the mastering limiter returns to it and a mix that never
+     passed the limiter is resampled once at the end when the rate is not the 48 kHz default. */
+  const outRate = resolveSampleRate(opts.sampleRate);
+  let rateSettled = false;
   const master = opts.master;
   if (audioLabel !== null && master !== undefined) {
     const parts: string[] = [];
     if (master.gainDb !== 0) parts.push(`volume=${num(master.gainDb)}dB`);
     if (master.ceiling !== null) {
       /* Limit in a 4x oversampled domain so the ceiling holds inter-sample peaks, then return
-         to 48 kHz. alimiter's 0.1 ms attack and 1 ms release make a fast, clip-like envelope
-         that reaches loud targets instead of pumping the mix down. */
+         to the output sample rate. alimiter's 0.1 ms attack and 1 ms release make a fast,
+         clip-like envelope that reaches loud targets instead of pumping the mix down. */
       parts.push(
         'aresample=192000',
         `alimiter=limit=${num(master.ceiling)}:attack=0.1:release=1:level=0:latency=1`,
-        'aresample=48000',
+        `aresample=${outRate}`,
       );
+      rateSettled = true;
     }
     if (parts.length > 0) {
       segments.push(`${audioLabel}${parts.join(',')}[amaster]`);
       audioLabel = '[amaster]';
     }
+  }
+  if (audioLabel !== null && !rateSettled && outRate !== 48000) {
+    segments.push(`${audioLabel}aresample=${outRate}[arate]`);
+    audioLabel = '[arate]';
   }
   const maps =
     audioLabel === null
