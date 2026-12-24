@@ -84,6 +84,27 @@ async function collectEvents(url: string, cookie: string): Promise<JobEvent[]> {
     .map((block) => JSON.parse(block.slice('data: '.length)) as JobEvent);
 }
 
+async function audioRate(file: string): Promise<number> {
+  const { stdout } = await run(bin, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', file]);
+  return Number(stdout.trim());
+}
+
+async function projectWithSound(): Promise<void> {
+  studio = await boot();
+  await createProject(studio, 'Trip');
+  const file = join(root, `tone-${Date.now()}.mp3`);
+  await makeClip(file, 'audio');
+  const uploaded = await upload(studio, 'api/projects/trip/assets?name=tone.mp3', file);
+  expect(uploaded.status).toBe(201);
+  const ops = await call(studio, 'POST', 'api/projects/trip/ops', {
+    ops: [
+      { op: 'track.add', args: { id: 'trk_a', kind: 'audio' } },
+      { op: 'clip.add', args: { trackId: 'trk_a', assetId: uploaded.body.asset.id, start: 0, duration: 1 } },
+    ],
+  });
+  expect(ops.status).toBe(200);
+}
+
 async function dimensions(file: string): Promise<{ width: number; height: number }> {
   const { stdout } = await run(bin, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', file]);
   const parsed = JSON.parse(stdout) as { streams: Array<{ width: number; height: number }> };
@@ -123,6 +144,34 @@ describe('render jobs', () => {
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { range: { start: 1, end: 0.5 } });
     expect(refused.status).toBe(400);
   });
+  it('renders the AAC stream at the requested sample rate and defaults to 48 kHz', async () => {
+    await projectWithSound();
+    const low = await call(studio, 'POST', 'api/projects/trip/renders', { sampleRate: 44100 });
+    expect(low.status).toBe(202);
+    const lowEvents = await collectEvents(`${studio.studio.url}api/jobs/${low.body.jobId}/events`, studio.cookie);
+    const lowDone = lowEvents.at(-1);
+    expect(lowDone).toMatchObject({ type: 'done' });
+    if (lowDone?.type !== 'done') throw new Error('no done event');
+    expect(await audioRate(lowDone.path)).toBe(44100);
+    const plain = await call(studio, 'POST', 'api/projects/trip/renders', {});
+    expect(plain.status).toBe(202);
+    const plainEvents = await collectEvents(`${studio.studio.url}api/jobs/${plain.body.jobId}/events`, studio.cookie);
+    const plainDone = plainEvents.at(-1);
+    expect(plainDone).toMatchObject({ type: 'done' });
+    if (plainDone?.type !== 'done') throw new Error('no done event');
+    expect(await audioRate(plainDone.path)).toBe(48000);
+  }, 120_000);
+
+  it('refuses an unsupported sample rate before queueing', async () => {
+    await projectWithClip();
+    const odd = await call(studio, 'POST', 'api/projects/trip/renders', { sampleRate: 22050 });
+    expect(odd.status).toBe(400);
+    expect(odd.body.error.message).toContain('Sample rate must be 44100, 48000 or 96000 Hz');
+    const text = await call(studio, 'POST', 'api/projects/trip/renders', { sampleRate: 'fast' });
+    expect(text.status).toBe(400);
+    expect(text.body.error.message).toContain('Sample rate must be a number');
+  });
+
   it('refuses out-of-range mastering values before queueing', async () => {
     await projectWithClip();
     const hot = await call(studio, 'POST', 'api/projects/trip/renders', { loudness: 1 });
