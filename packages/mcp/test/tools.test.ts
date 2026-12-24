@@ -332,7 +332,7 @@ describe('the MCP surface', () => {
     try {
       const response = await stub.client.callTool({
         name: 'project_render',
-        arguments: { project: dir, preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4 },
+        arguments: { project: dir, preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100 },
       });
       expect(response.isError).toBeFalsy();
       const ranged = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, range: { start: 1, end: 3 } } });
@@ -341,10 +341,12 @@ describe('the MCP surface', () => {
       expect(tooHot.isError).toBeTruthy();
       const badPeak = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, truePeak: -12 } });
       expect(badPeak.isError).toBeTruthy();
+      const badRate = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, sampleRate: 22050 } });
+      expect(badRate.isError).toBeTruthy();
     } finally {
       await stub.close();
     }
-    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4 });
+    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100 });
     expect(calls[1]).toMatchObject({ range: { start: 1, end: 3 } });
     expect(calls).toHaveLength(2);
   });
