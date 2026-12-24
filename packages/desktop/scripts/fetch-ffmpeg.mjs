@@ -64,7 +64,7 @@ const REQUIRED_FILTERS = [
   'lutrgb', 'hue', 'colorbalance', 'subtitles', 'overlay', 'fade', 'tpad', 'color',
   'scale', 'pad', 'setsar', 'format', 'trim', 'setpts', 'crop', 'rotate',
   'colorchannelmixer', 'tile', 'atempo', 'volume', 'afade', 'amix', 'adelay',
-  'apad', 'atrim', 'loudnorm',
+  'apad', 'atrim', 'loudnorm', 'alimiter', 'asoftclip', 'compand',
   'lut3d', 'vignette', 'noise', 'gblur', 'unsharp', 'blend',
 ];
 
