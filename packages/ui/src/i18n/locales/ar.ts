@@ -901,6 +901,13 @@ export const ar: Messages = {
   'film.stillSaved': 'تم حفظ الصورة الثابتة.',
   'film.reading': 'قراءة الفيلم…',
   'film.readyToRender': 'جاهز للمعالجة/الرندر.',
+  'film.compareTitle': 'مقارنة المرجع',
+  'film.compareFile': 'مسار الرندر',
+  'film.compareReference': 'مسار المرجع',
+  'film.compareRun': 'مقارنة واكتشاف القطع',
+  'film.compareRunning': 'جارٍ المقارنة…',
+  'film.compareResult': 'الارتباط متوسط {mean} · أدنى {min} · أعلى {max}',
+  'film.compareCuts': 'نقاط القطع المكتشفة: {count}',
 
   'browser.title': 'المتصفح',
   'browser.newTab': 'علامة تبويب جديدة',
