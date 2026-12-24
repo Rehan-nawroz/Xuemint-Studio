@@ -10,15 +10,17 @@ import { parseFrameRate, resolveFfmpeg } from './ffmpeg.js';
  * Shared by the Studio chat tool and the MCP tool so both surfaces report the same numbers.
  */
 
+/** Input for inspectFilm: the video to measure, optional sample times and where to put the sheet. */
 export type InspectFilmOptions = {
   /** Absolute path of the video to inspect. */
   file: string;
   /** Timestamps in seconds to sample. Omit to check first, last, and evenly spaced interior frames. */
   times?: number[];
-  /** Absolute path for the contact sheet PNG. Omit to skip writing one. */
+  /** Absolute path for the contact sheet PNG (parent folders are created). Omit to skip writing one. */
   sheetPath?: string;
 };
 
+/** Measurements for one sampled frame: brightness/contrast, blankness and change from the previous sample. */
 export type InspectFilmFrame = {
   t: number;
   meanLuma: number;
@@ -27,6 +29,11 @@ export type InspectFilmFrame = {
   diffFromPrev: number | null;
 };
 
+/**
+ * The measurement report inspectFilm resolves with (also the payload of MCP `film_inspect`):
+ * container facts, decode check, audio loudness/peak, sampled frames, the sheet path actually
+ * written (null when none) and human-readable warnings.
+ */
 export type InspectFilmReport = {
   decodeOk: boolean;
   duration: number;
@@ -78,6 +85,15 @@ function frameDifference(a: Buffer, b: Buffer): number {
   return Number((diff / n).toFixed(1));
 }
 
+/**
+ * Measure a rendered film: probe streams, decode-check the whole file, measure integrated
+ * loudness and true peak with ebur128, sample frames for blank/frozen checks, write a 4x3
+ * contact sheet when `sheetPath` is given, and collect warnings.
+ *
+ * @param options The file to inspect, optional sample `times` and optional `sheetPath`.
+ * @returns {@link InspectFilmReport} with the measurements, `sheetPath` (when written) and warnings.
+ * @throws XuemintError `RENDER_FAILED` when ffprobe cannot read the file.
+ */
 export async function inspectFilm(options: InspectFilmOptions): Promise<InspectFilmReport> {
   const target = options.file;
   const { ffmpeg, ffprobe } = await resolveFfmpeg();
