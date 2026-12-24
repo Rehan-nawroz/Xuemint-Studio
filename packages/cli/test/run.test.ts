@@ -630,6 +630,19 @@ describe('run', () => {
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1440, height: 1600 });
   });
 
+  it('renders only a --range span of the film and refuses a malformed range', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const out = join(root, 'span.mp4');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--range', '0.5:1.2', '--json'], makeIo(lines))).toBe(0);
+    const probe = await probeMedia(out);
+    expect(probe.duration).not.toBeNull();
+    expect(probe.duration!).toBeCloseTo(0.7, 1);
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--range', '1.2', '--json'], makeIo(bad))).toBe(2);
+  }, 60_000);
+
 
   it('passes mastering flags to the renderer and refuses out-of-range values', async () => {
     await newProject();
