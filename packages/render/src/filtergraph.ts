@@ -40,6 +40,7 @@ import { BLEND_MODE, emitVfxStack } from './vfx.js';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
+import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
 
 export type CompiledRender = {
   inputs: string[];
@@ -54,6 +55,8 @@ export type CompiledRender = {
   audioLabel: string | null;
   /* Generated `.cube` files the graph names; the renderer writes them before ffmpeg runs and removes them after. */
   cubes: { path: string; text: string }[];
+  /* Film time the graph's t=0 corresponds to; 0 for a full-film graph, earlier than the requested window for a prerolled one. */
+  windowStart: number;
 };
 
 /** Imported project LUT tables the graph may reference, keyed by lut id. */
@@ -89,6 +92,9 @@ export type CompileOptions = {
   cubes?: ImportedCubes;
   /* Output audio sample rate in Hz (SAMPLE_RATES); omitted renders at 48 kHz. */
   sampleRate?: number;
+  /* Compile only [start, start+duration) as a graph whose clock starts at 0, seeking each clip's
+     input and dropping clips outside the window. */
+  window?: WindowSpec;
 };
 
 /**
@@ -155,14 +161,16 @@ function cutMap(project: Project): Map<string, Cut> {
 
 function incomingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition | null {
   if (!clip.transition || !cut?.previous) return null;
-  const duration = Math.min(clip.transition.duration, clip.duration, cut.previous.duration);
+  /* A windowed graph slices a clip's head, so its timeline duration shrinks while the transition
+     at its cut keeps its film length. */
+  const duration = Math.min(clip.transition.duration, clipFullDuration(clip), clipFullDuration(cut.previous));
   return duration >= MIN_TRANSITION_DURATION ? { kind: clip.transition.kind, duration } : null;
 }
 
 function outgoingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition | null {
   const next = cut?.next;
   if (!next?.transition) return null;
-  const duration = Math.min(next.transition.duration, clip.duration, next.duration);
+  const duration = Math.min(next.transition.duration, clipFullDuration(clip), clipFullDuration(next));
   return duration >= MIN_TRANSITION_DURATION ? { kind: next.transition.kind, duration } : null;
 }
 
@@ -447,7 +455,16 @@ const DUCK_FORMAT = 'aformat=sample_rates=48000:channel_layouts=stereo';
  */
 export function compile(project: Project, opts: CompileOptions): CompiledRender {
   const fps = opts.fps ?? project.fps;
-  const { duration } = filmLength(project, fps);
+  let duration: number;
+  let graphStart = 0;
+  if (opts.window !== undefined) {
+    const plan = windowProject(project, opts.window.start, opts.window.duration, fps);
+    project = plan.project;
+    graphStart = plan.graphStart;
+    duration = plan.graphDuration;
+  } else {
+    duration = filmLength(project, fps).duration;
+  }
   const outWidth = opts.width ?? project.width;
   const outHeight = opts.height ?? project.height;
   /* A matching aspect draws natively at the preset size; anything else renders at project size
@@ -646,7 +663,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       stage = `[p${tag}v]`;
       segments.push(`${source}${preVfx.join(',')}${stage}`);
     }
-    const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start, segments);
+    const slice = clipWindowInfo(clip);
+    const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
     const tail = clean([...suffix, ...zoom]);
     segments.push(`${vfxOut}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
   }
@@ -659,6 +677,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
+    /* Frame timestamps after setpts can land a hair under a fractional cut; widen enable windows a
+       quarter frame so the first and last frames of a clip are never skipped. */
+    const frameEps = 0.25 / fps;
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
@@ -679,11 +700,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const firstTrim = seeked
       ? `trim=start=0:duration=${num(span)}`
       : `trim=start=${num(clip.in)}:duration=${num(span)}`;
+    /* A windowed clip may have had its head sliced: probe the motion on the full film clock so a
+       zoom or shake mid-clip keeps the same phase the full render had. */
+    const slice = clipWindowInfo(clip);
+    const head = slice?.head ?? 0;
+    const fullDuration = slice?.originalDuration ?? clip.duration;
     const motion = motionExpressions(
       clip.motion,
       clip.motionStrength,
-      clip.start,
-      Math.max(clip.duration * clip.speed, 0.01),
+      clip.start - head + graphStart,
+      Math.max(fullDuration * clip.speed, 0.01),
+      graphStart,
     );
     const zoom = motion.zoom;
     /* Fit the picture into the clip's box, then crop the box and fit the kept picture again.
@@ -800,12 +827,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ...(speedKeys
         ? [
             'setpts=PTS-STARTPTS',
-            `setpts='(${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB'`,
+            `setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`,
           ]
         : [
             clip.speed === 1
-              ? `setpts=PTS-STARTPTS+${num(clip.start)}/TB`
-              : `setpts=(PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB`,
+              ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
+              : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
           ]),
       rotateAngleExpr !== null
         ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
@@ -838,11 +865,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         : null;
     const strobeFilter =
       incoming !== null && incoming.kind === 'strobe'
-        ? `format=yuv420p,hue=b='if(between(t,${num(clip.start)},${num(clip.start + incoming.duration)}),4.5*(0.5+0.5*cos((t-${num(clip.start)})/${num(incoming.duration)}*PI*5))*(1-(t-${num(clip.start)})/${num(incoming.duration)}),0)',format=rgba`
+        ? `format=yuv420p,hue=b='if(between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)}),4.5*(0.5+0.5*cos((t-${num(clip.start)})/${num(incoming.duration)}*PI*5))*(1-(t-${num(clip.start)})/${num(incoming.duration)}),0)',format=rgba`
         : null;
     const glitchFilter =
       incoming !== null && incoming.kind === 'glitch-cut'
-        ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start)},${num(clip.start + incoming.duration)})',format=rgba`
+        ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)})',format=rgba`
         : null;
     const chainSuffix = [
       selectiveChain(clip),
@@ -883,24 +910,28 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (incoming !== null && xfName !== null) {
       const d = incoming.duration;
       const cutEnd = Math.min(clip.start + d, end);
+      /* Frame timestamps can land a hair under a fractional cut (setpts arithmetic); trim a
+         sliver early so both sides of the transition start on the same frame. */
+      const xfTrimEps = Math.min(0.001, 0.25 / fps);
+      const xfTrimStart = Math.max(0, clip.start - xfTrimEps);
       const xW = Math.max(2, Math.trunc(width / 2) * 2);
       const xH = Math.max(2, Math.trunc(height / 2) * 2);
       segments.push(`${base}split[xbga${index}][xbgb${index}]`);
       segments.push(
-        `[xbgb${index}]trim=start=${num(clip.start)}:duration=${num(d)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xprev${index}]`,
+        `[xbgb${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xprev${index}]`,
       );
       segments.push(`[ov${index}]split[xova${index}][xovb${index}]`);
       segments.push(
-        `[xova${index}]trim=start=${num(clip.start)}:duration=${num(d)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xnext${index}]`,
+        `[xova${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xnext${index}]`,
       );
       segments.push(
-        `[xprev${index}][xnext${index}]xfade=transition=${xfName}:duration=${num(d)}:offset=0,setpts=PTS-STARTPTS+${num(clip.start)}/TB,format=rgba[xwin${index}]`,
+        `[xprev${index}][xnext${index}]xfade=transition=${xfName}:duration=${num(d)}:offset=0,setpts=PTS-STARTPTS+round(${num(clip.start)}/TB),format=rgba[xwin${index}]`,
       );
       segments.push(
-        `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(clip.start)})*lt(t,${num(cutEnd)})':eof_action=pass[xmid${index}]`,
+        `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(clip.start - frameEps)})*lt(t,${num(cutEnd + frameEps)})':eof_action=pass[xmid${index}]`,
       );
       segments.push(
-        `[xmid${index}][xovb${index}]overlay=x='${xExpr}':y='${yExpr}':enable='gte(t,${num(cutEnd)})*lte(t,${num(end)})':eof_action=pass[b${index}]`,
+        `[xmid${index}][xovb${index}]overlay=x='${xExpr}':y='${yExpr}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     } else {
       let ovRef = `[ov${index}]`;
@@ -912,12 +943,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           `[dipb${index}]lutrgb=r=${hi}:g=${hi}:b=${hi},fade=t=in:st=${num(clip.start)}:d=${num(d / 2)}:alpha=1,fade=t=out:st=${num(clip.start + d / 2)}:d=${num(d / 2)}:alpha=1[dipw${index}]`,
         );
         segments.push(
-          `[dipa${index}][dipw${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start)},${num(clip.start + d)})':eof_action=pass[dip${index}]`,
+          `[dipa${index}][dipw${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[dip${index}]`,
         );
         ovRef = `[dip${index}]`;
       }
       segments.push(
-        `${base}${ovRef}overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start)},${num(end)})':eof_action=pass[b${index}]`,
+        `${base}${ovRef}overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     }
     base = `[b${index}]`;
@@ -1159,5 +1190,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     fps,
     audioLabel,
     cubes: advancedCubes,
+    windowStart: graphStart,
   };
 }
