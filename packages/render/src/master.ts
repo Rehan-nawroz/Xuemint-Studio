@@ -37,6 +37,8 @@ export type MasterContext = {
   /* Output seek/duration of a range export; omitted masters the whole film. */
   start?: number;
   duration?: number;
+  /* Output sample rate in Hz; probe encodes use it so loudness matches the final render. */
+  sampleRate?: number;
   signal?: AbortSignal;
 };
 
@@ -119,6 +121,7 @@ async function measure(ctx: MasterContext, master: AudioMaster | undefined, prob
     projectDir: ctx.projectDir,
     audioOnly: true,
     ...(master === undefined ? {} : { master }),
+    ...(ctx.sampleRate === undefined ? {} : { sampleRate: ctx.sampleRate }),
   });
   if (graph.audioLabel === null) return null;
   const encode = await runFfmpeg(
@@ -140,6 +143,7 @@ async function measure(ctx: MasterContext, master: AudioMaster | undefined, prob
       'aac',
       '-b:a',
       AUDIO_BITRATE,
+      ...(ctx.sampleRate === undefined ? [] : ['-ar', num(ctx.sampleRate)]),
       '-f',
       'mp4',
       probePath,
