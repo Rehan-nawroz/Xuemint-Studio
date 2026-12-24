@@ -58,10 +58,19 @@ export type CompiledRender = {
 /** Imported project LUT tables the graph may reference, keyed by lut id. */
 export type ImportedCubes = ReadonlyMap<string, CubeLut>;
 
-/** The mastering stage: a gain in dB before a sample-peak limiter, or no limit when ceiling is null. */
+/**
+ * The mastering stage: dynamics shaping, a gain in dB, then either a sample-peak limiter or a hard
+ * clipper. `ceiling` is linear: with the limiter it is the peak limit (≤ 1, or omitted for no
+ * limit); in `clip` mode the mix is hard-clipped at full scale and `ceiling` is the final trim,
+ * which may exceed 1 for a deliberately clipped master whose decoded peaks sit above 0 dBFS.
+ */
 export type AudioMaster = {
   gainDb: number;
   ceiling: number | null;
+  /** 'clip' hard-clips at full scale; omitted keeps the look-ahead limiter. */
+  mode?: 'limiter' | 'clip';
+  /** Dynamics shaping before the gain: ratio 1 is neutral, above 1 widens the range, below 1 narrows it. */
+  range?: { pivotDb: number; ratio: number };
 };
 
 export type CompileOptions = {
@@ -90,6 +99,21 @@ export function ffPath(path: string): string {
 /* ffmpeg is happy with an integer where an integer will do, and the graph reads better for it. */
 function num(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
+}
+
+/**
+ * The compand transfer curve for a loudness-range target: out = pivot + ratio * (in - pivot),
+ * clamped to -100..+12 dB. Ratio 1 is a straight line (no change); above 1 widens the dynamics
+ * (quiet parts quieter, loud parts louder) and below 1 narrows them.
+ */
+export function rangePoints(pivotDb: number, ratio: number): string {
+  const levels = [...new Set([-90, -60, -40, -24, pivotDb, -8, 0])].sort((a, b) => a - b);
+  return levels
+    .map((level) => {
+      const mapped = Math.min(12, Math.max(-100, pivotDb + ratio * (level - pivotDb)));
+      return `${num(level)}/${num(Number(mapped.toFixed(2)))}`;
+    })
+    .join('|');
 }
 
 function onDisk(path: string): string {
@@ -1078,8 +1102,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const master = opts.master;
   if (audioLabel !== null && master !== undefined) {
     const parts: string[] = [];
+    if (master.range !== undefined && master.range.ratio !== 1) {
+      /* Shape the dynamics on the raw mix before the gain: a fast 5 ms attack and 120 ms release
+         follow the music's level without pumping, and the curve is a fixed level transfer. */
+      parts.push(`compand=attacks=0.005:decays=0.12:points=${rangePoints(master.range.pivotDb, master.range.ratio)}`);
+    }
     if (master.gainDb !== 0) parts.push(`volume=${num(master.gainDb)}dB`);
-    if (master.ceiling !== null) {
+    if (master.ceiling !== null && master.mode === 'clip') {
+      /* A deliberately clipped master: hard-clip at full scale, then trim to the requested >0 dBTP
+         ceiling. The clipped waveform's AAC overshoot lands the decoded true peak above 0 dBFS. */
+      parts.push('asoftclip=type=hard:threshold=1');
+      if (master.ceiling !== 1) parts.push(`volume=${num(Number((20 * Math.log10(master.ceiling)).toFixed(6)))}dB`);
+    } else if (master.ceiling !== null) {
       /* Limit in a 4x oversampled domain so the ceiling holds inter-sample peaks, then return
          to 48 kHz. alimiter's 0.1 ms attack and 1 ms release make a fast, clip-like envelope
          that reaches loud targets instead of pumping the mix down. */
