@@ -18,6 +18,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [truePeak, setTruePeak] = useState('');
   const [masterGain, setMasterGain] = useState('');
   const [sampleRate, setSampleRate] = useState('48000');
+  const [loudnessRange, setLoudnessRange] = useState('');
   const [filename, setFilename] = useState('');
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     const lufs = numberOrNone(loudness);
     const peak = numberOrNone(truePeak);
     const gain = numberOrNone(masterGain);
+    const lra = numberOrNone(loudnessRange);
     void start({
       preset,
       ...(chosenRange === null ? {} : { range: chosenRange }),
@@ -59,6 +61,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       ...(peak === undefined ? {} : { truePeak: peak }),
       ...(gain === undefined ? {} : { masterGain: gain }),
       sampleRate: Number(sampleRate),
+      ...(lra === undefined ? {} : { loudnessRange: lra }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
     });
   }
@@ -142,6 +145,19 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
           <option value="96000">96 kHz</option>
         </select>
       </label>
+      <div className="field-row">
+        <label className="field">
+          <span className="field__label">{t('export.loudnessRange')}</span>
+          <input
+            className="field__input"
+            type="number"
+            aria-label={t('export.loudnessRange')}
+            placeholder="7"
+            value={loudnessRange}
+            onChange={(changed) => setLoudnessRange(changed.target.value)}
+          />
+        </label>
+      </div>
       <div className="export__range">
         <label className="export__range-toggle">
           <input

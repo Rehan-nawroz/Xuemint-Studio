@@ -23,6 +23,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     truePeak?: unknown;
     masterGain?: unknown;
     sampleRate?: unknown;
+    loudnessRange?: unknown;
     filename?: unknown;
     range?: unknown;
   };
@@ -33,6 +34,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     ['loudness', 'Loudness must be a number in LUFS.'],
     ['truePeak', 'True peak must be a number in dBTP.'],
     ['masterGain', 'Master gain must be a number in dB.'],
+    ['loudnessRange', 'Loudness range must be a number in LU.'],
   ] as const;
   for (const [field, message] of masteringFields) {
     const value = body[field];
@@ -44,6 +46,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     ...(body.loudness === undefined ? {} : { loudness: body.loudness as number }),
     ...(body.truePeak === undefined ? {} : { truePeak: body.truePeak as number }),
     ...(body.masterGain === undefined ? {} : { masterGain: body.masterGain as number }),
+    ...(body.loudnessRange === undefined ? {} : { loudnessRange: body.loudnessRange as number }),
   };
   const problem = masteringProblem(mastering);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, mastering);

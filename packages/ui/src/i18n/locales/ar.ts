@@ -853,6 +853,7 @@ export const ar: Messages = {
   'export.truePeak': 'الذروة الحقيقية',
   'export.masterGain': 'كسب الماستر',
   'export.sampleRate': 'معدل العينات',
+  'export.loudnessRange': '???? ??????? (LRA)',
   'export.exportRange': 'تصدير نطاق',
   'export.in': 'الدخول',
   'export.out': 'الخروج',

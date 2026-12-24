@@ -874,6 +874,7 @@ export const es: Messages = {
   'export.truePeak': 'Pico real',
   'export.masterGain': 'Ganancia máster',
   'export.sampleRate': 'Frecuencia de muestreo',
+  'export.loudnessRange': 'Rango de sonoridad (LRA)',
   'export.exportRange': 'Exportar un rango',
   'export.in': 'Entrada',
   'export.out': 'Salida',

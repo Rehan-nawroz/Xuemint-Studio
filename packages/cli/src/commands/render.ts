@@ -18,6 +18,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
   const truePeak = value(parsed, 'true-peak') === undefined ? undefined : number(parsed, 'true-peak');
   const masterGain = value(parsed, 'master-gain') === undefined ? undefined : number(parsed, 'master-gain');
   const sampleRate = value(parsed, 'sample-rate') === undefined ? undefined : number(parsed, 'sample-rate');
+  const loudnessRange = value(parsed, 'loudness-range') === undefined ? undefined : number(parsed, 'loudness-range');
   const rendered = await renderProject(project, {
     projectDir: store.dir,
     outPath,
@@ -26,6 +27,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(truePeak === undefined ? {} : { truePeak }),
     ...(masterGain === undefined ? {} : { masterGain }),
     ...(sampleRate === undefined ? {} : { sampleRate }),
+    ...(loudnessRange === undefined ? {} : { loudnessRange }),
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
   return {

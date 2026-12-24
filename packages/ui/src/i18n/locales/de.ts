@@ -874,6 +874,7 @@ export const de: Messages = {
   'export.truePeak': 'Spitzenpegel',
   'export.masterGain': 'Master-Verstärkung',
   'export.sampleRate': 'Abtastrate',
+  'export.loudnessRange': 'Lautheitsumfang (LRA)',
   'export.exportRange': 'Bereich exportieren',
   'export.in': 'In',
   'export.out': 'Out',

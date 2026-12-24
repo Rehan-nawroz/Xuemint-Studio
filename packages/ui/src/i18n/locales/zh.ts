@@ -873,6 +873,7 @@ export const zh: Messages = {
   'export.truePeak': '真峰值',
   'export.masterGain': '主增益',
   'export.sampleRate': '采样率',
+  'export.loudnessRange': '???? (LRA)',
   'export.exportRange': '导出一段范围',
   'export.in': '入点',
   'export.out': '出点',

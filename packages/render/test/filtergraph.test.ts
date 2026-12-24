@@ -275,6 +275,41 @@ describe('compile', () => {
     expect(lowMaster.maps).toEqual(['-map', '[amaster]']);
   });
 
+  it('hard-clips the master when the ceiling is above 0 dBTP, keeping the trim as a gain', () => {
+    const clipped = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      master: { gainDb: 4, ceiling: 10 ** (2.8 / 20), mode: 'clip' },
+    });
+    expect(clipped.filterComplex).toContain('[aout]volume=4dB,asoftclip=type=hard:threshold=1,volume=2.8dB[amaster]');
+    expect(clipped.filterComplex).not.toContain('alimiter');
+    expect(clipped.maps).toEqual(['-map', '[vout]', '-map', '[amaster]']);
+    const attenuated = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      master: { gainDb: 0, ceiling: 10 ** (-3 / 20), mode: 'clip' },
+    });
+    expect(attenuated.filterComplex).toContain('[aout]asoftclip=type=hard:threshold=1,volume=-3dB[amaster]');
+  });
+
+  it('shapes the dynamics with a compand curve before the gain when a loudness range is asked for', () => {
+    const widened = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      master: { gainDb: 3, ceiling: 0.841395, range: { pivotDb: -12, ratio: 1.5 } },
+    });
+    expect(widened.filterComplex).toContain(
+      '[aout]compand=attacks=0.005:decays=0.12:points=-90/-100|-60/-84|-40/-54|-24/-30|-12/-12|-8/-6|0/6,volume=3dB,aresample=192000,alimiter=limit=0.841395:attack=0.1:release=1:level=0:latency=1,aresample=48000[amaster]',
+    );
+    const narrowed = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      master: { gainDb: 0, ceiling: null, range: { pivotDb: -12, ratio: 0.8 } },
+    });
+    expect(narrowed.filterComplex).toContain('points=-90/-74.4|-60/-50.4|-40/-34.4|-24/-21.6|-12/-12|-8/-8.8|0/-2.4[amaster]');
+    const neutral = compile(twoAudioProject, {
+      projectDir: 'C:/p',
+      master: { gainDb: 0, ceiling: null, range: { pivotDb: -12, ratio: 1 } },
+    });
+    expect(neutral.filterComplex).not.toContain('compand');
+  });
+
   it('builds an audio-only graph with no video input or filter', () => {
     const measure = compile(twoAudioProject, {
       projectDir: 'C:/p',

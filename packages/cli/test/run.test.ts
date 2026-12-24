@@ -636,11 +636,14 @@ describe('run', () => {
     await placeFixture('0', '2');
     const out = join(root, 'mastered.mp4');
     expect(
-      await run(['render', dir, '-o', out, '--loudness', '-3.5', '--true-peak', '-1.5', '--master-gain', '4', '--json'], makeIo({ out: [], err: [] })),
+      await run(['render', dir, '-o', out, '--loudness', '-3.5', '--true-peak', '-1.5', '--master-gain', '4', '--loudness-range', '6', '--json'], makeIo({ out: [], err: [] })),
     ).toBe(0);
     const refused: Lines = { out: [], err: [] };
     expect(await run(['render', dir, '-o', out, '--true-peak', '-12', '--json'], makeIo(refused))).toBe(1);
     expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const refusedRange: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--loudness-range', '31', '--json'], makeIo(refusedRange))).toBe(1);
+    expect(JSON.parse(refusedRange.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   }, 60_000);
 
   it('renders audio at the requested sample rate and refuses unsupported rates', async () => {

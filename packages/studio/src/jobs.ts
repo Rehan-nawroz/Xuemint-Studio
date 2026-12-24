@@ -16,6 +16,7 @@ export type RenderRequest = {
   truePeak?: number;
   masterGain?: number;
   sampleRate?: number;
+  loudnessRange?: number;
   range?: FilmRange;
 };
 
@@ -139,6 +140,7 @@ export class RenderQueue {
         ...(request.truePeak === undefined ? {} : { truePeak: request.truePeak }),
         ...(request.masterGain === undefined ? {} : { masterGain: request.masterGain }),
         ...(request.sampleRate === undefined ? {} : { sampleRate: request.sampleRate }),
+        ...(request.loudnessRange === undefined ? {} : { loudnessRange: request.loudnessRange }),
         ...(request.range === undefined ? {} : { range: request.range }),
         signal: job.controller.signal,
         onProgress: (progress) => this.emit(job, { type: 'progress', ...progress }),

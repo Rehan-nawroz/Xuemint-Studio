@@ -872,6 +872,7 @@ export const en = {
   'export.truePeak': 'True peak',
   'export.masterGain': 'Master gain',
   'export.sampleRate': 'Sample rate',
+  'export.loudnessRange': 'Loudness range (LRA)',
   'export.exportRange': 'Export a range',
   'export.in': 'In',
   'export.out': 'Out',
