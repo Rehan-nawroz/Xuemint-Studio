@@ -47,6 +47,7 @@ const PLAYBOOK = [
   '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
   '- preset_apply template-* dresses every picture clip at once (grade, motion, arrivals, title, caption look); name the template in the final report.',
   '- Mastering on project.render: loudness (LUFS, -70..0; above -5 allowed), truePeak (dBTP, -9..0) and masterGain (dB, -40..24, above 0 boosts); a target the ceiling cannot hold settles at the loudest legal level. sampleRate picks the AAC rate (44100, 48000 default or 96000 Hz).',
+  '- Reference checks on film_inspect: pass reference for frame correlation, detectCuts for cut times, or matchSource {file, at} to locate a reference moment in a source clip.',
   '- One intent per batch, then check the result. Stop the moment the request is satisfied — do not tidy, re-trim or re-edit afterwards.',
   '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
   '- Plan a creative cut on the canvas first for beats or a storyboard: one card per beat, its range like 2.5s-5.0s, plus a card per on-screen line, wired in order.',
