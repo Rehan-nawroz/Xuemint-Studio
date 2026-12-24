@@ -22,6 +22,7 @@ import {
   resolveGrade,
   resolveSampleRate,
   resolveSelective,
+  rotationCoverZoomExpr,
   speedSourceSpan,
   toCube,
   touchingBefore,
@@ -482,7 +483,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
     inputIndex.set(assetId, nextInput);
     nextInput += 1;
-    if (asset.kind === 'image') inputs.push('-loop', '1', '-i', path);
+    /* Still frames run on the project clock: the overlay evaluates motion expressions at
+       project timestamps, so a 25 fps image2 default would leave content and position a frame
+       apart on fast translating rotation motions. */
+    if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
     else inputs.push('-i', path);
     return inputIndex.get(assetId)!;
   }
@@ -768,14 +772,36 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       rotateAngleExpr =
         clip.rotation !== 0 ? `${num(clip.rotation)}+(${motion.rotateDeg})` : motion.rotateDeg;
     }
+    /* Rotation motions auto-cover: a rotating frame pulls away from its corners, so the
+       motion zoom gets an extra factor from the live total angle and the canvas aspect. A
+       clip scaled at or above the canvas only grows when rotation + zoom would leave a corner
+       uncovered; a smaller clip keeps its footprint instead of jumping to full canvas. */
+    const scaleCurve = scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})` : null;
+    const coverZoom = zoom !== null ? `(1+${zoom})` : '1';
+    const coverScale = scaleCurve ?? num(clip.scale);
+    const autoCover =
+      clip.motionStrength > 0 && motion.rotateDeg !== null && rotateAngleExpr !== null
+        ? rotationCoverZoomExpr(
+            rotateAngleExpr,
+            width,
+            height,
+            coverZoom,
+            coverScale,
+            motion.dx,
+            motion.dy,
+          )
+        : null;
     let scaleFilter: string | null = null;
-    if (scaleKeys) {
+    if (scaleCurve !== null) {
       /* boxW already folds in the clip's base scale, so the curve is expressed relative to it. */
-      const multiplier = `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})/${num(clip.scale)}`;
-      const full = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
+      const multiplier = `${scaleCurve}/${num(clip.scale)}`;
+      const base = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
+      const full = autoCover !== null ? `(${base})*${autoCover}` : base;
       scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
-    } else if (zoom !== null) {
-      scaleFilter = `scale=eval=frame:w='floor(iw*(1+${zoom}))':h='floor(ih*(1+${zoom}))'`;
+    } else if (zoom !== null || autoCover !== null) {
+      const base = zoom !== null ? `(1+${zoom})` : '1';
+      const full = autoCover !== null ? `(${base})*${autoCover}` : base;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
     }
     /* colorchannelmixer takes constants only; a keyframed opacity goes through geq's alpha. */
     const opacityFilter = opacityKeys
