@@ -33,7 +33,7 @@ import { thumbnail } from './media/thumbs.js';
 import { replaceCaptions } from './routes/subtitles.js';
 import { RenderQueue } from './jobs.js';
 import { TaskQueue } from './tasks.js';
-import { addRender, addStill, sendJobEvents } from './routes/renders.js';
+import { addRender, addStill, jobSnapshot, sendJobEvents } from './routes/renders.js';
 import { importFromUrl } from './routes/import-url.js';
 import { importLibraryItem, readLibrary, serveLibraryItem } from './library.js';
 import { filmCachePath, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
@@ -396,6 +396,9 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('GET', '/api/jobs/:jobId/events', async ({ req, res, params }) => {
     sendJobEvents(renders, params.jobId!, req, res);
+  });
+  router.add('GET', '/api/jobs/:jobId', async ({ res, params }) => {
+    sendJson(res, 200, jobSnapshot(renders, params.jobId!));
   });
   router.add('GET', '/api/tasks/:taskId/events', async ({ req, res, params }) => {
     sendTaskEvents(tasks, params.taskId!, req, res);
