@@ -26,6 +26,7 @@ const SWITCHES = new Set([
   'no-muted',
   'above-text',
   'no-above-text',
+  'cuts',
   'enable',
   'confirm',
 ]);
