@@ -6,8 +6,10 @@ import {
   isNeutralAdvancedGrade,
   isNeutralEffects,
   MIN_TRANSITION_DURATION,
+  motionUsesRotate,
   resolveGrade,
   resolveTextStyle,
+  rotationCoverZoom,
   speedSourceSpan,
   strobeFlashAmount,
   touchingBefore,
@@ -295,8 +297,14 @@ function makeLayer(
   const x = evaluateKeyframes(clip.keyframes.x, clip.x, local);
   const y = evaluateKeyframes(clip.keyframes.y, clip.y, local);
   const rotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
-  const width = project.width * scale * motion.zoom * fit;
-  const height = project.height * scale * motion.zoom * fit;
+  /* Rotation motions auto-cover the same way the renderer's motion zoom does, so the stage
+     never shows background corners the export fills (or vice versa). */
+  const autoCover =
+    !frozen && clip.motionStrength > 0 && motionUsesRotate(clip.motion)
+      ? rotationCoverZoom(rotation, project.width, project.height, motion.zoom, scale, motion.dx, motion.dy)
+      : 1;
+  const width = project.width * scale * motion.zoom * autoCover * fit;
+  const height = project.height * scale * motion.zoom * autoCover * fit;
   const tint = tintFor(clip);
   const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
   const baseFilter = filterFor(clip);
