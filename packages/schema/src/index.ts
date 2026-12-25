@@ -9,6 +9,7 @@ export * from './grade.js';
 export * from './ids.js';
 export * from './keyframes.js';
 export * from './looks.js';
+export * from './masks.js';
 export * from './mastering.js';
 export * from './motion.js';
 export * from './project.js';
