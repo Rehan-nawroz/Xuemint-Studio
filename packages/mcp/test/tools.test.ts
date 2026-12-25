@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -132,6 +132,7 @@ describe('the MCP surface', () => {
       'project_create',
       'project_read',
       'project_render',
+      'project_still',
       'project_undo',
     ];
     expect(names.sort()).toEqual(expected.sort());
@@ -196,7 +197,7 @@ describe('the MCP surface', () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'track_remove']);
-    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'film_inspect']);
+    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -315,6 +316,72 @@ describe('the MCP surface', () => {
     expect(body.data.frames).toBeGreaterThan(0);
     const probe = await probeMedia(body.data.out);
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('renders one frame as a png through project_still without touching the project', async () => {
+    const stillDir = join(root, 'still');
+    const stillProject = parseProject({
+      schemaVersion: 1,
+      id: 'prj_still',
+      name: 'Still film',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [{ id: 'clp_c', start: 0, duration: 1, text: { value: 'Hi', align: 'center', fontSize: 32, color: '#FFFFFF' } }],
+        },
+      ],
+      assets: [],
+      revision: 0,
+      updatedAt: new Date(0).toISOString(),
+    });
+    await mkdir(stillDir, { recursive: true });
+    await writeFile(join(stillDir, 'project.json'), serializeProject(stillProject));
+
+    const response = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0.5 } });
+    expect(response.isError).toBeFalsy();
+    const body = JSON.parse(text(response)) as {
+      ok: boolean;
+      revision: number;
+      data: { out: string; file: string; at: number; time: number; width: number; height: number; bytes: number };
+    };
+    expect(body).toMatchObject({
+      ok: true,
+      revision: 0,
+      data: { file: 'out/still-0.5s.png', at: 0.5, time: 0.5, width: 320, height: 180 },
+    });
+    const png = await readFile(body.data.out);
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(png.length).toBe(body.data.bytes);
+    expect(png.readUInt32BE(16)).toBe(320);
+    expect(png.readUInt32BE(20)).toBe(180);
+
+    /* Width resizes with the aspect kept, a custom out stays inside the project, and past the end uses the last frame. */
+    const resized = await harness.client.callTool({
+      name: 'project_still',
+      arguments: { project: stillDir, at: 99, width: 160, out: 'stills/small.png' },
+    });
+    expect(resized.isError).toBeFalsy();
+    const resizedBody = JSON.parse(text(resized)) as { revision: number; data: { file: string; time: number; width: number; height: number } };
+    expect(resizedBody).toMatchObject({ revision: 0, data: { file: 'stills/small.png', time: 0.9, width: 160, height: 90 } });
+    expect((await harness.client.callTool({ name: 'project_read', arguments: { project: stillDir } })).isError).toBeFalsy();
+    const read = JSON.parse(text(await harness.client.callTool({ name: 'project_read', arguments: { project: stillDir } }))) as { revision: number };
+    expect(read.revision).toBe(0);
+
+    const escaped = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0, out: '../escape.png' } });
+    expect(escaped.isError).toBe(true);
+    expect(JSON.parse(text(escaped))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const notPng = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0, out: 'out/picture.jpg' } });
+    expect(notPng.isError).toBe(true);
+    expect(JSON.parse(text(notPng))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const negative = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: -1 } });
+    expect(negative.isError).toBe(true);
+    const tiny = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0, width: 100 } });
+    expect(tiny.isError).toBe(true);
   });
 
   it('advertises the 1440x1600 portrait preset on project_render', async () => {
