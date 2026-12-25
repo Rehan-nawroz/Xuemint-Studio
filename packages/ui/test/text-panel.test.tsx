@@ -190,7 +190,7 @@ describe('TextPanel', () => {
     const { ops, container } = setup();
     fireEvent.click(screen.getByRole('tab', { name: 'Animation' }));
     const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.text-animation'));
-    expect(buttons).toHaveLength(28);
+    expect(buttons).toHaveLength(34);
     const labels = buttons.map((button) => button.querySelector('span:last-child')?.textContent);
     for (const label of [
       'Slide left',
@@ -212,13 +212,53 @@ describe('TextPanel', () => {
       'Typewriter',
       'Karaoke',
       'Sway',
+      'Iris',
+      'Diagonal',
+      'Blinds',
+      'Clock',
+      'Split',
+      'Curtain',
     ]) {
       expect(labels).toContain(label);
     }
     fireEvent.click(screen.getByRole('button', { name: /Glitch/ }));
     fireEvent.click(screen.getByRole('button', { name: /Typewriter/ }));
     fireEvent.click(screen.getByRole('button', { name: /Karaoke/ }));
-    expect(ops.map((entry) => entry.args.animation)).toEqual(['glitch', 'typewriter', 'karaoke']);
+    fireEvent.click(screen.getByRole('button', { name: /Blinds/ }));
+    expect(ops.map((entry) => entry.args.animation)).toEqual(['glitch', 'typewriter', 'karaoke', 'blinds']);
+  });
+
+  it('edits the text effect controls', () => {
+    const { ops } = setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'Animation' }));
+    const glow = screen.getByLabelText('Glow');
+    fireEvent.change(glow, { target: { value: '12' } });
+    fireEvent.blur(glow);
+    const glowColor = screen.getByLabelText('Glow color');
+    fireEvent.change(glowColor, { target: { value: '#00ffcc' } });
+    fireEvent.blur(glowColor);
+    fireEvent.change(screen.getByLabelText('Frame'), { target: { value: 'dashed' } });
+    fireEvent.change(screen.getByLabelText('Texture'), { target: { value: 'grunge' } });
+    fireEvent.change(screen.getByLabelText('Blend mode'), { target: { value: 'screen' } });
+    fireEvent.change(screen.getByLabelText('Easing'), { target: { value: 'back' } });
+    fireEvent.change(screen.getByLabelText('Exit animation'), { target: { value: 'glitch' } });
+    const extrude = screen.getByLabelText('Extrude depth');
+    fireEvent.change(extrude, { target: { value: '8' } });
+    fireEvent.blur(extrude);
+    const rgb = screen.getByLabelText('RGB split');
+    fireEvent.change(rgb, { target: { value: '99' } });
+    fireEvent.blur(rgb);
+    expect(ops).toEqual([
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', glow: 12 } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', glowColor: '#00ffcc' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', frame: 'dashed' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', texture: 'grunge' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', textBlend: 'screen' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', easing: 'back' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', exitAnimation: 'glitch' } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', extrude: 8 } },
+      { op: 'clip.setText', args: { clipId: 'clp_c', value: 'Hello', rgbSplit: 30 } },
+    ]);
   });
 
   it('edits the karaoke highlight colour and clamps the curve angle', () => {
