@@ -22,6 +22,7 @@ import {
   resolveGrade,
   resolveSampleRate,
   resolveSelective,
+  resolveTextStyle,
   rotationCoverZoomExpr,
   speedSourceSpan,
   toCube,
@@ -35,6 +36,7 @@ import {
   type CubeLut,
   type Keyframe,
   type Project,
+  type TextBlend,
   type TransitionKind,
 } from '@xuemint/schema';
 import { BLEND_MODE, emitVfxStack } from './vfx.js';
@@ -48,6 +50,8 @@ export type CompiledRender = {
   filterComplex: string;
   maps: string[];
   ass: string | null;
+  /* Extra ASS documents for blended captions: one colour doc and one silhouette doc per blend mode. */
+  assExtras: { path: string; text: string }[];
   duration: number;
   width: number;
   height: number;
@@ -105,6 +109,20 @@ export type CompileOptions = {
 export function ffPath(path: string): string {
   return path.replace(/\\/g, '/').replace(/:/g, '\\:');
 }
+
+/* ffmpeg blend mode for each CSS-style text blend mode; `normal` draws without a blend pass. */
+const TEXT_BLEND_FF: Record<Exclude<TextBlend, 'normal'>, string> = {
+  screen: 'screen',
+  multiply: 'multiply',
+  overlay: 'overlay',
+  'soft-light': 'softlight',
+  'hard-light': 'hardlight',
+  difference: 'difference',
+  exclusion: 'exclusion',
+  lighten: 'lighten',
+  darken: 'darken',
+  'color-dodge': 'dodge',
+};
 
 /* ffmpeg is happy with an integer where an integer will do, and the graph reads better for it. */
 function num(value: number): string {
@@ -537,12 +555,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const visual: VisualClip[] = [];
   const audio: { clip: Clip; trackId: string }[] = [];
   let hasCaptions = false;
+  const captionBlends = new Set<TextBlend>();
   for (const track of project.tracks) {
     /* A hidden track draws nothing and makes no sound; its clips never reach the graph. */
     if (track.hidden) continue;
     for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
       if (clip.text) {
         hasCaptions = true;
+        captionBlends.add(resolveTextStyle(track, clip).textBlend);
         continue;
       }
       if (!clip.assetId) continue;
@@ -981,6 +1001,23 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   });
   }
 
+  /* One colour document and one silhouette (alpha mask) document per non-normal text blend mode.
+     The colour document is drawn on black, blended over the picture, then masked back by the
+     silhouette so only the glyphs themselves change. */
+  const blendDocs = [...captionBlends]
+    .filter((mode): mode is Exclude<TextBlend, 'normal'> => mode !== 'normal')
+    .map((mode) => {
+      const colourPath = join(opts.projectDir, '.xuemint', `captions-${mode}.ass`);
+      const maskPath = join(opts.projectDir, '.xuemint', `captions-${mode}-mask.ass`);
+      return {
+        mode,
+        colourPath,
+        maskPath,
+        colourText: captionsToAss(project, { width, height, blend: mode }),
+        maskText: captionsToAss(project, { width, height, blend: mode, silhouette: true }),
+      };
+    });
+
   if (!audioOnly) {
     const under = visual.filter((item) => !item.clip.aboveText);
     const over = visual.filter((item) => item.clip.aboveText);
@@ -991,8 +1028,27 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (hasCaptions) {
       /* libass reads bundled fonts from the project's `fonts` folder, so text can name a family not installed here. */
       const fontDir = project.fonts.length > 0 ? `:fontsdir='${ffPath(onDisk(join(opts.projectDir, 'fonts')))}'` : '';
-      segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
-      base = '[vsub]';
+      if (captionBlends.has('normal') || blendDocs.length === 0) {
+        segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
+        base = '[vsub]';
+      }
+      /* libass renders captions in limited-range YUV; the (val-16)*255/219 lut expands the
+         colour and silhouette documents back to full range before blending. */
+      const expand = "lutrgb=r='(val-16)*255/219':g='(val-16)*255/219':b='(val-16)*255/219'";
+      blendDocs.forEach((doc, index) => {
+        segments.push(`${base}format=gbrp,split[blb${index}][blm${index}]`);
+        segments.push(
+          `color=c=black:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba,subtitles='${ffPath(onDisk(doc.colourPath))}'${fontDir},format=gbrp,${expand}[blt${index}]`,
+        );
+        segments.push(
+          `color=c=black:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba,subtitles='${ffPath(onDisk(doc.maskPath))}'${fontDir},format=gbrp,${expand}[blk${index}]`,
+        );
+        segments.push(
+          `[blm${index}][blt${index}]blend=all_mode=${TEXT_BLEND_FF[doc.mode]}:shortest=1[blx${index}]`,
+        );
+        segments.push(`[blb${index}][blx${index}][blk${index}]maskedmerge,format=rgba[vbl${index}]`);
+        base = `[vbl${index}]`;
+      });
     }
     drawVisuals(over, under.length);
     const video = base;
@@ -1209,7 +1265,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     inputs,
     filterComplex: segments.join(';'),
     maps,
-    ass: !audioOnly && hasCaptions ? captionsToAss(project, { width, height }) : null,
+    ass:
+      !audioOnly && hasCaptions && (captionBlends.has('normal') || blendDocs.length === 0)
+        ? captionsToAss(project, { width, height, blend: 'normal' })
+        : null,
+    assExtras: audioOnly
+      ? []
+      : blendDocs.flatMap((doc) => [
+          { path: doc.colourPath, text: doc.colourText },
+          { path: doc.maskPath, text: doc.maskText },
+        ]),
     duration,
     width: outWidth,
     height: outHeight,
