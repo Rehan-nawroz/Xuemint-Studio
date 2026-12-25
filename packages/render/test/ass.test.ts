@@ -98,8 +98,9 @@ describe('captionsToAss', () => {
       }),
       { width: 320, height: 180 },
     );
+    /* BorderStyle 3 fills the box with OutlineColour: boxColor at boxOpacity sits in the outline column. */
     expect(ass).toContain(
-      'Style: T0_1,Georgia,72,&H0066E0FF,&H0066E0FF,&H00332211,&H80101010,-1,-1,-1,0,100,100,2,0,3,4,3,2,10,10,10,1',
+      'Style: T0_1,Georgia,72,&H0066E0FF,&H0066E0FF,&H80101010,&H00665544,-1,-1,-1,0,100,100,2,0,3,4,3,2,10,10,10,1',
     );
     expect(ass).toContain('Dialogue: 0,0:00:00.00,0:00:02.00,T0_1,,0,0,0,,Neon');
   });
