@@ -1264,7 +1264,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           sources.length === 1
             ? `[ks${sources[0]}]`
             : `${sources.map((index) => `[ks${index}]`).join('')}amix=inputs=${sources.length}:normalize=0:duration=longest,`;
-        segments.push(`${mixed}${DUCK_FORMAT},apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[${bus}]`);
+        /* Pad the key stream from time zero. A sidechain that begins with the first spoken
+           clip is not held by sidechaincompress while the music is already running, and the
+           duck then disappears on some encoders. Filling the leading gap with silence keeps
+           the key on the same clock as the mix. */
+        segments.push(
+          `${mixed}${DUCK_FORMAT},aresample=48000:async=1:first_pts=0,apad=whole_dur=${num(duration)},atrim=end=${num(duration)}[${bus}]`,
+        );
         if (targets.length === 1) {
           targetKey.set(targets[0]!, `[${bus}]`);
         } else {

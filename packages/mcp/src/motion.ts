@@ -818,7 +818,7 @@ function inspectTool(deps: ToolDeps): ToolDefinition {
     name: 'film_inspect',
     title: 'film.inspect',
     description:
-      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png by default; pass sheetPath to write it elsewhere inside the project). Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
+      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps/codecs, measures per-frame brightness and contrast to catch blank or frozen frames (including the first and last frame), measures audio integrated loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png by default; pass sheetPath to write it elsewhere inside the project). `headroomOk` is the true-peak check alone (truePeakDbtp <= -0.5); loudness has separate warnings. Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
     inputSchema: INSPECT,
     annotations: { title: 'film.inspect', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {

@@ -53,7 +53,8 @@ export type MasterContext = {
   signal?: AbortSignal;
 };
 
-/* Seven passes is plenty: gain, ceiling and range corrections converge together, with room to undo a wrong-way range move. */
+/* Nine passes is the mastering budget: gain, ceiling and range corrections converge together,
+   with room to undo a wrong-way range move. */
 const MAX_PASSES = 9;
 const LOUDNESS_TOLERANCE = 0.1;
 const PEAK_TOLERANCE = 0.05;
@@ -67,7 +68,9 @@ const MAX_RATIO = 3;
 /* Largest ceiling trim used to absorb the encoder's own inter-sample overshoot. */
 const MAX_CEILING_BACKOFF_DB = 1.5;
 /* A hard-clipped waveform rings further in AAC, so the clipped path may trim the ceiling further. */
-const MAX_CLIP_BACKOFF_DB = 6;
+const MAX_CLIP_BACKOFF_DB = 12;
+/* Damped trim steps keep a noisy decoded peak from oscillating around the requested hot ceiling. */
+const CLIP_TRIM_DAMPING = 0.75;
 /* alimiter's own lower bound; below that the filter refuses the graph. */
 const MIN_LINEAR_CEILING = 0.0625;
 const MIN_GAIN_DB = -48;
@@ -231,12 +234,14 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
     let previousRatio: number | null = null;
     let previousLra: number | null = null;
     let lraStalled = false;
-    let trimCalibrated = false;
     let measured: AudioMaster = { gainDb: 0, ceiling: null };
     let final: LoudnessReading = raw;
     let passes = 0;
     let gainStalled = false;
     let previous: { gainDb: number; ceilingDb: number | null; lufs: number | null } | null = null;
+    /* A clipped master can bounce a little around the exact peak because AAC's overshoot
+       follows the waveform. Keep the close pass instead of blindly returning the last one. */
+    let bestClipped: { master: AudioMaster; reading: LoudnessReading; passes: number; error: number } | null = null;
 
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       const master: AudioMaster = {
@@ -250,30 +255,42 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
       measured = master;
       final = reading;
       passes = pass + 1;
+      if (clipped && initialCeilingDb !== null) {
+        const loudnessMiss = targetLufs !== null && reading.lufs !== null ? Math.abs(targetLufs - reading.lufs) : 0;
+        const peakMiss = reading.peak !== null ? Math.abs(reading.peak - initialCeilingDb) : 0;
+        const error = Math.max(loudnessMiss, peakMiss);
+        if (bestClipped === null || error < bestClipped.error - 1e-9) {
+          bestClipped = { master, reading, passes, error };
+        }
+      }
 
       let nextGain = gainDb;
       let nextCeiling = ceilingDb;
       let nextRatio = ratio;
       let changed = false;
-      let trimChanged = false;
       let reverted = false;
       let ratioMoved = false;
       let lraMiss: number | null = null;
       if (ceilingDb !== null && reading.peak !== null) {
         if (clipped) {
-          /* A hard-clipped waveform's decoder overshoot depends on the waveform, so calibrate the
-             clip trim once from the first pass and hold it instead of chasing a noisy peak. */
-          if (!trimCalibrated) {
-            trimCalibrated = true;
-            const overshoot = reading.peak - ceilingDb;
-            const target = Math.max(
-              initialCeilingDb === null ? ceilingDb : initialCeilingDb - MAX_CLIP_BACKOFF_DB,
-              Math.round((initialCeilingDb === null ? ceilingDb : initialCeilingDb - overshoot) * 100) / 100,
-            );
-            if (Math.abs(target - ceilingDb) > 0.05) {
-              nextCeiling = target;
-              trimChanged = true;
-              changed = true;
+          /* In clip mode the post-clip trim sets the decoded true peak, while the pre-gain sets
+             the loudness through the hard clipper. Trim to the peak first, then take that trim
+             change out of the loudness error so the two adjustments do not fight each other. */
+          const target = initialCeilingDb ?? ceilingDb;
+          const peakError = target - reading.peak;
+          if (Math.abs(peakError) > PEAK_TOLERANCE) {
+            const candidate = ceilingDb + peakError * CLIP_TRIM_DAMPING;
+            const floor = target - MAX_CLIP_BACKOFF_DB;
+            const roof = target + MAX_CLIP_BACKOFF_DB;
+            nextCeiling = Math.min(roof, Math.max(floor, Math.round(candidate * 100) / 100));
+            if (Math.abs(nextCeiling - ceilingDb) > 0.01) changed = true;
+          }
+          if (targetLufs !== null && reading.lufs !== null) {
+            const trimShift = (nextCeiling ?? ceilingDb) - ceilingDb;
+            const loudnessError = targetLufs - (reading.lufs + trimShift);
+            if (Math.abs(loudnessError) > LOUDNESS_TOLERANCE) {
+              nextGain = clampGain(gainDb + loudnessError * CLIP_TRIM_DAMPING);
+              if (nextGain !== gainDb) changed = true;
             }
           }
         } else if (reading.peak > ceilingDb + PEAK_TOLERANCE) {
@@ -322,8 +339,9 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
         lastLraMiss = lraMiss;
         lastState = { gainDb, ceilingDb };
       }
-      if (trimChanged || reverted) {
-        /* The trim shifts the level about one-to-one; leave the gain alone until the next pass. */
+      if (reverted || clipped) {
+        /* Clipped masters already moved their pre-gain with the crest above; the limiter path leaves
+           gain alone while its trim shifts the level about one-to-one. */
       } else if (targetLufs !== null && reading.lufs !== null && !gainStalled) {
         const delta = targetLufs - reading.lufs;
         if (Math.abs(delta) > LOUDNESS_TOLERANCE) {
@@ -349,18 +367,21 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
       ratio = nextRatio;
     }
 
+    const chosen = clipped && bestClipped !== null
+      ? { master: bestClipped.master, reading: bestClipped.reading, passes: bestClipped.passes }
+      : { master: measured, reading: final, passes };
     return {
-      gainDb: measured.gainDb,
-      ceiling: measured.ceiling,
-      mode: measured.mode ?? 'limiter',
-      range: measured.range ?? null,
+      gainDb: chosen.master.gainDb,
+      ceiling: chosen.master.ceiling,
+      mode: chosen.master.mode ?? 'limiter',
+      range: chosen.master.range ?? null,
       rawLufs: raw.lufs,
       rawLra: raw.lra,
       rawPeak: raw.peak,
-      finalLufs: final.lufs,
-      finalLra: final.lra,
-      finalPeak: final.peak,
-      passes,
+      finalLufs: chosen.reading.lufs,
+      finalLra: chosen.reading.lra,
+      finalPeak: chosen.reading.peak,
+      passes: chosen.passes,
     };
   } finally {
     await rm(probeDir, { recursive: true, force: true });

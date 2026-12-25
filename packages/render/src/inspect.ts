@@ -135,8 +135,9 @@ export async function inspectFilm(options: InspectFilmOptions): Promise<InspectF
     const pMatch = /True peak:[\s\S]*?Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS/.exec(loud.stderr);
     const integratedLufs = iMatch === null ? null : Number(iMatch[1]);
     const truePeakDbtp = pMatch === null ? null : Number(pMatch[1]);
-    const headroomOk =
-      truePeakDbtp !== null && truePeakDbtp <= -0.5 && integratedLufs !== null && integratedLufs >= -26 && integratedLufs <= -8;
+    /* Headroom is a true-peak check only. Loudness has its own warnings below, so a loud
+       but peak-safe master can be clean without hiding an actual loudness problem. */
+    const headroomOk = truePeakDbtp !== null && truePeakDbtp <= -0.5;
     audioReport = { present: true, integratedLufs, truePeakDbtp, headroomOk };
   }
 

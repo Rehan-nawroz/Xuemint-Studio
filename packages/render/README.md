@@ -54,7 +54,10 @@ const report = await inspectFilm({
 `InspectFilmReport` returns:
 
 - `decodeOk`, `duration`, `width`, `height`, `fps`, `videoCodec`, `audioCodec`
-- `audio: { present, integratedLufs, truePeakDbtp, headroomOk }` (ebur128 measurements)
+- `audio: { present, integratedLufs, truePeakDbtp, headroomOk }` (ebur128 measurements).
+  `headroomOk` is a true-peak check only: `truePeakDbtp !== null && truePeakDbtp <= -0.5`.
+  Loudness is reported separately and gets its own warnings, so a loud (for example -5.5 LUFS)
+  but peak-safe master can be clean without hiding a real loudness problem.
 - `frames: Array<{ t, meanLuma, contrast, looksBlank, diffFromPrev }>`
 - `sheetPath`: the contact sheet actually written, or `null`
 - `warnings: string[]`: blank/frozen-frame, audio and decode notes

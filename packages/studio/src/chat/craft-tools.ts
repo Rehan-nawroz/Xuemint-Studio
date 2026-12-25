@@ -203,7 +203,7 @@ export function craftTools(deps: CraftToolDeps): ToolDefinition[] {
     name: 'film_inspect',
     title: 'film.inspect',
     description:
-      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps, measures per-frame brightness/contrast to catch blank or frozen frames (including frame 1 and the last frame), measures audio loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png unless sheetPath says otherwise). Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
+      'Inspect a rendered video file by measurement and frame sampling: confirms clean decode, checks duration/size/fps, measures per-frame brightness/contrast to catch blank or frozen frames (including frame 1 and the last frame), measures audio loudness (LUFS) and true peak headroom (dBTP), and writes a contact sheet PNG (out/inspect-sheet.png unless sheetPath says otherwise). `headroomOk` is the true-peak check alone (truePeakDbtp <= -0.5); loudness has separate warnings. Optional reference comparison (reference + compareFps), cut detection (detectCuts + cutsFps/cutsThreshold) and source shot-matching (matchSource). A read of the project; nothing changes.',
     inputSchema: INSPECT_SCHEMA,
     annotations: { title: 'film.inspect', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async run(args) {

@@ -232,7 +232,10 @@ describe('audio graph shapes', () => {
     );
     const graph = compile(project, { projectDir: dir, audioOnly: true }).filterComplex;
     expect(graph).toContain('[a1]asplit=2[am1][ks1]');
-    expect(graph).toContain('[ks1]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=3,atrim=end=3[kbus0]');
+    /* The leading silence anchors the key bus to the mix clock, so delayed keys duck deterministically. */
+    expect(graph).toContain(
+      '[ks1]aformat=sample_rates=48000:channel_layouts=stereo,aresample=48000:async=1:first_pts=0,apad=whole_dur=3,atrim=end=3[kbus0]',
+    );
     expect(graph).toContain('[a0]aformat=sample_rates=48000:channel_layouts=stereo[dm0]');
     expect(graph).toContain(
       '[dm0][kbus0]sidechaincompress=threshold=0.031623:ratio=2.5:attack=15:release=250:detection=rms[ad0]',

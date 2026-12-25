@@ -1,4 +1,4 @@
-﻿import { execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -167,26 +167,39 @@ describe('renderProject mastering', () => {
     expect(plan!.finalPeak!).toBeLessThanOrEqual(-7.0);
   }, 60_000);
 
-  it('renders a deliberately clipped master with a true peak above 0 dBTP', async () => {
+  it('renders a deliberately clipped master at the requested hot true peak with a repeatable plan', async () => {
     const film = audioProject(true, 10);
     const out = join(dir, 'clipped.mp4');
-    const plan = await planMaster(resolveMastering({ loudness: -4, truePeak: 2.8 }), {
+    const target = resolveMastering({ loudness: -4, truePeak: 3 });
+    const plan = await planMaster(target, {
       project: film,
       projectDir: dir,
       ffmpeg: paths.ffmpeg,
     });
     expect(plan).not.toBeNull();
     expect(plan!.mode).toBe('clip');
+    expect(plan!.passes).toBeLessThanOrEqual(9);
     expect(plan!.finalLufs).not.toBeNull();
     expect(Math.abs(plan!.finalLufs! - -4)).toBeLessThanOrEqual(0.5);
     expect(plan!.finalPeak).not.toBeNull();
+    expect(Math.abs(plan!.finalPeak! - 3)).toBeLessThanOrEqual(0.3);
     expect(plan!.finalPeak!).toBeGreaterThan(0);
-    await renderProject(film, { projectDir: dir, outPath: out, loudness: -4, truePeak: 2.8 });
+
+    const again = await planMaster(target, { project: film, projectDir: dir, ffmpeg: paths.ffmpeg });
+    expect(again).not.toBeNull();
+    expect(again!.passes).toBeLessThanOrEqual(9);
+    expect(again!.gainDb).toBeCloseTo(plan!.gainDb, 6);
+    expect(again!.ceiling).toBeCloseTo(plan!.ceiling!, 6);
+    expect(again!.finalPeak).toBeCloseTo(plan!.finalPeak!, 6);
+    expect(again!.finalLufs).toBeCloseTo(plan!.finalLufs!, 6);
+
+    await renderProject(film, { projectDir: dir, outPath: out, loudness: -4, truePeak: 3 });
     const clipped = await measure(paths.ffmpeg, out);
     expect(clipped.peak).not.toBeNull();
+    expect(Math.abs(clipped.peak! - 3)).toBeLessThanOrEqual(0.3);
     expect(clipped.peak!).toBeGreaterThan(0);
     expect(Math.abs(clipped.lufs! - -4)).toBeLessThanOrEqual(0.6);
-  }, 120_000);
+  }, 240_000);
 
   it('shapes the dynamics to hit a loudness-range target and reports LRA from ebur128', async () => {
     const film = audioProject(true, 10);
