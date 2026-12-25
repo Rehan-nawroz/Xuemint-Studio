@@ -280,6 +280,82 @@ describe('finishing inspector', () => {
     });
   });
 
+  it('adds, edits and removes rectangular frame masks', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const empty = screen.getByRole('region', { name: 'Frame masks' });
+    await user.click(within(empty).getByRole('button', { name: 'Add mask' }));
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ x: 0.6, y: 0.8, width: 0.4, height: 0.2, mode: 'paint', color: '#000000', strength: 12 }] },
+    });
+
+    cleanup();
+    const mask = { x: 0.1, y: 0.1, width: 0.4, height: 0.2, mode: 'blur' as const, color: '#ffa500', strength: 12 };
+    const withMask = makeProject({ tracks: [makeTrack({ clips: [makeClip({ masks: [mask] })] })] });
+    const editing = renderInspector(withMask);
+    const section = screen.getByRole('region', { name: 'Frame masks' });
+    const item = section.querySelector('[data-mask-index="0"]') as HTMLElement;
+    /* Blur hides the paint colour and uses the strength; paint does the reverse. */
+    expect(within(item).getByLabelText('Mask colour')).toBeDisabled();
+    expect(within(item).getByLabelText('Mask strength')).not.toBeDisabled();
+    await user.selectOptions(within(item).getByLabelText('Mask mode 1'), 'pixelate');
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...mask, mode: 'pixelate' }] },
+    });
+
+    const x = within(item).getByLabelText('Mask x');
+    await user.clear(x);
+    await user.type(x, '0.9{Enter}');
+    /* x is clamped so the region stays inside the clip box. */
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...mask, x: 0.6 }] },
+    });
+
+    const width = within(item).getByLabelText('Mask width');
+    await user.clear(width);
+    await user.type(width, '0.3{Enter}');
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...mask, width: 0.3 }] },
+    });
+
+    const strength = within(item).getByLabelText('Mask strength');
+    await user.clear(strength);
+    await user.type(strength, '30{Enter}');
+    expect(editing.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...mask, strength: 30 }] },
+    });
+
+    await user.click(within(item).getByRole('button', { name: 'Remove 1' }));
+    expect(editing.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', masks: [] } });
+
+    cleanup();
+    const paint = { x: 0.6, y: 0.8, width: 0.4, height: 0.2, mode: 'paint' as const, color: '#ffa500', strength: 12 };
+    const painting = renderInspector(makeProject({ tracks: [makeTrack({ clips: [makeClip({ masks: [paint] })] })] }));
+    const paintItem = screen.getByRole('region', { name: 'Frame masks' }).querySelector('[data-mask-index="0"]') as HTMLElement;
+    const colour = within(paintItem).getByLabelText('Mask colour');
+    expect(colour).not.toBeDisabled();
+    expect(within(paintItem).getByLabelText('Mask strength')).toBeDisabled();
+    fireEvent.change(colour, { target: { value: '#00FF00' } });
+    fireEvent.blur(colour);
+    expect(painting.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...paint, color: '#00ff00' }] },
+    });
+
+    const xField = within(paintItem).getByLabelText('Mask x');
+    await user.clear(xField);
+    await user.type(xField, '0.1{Enter}');
+    expect(painting.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', masks: [{ ...paint, x: 0.1 }] },
+    });
+  });
+
   it('toggles drawing the picture layer above the text from the Layering section', async () => {
     const user = userEvent.setup();
     const fake = renderInspector(makeProject());
