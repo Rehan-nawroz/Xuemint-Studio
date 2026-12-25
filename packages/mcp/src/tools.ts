@@ -1,6 +1,6 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   CAPTION_PRESETS,
@@ -40,7 +40,7 @@ import {
   newId,
   type Project,
 } from '@xuemint/schema';
-import { PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
+import { exportStill, filmLength, PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
 import { motionTools, type MotionBridge } from './motion.js';
@@ -503,6 +503,96 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const STILL = z
+  .object({
+    project: PROJECT,
+    at: z
+      .number()
+      .finite()
+      .nonnegative()
+      .describe('Seconds from the start of the film; 0 is the first frame. Past the end uses the last frame.'),
+    width: z
+      .number()
+      .int()
+      .min(160)
+      .max(3840)
+      .optional()
+      .describe('Still width in pixels, 160..3840. Defaults to the project canvas width; height keeps the aspect.'),
+    out: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('Where to write the png, project-relative and inside the project directory. Defaults to out/still-<at>s.png.'),
+  })
+  .strict();
+
+/** The same containment rule as motion staging: a caller cannot aim the output outside the project. */
+function insideProject(root: string, given: string, label: string): string {
+  const target = resolve(root, given);
+  if (target !== root && !target.startsWith(root + sep)) {
+    throw new XuemintError('INVALID_ARGS', `${label} "${given}" must stay inside the project directory.`, { [label]: given });
+  }
+  return target;
+}
+
+function projectRelative(root: string, target: string): string {
+  return relative(root, target).split(sep).join('/');
+}
+
+function stillTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_still',
+    title: 'project.still',
+    description:
+      'Render one frame of the timeline to a PNG without rendering the film — the fast way to check text fit, contrast, a grade, a transition or an effect at a moment. `at` is seconds from the film start (0 = first frame; past the end uses the last frame). `width` resizes the still (160..3840 px; defaults to the canvas width). `out` is a project-relative .png path that must stay inside the project directory (defaults to out/still-<at>s.png). Returns the written path, frame time and actual pixel size. Use film_inspect on a rendered mp4 to check motion or sound.',
+    inputSchema: STILL,
+    annotations: { title: 'project.still', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = STILL.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const project = store.read();
+        const requested = parsed.out ?? `out/still-${Number(parsed.at.toFixed(2))}s.png`;
+        const outPath = insideProject(root, requested, 'out');
+        if (!outPath.toLowerCase().endsWith('.png')) {
+          throw new XuemintError('INVALID_ARGS', `The still out "${requested}" must end with .png.`, { out: requested });
+        }
+        await exportStill(project, {
+          projectDir: store.dir,
+          outPath,
+          at: parsed.at,
+          ...(parsed.width === undefined ? {} : { width: parsed.width }),
+        });
+        const data = await readFile(outPath);
+        if (
+          data.length < 24 ||
+          data.readUInt32BE(0) !== 0x89504e47 ||
+          data.readUInt32BE(4) !== 0x0d0a1a0a ||
+          data.toString('ascii', 12, 16) !== 'IHDR'
+        ) {
+          throw new XuemintError('RENDER_FAILED', 'The still was written but is not a PNG file.', { out: outPath });
+        }
+        const film = filmLength(project, project.fps);
+        const frame = Math.min(Math.max(0, film.frames - 1), Math.max(0, Math.ceil(parsed.at * project.fps - 1e-6)));
+        return {
+          ok: true,
+          revision: project.revision,
+          data: {
+            out: outPath,
+            file: projectRelative(root, outPath),
+            at: parsed.at,
+            time: Number((frame / project.fps).toFixed(3)),
+            width: data.readUInt32BE(16),
+            height: data.readUInt32BE(20),
+            bytes: data.length,
+          },
+        };
+      });
+    },
+  };
+}
+
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
@@ -792,6 +882,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     readTool(deps),
     undoTool(deps),
     renderTool(deps),
+    stillTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
