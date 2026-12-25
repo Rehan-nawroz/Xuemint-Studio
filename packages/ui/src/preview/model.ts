@@ -5,6 +5,7 @@ import {
   glitchCutOffset,
   isNeutralAdvancedGrade,
   isNeutralEffects,
+  isNeutralRoto,
   MIN_TRANSITION_DURATION,
   motionUsesRotate,
   resolveGrade,
@@ -63,7 +64,10 @@ export type StageLayer = {
   invert: number;
   /* The advanced grade (LUT colour maths plus vignette/grain/glow/sharpen/blur). */
   grade: Grade;
-  /* True when CSS alone cannot draw the clip: the grade or colour key needs the pixel canvas. */
+  /* Shape masks (rotoscoping) in clip-box fractions; `local` is the clip-local clock in seconds. */
+  mask: Clip['mask'];
+  local: number;
+  /* True when CSS alone cannot draw the clip: grade, colour key or shape masks need the pixel canvas. */
   needsCanvas: boolean;
   tint: string | null;
   tintOpacity: number;
@@ -212,8 +216,8 @@ function round(value: number): number {
 }
 
 /** True when CSS alone cannot draw the clip: the advanced grade or the colour key needs pixels. */
-export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'>): boolean {
-  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade);
+export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: Clip['mask'] }): boolean {
+  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade) || !isNeutralRoto(clip.mask);
 }
 
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
@@ -333,6 +337,8 @@ function makeLayer(
     selective: clip.selective,
     invert: clip.invert,
     grade: clip.grade,
+    mask: clip.mask,
+    local,
     needsCanvas: needsCanvas(clip),
     tint: tint.color,
     tintOpacity: tint.opacity,
