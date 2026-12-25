@@ -13,6 +13,7 @@ import {
   isNeutralEq,
   isNeutralGrade,
   isNeutralMasks,
+  isNeutralRoto,
   isNeutralSelective,
   maskEffectPx,
   LUMA_B,
@@ -21,6 +22,7 @@ import {
   MIN_TRANSITION_DURATION,
   motionExpressions,
   motionMaxAngle,
+  parseHex,
   resolveGrade,
   resolveSampleRate,
   resolveSelective,
@@ -38,6 +40,8 @@ import {
   type CubeLut,
   type Keyframe,
   type Project,
+  type RotoMask,
+  type RotoShape,
   type TextBlend,
   type TransitionKind,
 } from '@xuemint/schema';
@@ -341,6 +345,130 @@ function gradeChain(clip: Clip): string | null {
 /* Smoothstep `s*s*(3-2*s)` on an expression that is already clipped to 0..1. */
 function smoothExpr(value: string): string {
   return `((${value})*(${value})*(3-2*(${value})))`;
+}
+
+/* ------------------------------------------------------------------ shape masks (A20) */
+
+/** Balanced `min(a, min(b, ...))` tree so long polygons keep ffmpeg's evaluation stack shallow. */
+function minExpr(terms: readonly string[]): string {
+  if (terms.length === 1) return terms[0]!;
+  if (terms.length === 2) return `min(${terms[0]!},${terms[1]!})`;
+  const mid = Math.ceil(terms.length / 2);
+  return `min(${minExpr(terms.slice(0, mid))},${minExpr(terms.slice(mid))})`;
+}
+
+/**
+ * One coordinate of one shape point as an ffmpeg `geq` expression in box pixels, following the
+ * shape's keyframes on the clip's local timeline (the same interpolation as `rotoShapeAt`).
+ */
+function rotoCoordExpr(
+  mask: RotoMask,
+  point: number,
+  axis: 'x' | 'y',
+  clip: Clip,
+  boxW: number,
+  boxH: number,
+): string {
+  const size = axis === 'x' ? boxW : boxH;
+  if (mask.keyframes.length === 0) return num(mask.points[point]![axis] * size);
+  const keys: Keyframe[] = mask.keyframes.map((key) => ({
+    at: key.at,
+    value: key.points[point]![axis],
+    ease: key.ease,
+  }));
+  return `((${curveExpr(keys, clip.start, clip.duration, 'T')})*${num(size)})`;
+}
+
+/** Feather fraction as a `geq` expression, carrying the last feather set forward across keys. */
+function rotoFeatherExpr(mask: RotoMask, clip: Clip): string | null {
+  if (mask.keyframes.length === 0) return null;
+  let carried = mask.feather;
+  const keys: Keyframe[] = [];
+  for (const key of mask.keyframes) {
+    carried = key.feather ?? carried;
+    keys.push({ at: key.at, value: carried, ease: key.ease });
+  }
+  return curveExpr(keys, clip.start, clip.duration, 'T');
+}
+
+/**
+ * Signed distance in box pixels as a `geq` expression, mirroring `rotoSignedDistance`: rect is the
+ * larger axis-aligned gap, ellipse scales the unit-circle distance by the smaller radius, polygon
+ * is the nearest edge segment with the even-odd crossing rule for the inside sign.
+ */
+function rotoDistanceExpr(
+  shape: RotoShape,
+  xs: readonly string[],
+  ys: readonly string[],
+  px: string,
+  py: string,
+): string {
+  if (shape === 'rect') {
+    const x0 = `min(${xs[0]!},${xs[1]!})`;
+    const x1 = `max(${xs[0]!},${xs[1]!})`;
+    const y0 = `min(${ys[0]!},${ys[1]!})`;
+    const y1 = `max(${ys[0]!},${ys[1]!})`;
+    return `max(max((${x0})-(${px}),(${px})-(${x1})),max((${y0})-(${py}),(${py})-(${y1})))`;
+  }
+  if (shape === 'ellipse') {
+    const cx = `((${xs[0]!})+(${xs[1]!}))*0.5`;
+    const cy = `((${ys[0]!})+(${ys[1]!}))*0.5`;
+    const rx = `max(abs((${xs[1]!})-(${xs[0]!}))*0.5,0.001)`;
+    const ry = `max(abs((${ys[1]!})-(${ys[0]!}))*0.5,0.001)`;
+    return `(hypot(((${px})-(${cx}))/(${rx}),(((${py})-(${cy}))/(${ry})))-1)*min(${rx},${ry})`;
+  }
+  const n = xs.length;
+  const crossings: string[] = [];
+  const distances: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const j = (i + 1) % n;
+    const ax = `(${xs[i]!})`;
+    const ay = `(${ys[i]!})`;
+    const bx = `(${xs[j]!})`;
+    const by = `(${ys[j]!})`;
+    const straddle = `((gt(${ay},${py})*lte(${by},${py}))+(lte(${ay},${py})*gt(${by},${py})))`;
+    const xint = `(${ax}+((${py})-(${ay}))*((${bx})-(${ax}))/((${by})-(${ay})+0.000000001))`;
+    crossings.push(`(${straddle}*lt(${px},${xint}))`);
+    const vx = `((${bx})-(${ax}))`;
+    const vy = `((${by})-(${ay}))`;
+    const len2 = `(${vx}*(${vx})+(${vy})*(${vy}))`;
+    const t = `if(gt(${len2},0),clip((((${px})-(${ax}))*(${vx})+((${py})-(${ay}))*(${vy}))/(${len2}),0,1),0)`;
+    const dx = `((${px})-(${ax})-(${t})*(${vx}))`;
+    const dy = `((${py})-(${ay})-(${t})*(${vy}))`;
+    distances.push(`hypot(${dx},${dy})`);
+  }
+  const inside = `gte(mod(${sumExpr(crossings)},2),0.5)`;
+  const best = minExpr(distances);
+  return `if(${inside},-(${best}),${best})`;
+}
+
+type RotoGegSetup = { setup: string; cov: string };
+
+/**
+ * Feathered coverage of a shape as `geq` expressions over the frame (`X`/`Y` pixels mapped onto the
+ * clip box's `boxW` x `boxH` pixels). Each `geq` plane evaluates its own copy (`setup` stores the
+ * clipped coverage in register 0 and `cov` is its smoothstep), because ffmpeg's `st`/`ld` registers
+ * do not carry across planes.
+ */
+function rotoCoverageExpr(mask: RotoMask, clip: Clip, boxW: number, boxH: number): RotoGegSetup {
+  const px = `(X*${num(boxW)}/W)`;
+  const py = `(Y*${num(boxH)}/H)`;
+  const xs: string[] = [];
+  const ys: string[] = [];
+  for (let point = 0; point < mask.points.length; point += 1) {
+    xs.push(rotoCoordExpr(mask, point, 'x', clip, boxW, boxH));
+    ys.push(rotoCoordExpr(mask, point, 'y', clip, boxW, boxH));
+  }
+  const sd = rotoDistanceExpr(mask.shape, xs, ys, px, py);
+  const minSide = Math.min(boxW, boxH);
+  const featherKeys = rotoFeatherExpr(mask, clip);
+  const fp =
+    featherKeys === null
+      ? num(Math.max(mask.feather * minSide, 1e-4))
+      : `max((${featherKeys})*${num(minSide)},0.0001)`;
+  const s = `clip(0.5-(${sd})/(${fp}),0,1)`;
+  const signed = mask.invert ? `(1-${s})` : s;
+  return { setup: `st(0,${signed})`, cov: '(ld(0)*ld(0)*(3-2*ld(0)))' };
 }
 
 /**
@@ -682,10 +810,66 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   }
 
   /**
+   * Draw the clip's roto shape masks over a picture already in RGBA, stacking them bottom to top.
+   * hide/show/paint are one `geq` pass each; blur splits the picture into sharp, blurred, alpha and
+   * coverage branches, blends the blurred copy over the sharp one under the feathered mask and
+   * restores the original alpha. Coordinates follow the clip box (`boxW` x `boxH` pixels).
+   */
+  function emitRotoSegments(input: string, tag: string, clip: Clip, boxW: number, boxH: number): string {
+    let label = `[rt${tag}0]`;
+    let emitted = 0;
+    segments.push(`${input}format=rgba${label}`);
+    clip.mask.forEach((mask, i) => {
+      if (mask.opacity <= 0) return;
+      emitted += 1;
+      const next = `[rt${tag}${emitted}]`;
+      const { setup, cov } = rotoCoverageExpr(mask, clip, boxW, boxH);
+      const op = num(mask.opacity);
+      const k = `${cov}*${op}`;
+      if (mask.mode === 'blur') {
+        const sigma = Math.max(0.2, maskEffectPx(mask.blurRadius, boxW) / 2);
+        const sharp = `[rts${tag}${i}]`;
+        const bl = `[rtb${tag}${i}]`;
+        const aa = `[rta${tag}${i}]`;
+        const ma = `[rtm${tag}${i}]`;
+        const blur = `[rtl${tag}${i}]`;
+        const alpha = `[rtx${tag}${i}]`;
+        const mk = `[rtk${tag}${i}]`;
+        const merged = `[rtg${tag}${i}]`;
+        segments.push(`${label}format=gbrap,split=4${sharp}${bl}${aa}${ma}`);
+        segments.push(`${bl}gblur=sigma=${num(sigma)}:steps=2:planes=7${blur}`);
+        segments.push(`${aa}alphaextract${alpha}`);
+        segments.push(`${ma}format=gray,geq=lum='${setup};255*${k}'${mk}`);
+        segments.push(`${sharp}${blur}${mk}maskedmerge,format=gbrap${merged}`);
+        segments.push(`${merged}${alpha}alphamerge,format=rgba${next}`);
+      } else if (mask.mode === 'paint') {
+        const [r, g, b] = parseHex(mask.color);
+        const mix = (channel: string, target: number): string =>
+          `'${setup};clip(${channel}+(${num(target)}-${channel})*${k},0,255)'`;
+        segments.push(
+          `${label}format=rgba,geq=r=${mix('r(X,Y)', r)}:g=${mix('g(X,Y)', g)}:b=${mix('b(X,Y)', b)}:a=${mix(
+            'alpha(X,Y)',
+            255,
+          )}${next}`,
+        );
+      } else {
+        const a =
+          mask.mode === 'hide'
+            ? `'${setup};alpha(X,Y)*(1-${k})'`
+            : `'${setup};alpha(X,Y)*(1-${op}*(1-${cov}))'`;
+        segments.push(`${label}format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a=${a}${next}`);
+      }
+      label = next;
+    });
+    return label;
+  }
+
+  /**
    * Emit one picture clip's filter graph from `source` to `outLabel`. Without glow it is a single
    * chain; glow splits the graded picture, blurs one copy and screens it back over the other.
-   * `preMasks` run before the clip's rectangular masks (selective key, invert), `postMasks` after
-   * them (bars, flashes, opacity, fades, transitions).
+   * `preMasks` run before the clip's masks (selective key, invert), `postMasks` after them
+   * (bars, flashes, opacity, fades, transitions). `boxW`/`boxH` are the pixel size of the clip box
+   * the masks and roto shapes are measured against.
    */
   function emitVisual(
     source: string,
@@ -696,12 +880,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     postMasks: (string | null)[],
     outLabel: string,
     scaleFilter: string | null = null,
+    boxW: number = width,
+    boxH: number = height,
   ): void {
     const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
     const hasVfx = !isNeutralEffects(clip.effects);
     const hasMasks = !isNeutralMasks(clip.masks);
+    const hasRoto = !isNeutralRoto(clip.mask);
+    const masked = hasMasks || hasRoto;
     const glow = clip.grade.effects.glow;
     /* The per-frame zoom runs LAST, directly before the overlay. Any filter placed after the
        dynamic `scale` either freezes the growing frame at frame 0 (`format`, `lutrgb`,
@@ -714,7 +902,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const zoom = scaleFilter === null ? [] : ['format=rgba', scaleFilter];
     /* Finish a staged picture: run the pre-mask filters, the masks, then the post-mask filters and zoom. */
     const finish = (input: string): void => {
-      if (!hasMasks) {
+      if (!masked) {
         const tail = clean([...preMasks, ...postMasks, ...zoom]);
         segments.push(`${input}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
         return;
@@ -722,12 +910,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const pre = clean([...preMasks]);
       const prop = `[mp${tag}]`;
       segments.push(`${input}${pre.length > 0 ? `${pre.join(',')},` : ''}format=rgba${prop}`);
-      const masked = emitMaskSegments(prop, tag, clip);
+      let picture = prop;
+      if (hasMasks) picture = emitMaskSegments(prop, tag, clip);
+      if (hasRoto) picture = emitRotoSegments(picture, tag, clip, boxW, boxH);
       const tail = clean([...postMasks, ...zoom]);
-      segments.push(`${masked}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
+      segments.push(`${picture}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
     };
     if (glow <= 0 && !hasVfx) {
-      if (!hasMasks) {
+      if (!masked) {
         segments.push(
           `${source}${clean([...prefix, colour, ...effects, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`,
         );
@@ -751,7 +941,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (hasVfx) {
         stage = `[p${tag}g]`;
         segments.push(`[p${tag}m]${postGlow.join(',')}${stage}`);
-      } else if (!hasMasks) {
+      } else if (!masked) {
         segments.push(`[p${tag}m]${clean([...postGlow, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`);
         return;
       } else {
@@ -874,7 +1064,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
          RGBA and the picture returns to planar RGB for the bars and the blend. */
       const blendPre = [blendKey, 'format=gbrp', invertChain(clip)];
       const blendPost = ['format=gbrp', barsChain(clip)];
-      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendPre, blendPost, `[ov${index}]`);
+      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendPre, blendPost, `[ov${index}]`, null, fullW, fullH);
       segments.push(`${base}format=gbrp[bg${index}]`);
       segments.push(
         `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[clip.blend]}:all_opacity=${num(clip.opacity)}[bl${index}]`,
@@ -1010,7 +1200,18 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       strobeFilter,
       glitchFilter,
     ];
-    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ov${index}]`, scaleFilter);
+    emitVisual(
+      `[${input}:v]`,
+      `n${index}`,
+      chainPrefix,
+      clip,
+      chainPreMasks,
+      chainSuffix,
+      `[ov${index}]`,
+      scaleFilter,
+      boxW,
+      boxH,
+    );
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     let xExpr = xKeys
       ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
