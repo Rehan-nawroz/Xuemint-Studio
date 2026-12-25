@@ -1,4 +1,4 @@
-import { XuemintError, sliceKeyframes, speedSourceSpan, touchingAfter, touchingBefore, type Clip } from '@xuemint/schema';
+import { XuemintError, sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingAfter, touchingBefore, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -93,7 +93,10 @@ export const clipSlide = defineOp<ClipSlideArgs>({
       }
       replacements.set(
         previous.id,
-        clampFades({ ...previous, transition: null, keyframes: sliceKeyframes(previous.keyframes, 0, duration) }, duration),
+        clampFades(
+          { ...previous, transition: null, keyframes: sliceKeyframes(previous.keyframes, 0, duration), mask: sliceRotoMasks(previous.mask, 0, duration) },
+          duration,
+        ),
       );
     }
     if (next !== null) {
@@ -117,6 +120,7 @@ export const clipSlide = defineOp<ClipSlideArgs>({
             in: Math.max(0, inPoint),
             transition: null,
             keyframes: sliceKeyframes(next.keyframes, delta, delta + duration),
+            mask: sliceRotoMasks(next.mask, delta, delta + duration),
           },
           duration,
         ),
@@ -161,7 +165,12 @@ export const clipRoll = defineOp<ClipRollArgs>({
       });
     }
     const left = clampFades(
-      { ...clip, duration: leftDuration, keyframes: sliceKeyframes(clip.keyframes, 0, leftDuration) },
+      {
+        ...clip,
+        duration: leftDuration,
+        keyframes: sliceKeyframes(clip.keyframes, 0, leftDuration),
+        mask: sliceRotoMasks(clip.mask, 0, leftDuration),
+      },
       leftDuration,
     );
     assertFades(left);
@@ -172,6 +181,7 @@ export const clipRoll = defineOp<ClipRollArgs>({
         in: Math.max(0, rightIn),
         duration: rightDuration,
         keyframes: sliceKeyframes(next.keyframes, args.by, args.by + rightDuration),
+        mask: sliceRotoMasks(next.mask, args.by, args.by + rightDuration),
       },
       rightDuration,
     );
