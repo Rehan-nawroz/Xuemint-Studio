@@ -40,7 +40,7 @@ import {
   newId,
   type Project,
 } from '@xuemint/schema';
-import { exportStill, filmLength, PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
+import { detectBeats, exportStill, filmLength, PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
 import { motionTools, type MotionBridge } from './motion.js';
@@ -289,14 +289,14 @@ function readTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_read',
     title: 'project.read',
-    description: 'Read the whole project document without changing it.',
+    description: 'Read the whole project document without changing it, with the same compact timeline string the write tools return.',
     inputSchema: PROJECT_ONLY,
     annotations: { title: 'project.read', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
       const { project: given } = PROJECT_ONLY.parse(args);
       return withStore(deps, given, async (store) => {
         const project = store.read();
-        return { ok: true, revision: project.revision, data: { project } };
+        return { ok: true, revision: project.revision, data: { project, timeline: timelineOf(project) } };
       });
     },
   };
@@ -586,6 +586,77 @@ function stillTool(deps: ToolDeps): ToolDefinition {
             width: data.readUInt32BE(16),
             height: data.readUInt32BE(20),
             bytes: data.length,
+          },
+        };
+      });
+    },
+  };
+}
+
+const BEATS = z
+  .object({
+    project: PROJECT,
+    asset: z
+      .string()
+      .min(1)
+      .max(120)
+      .optional()
+      .describe('An audio or video asset id from the project (`ast_...`). Give either `asset` or `file`.'),
+    file: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('A project-relative audio/video file (for example assets/track.m4a) that must stay inside the project directory. Give either `asset` or `file`.'),
+    start: z.number().finite().nonnegative().optional().describe('Window start in seconds on the source clock. Defaults to 0.'),
+    end: z.number().finite().positive().optional().describe('Window end in seconds on the source clock. Defaults to the end of the audio.'),
+  })
+  .strict();
+
+function beatsTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'audio_beats',
+    title: 'audio.beats',
+    description:
+      'Detect the tempo, beat grid and onsets of an audio asset or a project file, so cuts, captions, flashes and zooms can snap to the beat instead of guessed times. Pass `asset` (an asset id) or `file` (project-relative, inside the project directory). `start`/`end` limit the analysis to a source-clock window; times come back on the source clock so a clip placed at `in` snaps by adding `in`. Times are rounded to milliseconds. Read-only: the project revision does not change.',
+    inputSchema: BEATS,
+    annotations: { title: 'audio.beats', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = BEATS.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        if ((parsed.asset === undefined) === (parsed.file === undefined)) {
+          throw new XuemintError('INVALID_ARGS', 'Give exactly one of `asset` or `file` to analyse.', {});
+        }
+        const root = resolve(store.dir);
+        const project = store.read();
+        let target: string;
+        if (parsed.asset !== undefined) {
+          const asset = project.assets.find((entry) => entry.id === parsed.asset);
+          if (asset === undefined) {
+            throw new XuemintError('ASSET_NOT_FOUND', `No asset is registered as ${parsed.asset}.`, { asset: parsed.asset });
+          }
+          target = insideProject(root, asset.path, 'asset');
+        } else {
+          target = insideProject(root, parsed.file as string, 'file');
+        }
+        const report = await detectBeats({
+          file: target,
+          ...(parsed.start === undefined ? {} : { start: parsed.start }),
+          ...(parsed.end === undefined ? {} : { end: parsed.end }),
+        });
+        return {
+          ok: true,
+          revision: project.revision,
+          data: {
+            source: projectRelative(root, target),
+            asset: parsed.asset ?? null,
+            start: report.start,
+            end: report.end,
+            duration: report.duration,
+            bpm: report.bpm,
+            beatInterval: report.beatInterval,
+            beats: report.beats,
+            onsets: report.onsets,
           },
         };
       });
@@ -883,6 +954,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     undoTool(deps),
     renderTool(deps),
     stillTool(deps),
+    beatsTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
