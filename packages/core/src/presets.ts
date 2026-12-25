@@ -28,11 +28,14 @@ import {
   type TextPresetCategory,
   type TextStyleFields,
 } from './text-catalogue.js';
+import { ALL_TEXT_PRESETS, TEXT_FX_PRESETS } from './text-fx-catalogue.js';
 
 export {
+  ALL_TEXT_PRESETS,
   CAPTION_PRESETS,
   EFFECT_CATEGORY_ORDER,
   EFFECT_PRESETS,
+  TEXT_FX_PRESETS,
   TEXT_PRESETS,
   TRANSITION_CATEGORY_ORDER,
   TRANSITION_PRESETS,
@@ -246,7 +249,10 @@ export const TEMPLATE_PRESETS: TemplatePreset[] = [
 
 /** The category rails the panel shows, Favorites first; sections without categories use just those. */
 export const CATEGORY_ORDER: Record<string, string[]> = {
-  text: ['titles', 'kinetic', 'cinematic', 'neon', 'retro', 'social', 'minimal', 'subtitles', 'lower', 'outro'],
+  text: [
+    'titles', 'kinetic', 'cinematic', 'neon', 'retro', 'social', 'minimal', 'subtitles', 'lower', 'outro',
+    'glow', 'outline', 'shadow', 'extrude', 'chroma', 'texture', 'mask', 'blend', 'motion',
+  ],
   stickers: ['shapes', 'badges', 'symbols', 'faces'],
   effects: [...EFFECT_CATEGORY_ORDER],
   vfx: [...VFX_CATEGORY_ORDER],
@@ -257,7 +263,7 @@ export const CATEGORY_ORDER: Record<string, string[]> = {
 };
 
 export function findText(id: string): TextPreset | undefined {
-  return TEXT_PRESETS.find((preset) => preset.id === id);
+  return ALL_TEXT_PRESETS.find((preset) => preset.id === id);
 }
 export function findSticker(id: string): StickerPreset | undefined {
   return STICKER_PRESETS.find((preset) => preset.id === id);
@@ -387,6 +393,30 @@ function styleArgs(style: TextStyleFields, fontSize: number): Record<string, unk
     revealInterval: style.revealInterval ?? 0.16,
     highlightColor: style.highlightColor ?? '#FFD166',
     curve: style.curve ?? 0,
+    glow: style.glow ?? 0,
+    glowColor: style.glowColor ?? '#FFFFFF',
+    glowStrength: style.glowStrength ?? 0.85,
+    outline2Width: style.outline2Width ?? 0,
+    outline2Color: style.outline2Color ?? '#FFFFFF',
+    frame: style.frame ?? 'none',
+    frameColor: style.frameColor ?? '#FFFFFF',
+    frameWidth: style.frameWidth ?? 3,
+    framePadding: style.framePadding ?? 12,
+    extrude: style.extrude ?? 0,
+    extrudeAngle: style.extrudeAngle ?? 45,
+    extrudeColor: style.extrudeColor ?? '#111111',
+    rgbSplit: style.rgbSplit ?? 0,
+    rgbAngle: style.rgbAngle ?? 0,
+    texture: style.texture ?? 'none',
+    textureStrength: style.textureStrength ?? 0.5,
+    motionBlur: style.motionBlur ?? 0,
+    motionBlurAngle: style.motionBlurAngle ?? 0,
+    textBlend: style.textBlend ?? 'normal',
+    shadowLayers: style.shadowLayers ?? 0,
+    shadowBlur: style.shadowBlur ?? 0,
+    easing: style.easing ?? 'linear',
+    exitAnimation: style.exitAnimation ?? 'none',
+    exitDuration: style.exitDuration ?? 0.35,
   };
 }
 
@@ -499,6 +529,30 @@ export function captionStyleOps(project: Project, preset: CaptionPreset): Preset
     revealInterval: s.revealInterval ?? 0.16,
     highlightColor: s.highlightColor ?? '#FFD166',
     curve: s.curve ?? 0,
+    glow: s.glow ?? 0,
+    glowColor: s.glowColor ?? '#FFFFFF',
+    glowStrength: s.glowStrength ?? 0.85,
+    outline2Width: s.outline2Width ?? 0,
+    outline2Color: s.outline2Color ?? '#FFFFFF',
+    frame: s.frame ?? 'none',
+    frameColor: s.frameColor ?? '#FFFFFF',
+    frameWidth: s.frameWidth ?? 3,
+    framePadding: s.framePadding ?? 12,
+    extrude: s.extrude ?? 0,
+    extrudeAngle: s.extrudeAngle ?? 45,
+    extrudeColor: s.extrudeColor ?? '#111111',
+    rgbSplit: s.rgbSplit ?? 0,
+    rgbAngle: s.rgbAngle ?? 0,
+    texture: s.texture ?? 'none',
+    textureStrength: s.textureStrength ?? 0.5,
+    motionBlur: s.motionBlur ?? 0,
+    motionBlurAngle: s.motionBlurAngle ?? 0,
+    textBlend: s.textBlend ?? 'normal',
+    shadowLayers: s.shadowLayers ?? 0,
+    shadowBlur: s.shadowBlur ?? 0,
+    easing: s.easing ?? 'linear',
+    exitAnimation: s.exitAnimation ?? 'none',
+    exitDuration: s.exitDuration ?? 0.35,
     position: preset.position,
     margin: preset.margin,
   };
