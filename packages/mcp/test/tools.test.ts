@@ -791,6 +791,79 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).toContain('clp_masks 0→2 in 0');
   });
 
+  it('advertises shape masks, reports them in the timeline and clears them with an empty list', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('"mask"');
+      expect(JSON.stringify(tool?.inputSchema)).toContain('polygon');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_roto' },
+    });
+    expect(added.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_roto',
+        mask: [
+          {
+            shape: 'ellipse',
+            points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7 }],
+            mode: 'blur',
+            blurRadius: 20,
+            keyframes: [
+              { at: 0, points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7 }] },
+              { at: 1, points: [{ x: 0.4, y: 0.4 }, { x: 0.8, y: 0.8 }] },
+            ],
+          },
+          {
+            shape: 'polygon',
+            points: [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.1 }, { x: 0.3, y: 0.5 }],
+            mode: 'paint',
+            color: '#ffcc00',
+            invert: true,
+          },
+        ],
+      },
+    });
+    expect(updated.isError).toBeFalsy();
+    type Shape = { shape: string; mode: string; color: string; invert: boolean; feather: number; opacity: number; blurRadius: number; keyframes: unknown[] };
+    const body = JSON.parse(text(updated)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ mask: Shape[] }> }> } };
+    };
+    const shapes = body.data.project.tracks[0]!.clips[0]!.mask;
+    expect(shapes).toHaveLength(2);
+    expect(shapes[0]).toMatchObject({ shape: 'ellipse', mode: 'blur', blurRadius: 20, feather: 0.04, invert: false, opacity: 1 });
+    expect(shapes[0]!.keyframes).toHaveLength(2);
+    expect(shapes[1]).toMatchObject({ shape: 'polygon', mode: 'paint', color: '#ffcc00', invert: true });
+    expect(body.data.timeline).toContain('mask ellipse blur k2, polygon paint invert');
+
+    const bad = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_roto',
+        mask: [{ shape: 'ellipse', points: [{ x: 0.3, y: 0.3 }, { x: 0.4, y: 0.4 }, { x: 0.7, y: 0.7 }] }],
+      },
+    });
+    expect(bad.isError).toBeTruthy();
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_roto', mask: [] },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ mask: unknown[] }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]!.mask).toEqual([]);
+    expect(clearedBody.data.timeline).not.toContain('mask ellipse');
+    expect(clearedBody.data.timeline).toContain('clp_roto 0→2 in 0');
+  });
+
   it('advertises above-text layering, reports it in the timeline and clears it', async () => {
     const listed = (await harness.client.listTools()).tools;
     for (const name of ['clip_update', 'clip_add']) {
