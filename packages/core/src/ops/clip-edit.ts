@@ -231,7 +231,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
   description:
-    'Rewrite the words of a text clip and change its look, placement, animation (28 entrance motions incl. slide-left/right/up/down, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor) or curved arc text (curve, degrees -180..180). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
+    'Rewrite the words of a text clip and change its look, placement, animation (34 entrance motions incl. directional slides, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave, and mask reveals iris/diagonal/blinds/clock/split/curtain), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor), curved arc text (curve, degrees -180..180) and text effects: glow/glowColor/glowStrength, outline2Width/outline2Color (double outline), frame solid|dashed|double + frameColor/frameWidth/framePadding, 3D extrude/extrudeAngle/extrudeColor, stage rgbSplit/rgbAngle, grain texture/textureStrength, motionBlur/motionBlurAngle, textBlend (screen, multiply, overlay, soft-light, hard-light, difference, exclusion, lighten, darken, color-dodge), shadowLayers/shadowBlur, entrance easing (linear|ease-in|ease-out|ease-in-out|back) and exitAnimation/exitDuration (fade, blur, drop, rise, zoom-out, slide-left, slide-right, glitch, flicker, spin). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -275,6 +275,30 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.revealInterval !== undefined) merged.revealInterval = args.revealInterval;
       if (args.highlightColor !== undefined) merged.highlightColor = args.highlightColor;
       if (args.curve !== undefined) merged.curve = args.curve;
+      if (args.glow !== undefined) merged.glow = args.glow;
+      if (args.glowColor !== undefined) merged.glowColor = args.glowColor;
+      if (args.glowStrength !== undefined) merged.glowStrength = args.glowStrength;
+      if (args.outline2Width !== undefined) merged.outline2Width = args.outline2Width;
+      if (args.outline2Color !== undefined) merged.outline2Color = args.outline2Color;
+      if (args.frame !== undefined) merged.frame = args.frame;
+      if (args.frameColor !== undefined) merged.frameColor = args.frameColor;
+      if (args.frameWidth !== undefined) merged.frameWidth = args.frameWidth;
+      if (args.framePadding !== undefined) merged.framePadding = args.framePadding;
+      if (args.extrude !== undefined) merged.extrude = args.extrude;
+      if (args.extrudeAngle !== undefined) merged.extrudeAngle = args.extrudeAngle;
+      if (args.extrudeColor !== undefined) merged.extrudeColor = args.extrudeColor;
+      if (args.rgbSplit !== undefined) merged.rgbSplit = args.rgbSplit;
+      if (args.rgbAngle !== undefined) merged.rgbAngle = args.rgbAngle;
+      if (args.texture !== undefined) merged.texture = args.texture;
+      if (args.textureStrength !== undefined) merged.textureStrength = args.textureStrength;
+      if (args.motionBlur !== undefined) merged.motionBlur = args.motionBlur;
+      if (args.motionBlurAngle !== undefined) merged.motionBlurAngle = args.motionBlurAngle;
+      if (args.textBlend !== undefined) merged.textBlend = args.textBlend;
+      if (args.shadowLayers !== undefined) merged.shadowLayers = args.shadowLayers;
+      if (args.shadowBlur !== undefined) merged.shadowBlur = args.shadowBlur;
+      if (args.easing !== undefined) merged.easing = args.easing;
+      if (args.exitAnimation !== undefined) merged.exitAnimation = args.exitAnimation;
+      if (args.exitDuration !== undefined) merged.exitDuration = args.exitDuration;
       if (args.x === null) delete merged.x;
       else if (args.x !== undefined) merged.x = args.x;
       if (args.y === null) delete merged.y;
