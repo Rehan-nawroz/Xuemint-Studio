@@ -73,6 +73,8 @@
 /* Curved text anchors at its centre point and places each glyph itself. */
 .stage-captions__cue--curve { inset: auto; display: block; }
 .stage-captions__text { display: inline-block; max-width: 100%; box-sizing: border-box; transform-origin: center center; }
+.stage-captions__fx-main { position: relative; display: inline-block; }
+.stage-captions__fx-frame { box-sizing: border-box; }
 .stage-captions__text[role='button'] { pointer-events: auto; }
 .stage-captions__text[data-draggable='true'] { cursor: grab; touch-action: none; user-select: none; }
 .stage-captions__text[data-dragging='true'] { cursor: grabbing; }
