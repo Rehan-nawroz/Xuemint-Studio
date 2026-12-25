@@ -1,10 +1,15 @@
 import {
+  EASED_ANIMATIONS,
   GLITCH_STEPS,
+  MASK_ANIMATIONS,
+  MASK_STEPS,
   REVEAL_FADE_SECONDS,
   TOKEN_REVEAL_ANIMATIONS,
   baseStyleFor,
   curveLayout,
+  frameRects,
   gradientDirection,
+  maskRegions,
   mixHex,
   resolveTextStyle,
   scatterSeed,
@@ -12,16 +17,26 @@ import {
   textEntranceFadeSeconds,
   textEntranceSeconds,
   textExitFadeSeconds,
+  textureGlyph,
   type CaptionStyle,
   type Clip,
   type ClipText,
   type Project,
   type ResolvedTextStyle,
   type TextAnimation,
+  type TextBlend,
+  type TextEasing,
   type Track,
 } from '@xuemint/schema';
 
-export type AssOptions = { width: number; height: number };
+export type AssOptions = {
+  width: number;
+  height: number;
+  /* Only emit cues whose resolved blend mode matches; the graph builds one document per mode. */
+  blend?: TextBlend;
+  /* Every colour becomes white, so the document can serve as the alpha mask of a blended caption pass. */
+  silhouette?: boolean;
+};
 
 /* ASS alignment is a 3×3 grid numbered from the bottom left, so the row comes from the track's
    vertical position and the column from the clip's align. */
@@ -72,18 +87,24 @@ export function escapeAssText(value: string): string {
   return value.replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/\r?\n/g, '\\N');
 }
 
-/** One `Style:` line; a box swaps the outline for a filled backing in the box colour. */
+/**
+ * One `Style:` line; a box swaps the outline for a filled backing in the box colour.
+ * BorderStyle 3 paints its opaque box with OutlineColour (BackColour is only the drop shadow), so a
+ * box must put its box colour in the outline column — dropping it in BackColour made libass paint the
+ * box in `outlineColor` (plain black) while the preview showed `boxColor`.
+ */
 export function styleLine(name: string, style: CaptionStyle): string {
   const border = style.box ? 3 : 1;
-  const back = style.box ? style.boxColor : style.shadowColor;
+  const outline = style.box ? style.boxColor : style.outlineColor;
+  const back = style.shadowColor;
   return [
     `Style: ${name}`,
     style.fontFamily,
     String(style.fontSize),
     assColor(style.color),
     assColor(style.color),
-    assColor(style.outlineColor),
-    assColorAlpha(back, style.box ? style.boxOpacity : 1),
+    assColorAlpha(outline, style.box ? style.boxOpacity : 1),
+    assColor(back),
     style.bold ? '-1' : '0',
     style.italic ? '-1' : '0',
     style.underline ? '-1' : '0',
@@ -246,6 +267,7 @@ function tokenRevealTags(
   cue: Cue,
   baseColor: string,
   baseRotation = 0,
+  forceFlat = false,
 ): string[] {
   const style = cue.resolved;
   const fadeMs = Math.round(REVEAL_FADE_SECONDS * 1000);
@@ -259,7 +281,8 @@ function tokenRevealTags(
   }
   if (animation === 'karaoke') {
     /* The word starts in the line colour and switches to the highlight at its turn. */
-    return [`\\c${assColor(baseColor)}&`, `\\t(${delay},${delay + 10},\\c${assColor(style.highlightColor)}&)`];
+    const highlight = forceFlat ? baseColor : style.highlightColor;
+    return [`\\c${assColor(baseColor)}&`, `\\t(${delay},${delay + 10},\\c${assColor(highlight)}&)`];
   }
   if (animation === 'wave') {
     return [
@@ -304,7 +327,7 @@ function tokenRevealTags(
   return [`\\alpha&HFF&`, `\\t(${delay},${delay + fadeMs},\\alpha&H${alpha}&)`];
 }
 
-function bodyOf(cue: Cue, baseColor: string): string {
+function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
   const text = cue.clip.text;
   const style = cue.resolved;
   const display = (slice: string): string => escapeAssText(style.uppercase ? slice.toUpperCase() : slice);
@@ -330,7 +353,7 @@ function bodyOf(cue: Cue, baseColor: string): string {
       underline: run?.underline === undefined ? undefined : run.underline ? '1' : '0',
       fontFamily: run?.fontFamily,
       fontSize: run?.fontSize === undefined ? undefined : String(run.fontSize),
-      color: run?.color,
+      color: forceFlat ? undefined : run?.color,
     };
     const tags: string[] = [];
     for (const key of RUN_KEYS) {
@@ -344,7 +367,7 @@ function bodyOf(cue: Cue, baseColor: string): string {
         active.delete(key);
       }
     }
-    if (reveal) tags.push(...tokenRevealTags(chunk.token, tokenAnimation, cue, baseColor));
+    if (reveal) tags.push(...tokenRevealTags(chunk.token, tokenAnimation, cue, baseColor, 0, forceFlat));
     const piece = display(chunk.text);
     out += tags.length > 0 ? `{${tags.join('')}}${piece}` : piece;
   }
@@ -497,7 +520,7 @@ function curvedEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[]
 }
 
 /** A line overrides only the parts of its own style that it changed. */
-function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+function neutralDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   const curved = curvedEvents(cue, style, opts);
   if (curved !== null) return curved;
 
@@ -717,12 +740,885 @@ function dialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   return [line(marked)];
 }
 
+/* ------------------------------------------------------------------------------------------------
+   A19 — layered text effects
+   The neutral path above renders a cue exactly as before. A cue with any effect (glow, second
+   outline, frame, extrusion, chromatic split, texture, motion blur, blend mode, stacked shadows,
+   easing, an exit or a mask reveal) goes through the layer pipeline below: every visual part of
+   the line becomes its own Dialogue event — a copy with its own fill, border, blur, offset and
+   alpha — and libass draws them back to front by layer number. Mask reveals quantise into the
+   same steps the DOM preview uses. `opts.silhouette` paints every colour white so the same
+   document works as the alpha mask of a blended caption pass.
+   ------------------------------------------------------------------------------------------------ */
+
+function paint(hex: string, opts: AssOptions): string {
+  return opts.silhouette ? '#FFFFFF' : hex;
+}
+
+function hasTextEffects(r: ResolvedTextStyle): boolean {
+  return (
+    (r.glow > 0 && r.glowStrength > 0) ||
+    r.outline2Width > 0 ||
+    r.frame !== 'none' ||
+    r.extrude > 0 ||
+    r.rgbSplit > 0 ||
+    r.texture !== 'none' ||
+    r.motionBlur > 0 ||
+    r.textBlend !== 'normal' ||
+    r.shadowLayers > 0 ||
+    (r.easing !== 'linear' && EASED_ANIMATIONS.has(r.animation)) ||
+    r.exitAnimation !== 'none' ||
+    MASK_ANIMATIONS.has(r.animation)
+  );
+}
+
+const LAYER_STRIDE = 10000;
+const FRAME_LAYER_BASE = 500000;
+
+type Decor = {
+  index: number;
+  /* undefined keeps the line's own colours; null is a transparent fill; a string forces that colour. */
+  fill?: string | null;
+  /* undefined keeps the style outline; null removes it; a string forces the outline colour. */
+  border?: string | null;
+  borderWidth?: number;
+  blur?: number;
+  dx?: number;
+  dy?: number;
+  alphaMul?: number;
+  flat?: boolean;
+  shadow?: boolean;
+};
+
+/** Every layer of a text line, back to front; the last entry is the line itself. */
+function layersOf(cue: Cue, opts: AssOptions): Decor[] {
+  const r = cue.resolved;
+  const clip = cue.clip;
+  const layers: Decor[] = [];
+  const add = (decor: Omit<Decor, 'index'>): void => {
+    layers.push({ ...decor, index: layers.length });
+  };
+
+  if (r.motionBlur > 0) {
+    const n = 4;
+    const rad = (r.motionBlurAngle * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    for (let k = n; k >= 1; k--) {
+      const d = (-r.motionBlur * k) / n;
+      add({
+        fill: r.color,
+        flat: true,
+        shadow: false,
+        border: null,
+        dx: cos * d,
+        dy: sin * d,
+        alphaMul: 0.35 * (1 - (k - 1) / n),
+      });
+    }
+  }
+  if (r.shadowLayers > 0) {
+    const em = r.fontSize * clip.scale;
+    const n = r.shadowLayers;
+    for (let i = n; i >= 1; i--) {
+      add({
+        fill: r.shadowColor,
+        flat: true,
+        shadow: false,
+        border: null,
+        dx: 0.06 * em * i,
+        dy: 0.1 * em * i,
+        blur: r.shadowBlur > 0 ? r.shadowBlur : undefined,
+        alphaMul: 0.6 * (1 - (i - 1) / (n + 1)),
+      });
+    }
+  }
+  if (r.extrude > 0) {
+    const n = Math.min(12, Math.max(2, Math.round(r.extrude)));
+    const rad = (r.extrudeAngle * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    for (let i = n; i >= 1; i--) {
+      const d = (r.extrude * i) / n;
+      add({ fill: r.extrudeColor, flat: true, shadow: false, border: null, dx: cos * d, dy: sin * d });
+    }
+  }
+  if (r.glow > 0 && r.glowStrength > 0) {
+    add({
+      fill: null,
+      border: r.glowColor,
+      borderWidth: r.glow * 1.4 + 2,
+      blur: r.glow * 1.2,
+      alphaMul: 0.45 * r.glowStrength,
+      shadow: false,
+    });
+    add({
+      fill: null,
+      border: r.glowColor,
+      borderWidth: r.glow * 0.7 + 1,
+      blur: r.glow * 0.6,
+      alphaMul: 0.6 * r.glowStrength,
+      shadow: false,
+    });
+  }
+  if (r.rgbSplit > 0) {
+    const rad = (r.rgbAngle * Math.PI) / 180;
+    const dx = Math.cos(rad) * r.rgbSplit;
+    const dy = Math.sin(rad) * r.rgbSplit;
+    add({ fill: '#00FFFF', flat: true, shadow: false, border: null, dx: -dx, dy: -dy, alphaMul: 0.85 });
+    add({ fill: '#FF0000', flat: true, shadow: false, border: null, dx, dy, alphaMul: 0.85 });
+  }
+  if (r.outline2Width > 0) {
+    add({ fill: null, border: r.outline2Color, borderWidth: r.outline2Width + r.outlineWidth, shadow: false });
+  }
+  if (opts.silhouette) {
+    add({ fill: '#FFFFFF', flat: true, shadow: true });
+  } else {
+    add({});
+  }
+  return layers;
+}
+
+type RampProps = { scale?: number; rot?: number; blur?: number; fry?: number };
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function rampTags(props: RampProps): string {
+  let out = '';
+  if (props.scale !== undefined) out += `\\fscx${props.scale}\\fscy${props.scale}`;
+  if (props.rot !== undefined) out += `\\frz${round2(props.rot)}`;
+  if (props.blur !== undefined) out += `\\blur${round2(Math.max(0, props.blur))}`;
+  if (props.fry !== undefined) out += `\\fry${round2(props.fry)}`;
+  return out;
+}
+
+function lerpProps(start: RampProps, end: RampProps, t: number): RampProps {
+  const between = (a: number | undefined, b: number | undefined): number | undefined =>
+    a === undefined || b === undefined ? undefined : a + (b - a) * t;
+  const out: RampProps = {};
+  const scale = between(start.scale, end.scale);
+  if (scale !== undefined) out.scale = Math.round(scale);
+  const rot = between(start.rot, end.rot);
+  if (rot !== undefined) out.rot = round2(rot);
+  const blur = between(start.blur, end.blur);
+  if (blur !== undefined) out.blur = Math.max(0, round2(blur));
+  const fry = between(start.fry, end.fry);
+  if (fry !== undefined) out.fry = round2(fry);
+  return out;
+}
+
+/**
+ * Start and settled values for the entrance looks that move scale, rotation, blur or the 3D turn.
+ * Values are absolute tag values; the layer's static blur (`decorBlur`) is where blur/focus settle.
+ */
+function rampSpec(
+  animation: TextAnimation,
+  basePercent: number,
+  rotation: number,
+  decorBlur: number,
+): { start: RampProps; end: RampProps } | null {
+  const scaled = (factor: number): number => Math.round(basePercent * factor);
+  switch (animation) {
+    case 'pop':
+      return { start: { scale: scaled(0.4) }, end: { scale: basePercent } };
+    case 'zoom':
+      return { start: { scale: scaled(0.84) }, end: { scale: basePercent } };
+    case 'stamp':
+      return { start: { scale: scaled(0.6), rot: round2(rotation - 3) }, end: { scale: basePercent, rot: rotation } };
+    case 'blur':
+      return { start: { blur: 10 }, end: { blur: decorBlur } };
+    case 'flip':
+      return { start: { fry: 90 }, end: { fry: 0 } };
+    case 'spin':
+      return { start: { scale: scaled(0.5), rot: round2(rotation - 180) }, end: { scale: basePercent, rot: rotation } };
+    case 'swing':
+      return { start: { rot: round2(rotation - 14) }, end: { rot: rotation } };
+    case 'bounce':
+      return { start: { scale: scaled(0.5) }, end: { scale: basePercent } };
+    case 'elastic':
+      return { start: { scale: scaled(0.35) }, end: { scale: basePercent } };
+    case 'wave':
+      return { start: { rot: round2(rotation - 10) }, end: { rot: rotation } };
+    case 'focus':
+      return { start: { blur: 14, scale: scaled(1.08) }, end: { blur: decorBlur, scale: basePercent } };
+    case 'sway':
+      return { start: { rot: round2(rotation - 4) }, end: { rot: rotation } };
+    default:
+      return null;
+  }
+}
+
+/**
+ * The entrance ramp for one layer. A copy that carries its own blur (a glow halo) keeps that
+ * blur instead of taking the animated one; when only blur was animated the copy stays still.
+ */
+function rampFor(
+  animation: TextAnimation,
+  easing: TextEasing,
+  basePercent: number,
+  rotation: number,
+  decor: Decor,
+): { start: RampProps; end: RampProps; easing: TextEasing } | null {
+  const spec = rampSpec(animation, basePercent, rotation, decor.blur ?? 0);
+  if (spec === null) return null;
+  const locked = (decor.blur ?? 0) > 0;
+  const start: RampProps = { ...spec.start };
+  const end: RampProps = { ...spec.end };
+  if (locked) {
+    delete start.blur;
+    delete end.blur;
+    if (start.scale === undefined && start.rot === undefined && start.fry === undefined) return null;
+  }
+  const effective: TextEasing = easing !== 'linear' && EASED_ANIMATIONS.has(animation) ? easing : 'linear';
+  return { start, end, easing: effective };
+}
+
+/** `\t` ticks that ease from the start props to the settled end props. */
+function rampTicks(start: RampProps, end: RampProps, easing: TextEasing, durationMs: number): string[] {
+  const total = Math.max(1, durationMs);
+  const settle = rampTags(end);
+  if (easing === 'ease-in') return [`\\t(0,${total},2,${settle})`];
+  if (easing === 'ease-out') return [`\\t(0,${total},0.6,${settle})`];
+  if (easing === 'ease-in-out') {
+    const half = Math.max(1, Math.round(total / 2));
+    return [`\\t(0,${half},2,${rampTags(lerpProps(start, end, 0.5))})`, `\\t(${half},${total},0.6,${settle})`];
+  }
+  if (easing === 'back') {
+    const knee = Math.max(1, Math.round(total * 0.7));
+    return [`\\t(0,${knee},${rampTags(lerpProps(start, end, 1.1))})`, `\\t(${knee},${total},${settle})`];
+  }
+  return [`\\t(0,${total},${settle})`];
+}
+
+const MOVE_ANIMATIONS: ReadonlySet<string> = new Set([
+  'rise',
+  'drop',
+  'slide',
+  'slide-left',
+  'slide-right',
+  'slide-up',
+  'slide-down',
+  'sway',
+  'bounce',
+]);
+
+type Timing = {
+  animation: TextAnimation;
+  lineAnim: TextAnimation;
+  entranceMs: number;
+  fadeInMs: number;
+  fadeOutMs: number;
+  exitActive: boolean;
+  exitMs: number;
+  clipMs: number;
+  mask: boolean;
+};
+
+function timingOf(cue: Cue): Timing {
+  const clip = cue.clip;
+  const r = cue.resolved;
+  const animation = r.animation;
+  const mask = MASK_ANIMATIONS.has(animation);
+  const tokenOnly = tokenAnimationOf(animation, r.reveal) !== null;
+  const lineAnim: TextAnimation = mask || tokenOnly ? 'none' : animation;
+  const exitActive = r.exitAnimation !== 'none' && r.exitDuration > 0;
+  const fadeIn = textEntranceFadeSeconds(animation, clip.fadeIn, r.reveal);
+  const fadeOut = Math.max(textExitFadeSeconds(animation, clip.fadeOut), exitActive ? r.exitDuration : 0);
+  const entrance =
+    animation === 'karaoke' && r.reveal === 'none' && clip.fadeIn === 0
+      ? 0.45
+      : textEntranceSeconds(animation, clip.fadeIn);
+  return {
+    animation,
+    lineAnim,
+    entranceMs: Math.round(entrance * 1000),
+    fadeInMs: Math.round(fadeIn * 1000),
+    fadeOutMs: Math.round(fadeOut * 1000),
+    exitActive,
+    exitMs: exitActive ? Math.round(Math.min(r.exitDuration, clip.duration) * 1000) : 0,
+    clipMs: Math.round(clip.duration * 1000),
+    mask,
+  };
+}
+
+type Span = {
+  startSec: number;
+  endSec: number;
+  offsetMs: number;
+  spanMs: number;
+  maskClip: string | null;
+  fadeIn: boolean;
+  fadeOut: boolean;
+};
+
+type GlitchStep = { dx: number; dy: number; alpha: number };
+
+/** The mask reveal at `progress` as one vector clip tag covering the padded text box, or null. */
+function maskClipTag(cue: Cue, opts: AssOptions, animation: string, progress: number): string | null {
+  const regions = maskRegions(animation, progress);
+  if (regions.length === 0) return null;
+  if (progress >= 1) return null;
+  const box = textBox(cue, opts);
+  const pad = cue.resolved.fontSize * cue.clip.scale * 0.25;
+  const x0 = box.x0 - pad;
+  const y0 = box.y0 - pad;
+  const w = Math.max(1, box.x1 - box.x0 + pad * 2);
+  const h = Math.max(1, box.y1 - box.y0 + pad * 2);
+  const clampX = (value: number): number => Math.max(0, Math.min(opts.width, Math.round(value)));
+  const clampY = (value: number): number => Math.max(0, Math.min(opts.height, Math.round(value)));
+  const parts: string[] = [];
+  for (const region of regions) {
+    if (region.length < 3) continue;
+    const first = region[0]!;
+    let path = `m ${clampX(x0 + first[0] * w)} ${clampY(y0 + first[1] * h)}`;
+    for (let index = 1; index < region.length; index++) {
+      const point = region[index]!;
+      path += ` l ${clampX(x0 + point[0] * w)} ${clampY(y0 + point[1] * h)}`;
+    }
+    parts.push(`${path} l ${clampX(x0 + first[0] * w)} ${clampY(y0 + first[1] * h)}`);
+  }
+  if (parts.length === 0) return null;
+  return `\\clip(1,${parts.join(' ')})`;
+}
+
+/** A decorative frame drawn as filled vector bars around the line's estimated box. */
+function frameEvents(cue: Cue, opts: AssOptions, timing: Timing): string[] {
+  const { clip, resolved, name } = cue;
+  if (resolved.frame === 'none') return [];
+  const rects = frameRects(resolved.frame, textBox(cue, opts), resolved.frameWidth, resolved.framePadding);
+  if (rects.length === 0) return [];
+  const colour = assColor(paint(resolved.frameColor, opts));
+  const alpha = clip.opacity < 1 ? `\\alpha&H${alphaByte(clip.opacity)}&` : '';
+  const fadeInMs = timing.lineAnim === 'glitch' || timing.lineAnim === 'flicker' ? 0 : timing.fadeInMs;
+  const fadeOutMs = timing.fadeOutMs;
+  const fade = fadeInMs > 0 || fadeOutMs > 0 ? `\\fad(${fadeInMs},${fadeOutMs})` : '';
+  const base = FRAME_LAYER_BASE;
+  return rects.map((rect, index) => {
+    const x0 = Math.round(rect.x);
+    const y0 = Math.round(rect.y);
+    const x1 = Math.round(rect.x + rect.w);
+    const y1 = Math.round(rect.y + rect.h);
+    const drawing = `m ${x0} ${y0} l ${x1} ${y0} l ${x1} ${y1} l ${x0} ${y1}`;
+    return `Dialogue: ${base + index},${assTime(clip.start)},${assTime(clip.start + clip.duration)},${name},,0,0,0,,{\\an7\\pos(0,0)\\p1\\c${colour}&\\bord0\\shad0${alpha}${fade}}${drawing}`;
+  });
+}
+
+function effectLineEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+  const timing = timingOf(cue);
+  const layers = layersOf(cue, opts);
+  const mainIndex = layers.length - 1;
+  const { clip, name, resolved } = cue;
+  const text = clip.text;
+  const point = pointOf(cue, opts);
+  const em = resolved.fontSize * clip.scale;
+  const basePercent = Math.round(clip.scale * 100);
+  const rotation = clip.rotation;
+  const lineAnim = timing.lineAnim;
+  const events: string[] = [];
+
+  const emitSpan = (span: Span, step: GlitchStep | null): void => {
+    if (span.endSec <= span.startSec) return;
+    const steppedEntrance = lineAnim === 'glitch' || lineAnim === 'flicker';
+    const fadeInMs = span.fadeIn && !steppedEntrance ? timing.fadeInMs : 0;
+    const fadeOutMs = span.fadeOut ? timing.fadeOutMs : 0;
+    const fadeTag = fadeInMs > 0 || fadeOutMs > 0 ? `\\fad(${fadeInMs},${fadeOutMs})` : '';
+    const entranceHasMove = MOVE_ANIMATIONS.has(lineAnim) || lineAnim === 'glitch' || step !== null;
+    const exitKind = timing.exitActive ? resolved.exitAnimation : 'none';
+    const exitStartRel = timing.clipMs - timing.exitMs - span.offsetMs;
+    const exitHere = timing.exitActive && timing.exitMs > 0 && exitStartRel < span.spanMs;
+    const exitAt = Math.max(0, exitStartRel);
+
+    const push = (layer: number, marked: string): void => {
+      events.push(`Dialogue: ${layer},${assTime(span.startSec)},${assTime(span.endSec)},${name},,0,0,0,,${marked}`);
+    };
+
+    layers.forEach((decor, layerIndex) => {
+      const isMain = layerIndex === mainIndex;
+      const layerBase = layerIndex * LAYER_STRIDE;
+      const dx = decor.dx ?? 0;
+      const dy = decor.dy ?? 0;
+      const px = point.x + dx;
+      const py = point.y + dy;
+      const flat = decor.flat === true || opts.silhouette === true;
+      const forcedFill = decor.fill === undefined ? undefined : decor.fill === null ? null : paint(decor.fill, opts);
+      /* Gradient strips use a clip of their own, so a mask reveal (also a clip) falls back to a solid fill. */
+      const gradient = !flat && forcedFill === undefined && resolved.fill === 'gradient' && span.maskClip === null;
+
+      const tags: string[] = [`\\an${alignmentOf(text, style)}`];
+      if (!cue.advanced && resolved.fontSize !== style.fontSize) tags.push(`\\fs${resolved.fontSize}`);
+
+      /* Position: glitch steps and exits use \\move; everything else sits at its anchor. */
+      const exitSpread =
+        exitHere &&
+        !entranceHasMove &&
+        (exitKind === 'drop' || exitKind === 'rise' || exitKind === 'slide-left' || exitKind === 'slide-right');
+      let exitDx = 0;
+      let exitDy = 0;
+      if (exitSpread) {
+        if (exitKind === 'drop') exitDy = em * 0.8;
+        else if (exitKind === 'rise') exitDy = -em * 0.8;
+        else if (exitKind === 'slide-left') exitDx = -em * 1.4;
+        else if (exitKind === 'slide-right') exitDx = em * 1.4;
+      }
+      let startMove: Point | null = null;
+      if (step === null) {
+        if (lineAnim === 'rise') startMove = { x: px, y: py + em * 0.24 };
+        else if (lineAnim === 'drop') startMove = { x: px, y: py - em * 0.24 };
+        else if (lineAnim === 'slide') startMove = { x: px + (text.align === 'right' ? em * 0.28 : -em * 0.28), y: py };
+        else if (lineAnim === 'slide-left') startMove = { x: px + em * 0.6, y: py };
+        else if (lineAnim === 'slide-right') startMove = { x: px - em * 0.6, y: py };
+        else if (lineAnim === 'slide-up') startMove = { x: px, y: py + em * 0.5 };
+        else if (lineAnim === 'slide-down') startMove = { x: px, y: py - em * 0.5 };
+        else if (lineAnim === 'sway') startMove = { x: px - em * 0.18, y: py };
+        else if (lineAnim === 'bounce') startMove = { x: px, y: py - em * 0.35 };
+      }
+      if (step !== null) {
+        tags.push(`\\pos(${Math.round(point.x + dx + step.dx * em)},${Math.round(point.y + dy + step.dy * em)})`);
+      } else if (exitSpread) {
+        tags.push(
+          `\\move(${Math.round(px)},${Math.round(py)},${Math.round(px + exitDx)},${Math.round(py + exitDy)},${Math.round(exitAt)},${span.spanMs})`,
+        );
+      } else if (startMove !== null && timing.entranceMs > 0) {
+        tags.push(
+          `\\move(${Math.round(startMove.x)},${Math.round(startMove.y)},${Math.round(px)},${Math.round(py)},0,${timing.entranceMs})`,
+        );
+      } else {
+        tags.push(`\\pos(${Math.round(px)},${Math.round(py)})`);
+      }
+
+      if (clip.scale !== 1) tags.push(`\\fscx${basePercent}\\fscy${basePercent}`);
+      if (rotation !== 0) tags.push(`\\frz${rotation}`);
+
+      /* Opacity: clip opacity times the copy's own alpha. */
+      const opacity = clip.opacity * (decor.alphaMul ?? 1) * (step !== null ? step.alpha : 1);
+      if (opacity < 1) tags.push(`\\alpha&H${alphaByte(opacity)}&`);
+
+      /* Fill and border. */
+      if (forcedFill === null) tags.push(`\\1a&HFF&`);
+      else if (forcedFill !== undefined && !gradient) tags.push(`\\c${assColor(forcedFill)}&`);
+      else if (forcedFill === undefined && !gradient) tags.push(`\\c${assColor(paint(resolved.color, opts))}&`);
+
+      if (decor.border === null) tags.push('\\bord0');
+      else if (decor.border !== undefined && !isMain) {
+        tags.push(`\\bord${round2(decor.borderWidth ?? resolved.outlineWidth)}`);
+        tags.push(`\\3c${assColor(paint(decor.border, opts))}&`);
+      } else if (decor.border !== undefined && isMain) {
+        /* The silhouette line keeps the style's own border width (and box padding). */
+        tags.push(`\\3c${assColor(paint(decor.border, opts))}&`);
+      } else if (opts.silhouette) {
+        tags.push(`\\3c&HFFFFFF&`);
+      }
+      if (decor.shadow === false) tags.push('\\shad0');
+      else if (isMain && opts.silhouette) tags.push(`\\4c&HFFFFFF&`);
+
+      const decorBlur = decor.blur ?? 0;
+      if (decorBlur > 0) tags.push(`\\blur${round2(decorBlur)}`);
+
+      /* Entrance ramp (scale / rotation / blur / 3D turn), shaped by easing. */
+      let rampStart: RampProps | null = null;
+      const ramp = rampFor(lineAnim, resolved.easing, basePercent, rotation, decor);
+      if (ramp !== null && timing.entranceMs > 0) {
+        tags.push(rampTags(ramp.start));
+        rampStart = ramp.start;
+        tags.push(...rampTicks(ramp.start, ramp.end, ramp.easing, timing.entranceMs));
+      } else if (ramp === null && timing.entranceMs <= 0) {
+        rampStart = null;
+      }
+
+      /* Non-ramp entrance looks. */
+      if (lineAnim === 'wipe' || lineAnim === 'shutter') {
+        const box = textBox(cue, opts);
+        const pad = em * 0.25;
+        const clampX = (value: number): number => Math.max(0, Math.min(opts.width, Math.round(value)));
+        const clampY = (value: number): number => Math.max(0, Math.min(opts.height, Math.round(value)));
+        const x0 = clampX(box.x0 - pad);
+        const x1 = clampX(box.x1 + pad);
+        const y0 = clampY(box.y0 - pad);
+        const y1 = clampY(box.y1 + pad);
+        const full = `\\clip(${x0},${y0},${x1},${y1})`;
+        const start = lineAnim === 'wipe' ? `\\clip(${x0},${y0},${x0},${y1})` : `\\clip(${x0},${y0},${x1},${y0})`;
+        if (timing.entranceMs > 0) tags.push(`${start}\\t(0,${timing.entranceMs},${full})`);
+      } else if (lineAnim === 'flicker') {
+        const first = GLITCH_STEPS[0]!;
+        const stepTime = Math.max(1, Math.round((timing.entranceMs * 0.6) / Math.max(1, GLITCH_STEPS.length - 1)));
+        tags.push(`\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * first.alpha)}&`);
+        for (let index = 1; index < GLITCH_STEPS.length; index++) {
+          const entry = GLITCH_STEPS[index]!;
+          const at = index * stepTime;
+          tags.push(`\\t(${at},${at + 1},\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * entry.alpha)}&)`);
+        }
+      } else if (lineAnim === 'karaoke' && !flat) {
+        if (timing.entranceMs > 0) {
+          tags.push(`\\c${assColor(resolved.highlightColor)}&`);
+          tags.push(`\\t(0,${Math.round(timing.entranceMs * 0.35)},\\c${assColor(resolved.color)}&)`);
+        }
+      }
+
+      /* Mask reveal clip for this step. */
+      if (span.maskClip !== null) tags.push(span.maskClip);
+
+      /* Fades. */
+      if (fadeTag !== '') tags.push(fadeTag);
+
+      /* Exit transforms, timed inside the span that holds the clip end. */
+      if (exitHere) {
+        const start = Math.round(exitAt);
+        const end = span.spanMs;
+        if (end > start) {
+          if (exitKind === 'blur') {
+            tags.push(`\\t(${start},${end},\\blur${round2(decorBlur + 8)})`);
+          } else if (exitKind === 'zoom-out') {
+            tags.push(`\\t(${start},${end},\\fscx${Math.round(basePercent * 0.6)}\\fscy${Math.round(basePercent * 0.6)})`);
+          } else if (exitKind === 'spin') {
+            tags.push(
+              `\\t(${start},${end},\\frz${round2(rotation + 120)}\\fscx${Math.round(basePercent * 0.4)}\\fscy${Math.round(basePercent * 0.4)})`,
+            );
+          } else if (exitKind === 'glitch') {
+            const steps = GLITCH_STEPS;
+            const spanMs = end - start;
+            for (let index = 0; index < steps.length; index++) {
+              const entry = steps[index]!;
+              const at = start + Math.round((entry.at * spanMs) / Math.max(1, steps[steps.length - 1]!.at));
+              const next = index + 1 < steps.length ? start + Math.round((steps[index + 1]!.at * spanMs) / Math.max(1, steps[steps.length - 1]!.at)) : end;
+              if (next <= at) continue;
+              tags.push(
+                `\\t(${at},${next + 1},\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * entry.alpha)}&)`,
+              );
+            }
+          } else if (exitKind === 'flicker') {
+            const steps = GLITCH_STEPS;
+            const spanMs = end - start;
+            for (let index = 0; index < steps.length; index++) {
+              const entry = steps[index]!;
+              const at = start + Math.round((index * spanMs) / steps.length);
+              tags.push(
+                `\\t(${at},${at + 1},\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * (index % 2 === 0 ? 1 : 0.15))}&)`,
+              );
+            }
+          }
+        }
+      }
+
+      /* Body: gradient bands, inline runs / reveal, or plain text. */
+      if (gradient) {
+        const bands = bandClips(textBox(cue, opts), resolved.fillAngle, opts);
+        if (bands.length > 0) {
+          bands.forEach((band, bandIndex) => {
+            const colour = mixHex(resolved.color, resolved.fillColor2, band.t);
+            const marked = `{${[...tags, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour, true)}`;
+            push(layerBase + bandIndex, marked);
+          });
+          return;
+        }
+      }
+      const bodyColour = forcedFill ?? paint(resolved.color, opts);
+      const bodyBody = bodyOf(cue, bodyColour, flat);
+      const marked = `{${tags.join('')}}${bodyBody}`;
+      push(layerBase, marked);
+    });
+  };
+
+  if (lineAnim === 'glitch') {
+    const steps = GLITCH_STEPS;
+    const entranceMs = Math.max(1, timing.entranceMs);
+    for (let index = 0; index < steps.length; index++) {
+      const entry = steps[index]!;
+      const nextAt = index + 1 < steps.length ? steps[index + 1]!.at : null;
+      const startSec = clip.start + (entry.at * entranceMs) / 1000;
+      const endSec = nextAt !== null ? clip.start + (nextAt * entranceMs) / 1000 : clip.start + clip.duration;
+      if (endSec <= startSec) continue;
+      emitSpan(
+        {
+          startSec,
+          endSec,
+          offsetMs: Math.round(entry.at * entranceMs),
+          spanMs: Math.round((endSec - startSec) * 1000),
+          maskClip: null,
+          fadeIn: false,
+          fadeOut: index === steps.length - 1,
+        },
+        entry,
+      );
+    }
+  } else if (timing.mask) {
+    const d = timing.entranceMs / 1000;
+    if (d <= 0) {
+      emitSpan(
+        {
+          startSec: clip.start,
+          endSec: clip.start + clip.duration,
+          offsetMs: 0,
+          spanMs: timing.clipMs,
+          maskClip: null,
+          fadeIn: true,
+          fadeOut: true,
+        },
+        null,
+      );
+    } else {
+      const clipEnd = clip.start + clip.duration;
+      for (let k = 1; k <= MASK_STEPS; k++) {
+        const startSec = clip.start + (k * d) / MASK_STEPS;
+        const endSec = k === MASK_STEPS ? clipEnd : Math.min(clip.start + ((k + 1) * d) / MASK_STEPS, clipEnd);
+        if (endSec <= startSec) continue;
+        const maskClip = k === MASK_STEPS ? null : maskClipTag(cue, opts, timing.animation, k / MASK_STEPS);
+        const last = endSec >= clipEnd - 1e-9;
+        emitSpan(
+          {
+            startSec,
+            endSec,
+            offsetMs: Math.round((startSec - clip.start) * 1000),
+            spanMs: Math.round((endSec - startSec) * 1000),
+            maskClip,
+            fadeIn: false,
+            fadeOut: last,
+          },
+          null,
+        );
+      }
+    }
+  } else {
+    emitSpan(
+      {
+        startSec: clip.start,
+        endSec: clip.start + clip.duration,
+        offsetMs: 0,
+        spanMs: timing.clipMs,
+        maskClip: null,
+        fadeIn: true,
+        fadeOut: true,
+      },
+      null,
+    );
+  }
+
+  events.push(...frameEvents(cue, opts, timing));
+  return events;
+}
+
+/**
+ * Curved and textured lines place every character itself, so each layer becomes one event per
+ * glyph. The layout comes from `curveLayout` (straight uniform advance when the curve is 0) and
+ * the grain from `textureGlyph`, both shared with the DOM preview.
+ */
+function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+  const timing = timingOf(cue);
+  const layers = layersOf(cue, opts);
+  const mainIndex = layers.length - 1;
+  const { clip, name, resolved } = cue;
+  const text = clip.text;
+  const point = pointOf(cue, opts);
+  const scale = clip.scale;
+  const percent = Math.round(scale * 100);
+  const rotation = clip.rotation;
+  const alpha = lineAlpha(clip);
+  const chunks = textChunks(text.value, text.runs, resolved.reveal);
+  const stepMs = Math.round(resolved.revealInterval * 1000);
+  const tokenAnimation = tokenAnimationOf(resolved.animation, resolved.reveal);
+  const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
+  /* A straight glyph block sits like a plain line: above the bottom margin, below the top one and
+     flush to the left/right margin. Curved lines keep their centre anchor, as the DOM does. */
+  const straight = resolved.curve === 0;
+  const blockWidth = layout.width * scale;
+  const blockHeight = layout.height * scale;
+  const originX =
+    !straight || text.x !== undefined
+      ? point.x
+      : text.align === 'left'
+        ? point.x + blockWidth / 2
+        : text.align === 'right'
+          ? point.x - blockWidth / 2
+          : point.x;
+  const originY =
+    !straight || text.y !== undefined
+      ? point.y
+      : style.position === 'top'
+        ? point.y + blockHeight / 2
+        : style.position === 'center'
+          ? point.y
+          : point.y - blockHeight / 2;
+  const dir = gradientDirection(resolved.fillAngle);
+  const extent = Math.max(1, Math.abs(dir.x) * layout.width + Math.abs(dir.y) * layout.height);
+  const lines = text.value.split('\n');
+  const lineAnim = timing.lineAnim;
+  const steppedEntrance = lineAnim === 'glitch' || lineAnim === 'flicker';
+  const fadeInMs = steppedEntrance ? 0 : timing.fadeInMs;
+  const fadeOutMs = timing.fadeOutMs;
+  const fadeTag = fadeInMs > 0 || fadeOutMs > 0 ? `\\fad(${fadeInMs},${fadeOutMs})` : '';
+  const exitKind = timing.exitActive ? resolved.exitAnimation : 'none';
+  const exitStartRel = timing.clipMs - timing.exitMs;
+  const exitHere = timing.exitActive && timing.exitMs > 0 && exitStartRel < timing.clipMs;
+  const exitAt = Math.max(0, exitStartRel);
+
+  /* Mask reveal steps reuse the same event windows; each step clips every glyph. */
+  const spans: { startSec: number; endSec: number; maskClip: string | null; first: boolean; last: boolean; offsetMs: number; spanMs: number }[] = [];
+  if (timing.mask) {
+    const d = timing.entranceMs / 1000;
+    const clipEnd = clip.start + clip.duration;
+    if (d <= 0) {
+      spans.push({ startSec: clip.start, endSec: clipEnd, maskClip: null, first: false, last: true, offsetMs: 0, spanMs: timing.clipMs });
+    } else {
+      for (let k = 1; k <= MASK_STEPS; k++) {
+        const startSec = clip.start + (k * d) / MASK_STEPS;
+        const endSec = k === MASK_STEPS ? clipEnd : Math.min(clip.start + ((k + 1) * d) / MASK_STEPS, clipEnd);
+        if (endSec <= startSec) continue;
+        spans.push({
+          startSec,
+          endSec,
+          maskClip: k === MASK_STEPS ? null : maskClipTag(cue, opts, timing.animation, k / MASK_STEPS),
+          first: true,
+          last: endSec >= clipEnd - 1e-9,
+          offsetMs: Math.round((startSec - clip.start) * 1000),
+          spanMs: Math.round((endSec - startSec) * 1000),
+        });
+      }
+    }
+  } else {
+    spans.push({ startSec: clip.start, endSec: clip.start + clip.duration, maskClip: null, first: true, last: true, offsetMs: 0, spanMs: timing.clipMs });
+  }
+
+  const events: string[] = [];
+  const maskActive = spans.length > 1 || spans[0]!.maskClip !== null || timing.mask;
+
+  for (const span of spans) {
+    if (span.endSec <= span.startSec) continue;
+    const glyphLayers = new Map<number, number>();
+    const spanFade = timing.mask ? `\\fad(0,${span.last ? fadeOutMs : 0})` : fadeTag;
+    let lineStart = 0;
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const lineText = lines[lineIndex]!;
+      for (let ci = 0; ci < lineText.length; ci++) {
+        const glyph = layout.chars.find((candidate) => candidate.line === lineIndex && candidate.index === ci);
+        const character = lineText[ci]!;
+        if (glyph === undefined || character === ' ') continue;
+        const globalIndex = lineStart + ci;
+        const chunk = chunks.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex);
+        const run =
+          chunk?.run ?? text.runs.find((candidate) => candidate.start <= globalIndex && candidate.end > globalIndex) ?? null;
+        const token = chunk?.token ?? 0;
+        const grain = textureGlyph(resolved.texture, globalIndex, resolved.textureStrength);
+        const grainRotation = grain.rotation;
+        const grainScale = grain.scale;
+        const grainAlpha = grain.alpha;
+
+        layers.forEach((decor, layerIndex) => {
+          const isMain = layerIndex === mainIndex;
+          const dx = decor.dx ?? 0;
+          const dy = decor.dy ?? 0;
+          const flat = decor.flat === true || opts.silhouette === true;
+          const forcedFill = decor.fill === undefined ? undefined : decor.fill === null ? null : paint(decor.fill, opts);
+          const gradient = !flat && forcedFill === undefined && resolved.fill === 'gradient';
+          const decorBlur = decor.blur ?? 0;
+          let colour = resolved.color;
+          if (gradient) {
+            const u = glyph.x * dir.x + glyph.y * dir.y;
+            colour = mixHex(resolved.color, resolved.fillColor2, Math.min(1, Math.max(0, 0.5 + u / extent)));
+          }
+          if (forcedFill !== null && forcedFill !== undefined) colour = forcedFill;
+          const baseColour = opts.silhouette ? '#FFFFFF' : run?.color !== undefined && !flat && forcedFill === undefined ? run.color : colour;
+
+          const gx = glyph.x + grain.dxEm * resolved.fontSize + dx;
+          const gy = glyph.y + grain.dyEm * resolved.fontSize + dy;
+          const glyphRotation = rotation + glyph.rotation + grainRotation;
+          const glyphPercent = Math.round(percent * grainScale);
+
+          const tags: string[] = [
+            `\\an5`,
+            `\\pos(${Math.round(originX + gx * scale)},${Math.round(originY + gy * scale)})`,
+            `\\fs${Math.round(resolved.fontSize)}`,
+            `\\fscx${glyphPercent}\\fscy${glyphPercent}`,
+          ];
+          if (glyphRotation !== 0) tags.push(`\\frz${round2(glyphRotation)}`);
+          if (run?.bold !== undefined && !opts.silhouette) tags.push(`\\b${run.bold ? '1' : '0'}`);
+          if (run?.italic !== undefined && !opts.silhouette) tags.push(`\\i${run.italic ? '1' : '0'}`);
+          if (run?.underline !== undefined && !opts.silhouette) tags.push(`\\u${run.underline ? '1' : '0'}`);
+          if (run?.fontFamily !== undefined && !opts.silhouette) tags.push(`\\fn${run.fontFamily}`);
+          if (run?.fontSize !== undefined && !opts.silhouette) tags.push(`\\fs${run.fontSize}`);
+
+          const opacity = clip.opacity * (decor.alphaMul ?? 1) * grainAlpha;
+          if (opacity < 1) tags.push(`\\alpha&H${alphaByte(opacity)}&`);
+          if (forcedFill === null) tags.push(`\\1a&HFF&`);
+          else tags.push(`\\c${assColor(baseColour)}&`);
+
+          if (decor.border === null) tags.push('\\bord0');
+          else if (decor.border !== undefined && !isMain) {
+            tags.push(`\\bord${round2(decor.borderWidth ?? resolved.outlineWidth)}`);
+            tags.push(`\\3c${assColor(paint(decor.border, opts))}&`);
+          } else if (decor.border !== undefined && isMain) {
+            tags.push(`\\3c${assColor(paint(decor.border, opts))}&`);
+          } else if (opts.silhouette) {
+            tags.push(`\\3c&HFFFFFF&`);
+          }
+          if (decor.shadow === false) tags.push('\\shad0');
+          else if (isMain && opts.silhouette) tags.push(`\\4c&HFFFFFF&`);
+          if (decorBlur > 0) tags.push(`\\blur${round2(decorBlur)}`);
+
+          /* Entrance ramps work around each glyph's own anchor. */
+          const ramp = rampFor(lineAnim, resolved.easing, glyphPercent, glyphRotation, decor);
+          if (ramp !== null && timing.entranceMs > 0) {
+            tags.push(rampTags(ramp.start));
+            tags.push(...rampTicks(ramp.start, ramp.end, ramp.easing, timing.entranceMs));
+          }
+          if (lineAnim === 'flicker') {
+            const first = GLITCH_STEPS[0]!;
+            const stepTime = Math.max(1, Math.round((timing.entranceMs * 0.6) / Math.max(1, GLITCH_STEPS.length - 1)));
+            tags.push(`\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * grainAlpha * first.alpha)}&`);
+            for (let index = 1; index < GLITCH_STEPS.length; index++) {
+              const entry = GLITCH_STEPS[index]!;
+              const at = index * stepTime;
+              tags.push(`\\t(${at},${at + 1},\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * grainAlpha * entry.alpha)}&)`);
+            }
+          }
+          if (span.maskClip !== null) tags.push(span.maskClip);
+          if (spanFade !== '') tags.push(spanFade);
+
+          if (exitHere && !maskActive) {
+            const start = Math.round(exitAt);
+            const end = timing.clipMs;
+            if (end > start) {
+              if (exitKind === 'blur') tags.push(`\\t(${start},${end},\\blur${round2(decorBlur + 8)})`);
+              else if (exitKind === 'zoom-out')
+                tags.push(`\\t(${start},${end},\\fscx${Math.round(percent * 0.6)}\\fscy${Math.round(percent * 0.6)})`);
+              else if (exitKind === 'spin')
+                tags.push(`\\t(${start},${end},\\frz${round2(rotation + 120)}\\fscx${Math.round(percent * 0.4)}\\fscy${Math.round(percent * 0.4)})`);
+            }
+          }
+
+          if (resolved.reveal !== 'none') {
+            tags.push(...tokenRevealTags(token, tokenAnimation, cue, baseColour, glyphRotation, flat));
+            if (tokenAnimation !== 'karaoke') tags.push(`\\c${assColor(baseColour)}&`);
+          }
+
+          /* libass merges events that share time, layer and style, so each glyph takes its own layer. */
+          const ordinal = (glyphLayers.get(layerIndex) ?? 0) + 1;
+          glyphLayers.set(layerIndex, ordinal);
+          const marked = `{${tags.join('')}}${escapeAssText(resolved.uppercase ? character.toUpperCase() : character)}`;
+          events.push(
+            `Dialogue: ${layerIndex * LAYER_STRIDE + ordinal},${assTime(span.startSec)},${assTime(span.endSec)},${name},,0,0,0,,${marked}`,
+          );       });
+      }
+      lineStart += lineText.length + 1;
+    }
+  }
+  return events;
+}
+
+function effectDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
+  const r = cue.resolved;
+  if (r.curve !== 0 || r.texture !== 'none') return effectGlyphEvents(cue, style, opts);
+  return effectLineEvents(cue, style, opts);
+}
+
 /**
  * One ASS document for the whole film. Every caption track gets a base style named for its
  * index; a clip with a deeper look gets its own style so a box or weight can vary per line.
  */
 export function captionsToAss(project: Project, opts: AssOptions): string {
-  const cues = cuesOf(project);
+  const cues = cuesOf(project).filter(
+    (cue) => opts.blend === undefined || cue.resolved.textBlend === opts.blend,
+  );
   const styles = new Map<string, CaptionStyle>();
   const baseNames = new Set<string>();
   const advancedNames = new Map<string, string>();
@@ -765,5 +1661,10 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
 
-  return [...header, ...cues.flatMap((cue) => dialogue(cue, styles.get(cue.name)!, opts)), ''].join('\n');
+  return [...header, ...cues.flatMap((cue) => {
+      const style = styles.get(cue.name)!;
+      return hasTextEffects(cue.resolved)
+        ? effectDialogue(cue, style, opts)
+        : neutralDialogue(cue, style, opts);
+    }), ''].join('\n');
 }
