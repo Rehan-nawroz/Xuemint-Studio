@@ -711,6 +711,84 @@ describe('run', () => {
     expect(JSON.parse(bad.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
 
+  it('sets shape masks inline and from a file and clears them with an empty list', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    type Shape = { shape: string; mode: string; color: string; invert: boolean; feather: number; opacity: number; blurRadius: number; keyframes: unknown[] };
+    type Doc = { tracks: Array<{ clips: Array<{ mask: Shape[] }> }> };
+    const inline = JSON.stringify([
+      { shape: 'ellipse', points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7 }], mode: 'blur', feather: 0.1, blurRadius: 24 },
+    ]);
+    expect(await run(['set', dir, 'clip', clipId, '--mask', inline, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const blurred = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(blurred.tracks[0]!.clips[0]!.mask).toHaveLength(1);
+    expect(blurred.tracks[0]!.clips[0]!.mask[0]).toMatchObject({
+      shape: 'ellipse',
+      mode: 'blur',
+      feather: 0.1,
+      blurRadius: 24,
+      invert: false,
+      opacity: 1,
+      color: '#000000',
+    });
+
+    const file = join(dir, 'mask.json');
+    await writeFile(
+      file,
+      JSON.stringify([
+        {
+          shape: 'polygon',
+          points: [{ x: 0.1, y: 0.1 }, { x: 0.6, y: 0.1 }, { x: 0.3, y: 0.6 }],
+          mode: 'paint',
+          color: '#ffcc00',
+          keyframes: [
+            { at: 0, points: [{ x: 0.1, y: 0.1 }, { x: 0.6, y: 0.1 }, { x: 0.3, y: 0.6 }] },
+            { at: 1, points: [{ x: 0.2, y: 0.2 }, { x: 0.7, y: 0.2 }, { x: 0.4, y: 0.7 }] },
+          ],
+        },
+      ]),
+      'utf8',
+    );
+    expect(await run(['set', dir, 'clip', clipId, '--mask-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const painted = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(painted.tracks[0]!.clips[0]!.mask[0]).toMatchObject({
+      shape: 'polygon',
+      mode: 'paint',
+      color: '#ffcc00',
+      feather: 0.04,
+      invert: false,
+      opacity: 1,
+    });
+    expect(painted.tracks[0]!.clips[0]!.mask[0]!.keyframes).toHaveLength(2);
+
+    expect(await run(['set', dir, 'clip', clipId, '--mask', '[]', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(cleared.tracks[0]!.clips[0]!.mask).toEqual([]);
+  });
+
+  it('refuses malformed shape mask JSON, both mask flags and bad geometry', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--mask', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--mask must be JSON');
+
+    const file = join(dir, 'mask.json');
+    await writeFile(file, JSON.stringify([]), 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--mask', '[]', '--mask-file', file], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('either --mask or --mask-file');
+
+    const bad: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        ['set', dir, 'clip', clipId, '--mask', '[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.4,"y":0.4},{"x":0.7,"y":0.7}]}]', '--json'],
+        makeIo(bad),
+      ),
+    ).toBe(1);
+    expect(JSON.parse(bad.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
   it('refuses malformed bars JSON and passing both --bars and --bars-file', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
