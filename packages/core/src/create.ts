@@ -1,0 +1,71 @@
+import { access, mkdir, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { XuemintError, SCHEMA_VERSION, newId, parseProject, serializeProject, type Project } from '@xuemint/schema';
+
+/* The same background the store gives an empty film, so a new project and an empty one agree. */
+export const DEFAULT_BACKGROUND = '#0F1F1B';
+
+export type CreateProjectOptions = {
+  /** Display name; defaults to the directory's own name. */
+  name?: string;
+  /** Canvas width in pixels; defaults to 1920. */
+  width?: number;
+  /** Canvas height in pixels; defaults to 1080. */
+  height?: number;
+  /** Frame rate; defaults to 30. */
+  fps?: number;
+  /** Canvas colour behind every clip; defaults to #0F1F1B. */
+  background?: string;
+  /** Start with one empty video and one empty audio track, as the Studio's new-project route does. */
+  starterTracks?: boolean;
+};
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Write the first project document into a directory, before revision 0 exists. The name, canvas,
+ * frame rate and background have to be in place before anything opens the store. Refuses to
+ * overwrite a directory that already holds a project.
+ */
+export async function createProjectAt(dir: string, options: CreateProjectOptions = {}): Promise<Project> {
+  const root = resolve(dir);
+  const path = join(root, 'project.json');
+  if (await exists(path)) {
+    throw new XuemintError('INVALID_ARGS', `${dir} already holds a project.json; open it instead of creating one.`, {
+      path,
+    });
+  }
+  const name = (options.name ?? basename(root)).trim();
+  if (name === '' || name.length > 100) {
+    throw new XuemintError('INVALID_ARGS', 'A project name needs 1 to 100 characters.', { name: options.name ?? '' });
+  }
+  const project = parseProject({
+    schemaVersion: SCHEMA_VERSION,
+    id: newId('prj'),
+    name,
+    width: options.width ?? 1920,
+    height: options.height ?? 1080,
+    fps: options.fps ?? 30,
+    background: options.background ?? DEFAULT_BACKGROUND,
+    tracks:
+      options.starterTracks === true
+        ? [
+            { id: newId('trk'), kind: 'video', clips: [] },
+            { id: newId('trk'), kind: 'audio', clips: [] },
+          ]
+        : [],
+    assets: [],
+    revision: 0,
+    updatedAt: new Date().toISOString(),
+  });
+  await mkdir(root, { recursive: true });
+  await writeFile(path, serializeProject(project), 'utf8');
+  return project;
+}
