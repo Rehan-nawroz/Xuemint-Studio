@@ -887,4 +887,91 @@ describe('run', () => {
     };
     expect(after.tracks.at(-1)).toMatchObject({ kind: 'audio', name: '' });
   });
+
+  it('clears the timeline in one revision and rebuilds it from one --ops file', async () => {
+    await newProject();
+    await placeFixture('0', '1');
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      revision: number;
+      tracks: Array<{ id: string }>;
+      assets: Array<{ id: string }>;
+    };
+    const assetId = before.assets[0]!.id;
+    expect(before.tracks.length).toBeGreaterThan(0);
+
+    const clearedLines: Lines = { out: [], err: [] };
+    expect(await run(['clear', dir, '--json'], makeIo(clearedLines))).toBe(0);
+    const cleared = JSON.parse(clearedLines.out.at(-1)!) as { project: { revision: number; tracks: number; clips: number } };
+    expect(cleared.project).toMatchObject({ revision: before.revision + 1, tracks: 0, clips: 0 });
+    const plainClear: Lines = { out: [], err: [] };
+    expect(await run(['clear', dir], makeIo(plainClear))).toBe(0);
+    expect(plainClear.out.join('\n')).toContain('Removed 0 clip(s) and 0 track(s)');
+
+    const opsFile = join(root, 'ops.json');
+    await writeFile(
+      opsFile,
+      JSON.stringify({
+        ops: [
+          { op: 'track.add', args: { id: 'trk_film', kind: 'video', name: 'Film' } },
+          { op: 'track.add', args: { id: 'trk_titles', kind: 'caption', name: 'Titles' } },
+          { op: 'clip.add', args: { trackId: 'trk_film', assetId, start: 0, duration: 1 } },
+          { op: 'clip.add', args: { trackId: 'trk_titles', start: 0, duration: 1, text: { value: 'HELLO' } } },
+        ],
+      }),
+      'utf8',
+    );
+    const appliedLines: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', opsFile, '--json'], makeIo(appliedLines))).toBe(0);
+    const applied = JSON.parse(appliedLines.out.at(-1)!) as { project: { revision: number; tracks: number; clips: number } };
+    expect(applied.project).toMatchObject({ revision: before.revision + 3, tracks: 2, clips: 2 });
+
+    /* keepTracks empties the tracks and leaves their ids, names and flags in place. */
+    const keptLines: Lines = { out: [], err: [] };
+    expect(await run(['clear', dir, '--keep-tracks', '--json'], makeIo(keptLines))).toBe(0);
+    const kept = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ id: string; name: string; clips: unknown[] }>;
+    };
+    expect(kept.tracks.map((track) => [track.id, track.name, track.clips.length])).toEqual([
+      ['trk_film', 'Film', 0],
+      ['trk_titles', 'Titles', 0],
+    ]);
+
+    /* Inline JSON works too and every refusal leaves the document untouched. */
+    const revision = (await statusJson()).project.revision;
+    const inlineLines: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        ['apply', dir, '--ops', '[{"op":"track.add","args":{"kind":"audio","name":"Music"}}]', '--base-revision', String(revision), '--json'],
+        makeIo(inlineLines),
+      ),
+    ).toBe(0);
+    expect((await statusJson()).project).toMatchObject({ revision: revision + 1, tracks: 3, clips: 0 });
+
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir], makeIo(missing))).toBe(2);
+    expect(missing.err.join('\n')).toContain('--ops');
+    const noFile: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', join(root, 'missing.json')], makeIo(noFile))).toBe(2);
+    const badShape: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', '{"ops":"nope"}'], makeIo(badShape))).toBe(2);
+    const empty: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', '[]'], makeIo(empty))).toBe(2);
+    const badRevision: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', '[]', '--base-revision', 'x'], makeIo(badRevision))).toBe(2);
+
+    const unknownOp: Lines = { out: [], err: [] };
+    expect(await run(['apply', dir, '--ops', '[{"op":"nope.op","args":{}}]'], makeIo(unknownOp))).toBe(1);
+    expect(unknownOp.err.join('\n')).toContain('UNKNOWN_OP');
+    const stale: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        ['apply', dir, '--ops', '[{"op":"track.add","args":{"kind":"audio"}}]', '--base-revision', '0'],
+        makeIo(stale),
+      ),
+    ).toBe(1);
+    expect(stale.err.join('\n')).toContain('STALE_REVISION');
+    expect((await statusJson()).project).toMatchObject({ revision: revision + 1, tracks: 3, clips: 0 });
+    expect(CLI_VERBS.clear?.ops).toEqual(['timeline.clear']);
+    expect(CLI_VERBS.apply?.usage).toContain('--ops');
+  });
 });
