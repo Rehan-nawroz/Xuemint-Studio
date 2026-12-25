@@ -187,7 +187,7 @@ const READ_TOOLS = new Set(['project_read', 'asset_list', 'canvas_read', 'web_re
 
 function riskOfTool(name: string): ChatRunTool['risk'] {
   if (READ_TOOLS.has(name)) return 'read';
-  if (name.includes('remove') || name.includes('replace')) return 'destructive';
+  if (name.includes('remove') || name.includes('replace') || name === 'timeline_clear') return 'destructive';
   return 'write';
 }
 
