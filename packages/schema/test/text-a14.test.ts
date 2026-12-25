@@ -30,9 +30,9 @@ function clipDoc(text: unknown) {
 }
 
 describe('text animation catalogue', () => {
-  it('offers 28 distinct animations including the A14 set', () => {
-    expect(TEXT_ANIMATIONS).toHaveLength(28);
-    expect(new Set(TEXT_ANIMATIONS).size).toBe(28);
+  it('offers 34 distinct animations including the A14 and A19 sets', () => {
+    expect(TEXT_ANIMATIONS).toHaveLength(34);
+    expect(new Set(TEXT_ANIMATIONS).size).toBe(34);
     for (const id of [
       'slide-left',
       'slide-right',
@@ -48,6 +48,12 @@ describe('text animation catalogue', () => {
       'wave',
       'scatter',
       'glitch',
+      'iris',
+      'diagonal',
+      'blinds',
+      'clock',
+      'split',
+      'curtain',
     ] as const) {
       expect(TextAnimationSchema.parse(id)).toBe(id);
     }
