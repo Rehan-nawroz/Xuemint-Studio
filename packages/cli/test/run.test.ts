@@ -235,6 +235,140 @@ describe('run', () => {
     expect(await run(['text', dir, '--clip', clip.id, '--text', 'Hello world', '--curve', '999'], makeIo(badCurve))).toBe(1);
   });
 
+  it('styles captions with A19 text effects on create and edit, and clamps numbers', async () => {
+    await newProject();
+    expect(
+      await run(
+        [
+          'text',
+          dir,
+          '--text',
+          'NEON',
+          '--glow',
+          '8',
+          '--glow-color',
+          '#FF2D95',
+          '--glow-strength',
+          '0.9',
+          '--outline2',
+          '3',
+          '--outline2-color',
+          '#00FFFF',
+          '--frame',
+          'dashed',
+          '--frame-color',
+          '#FFFFFF',
+          '--frame-width',
+          '4',
+          '--frame-padding',
+          '16',
+          '--extrude',
+          '6',
+          '--extrude-angle',
+          '30',
+          '--extrude-color',
+          '#112233',
+          '--rgb-split',
+          '5',
+          '--rgb-angle',
+          '10',
+          '--texture',
+          'grunge',
+          '--texture-strength',
+          '0.6',
+          '--motion-blur',
+          '12',
+          '--motion-blur-angle',
+          '15',
+          '--shadow-layers',
+          '3',
+          '--shadow-blur',
+          '2',
+          '--text-blend',
+          'screen',
+          '--easing',
+          'back',
+          '--exit',
+          'glitch',
+          '--exit-duration',
+          '0.4',
+          '--animation',
+          'blinds',
+          '--json',
+        ],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; text: Record<string, unknown> | null }> }> };
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clip = doc.tracks.flatMap((track) => track.clips).find((candidate) => candidate.text !== null)!;
+    const text = clip.text!;
+    expect(text).toMatchObject({
+      value: 'NEON',
+      animation: 'blinds',
+      glow: 8,
+      glowStrength: 0.9,
+      outline2Width: 3,
+      frame: 'dashed',
+      frameWidth: 4,
+      framePadding: 16,
+      extrude: 6,
+      extrudeAngle: 30,
+      rgbSplit: 5,
+      rgbAngle: 10,
+      texture: 'grunge',
+      textureStrength: 0.6,
+      motionBlur: 12,
+      motionBlurAngle: 15,
+      shadowLayers: 3,
+      shadowBlur: 2,
+      textBlend: 'screen',
+      easing: 'back',
+      exitAnimation: 'glitch',
+      exitDuration: 0.4,
+    });
+    expect(String(text.glowColor).toUpperCase()).toBe('#FF2D95');
+    expect(String(text.outline2Color).toUpperCase()).toBe('#00FFFF');
+    expect(String(text.extrudeColor).toUpperCase()).toBe('#112233');
+
+    const edit: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        [
+          'text',
+          dir,
+          '--clip',
+          clip.id,
+          '--text',
+          'NEON',
+          '--rgb-split',
+          '7',
+          '--glow',
+          '0',
+          '--frame',
+          'none',
+          '--texture',
+          'none',
+          '--exit',
+          'none',
+          '--json',
+        ],
+        makeIo(edit),
+      ),
+    ).toBe(0);
+    const edited = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const after = edited.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)!.text!;
+    expect(after).toMatchObject({ rgbSplit: 7, glow: 0, frame: 'none', texture: 'none', exitAnimation: 'none' });
+
+    const badRange: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'NEON', '--rgb-split', '99'], makeIo(badRange))).toBe(1);
+    expect(badRange.err.join('\n')).toMatch(/rgbSplit|INVALID/i);
+    const badTexture: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'NEON', '--texture', 'marble'], makeIo(badTexture))).toBe(1);
+    const badBlend: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'NEON', '--text-blend', 'vivid'], makeIo(badBlend))).toBe(1);
+  });
+
   it('refuses malformed runs JSON and passing both --runs and --runs-file', async () => {
     await newProject();
     const malformed: Lines = { out: [], err: [] };
