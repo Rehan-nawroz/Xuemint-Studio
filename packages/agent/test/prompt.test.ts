@@ -432,6 +432,13 @@ describe('systemPrompt', () => {
     for (const line of lines) expect(line.trim()).toMatch(/^clp_\d{3} \d+\.\d{2}→\d+\.\d{2} in \d+\.\d{2}$/);
   });
 
+  it('briefs the two-call rebuild: timeline_clear then one project_apply', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('timeline_clear');
+    expect(prompt).toContain('Rebuild in 2 calls');
+    expect(prompt).toContain('project_apply');
+  });
+
   it('briefs the single-frame preview tool', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
     expect(prompt).toContain('project_still');
