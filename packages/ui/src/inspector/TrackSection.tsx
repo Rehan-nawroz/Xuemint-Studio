@@ -1,4 +1,4 @@
-import type { CaptionStyle, Track } from '@xuemint/schema';
+import { TEXT_EFFECT_DEFAULTS, type CaptionStyle, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
@@ -20,6 +20,7 @@ const FIELD_KEYS: Record<'locked' | 'hidden' | 'muted', MessageKey> = {
 /* A track preset replaces the whole look, so switching back clears weight, case and box leftovers. */
 const PRESETS: Record<string, CaptionStyle> = {
   Clean: {
+    ...TEXT_EFFECT_DEFAULTS,
     fontFamily: 'Segoe UI',
     fontSize: 48,
     color: '#FFFFFF',
@@ -47,6 +48,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     curve: 0,
   },
   Bold: {
+    ...TEXT_EFFECT_DEFAULTS,
     fontFamily: 'Arial Black',
     fontSize: 56,
     color: '#FFFFFF',
@@ -74,6 +76,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     curve: 0,
   },
   Box: {
+    ...TEXT_EFFECT_DEFAULTS,
     fontFamily: 'Segoe UI',
     fontSize: 48,
     color: '#FFFFFF',
@@ -101,6 +104,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     curve: 0,
   },
   Top: {
+    ...TEXT_EFFECT_DEFAULTS,
     fontFamily: 'Segoe UI',
     fontSize: 48,
     color: '#FFFFFF',
