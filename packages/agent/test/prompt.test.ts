@@ -445,6 +445,13 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('Preview one frame without rendering');
   });
 
+  it('briefs beat detection so cuts can snap to the music', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('audio_beats');
+    expect(prompt).toContain('beatInterval');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
