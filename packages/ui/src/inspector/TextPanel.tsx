@@ -11,7 +11,7 @@ import {
 } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import { Icon } from '../components/Icon.js';
-import { useT } from '../i18n/index.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 import type { EditorState } from '../store/editor.js'
 import { Field } from './Field.js';
 
@@ -217,7 +217,69 @@ const ANIMATIONS: { id: TextAnimation; key: string }[] = [
   { id: 'typewriter', key: 'text.animTypewriter' },
   { id: 'karaoke', key: 'text.animKaraoke' },
   { id: 'sway', key: 'text.animSway' },
+  { id: 'iris', key: 'text.animIris' },
+  { id: 'diagonal', key: 'text.animDiagonal' },
+  { id: 'blinds', key: 'text.animBlinds' },
+  { id: 'clock', key: 'text.animClock' },
+  { id: 'split', key: 'text.animSplit' },
+  { id: 'curtain', key: 'text.animCurtain' },
 ];
+
+const FRAMES = ['none', 'solid', 'dashed', 'double'] as const;
+const TEXTURES = ['none', 'grunge', 'distress', 'speckle', 'scanline', 'weathered'] as const;
+const BLENDS = [
+  'normal', 'screen', 'multiply', 'overlay', 'soft-light', 'hard-light', 'difference', 'exclusion', 'lighten', 'darken', 'color-dodge',
+] as const;
+const EASINGS = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'back'] as const;
+const EXITS = ['none', 'fade', 'blur', 'drop', 'rise', 'zoom-out', 'slide-left', 'slide-right', 'glitch', 'flicker', 'spin'] as const;
+
+const FRAME_KEYS: Record<(typeof FRAMES)[number], MessageKey> = {
+  none: 'text.fxFrameNone',
+  solid: 'text.fxFrameSolid',
+  dashed: 'text.fxFrameDashed',
+  double: 'text.fxFrameDouble',
+};
+const TEXTURE_KEYS: Record<(typeof TEXTURES)[number], MessageKey> = {
+  none: 'text.fxTextureNone',
+  grunge: 'text.fxTextureGrunge',
+  distress: 'text.fxTextureDistress',
+  speckle: 'text.fxTextureSpeckle',
+  scanline: 'text.fxTextureScanline',
+  weathered: 'text.fxTextureWeathered',
+};
+const BLEND_KEYS: Record<(typeof BLENDS)[number], MessageKey> = {
+  normal: 'text.blendNormal',
+  screen: 'text.blendScreen',
+  multiply: 'text.blendMultiply',
+  overlay: 'text.blendOverlay',
+  'soft-light': 'text.blendSoftLight',
+  'hard-light': 'text.blendHardLight',
+  difference: 'text.blendDifference',
+  exclusion: 'text.blendExclusion',
+  lighten: 'text.blendLighten',
+  darken: 'text.blendDarken',
+  'color-dodge': 'text.blendColorDodge',
+};
+const EASING_KEYS: Record<(typeof EASINGS)[number], MessageKey> = {
+  linear: 'text.easeLinear',
+  'ease-in': 'text.easeIn',
+  'ease-out': 'text.easeOut',
+  'ease-in-out': 'text.easeInOut',
+  back: 'text.easeBack',
+};
+const EXIT_KEYS: Record<(typeof EXITS)[number], MessageKey> = {
+  none: 'text.exitNone',
+  fade: 'text.exitFade',
+  blur: 'text.exitBlur',
+  drop: 'text.exitDrop',
+  rise: 'text.exitRise',
+  'zoom-out': 'text.exitZoomOut',
+  'slide-left': 'text.exitSlideLeft',
+  'slide-right': 'text.exitSlideRight',
+  glitch: 'text.exitGlitch',
+  flicker: 'text.exitFlicker',
+  spin: 'text.exitSpin',
+};
 
 function useTextDraft(store: StoreApi<EditorState>, clipId: string, remote: string) {
   const [value, setValue] = useState(remote);
@@ -973,6 +1035,252 @@ export function TextPanel({
               />
             </div>
             <p className="text-panel__hint">{t('text.timingHint')}</p>
+            <Disclosure title={t('text.fxTitle')}>
+              <div className="text-panel__grid">
+                <Field
+                  label={t('text.fxGlow')}
+                  type="number"
+                  value={style.glow}
+                  min={0}
+                  max={60}
+                  step={1}
+                  onCommit={(value) => commit({ glow: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxGlowColor')}
+                  type="color"
+                  value={style.glowColor}
+                  onCommit={(value) => commit({ glowColor: String(value) })}
+                />
+                <Field
+                  label={t('text.fxGlowStrength')}
+                  type="number"
+                  value={style.glowStrength}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onCommit={(value) => commit({ glowStrength: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxOutline2')}
+                  type="number"
+                  value={style.outline2Width}
+                  min={0}
+                  max={30}
+                  step={1}
+                  onCommit={(value) => commit({ outline2Width: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxOutline2Color')}
+                  type="color"
+                  value={style.outline2Color}
+                  onCommit={(value) => commit({ outline2Color: String(value) })}
+                />
+              </div>
+              <label className="field">
+                <span className="field__label">{t('text.fxFrame')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('text.fxFrame')}
+                  value={style.frame}
+                  onChange={(event) => commit({ frame: event.target.value as typeof style.frame })}
+                >
+                  {FRAMES.map((id) => (
+                    <option key={id} value={id}>
+                      {t(FRAME_KEYS[id])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="text-panel__grid">
+                <Field
+                  label={t('text.fxFrameColor')}
+                  type="color"
+                  value={style.frameColor}
+                  onCommit={(value) => commit({ frameColor: String(value) })}
+                />
+                <Field
+                  label={t('text.fxFrameWidth')}
+                  type="number"
+                  value={style.frameWidth}
+                  min={1}
+                  max={20}
+                  step={1}
+                  onCommit={(value) => commit({ frameWidth: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxFramePadding')}
+                  type="number"
+                  value={style.framePadding}
+                  min={0}
+                  max={60}
+                  step={1}
+                  onCommit={(value) => commit({ framePadding: Number(value) })}
+                />
+              </div>
+              <div className="text-panel__grid">
+                <Field
+                  label={t('text.fxExtrude')}
+                  type="number"
+                  value={style.extrude}
+                  min={0}
+                  max={24}
+                  step={1}
+                  onCommit={(value) => commit({ extrude: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxExtrudeAngle')}
+                  type="number"
+                  value={style.extrudeAngle}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  onCommit={(value) => commit({ extrudeAngle: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxExtrudeColor')}
+                  type="color"
+                  value={style.extrudeColor}
+                  onCommit={(value) => commit({ extrudeColor: String(value) })}
+                />
+                <Field
+                  label={t('text.fxRgbSplit')}
+                  type="number"
+                  value={style.rgbSplit}
+                  min={0}
+                  max={30}
+                  step={1}
+                  onCommit={(value) => commit({ rgbSplit: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxRgbAngle')}
+                  type="number"
+                  value={style.rgbAngle}
+                  min={0}
+                  max={360}
+                  step={5}
+                  onCommit={(value) => commit({ rgbAngle: Number(value) })}
+                />
+              </div>
+              <label className="field">
+                <span className="field__label">{t('text.fxTexture')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('text.fxTexture')}
+                  value={style.texture}
+                  onChange={(event) => commit({ texture: event.target.value as typeof style.texture })}
+                >
+                  {TEXTURES.map((id) => (
+                    <option key={id} value={id}>
+                      {t(TEXTURE_KEYS[id])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="text-panel__grid">
+                <Field
+                  label={t('text.fxTextureStrength')}
+                  type="number"
+                  value={style.textureStrength}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onCommit={(value) => commit({ textureStrength: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxMotionBlur')}
+                  type="number"
+                  value={style.motionBlur}
+                  min={0}
+                  max={120}
+                  step={2}
+                  onCommit={(value) => commit({ motionBlur: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxMotionBlurAngle')}
+                  type="number"
+                  value={style.motionBlurAngle}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  onCommit={(value) => commit({ motionBlurAngle: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxShadowLayers')}
+                  type="number"
+                  value={style.shadowLayers}
+                  min={0}
+                  max={8}
+                  step={1}
+                  onCommit={(value) => commit({ shadowLayers: Number(value) })}
+                />
+                <Field
+                  label={t('text.fxShadowBlur')}
+                  type="number"
+                  value={style.shadowBlur}
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  onCommit={(value) => commit({ shadowBlur: Number(value) })}
+                />
+              </div>
+              <label className="field">
+                <span className="field__label">{t('text.fxBlend')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('text.fxBlend')}
+                  value={style.textBlend}
+                  onChange={(event) => commit({ textBlend: event.target.value as typeof style.textBlend })}
+                >
+                  {BLENDS.map((id) => (
+                    <option key={id} value={id}>
+                      {t(BLEND_KEYS[id])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="text-panel__grid">
+                <label className="field">
+                  <span className="field__label">{t('text.fxEasing')}</span>
+                  <select
+                    className="field__input"
+                    aria-label={t('text.fxEasing')}
+                    value={style.easing}
+                    onChange={(event) => commit({ easing: event.target.value as typeof style.easing })}
+                  >
+                    {EASINGS.map((id) => (
+                      <option key={id} value={id}>
+                        {t(EASING_KEYS[id])}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{t('text.fxExit')}</span>
+                  <select
+                    className="field__input"
+                    aria-label={t('text.fxExit')}
+                    value={style.exitAnimation}
+                    onChange={(event) => commit({ exitAnimation: event.target.value as typeof style.exitAnimation })}
+                  >
+                    {EXITS.map((id) => (
+                      <option key={id} value={id}>
+                        {t(EXIT_KEYS[id])}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Field
+                  label={t('text.fxExitDuration')}
+                  type="number"
+                  value={style.exitDuration}
+                  min={0}
+                  max={5}
+                  step={0.05}
+                  onCommit={(value) => commit({ exitDuration: Number(value) })}
+                />
+              </div>
+            </Disclosure>
           </div>
         )}
       </fieldset>
