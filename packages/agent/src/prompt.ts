@@ -1,4 +1,4 @@
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, durationOf, gradeSummary, isNeutralBars, isNeutralEq, isSkillId, type Clip, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, durationOf, gradeSummary, isNeutralBars, isNeutralEq, isSkillId, type Clip, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -31,8 +31,8 @@ const PLAYBOOK = [
   '- Invert/selective colour key (picture, clip.update): invert (0..1); selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
   '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
-  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: none, fade, rise, drop, slide, pop, zoom, blur, stamp, slide-*, flip, spin, swing, bounce, elastic, wave, scatter, glitch, flicker, wipe, shutter, focus, typewriter, karaoke, sway).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}] ([] clears); fill gradient + fillColor2 + fillAngle; reveal words|letters + revealInterval; highlightColor for karaoke; curve -180..180; font_import/font_remove.',
+  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: none, fade, rise, drop, slide, pop, zoom, blur, stamp, slide-*, flip, spin, swing, bounce, elastic, wave, scatter, glitch, flicker, wipe, shutter, focus, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}] ([] clears); fill gradient + fillColor2 + fillAngle; reveal words|letters + revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/outline2Color; frame solid|dashed|double + frameColor/frameWidth/framePadding; extrude/extrudeAngle/extrudeColor; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered + textureStrength; motionBlur/motionBlurAngle; shadowLayers/shadowBlur; textBlend; easing linear|ease-in|ease-out|ease-in-out|back; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside the real film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition (incoming clip): clip.update transition {kind (52: dissolve, fade, slide*, wipe*, iris, zoom, pixelize, flash, flash-black, strobe, glitch-cut...), duration>=0.03}.',
@@ -40,7 +40,7 @@ const PLAYBOOK = [
   '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48: rgb-split, glitch-slices, vhs, crt, scanlines, pixelate, bloom, halation, light-leak-*, film-burn, strobe-flash, spotlight, blur, posterize, edge-neon, emboss, sketch, duotone-*, thermal, xray, mirror-*, fisheye, film-grain-*, flicker, sepia-vintage, bleach-bypass, cinema-scope); [] clears. blend: 16 modes (screen, add, overlay, hardlight, softlight, exclusion, dodge, ...).',
   '- Keyframes animate a clip over its own clock: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} - at seconds from clip start, ease linear (default), ease-in, ease-out, ease-in-out or hold; send all, {} clears. A speed track is a speed ramp (linear/hold only): picture and sound retime together, trim/split keep it aligned.',
   '- Sound extras (clip.update): pitch -12..12 semitones; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold} lowers under that track; send eq/duck whole, null clears. Volume 0..4.',
-  '- One call each via preset_apply: text-* (104 looks), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
+  '- One call each via preset_apply: text-* (212 looks: titles, neon, retro, social, subtitles, lower thirds, outro + glow, outline, shadow, extrude, chroma, texture, mask, blend, motion), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
   '- A song or bed rides on an audio track: clip.add with the asset and volume, then audioFadeIn/audioFadeOut; keep the bed under any voice. An intense music edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, a punch grade, one loud title (text-punch), fadeIn first, fadeOut + audioFadeOut last.',
   '- Every write returns clip lines with fades, volume, look, motion and arrivals in brackets, plus keys scale(2),speed(2); read them.',
   '- fadeIn/fadeOut move picture and sound together; for separate sound fades use audioFadeIn/audioFadeOut (- 0 keeps the picture\'s fades). A silent clip still carries the level. Fade the first clip and the last, never every clip (fades at each cut read as black gaps) unless asked.',
@@ -99,7 +99,26 @@ function clipLine(clip: Clip): string {
     clip.text === null
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${keys}${sound}${negative}${key}${bars}${vfx}${blend}${above}${graded}`;
+  const fx = clip.text === null ? '' : textEffectNotes(clip.text);
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${vfx}${blend}${above}${graded}`;
+}
+
+/** A19 effect extras ride the cut line only when they differ from the neutral defaults. */
+function textEffectNotes(text: NonNullable<Clip['text']>): string {
+  const d = TEXT_EFFECT_DEFAULTS;
+  const notes: string[] = [];
+  if ((text.glow ?? d.glow) !== d.glow) notes.push(`glow ${text.glow} ${text.glowColor} ${text.glowStrength}`);
+  if ((text.outline2Width ?? d.outline2Width) !== d.outline2Width) notes.push(`outline2 ${text.outline2Width} ${text.outline2Color}`);
+  if ((text.frame ?? d.frame) !== d.frame) notes.push(`frame ${text.frame} ${text.frameColor} ${text.frameWidth}/${text.framePadding}`);
+  if ((text.extrude ?? d.extrude) !== d.extrude) notes.push(`extrude ${text.extrude} ${text.extrudeAngle} ${text.extrudeColor}`);
+  if ((text.rgbSplit ?? d.rgbSplit) !== d.rgbSplit) notes.push(`rgbSplit ${text.rgbSplit} ${text.rgbAngle}`);
+  if ((text.texture ?? d.texture) !== d.texture) notes.push(`texture ${text.texture} ${text.textureStrength}`);
+  if ((text.motionBlur ?? d.motionBlur) !== d.motionBlur) notes.push(`motionBlur ${text.motionBlur} ${text.motionBlurAngle}`);
+  if ((text.shadowLayers ?? d.shadowLayers) !== d.shadowLayers) notes.push(`shadows ${text.shadowLayers} blur ${text.shadowBlur}`);
+  if ((text.textBlend ?? d.textBlend) !== d.textBlend) notes.push(`textBlend ${text.textBlend}`);
+  if ((text.easing ?? d.easing) !== d.easing) notes.push(`easing ${text.easing}`);
+  if ((text.exitAnimation ?? d.exitAnimation) !== d.exitAnimation) notes.push(`exit ${text.exitAnimation} ${text.exitDuration}`);
+  return notes.length === 0 ? '' : ` ${notes.join(' ')}`;
 }
 
 function trackLine(track: Track): string {
