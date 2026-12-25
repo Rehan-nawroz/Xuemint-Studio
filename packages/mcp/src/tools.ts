@@ -11,6 +11,7 @@ import {
   TEMPLATE_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
+  createProjectAt,
   opNames,
   presetKind,
   presetOps,
@@ -20,6 +21,7 @@ import {
 } from '@xuemint/core';
 import type { PluginHost } from '@xuemint/plugins';
 import {
+  AssetOriginSchema,
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
   KEYFRAME_PROPERTIES,
@@ -63,6 +65,10 @@ export type ToolDeps = {
   pluginHost?: PluginHost;
   /** The Remotion bridge. Left unset, the tools load the real one the first time they run. */
   motion?: MotionBridge;
+  /** The Studio mounts this surface and refuses any project outside its root; project_create honours it too. */
+  allowDir?: (dir: string) => boolean;
+  /** false hides project_create: a chat is scoped to one project and cannot create another. */
+  projectCreate?: boolean;
 };
 
 export type ToolResult =
@@ -283,7 +289,7 @@ function readTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_read',
     title: 'project.read',
-    description: 'Read the whole project document. The only tool that cannot change anything.',
+    description: 'Read the whole project document without changing it.',
     inputSchema: PROJECT_ONLY,
     annotations: { title: 'project.read', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -665,11 +671,120 @@ function lutImportTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const CREATE_PROJECT = z
+  .object({
+    project: z
+      .string()
+      .min(1)
+      .describe('Directory for the new project: absolute, or relative to the server working directory. It must not already hold a project.json.'),
+    name: z.string().trim().min(1).max(100).optional().describe('Display name; defaults to the directory name.'),
+    width: z.number().int().positive().max(16384).optional().describe('Canvas width in pixels; defaults to 1920.'),
+    height: z.number().int().positive().max(16384).optional().describe('Canvas height in pixels; defaults to 1080.'),
+    fps: z.number().finite().positive().max(240).optional().describe('Frame rate; defaults to 30.'),
+    background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().describe('Six-digit hex canvas colour behind every clip; defaults to #0F1F1B.'),
+  })
+  .strict();
+
+/**
+ * The start of the workflow: a new empty project on disk at revision 0, with one empty video
+ * and one empty audio track so `asset_import` and `clip_add` can follow straight away.
+ */
+function projectCreateTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_create',
+    title: 'project.create',
+    description:
+      'Create a new empty project directory and write its first document (revision 0, one empty video and one empty audio track). Pass the directory as project; refuses a directory that already holds a project.json. Follow with asset_import, then track_add or clip_add.',
+    inputSchema: CREATE_PROJECT,
+    annotations: { title: 'project.create', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = CREATE_PROJECT.parse(args);
+        const target = resolve(deps.cwd ?? process.cwd(), parsed.project);
+        if (deps.allowDir !== undefined && !deps.allowDir(target)) {
+          throw new XuemintError('FORBIDDEN_HOST', "That project is outside this server's root.", { path: target });
+        }
+        const project = await createProjectAt(target, {
+          ...(parsed.name === undefined ? {} : { name: parsed.name }),
+          ...(parsed.width === undefined ? {} : { width: parsed.width }),
+          ...(parsed.height === undefined ? {} : { height: parsed.height }),
+          ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
+          ...(parsed.background === undefined ? {} : { background: parsed.background }),
+          starterTracks: true,
+        });
+        return { ok: true, revision: project.revision, data: changed(project) };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const ASSET_IMPORT = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).describe('Path to a video, audio or image file; absolute, or relative to the server working directory.'),
+    origin: AssetOriginSchema.optional().describe('Where the file came from, recorded as provenance. Defaults to local.'),
+    sourceUrl: z.string().max(2048).optional().describe('Original URL when the file was downloaded.'),
+    license: z.string().max(200).optional().describe('License of the file.'),
+    credit: z.string().max(500).optional().describe('Credit line for the file.'),
+  })
+  .strict();
+
+function assetImportTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'asset_import',
+    title: 'asset.import',
+    description:
+      'Import a video, audio or image file into the project and return the asset record (id, kind, duration, width, height, hasAudio, path). The same bytes import once (sha256 dedupe). Importing does not place anything: add a clip with clip_add or project_apply.',
+    inputSchema: ASSET_IMPORT,
+    annotations: { title: 'asset.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = ASSET_IMPORT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const meta = {
+          ...(parsed.origin === undefined ? {} : { origin: parsed.origin }),
+          ...(parsed.sourceUrl === undefined ? {} : { sourceUrl: parsed.sourceUrl }),
+          ...(parsed.license === undefined ? {} : { license: parsed.license }),
+          ...(parsed.credit === undefined ? {} : { credit: parsed.credit }),
+        };
+        const asset = await store.importAsset(
+          resolve(deps.cwd ?? process.cwd(), parsed.file),
+          deps.author ?? DEFAULT_AUTHOR,
+          meta,
+        );
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { ...changed(project), asset } };
+      });
+    },
+  };
+}
+
+function assetListTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'asset_list',
+    title: 'asset.list',
+    description: 'List the media assets imported into the project with their ids, kinds, paths, durations, dimensions and provenance.',
+    inputSchema: PROJECT_ONLY,
+    annotations: { title: 'asset.list', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const { project: given } = PROJECT_ONLY.parse(args);
+      return withStore(deps, given, async (store) => {
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { assets: project.assets } };
+      });
+    },
+  };
+}
+
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames().map((name) => opTool(getDefinition(name), deps));
   const tools = [
     ...editing,
+    ...(deps.projectCreate === false ? [] : [projectCreateTool(deps)]),
+    assetImportTool(deps),
+    assetListTool(deps),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
