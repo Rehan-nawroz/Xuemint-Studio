@@ -4,7 +4,10 @@ import {
   GRADE_NONE,
   HSL_BANDS,
   LOOK_IDS,
+  MASK_MODES,
+  MASK_MIN_SIZE,
   MAX_CLIP_EFFECTS,
+  MAX_MASKS,
   MIN_TRANSITION_DURATION,
   MOTIONS,
   TRANSITIONS,
@@ -13,10 +16,12 @@ import {
   transitionCategory,
   type Blend,
   type Clip,
+  type ClipMask,
   type CurvePoint,
   type GradePatch,
   type HslBand,
   type Look,
+  type MaskMode,
   type Motion,
   type Project,
   type Selective,
@@ -93,6 +98,12 @@ const LOOK_KEYS: Record<Look, MessageKey> = {
   vintage: 'inspector.lookVintage',
   cinematic: 'inspector.lookCinematic',
   vivid: 'inspector.lookVivid',
+};
+
+const MASK_MODE_KEYS: Record<MaskMode, MessageKey> = {
+  blur: 'inspector.maskModeBlur',
+  paint: 'inspector.maskModePaint',
+  pixelate: 'inspector.maskModePixelate',
 };
 
 const NEUTRAL = {
@@ -720,6 +731,32 @@ export function FinishingSection({
     update({ effects: (clip.effects ?? []).filter((_, i) => i !== index) });
   }
 
+  function addMask(): void {
+    if (clip.masks.length >= MAX_MASKS) return;
+    update({
+      masks: [...clip.masks, { x: 0.6, y: 0.8, width: 0.4, height: 0.2, mode: 'paint' as MaskMode, color: '#000000', strength: 12 }],
+    });
+  }
+
+  /* Keep the region inside the clip box so an edit never sends an op the schema refuses. */
+  function setMask(index: number, patch: Partial<ClipMask>): void {
+    const next = clip.masks.map((mask, i) => {
+      if (i !== index) return mask;
+      const merged = { ...mask, ...patch };
+      merged.width = Math.min(1, Math.max(MASK_MIN_SIZE, merged.width));
+      merged.height = Math.min(1, Math.max(MASK_MIN_SIZE, merged.height));
+      merged.x = Math.min(1 - merged.width, Math.max(0, merged.x));
+      merged.y = Math.min(1 - merged.height, Math.max(0, merged.y));
+      merged.strength = Math.min(100, Math.max(1, merged.strength));
+      return merged;
+    });
+    update({ masks: next });
+  }
+
+  function removeMask(index: number): void {
+    update({ masks: clip.masks.filter((_, i) => i !== index) });
+  }
+
   const labelFor = (slug: string): string =>
     slug
       .split('-')
@@ -826,6 +863,79 @@ export function FinishingSection({
           disabled={locked}
           onCommit={(color) => update({ bars: { ...clip.bars, color: String(color).toLowerCase() } })}
         />
+      </section>
+
+      <section className="inspector__section" aria-label={t('inspector.masks')}>
+        <div className="finishing__head">
+          <h3>{t('inspector.masks')}</h3>
+          <button
+            type="button"
+            className="button button--ghost finishing__reset"
+            disabled={locked || clip.masks.length >= MAX_MASKS}
+            onClick={addMask}
+          >
+            {t('inspector.masksAdd')}
+          </button>
+        </div>
+        <p className="inspector__meta">{t('inspector.masksHint')}</p>
+        {clip.masks.map((mask, index) => (
+          <div key={index} className="masks__item" data-mask-index={index}>
+            <div className="masks__row">
+              <label className="field">
+                <span className="field__label">{t('inspector.maskMode')}</span>
+                <select
+                  className="field__input"
+                  aria-label={`${t('inspector.maskMode')} ${index + 1}`}
+                  value={mask.mode}
+                  disabled={locked}
+                  onChange={(event) => setMask(index, { mode: event.target.value as MaskMode })}
+                >
+                  {MASK_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {t(MASK_MODE_KEYS[mode])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button--ghost finishing__reset"
+                aria-label={`${t('inspector.masksRemove')} ${index + 1}`}
+                disabled={locked}
+                onClick={() => removeMask(index)}
+              >
+                {t('inspector.masksRemove')}
+              </button>
+            </div>
+            <div className="field-row">
+              <Field label={t('inspector.maskX')} type="number" min={0} max={0.99} step={0.01} value={mask.x} disabled={locked} onCommit={(x) => setMask(index, { x: Number(x) })} />
+              <Field label={t('inspector.maskY')} type="number" min={0} max={0.99} step={0.01} value={mask.y} disabled={locked} onCommit={(y) => setMask(index, { y: Number(y) })} />
+            </div>
+            <div className="field-row">
+              <Field label={t('inspector.maskWidth')} type="number" min={MASK_MIN_SIZE} max={1} step={0.01} value={mask.width} disabled={locked} onCommit={(width) => setMask(index, { width: Number(width) })} />
+              <Field label={t('inspector.maskHeight')} type="number" min={MASK_MIN_SIZE} max={1} step={0.01} value={mask.height} disabled={locked} onCommit={(height) => setMask(index, { height: Number(height) })} />
+            </div>
+            <div className="field-row">
+              <Field
+                label={t('inspector.maskColor')}
+                type="color"
+                value={mask.color}
+                disabled={locked || mask.mode !== 'paint'}
+                onCommit={(color) => setMask(index, { color: String(color).toLowerCase() })}
+              />
+              <Field
+                label={t('inspector.maskStrength')}
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                value={mask.strength}
+                disabled={locked || mask.mode === 'paint'}
+                onCommit={(strength) => setMask(index, { strength: Number(strength) })}
+              />
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="inspector__section" aria-label={t('inspector.layerOrder')}>
