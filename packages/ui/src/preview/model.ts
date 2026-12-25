@@ -70,6 +70,7 @@ export type StageLayer = {
   visual: StageVisual;
   crop: Clip['crop'];
   bars: Clip['bars'];
+  masks: Clip['masks'];
   aboveText: boolean;
   flipH: boolean;
   flipV: boolean;
@@ -338,6 +339,7 @@ function makeLayer(
     visual: visualFor(clip, width, height),
     crop: clip.crop,
     bars: clip.bars,
+    masks: clip.masks,
     aboveText: clip.aboveText,
     flipH: clip.flipH,
     flipV: clip.flipV,
