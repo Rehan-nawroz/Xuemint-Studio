@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ProjectStore } from '@xuemint/core';
+import { ALL_TEXT_PRESETS, ProjectStore } from '@xuemint/core';
 import { opNames } from '@xuemint/core';
 import { probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject } from '@xuemint/schema';
@@ -231,14 +231,24 @@ describe('the MCP surface', () => {
     const placed = JSON.parse(text(sticker)) as { ok: boolean; data: { project: { tracks: Array<{ clips: Array<{ assetId: string | null }> }> } } };
     expect(placed.data.project.tracks.some((track) => track.clips.some((clip) => clip.assetId !== null && clip.assetId !== 'ast_a'))).toBe(true);
 
-    /* The enum carries the whole catalogue: 104 text looks in ten categories, sample runs and curved/aligned looks included. */
+    /* The enum carries the whole catalogue: 212 text looks in nineteen categories, the A19 effect looks included. */
     const listed = (await harness.client.listTools()).tools;
     const apply = listed.find((candidate) => candidate.name === 'preset_apply');
     const presetEnum = (apply?.inputSchema as { properties?: { preset?: { enum?: string[] } } }).properties?.preset?.enum ?? [];
     const textIds = presetEnum.filter((id) => id.startsWith('text-'));
-    expect(textIds).toHaveLength(104);
-    expect(textIds).toEqual(expect.arrayContaining(['text-punch', 'text-block-stack', 'text-arc-banner', 'text-kinetic-glitch', 'text-kinetic-karaoke']));
-    expect(JSON.stringify(apply?.description)).toContain('104 looks');
+    expect(textIds).toHaveLength(212);
+    expect(textIds).toEqual(
+      expect.arrayContaining([
+        'text-punch',
+        'text-block-stack',
+        'text-arc-banner',
+        'text-kinetic-glitch',
+        'text-kinetic-karaoke',
+        ...ALL_TEXT_PRESETS.filter((preset) => preset.category === 'glow').map((preset) => preset.id),
+        ...ALL_TEXT_PRESETS.filter((preset) => preset.category === 'motion').map((preset) => preset.id),
+      ]),
+    );
+    expect(JSON.stringify(apply?.description)).toContain('212 looks');
 
     const styled = await harness.client.callTool({
       name: 'preset_apply',
