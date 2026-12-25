@@ -432,6 +432,12 @@ describe('systemPrompt', () => {
     for (const line of lines) expect(line.trim()).toMatch(/^clp_\d{3} \d+\.\d{2}→\d+\.\d{2} in \d+\.\d{2}$/);
   });
 
+  it('briefs the single-frame preview tool', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('project_still');
+    expect(prompt).toContain('Preview one frame without rendering');
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
