@@ -11,6 +11,7 @@ import {
   GRADE_NONE,
   GradePatchSchema,
   LookSchema,
+  RotoMasksSchema,
   SelectiveSchema,
   XuemintError,
   MotionSchema,
@@ -89,6 +90,9 @@ export const clipUpdateArgs = z
     masks: ClipMasksSchema.nullable().optional().describe(
       "Replace the clip's rectangular masks over baked-in graphics: up to 16 regions {x, y, width, height (clip-box fractions, top-left, inside the box), mode 'blur'|'paint'|'pixelate' (default blur), color '#rrggbb' (paint only), strength 1..100 (blur radius or pixelate block px at a 1080-wide reference, default 12)}. Send the complete list; [] or null clears them. Text clips refuse masks.",
     ),
+    mask: RotoMasksSchema.nullable().optional().describe(
+      "Replace the clip's shape masks (rotoscoping): up to 16 shapes stacked bottom to top, each {shape: 'rect'|'ellipse'|'polygon', points: [{x,y}] (clip-box fractions; rect/ellipse are 2 opposite corners, polygon 3..64 vertices), feather 0..0.5 (default 0.04), invert? (default false), opacity 0..1 (default 1), mode: 'hide'|'show' (default)|'blur'|'paint', color '#rrggbb' (paint), blurRadius 1..100 px at 1080-wide (default 12), keyframes: [{at, points, feather?, ease?}] (max 120; point/feather track over clip-local seconds)}. Send the complete list; [] or null clears them. Text clips refuse shape masks.",
+    ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
     transition: TransitionSchema.nullable()
@@ -115,7 +119,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -166,6 +170,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.crop !== undefined) merged.crop = args.crop;
     if (args.bars !== undefined) merged.bars = args.bars;
     if (args.masks !== undefined) merged.masks = args.masks ?? [];
+    if (args.mask !== undefined) merged.mask = args.mask ?? [];
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
     if (args.transition !== undefined) merged.transition = args.transition;
