@@ -12,7 +12,9 @@ import {
   isNeutralEffects,
   isNeutralEq,
   isNeutralGrade,
+  isNeutralMasks,
   isNeutralSelective,
+  maskEffectPx,
   LUMA_B,
   LUMA_G,
   LUMA_R,
@@ -636,15 +638,62 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   }
 
   /**
+   * Draw the clip's rectangular masks over a picture already in RGBA. Each region is either a solid
+   * `drawbox` (paint), a blurred copy cropped from the region and overlaid back (blur), or a
+   * pixelized copy of the region overlaid back (pixelate). The split/crop/overlay keeps every pixel
+   * outside the regions untouched. Returns the label carrying the masked picture.
+   */
+  function emitMaskSegments(input: string, tag: string, clip: Clip): string {
+    const masks = clip.masks;
+    let label = `[mk${tag}0]`;
+    segments.push(`${input}format=rgba${label}`);
+    masks.forEach((mask, i) => {
+      const next = `[mk${tag}${i + 1}]`;
+      const x = num(mask.x);
+      const y = num(mask.y);
+      const w = num(mask.width);
+      const h = num(mask.height);
+      if (mask.mode === 'paint') {
+        segments.push(
+          `${label}drawbox=x=iw*${x}:y=ih*${y}:w=iw*${w}:h=ih*${h}:t=fill:color=0x${mask.color.slice(1)}@1,format=rgba${next}`,
+        );
+      } else {
+        const a = `[ma${tag}${i}]`;
+        const b = `[mb${tag}${i}]`;
+        const c = `[mc${tag}${i}]`;
+        segments.push(`${label}split${a}${b}`);
+        const px = maskEffectPx(mask.strength, width);
+        if (mask.mode === 'blur') {
+          const sigma = Math.max(0.2, px / 2);
+          segments.push(
+            `${b}crop=w=iw*${w}:h=ih*${h}:x=iw*${x}:y=ih*${y},format=gbrp,gblur=sigma=${num(sigma)}:steps=2,format=rgba${c}`,
+          );
+        } else {
+          const block = Math.max(2, Math.round(px));
+          segments.push(
+            `${b}crop=w=iw*${w}:h=ih*${h}:x=iw*${x}:y=ih*${y},format=gbrp,pixelize=w=${block}:h=${block},format=rgba${c}`,
+          );
+        }
+        segments.push(`${a}${c}overlay=x='main_w*${x}':y='main_h*${y}':format=rgb,format=rgba${next}`);
+      }
+      label = next;
+    });
+    return label;
+  }
+
+  /**
    * Emit one picture clip's filter graph from `source` to `outLabel`. Without glow it is a single
    * chain; glow splits the graded picture, blurs one copy and screens it back over the other.
+   * `preMasks` run before the clip's rectangular masks (selective key, invert), `postMasks` after
+   * them (bars, flashes, opacity, fades, transitions).
    */
   function emitVisual(
     source: string,
     tag: string,
     prefix: (string | null)[],
     clip: Clip,
-    suffix: (string | null)[],
+    preMasks: (string | null)[],
+    postMasks: (string | null)[],
     outLabel: string,
     scaleFilter: string | null = null,
   ): void {
@@ -652,6 +701,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
     const hasVfx = !isNeutralEffects(clip.effects);
+    const hasMasks = !isNeutralMasks(clip.masks);
     const glow = clip.grade.effects.glow;
     /* The per-frame zoom runs LAST, directly before the overlay. Any filter placed after the
        dynamic `scale` either freezes the growing frame at frame 0 (`format`, `lutrgb`,
@@ -662,8 +712,31 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
        frame, so the zoom is the final step of the clip chain. The leading `format=rgba` pins the
        zoom's input format so the overlay gets RGBA. */
     const zoom = scaleFilter === null ? [] : ['format=rgba', scaleFilter];
+    /* Finish a staged picture: run the pre-mask filters, the masks, then the post-mask filters and zoom. */
+    const finish = (input: string): void => {
+      if (!hasMasks) {
+        const tail = clean([...preMasks, ...postMasks, ...zoom]);
+        segments.push(`${input}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
+        return;
+      }
+      const pre = clean([...preMasks]);
+      const prop = `[mp${tag}]`;
+      segments.push(`${input}${pre.length > 0 ? `${pre.join(',')},` : ''}format=rgba${prop}`);
+      const masked = emitMaskSegments(prop, tag, clip);
+      const tail = clean([...postMasks, ...zoom]);
+      segments.push(`${masked}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
+    };
     if (glow <= 0 && !hasVfx) {
-      segments.push(`${source}${clean([...prefix, colour, ...effects, ...suffix, ...zoom]).join(',')}${outLabel}`);
+      if (!hasMasks) {
+        segments.push(
+          `${source}${clean([...prefix, colour, ...effects, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`,
+        );
+        return;
+      }
+      const head = clean([...prefix, colour, ...effects]);
+      const mid = `[mh${tag}]`;
+      segments.push(`${source}${[...head, 'format=rgba'].join(',')}${mid}`);
+      finish(mid);
       return;
     }
     let stage = source;
@@ -678,8 +751,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (hasVfx) {
         stage = `[p${tag}g]`;
         segments.push(`[p${tag}m]${postGlow.join(',')}${stage}`);
+      } else if (!hasMasks) {
+        segments.push(`[p${tag}m]${clean([...postGlow, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`);
+        return;
       } else {
-        segments.push(`[p${tag}m]${clean([...postGlow, ...suffix, ...zoom]).join(',')}${outLabel}`);
+        const label = `[pg${tag}]`;
+        segments.push(`[p${tag}m]${postGlow.join(',')}${label}`);
+        finish(label);
         return;
       }
     } else {
@@ -689,8 +767,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
     const slice = clipWindowInfo(clip);
     const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
-    const tail = clean([...suffix, ...zoom]);
-    segments.push(`${vfxOut}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
+    finish(vfxOut);
   }
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
@@ -793,9 +870,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         'format=gbrp',
         gradeChain(clip),
       ];
-      /* `blend` needs both sides in the same planar RGB format. */
-      const blendSuffix = [blendKey, 'format=gbrp', invertChain(clip), barsChain(clip)];
-      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendSuffix, `[ov${index}]`);
+      /* `blend` needs both sides in the same planar RGB format; masks sit after the key/invert in
+         RGBA and the picture returns to planar RGB for the bars and the blend. */
+      const blendPre = [blendKey, 'format=gbrp', invertChain(clip)];
+      const blendPost = ['format=gbrp', barsChain(clip)];
+      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendPre, blendPost, `[ov${index}]`);
       segments.push(`${base}format=gbrp[bg${index}]`);
       segments.push(
         `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[clip.blend]}:all_opacity=${num(clip.opacity)}[bl${index}]`,
@@ -917,9 +996,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       incoming !== null && incoming.kind === 'glitch-cut'
         ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)})',format=rgba`
         : null;
+    const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
     const chainSuffix = [
-      selectiveChain(clip),
-      invertChain(clip),
       barsChain(clip),
       blackFlash,
       opacityFilter,
@@ -932,7 +1010,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       strobeFilter,
       glitchFilter,
     ];
-    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainSuffix, `[ov${index}]`, scaleFilter);
+    emitVisual(`[${input}:v]`, `n${index}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ov${index}]`, scaleFilter);
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     let xExpr = xKeys
       ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
