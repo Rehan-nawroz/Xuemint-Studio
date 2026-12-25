@@ -112,6 +112,8 @@ describe('the MCP surface', () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
     const expected = [
       ...opNames().map(toolName),
+      'asset_import',
+      'asset_list',
       'canvas_apply',
       'canvas_read',
       'film_inspect',
@@ -127,6 +129,7 @@ describe('the MCP surface', () => {
       'motion_write',
       'preset_apply',
       'project_apply',
+      'project_create',
       'project_read',
       'project_render',
       'project_undo',
@@ -193,7 +196,7 @@ describe('the MCP surface', () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'track_remove']);
-    const readers = new Set(['project_read', 'canvas_read', 'motion_list', 'motion_still', 'film_inspect']);
+    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -932,5 +935,146 @@ describe('the MCP surface', () => {
     const body = JSON.parse(text(response)) as { ok: boolean; code: string; message: string };
     expect(body).toMatchObject({ ok: false, code: 'UNKNOWN_OP' });
     expect(body.message).toContain('dotted');
+  });
+
+  it('creates a new project directory with starter tracks and refuses to overwrite one', async () => {
+    const target = join(root, 'brand-new');
+    const created = await harness.client.callTool({
+      name: 'project_create',
+      arguments: { project: target, name: 'Brand new', width: 1920, height: 1080, fps: 30, background: '#101010' },
+    });
+    expect(created.isError).toBeFalsy();
+    const body = JSON.parse(text(created)) as {
+      ok: boolean;
+      revision: number;
+      data: {
+        project: {
+          name: string;
+          revision: number;
+          width: number;
+          height: number;
+          fps: number;
+          background: string;
+          tracks: Array<{ kind: string; clips: unknown[] }>;
+        };
+        timeline: string;
+      };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.revision).toBe(0);
+    expect(body.data.project).toMatchObject({ name: 'Brand new', revision: 0, width: 1920, height: 1080, fps: 30, background: '#101010' });
+    expect(body.data.project.tracks.map((track) => track.kind)).toEqual(['video', 'audio']);
+    expect(body.data.project.tracks.every((track) => track.clips.length === 0)).toBe(true);
+    expect(body.data.timeline).toContain('revision 0');
+    await stat(join(target, 'project.json'));
+
+    const again = await harness.client.callTool({ name: 'project_create', arguments: { project: target } });
+    expect(again.isError).toBe(true);
+    expect(JSON.parse(text(again))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
+  it('defaults the project name to the directory and honours allowDir', async () => {
+    const target = join(root, 'default-name');
+    const created = await harness.client.callTool({ name: 'project_create', arguments: { project: target } });
+    expect(created.isError).toBeFalsy();
+    const body = JSON.parse(text(created)) as {
+      data: { project: { name: string; width: number; height: number; fps: number; background: string } };
+    };
+    expect(body.data.project).toMatchObject({ name: 'default-name', width: 1920, height: 1080, fps: 30, background: '#0F1F1B' });
+
+    const guarded = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: renderProject,
+      version: '0.0.0',
+      allowDir: (candidate) => candidate.startsWith(join(root, 'allowed')),
+    });
+    try {
+      const refused = await guarded.client.callTool({
+        name: 'project_create',
+        arguments: { project: join(root, 'outside') },
+      });
+      expect(refused.isError).toBe(true);
+      expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code: 'FORBIDDEN_HOST' });
+      const allowed = await guarded.client.callTool({
+        name: 'project_create',
+        arguments: { project: join(root, 'allowed', 'inside') },
+      });
+      expect(allowed.isError).toBeFalsy();
+    } finally {
+      await guarded.close();
+    }
+  });
+
+  it('hides project_create from a chat scoped to one project', async () => {
+    const chat = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: renderProject,
+      version: '0.0.0',
+      projectCreate: false,
+    });
+    try {
+      const names = (await chat.client.listTools()).tools.map((tool) => tool.name);
+      expect(names).not.toContain('project_create');
+      expect(names).toEqual(expect.arrayContaining(['asset_import', 'asset_list']));
+    } finally {
+      await chat.close();
+    }
+  });
+
+  it('imports media, lists assets and dedupes the same bytes', async () => {
+    const source = join(root, 'clip.mp4');
+    await writeFile(source, 'video bytes');
+    const imported = await harness.client.callTool({
+      name: 'asset_import',
+      arguments: {
+        project: dir,
+        file: source,
+        origin: 'url',
+        sourceUrl: 'https://example.com/clip.mp4',
+        license: 'CC0',
+        credit: 'Studio',
+      },
+    });
+    expect(imported.isError).toBeFalsy();
+    const body = JSON.parse(text(imported)) as {
+      ok: boolean;
+      revision: number;
+      data: {
+        asset: { id: string; kind: string; path: string; origin: string; sourceUrl: string; license: string; credit: string; sha256: string; duration: number; width: number; height: number };
+        timeline: string;
+      };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.revision).toBe(1);
+    expect(body.data.asset).toMatchObject({
+      kind: 'video',
+      duration: 10,
+      width: 320,
+      height: 180,
+      origin: 'url',
+      sourceUrl: 'https://example.com/clip.mp4',
+      license: 'CC0',
+      credit: 'Studio',
+    });
+    expect(body.data.asset.path).toMatch(/^assets\/ast_.+\.mp4$/);
+    expect(body.data.asset.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.timeline).toContain(body.data.asset.id);
+
+    const again = await harness.client.callTool({ name: 'asset_import', arguments: { project: dir, file: source } });
+    const againBody = JSON.parse(text(again)) as { revision: number; data: { asset: { id: string } } };
+    expect(againBody.revision).toBe(1);
+    expect(againBody.data.asset.id).toBe(body.data.asset.id);
+
+    const listed = await harness.client.callTool({ name: 'asset_list', arguments: { project: dir } });
+    const listedBody = JSON.parse(text(listed)) as { ok: boolean; revision: number; data: { assets: Array<{ id: string }> } };
+    expect(listedBody).toMatchObject({ ok: true, revision: 1 });
+    expect(listedBody.data.assets.map((asset) => asset.id)).toEqual(['ast_a', body.data.asset.id]);
+
+    const missing = await harness.client.callTool({
+      name: 'asset_import',
+      arguments: { project: dir, file: join(root, 'nope.mp4') },
+    });
+    expect(missing.isError).toBe(true);
+    expect(JSON.parse(text(missing))).toMatchObject({ ok: false, code: 'IO_FAILED' });
   });
 });
