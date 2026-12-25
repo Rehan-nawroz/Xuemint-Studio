@@ -67,6 +67,15 @@
 .stage__tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
 .stage__masks { position: absolute; inset: 0; pointer-events: none; }
 .stage__mask { position: absolute; display: block; }
+.stage__roto { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.stage__roto-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.stage__roto-shape { fill: rgba(124, 243, 255, 0.08); stroke: #7cf3ff; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.stage__roto-shape.is-active { fill: rgba(124, 243, 255, 0.16); stroke: #ffffff; }
+.stage__roto-point { position: absolute; display: grid; place-items: center; width: 13px; height: 13px; margin: 0; padding: 0; border: 2px solid #0b1a18; border-radius: 50%; background: #7cf3ff; cursor: crosshair; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%); }
+.stage__roto-point--corner { border-radius: 3px; }
+.stage__roto-point:disabled { cursor: default; opacity: 0.55; }
+.stage__roto-mid { position: absolute; width: 9px; height: 9px; margin: 0; padding: 0; border: 1px dashed #0b1a18; border-radius: 50%; background: rgba(255, 255, 255, 0.72); cursor: copy; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%); }
+.stage__roto-mid:disabled { cursor: default; opacity: 0.4; }
 .stage__filters { position: absolute; width: 0; height: 0; pointer-events: none; }
 .stage__bars { position: absolute; inset: 0; pointer-events: none; }
 .stage__bars span { position: absolute; display: block; background: var(--bar-color, #000000); }
@@ -233,6 +242,10 @@
 .masks__item { display: grid; gap: 7px; padding: 8px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
 .masks__row { display: flex; align-items: end; gap: 8px; }
 .masks__row .field { flex: 1 1 auto; min-width: 0; }
+.roto .inspector__meta { margin: 0; }
+.roto__add { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.roto__keys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.roto__keycount { margin-right: auto; }
 .audiofx__head { margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .audiofx .inspector__meta { margin: 0; }
 .grade { display: grid; gap: 9px; }
