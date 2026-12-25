@@ -183,7 +183,7 @@ function toolResultOf(content: string): { ok: boolean; error?: string; revision?
   }
 }
 
-const READ_TOOLS = new Set(['project_read', 'canvas_read', 'web_read', 'directory_inspect', 'motion_list']);
+const READ_TOOLS = new Set(['project_read', 'asset_list', 'canvas_read', 'web_read', 'directory_inspect', 'motion_list']);
 
 function riskOfTool(name: string): ChatRunTool['risk'] {
   if (READ_TOOLS.has(name)) return 'read';
@@ -424,6 +424,8 @@ function chatPath(storeDir: string, id: string): string {
       author: { kind: 'chat', name: 'studio' },
       cwd: this.deps.root,
       keepOpen: true,
+      /* The chat edits one project; creating another is a person's job in the Studio. */
+      projectCreate: false,
       ...(this.deps.pluginHost === undefined ? {} : { pluginHost: this.deps.pluginHost }),
     });
     tools.push(
