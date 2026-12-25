@@ -5,6 +5,7 @@ import { AudioSection } from './AudioSection.js';
 import { ClipSection } from './ClipSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
+import { RotoSection } from './RotoSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -46,6 +47,7 @@ export function Inspector({
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
           <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} />
+          <RotoSection clip={selectedClip} track={selectedTrack} store={store} />
           <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
           <TrackSection track={selectedTrack} store={store} />
         </>
