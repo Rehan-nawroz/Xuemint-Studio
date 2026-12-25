@@ -1,4 +1,4 @@
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, durationOf, gradeSummary, isNeutralBars, isNeutralEq, isSkillId, type Clip, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, durationOf, gradeSummary, isNeutralBars, isNeutralEq, isNeutralMasks, isSkillId, type Clip, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -27,35 +27,37 @@ const PLAYBOOK = [
   '- A gap must close it with clip.move so cuts never show black.',
   '- Cut middle: clip.split both ends, clip.remove, clip.move later clips.',
   '- Change look/placement/sound via clip.update (not clip.add).',
-  '- New media: asset_import {project, file} copies a file in and returns its asset id (origin/sourceUrl/license/credit optional); asset_list lists assets; clip.add places it.',
-  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, hue, levels, curves, wheels, hsl, split, lut {id,intensity}, effects (vignette, grain, glow, glowRadius, sharpen, blur); null resets; lut_import/lut_remove.',
-  '- Invert/selective colour key (picture, clip.update): invert (0..1); selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
+  '- New media: asset_import {project, file} copies a file in and returns its id (origin/sourceUrl/license/credit optional); asset_list lists; clip.add places.',
+  '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect like "9:16"|"16:9"|"1:1"|"4:5"|"3:4"|"4:3", focusX/focusY 0..1, width/height}} trims/reframes on import; retry downloads that hit 403/format unavailable with another format and subtitles on 429; subtitles give dialogue timing.',
+  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, hue, levels, curves, wheels, hsl, split, lut {id,intensity}, effects (vignette, grain, glow, sharpen, blur); null resets; lut_import/lut_remove.',
+  '- Invert/selective colour key (picture): clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
+  '- Masks: clip.update masks [{x,y,width,height,mode blur|paint|pixelate,color,strength 1..100}] canvas fractions, <=16; [] clears, text refuses.',
   '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
-  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: none, fade, rise, drop, slide, pop, zoom, blur, stamp, slide-*, flip, spin, swing, bounce, elastic, wave, scatter, glitch, flicker, wipe, shutter, focus, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
+  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: none, fade, rise, drop, slide, pop, zoom, blur, flip, spin, bounce, elastic, wave, scatter, glitch, wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
   '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}] ([] clears); fill gradient + fillColor2 + fillAngle; reveal words|letters + revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/outline2Color; frame solid|dashed|double + frameColor/frameWidth/framePadding; extrude/extrudeAngle/extrudeColor; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered + textureStrength; motionBlur/motionBlurAngle; shadowLayers/shadowBlur; textBlend; easing linear|ease-in|ease-out|ease-in-out|back; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside the real film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition (incoming clip): clip.update transition {kind (52: dissolve, fade, slide*, wipe*, iris, zoom, flash, flash-black, strobe, glitch-cut...), duration>=0.03}.',
   '- Motion (picture): clip.update motion (52 moves: zooms, snaps, dolly, breathe, pans, whips, shakes, bass/impact/glitch, dutch/roll, sway, orbit/swirl) + motionStrength.',
-  '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48: rgb-split, glitch-slices, vhs, crt, bloom, halation, light-leak-*, film-burn, strobe-flash, blur, posterize, duotone-*, thermal, xray, mirror-*, fisheye, film-grain-*, flicker, sepia-vintage, cinema-scope); [] clears. blend: 16 modes (screen, add, overlay, hardlight, softlight, exclusion, dodge, ...).',
-  '- Keyframes animate a clip over its own clock: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = seconds from clip start; ease linear|ease-in|ease-out|ease-in-out|hold); send all, {} clears. A speed track is a speed ramp (linear/hold only): picture and sound retime together, trim/split keep it aligned.',
-  '- Sound extras (clip.update): pitch -12..12 semitones; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold} ducks it; send eq/duck whole, null clears. Volume 0..4.',
+  '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48: rgb-split, glitch-slices, vhs, bloom, halation, light-leak-*, film-burn, blur, duotone-*, thermal, xray, film-grain-*, sepia-vintage); [] clears. blend: 16 modes (screen, add, overlay, hardlight, softlight, exclusion, ...).',
+  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = seconds from clip start; ease linear|ease-in|ease-out|ease-in-out|hold); send all, {} clears. A speed track is a speed ramp (linear/hold only): picture and sound retime together; trim/split keep alignment.',
+  '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold} ducks it; send eq/duck whole, null clears. Volume 0..4.',
   '- One call each via preset_apply: text-* (212 looks: titles..outro, glow, outline, shadow, extrude, chroma, texture, mask, blend, motion), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
-  '- A song or bed: clip.add on an audio track with volume, then audioFadeIn/audioFadeOut; keep the bed under any voice. Intense music edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, a punch grade, one loud title (text-punch), fadeIn first, fadeOut + audioFadeOut last.',
-  '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets on the source clock (add clip in for film time); snap cuts, flashes, titles to them.',
-  '- Rebuild in 2 calls: timeline_clear (atomic reset; keepTracks keeps tracks), then one project_apply with every track.add and clip.add (one revision).',
+  '- A bed: clip.add on an audio track with volume, then audioFadeIn/audioFadeOut, under any voice. Intense edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut + audioFadeOut last.',
+  '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets on the source clock (clip in for film time); snap cuts, flashes, titles to them.',
+  '- Rebuild in 2 calls: timeline_clear (atomic; keepTracks keeps tracks), then one project_apply with every track.add and clip.add (one revision).',
   '- Every write returns clip lines with notes; read them.',
-  '- fadeIn/fadeOut move picture and sound together; for separate sound fades use audioFadeIn/audioFadeOut (- 0 keeps the picture\'s fades). A silent clip still carries the level. Fade the first clip and the last, never every clip (fades at cuts read as black gaps) unless asked.',
-  '- Change only the clips the person asked about. Never delete, replace or reorder footage they did not name.',
+  '- fadeIn/fadeOut move picture and sound together; audioFadeIn/audioFadeOut fade sound alone. Volume 0 still carries its level. Fade the first and last clip only, never every clip, unless asked.',
+  '- Change only clips asked about; never delete, replace or reorder unnamed footage.',
   '- preset_apply template-* dresses every picture clip at once (grade, motion, arrivals, title, caption look); name it in the report.',
-  '- Mastering on project.render: loudness (LUFS -70..0, above -5 ok), truePeak (dBTP -9..6, above 0 clips), loudnessRange (LU 0..30), masterGain (dB -40..24); an unreachable target settles at the loudest legal level. sampleRate picks the AAC rate (44100, 48000 default, 96000 Hz).',
-  '- Reference checks on film_inspect: reference for frame correlation, detectCuts for cut times, matchSource {file, at} to locate a reference moment in a source.',
+  '- Mastering on project.render: loudness (LUFS -70..0, above -5 ok), truePeak (dBTP -9..6, above 0 clips), loudnessRange (LU 0..30), masterGain (dB -40..24); unreachable targets settle at the loudest legal level; sampleRate AAC rate (44100, 48000 default, 96000).',
+  '- film_inspect checks: reference for frame correlation, detectCuts for cut times, matchSource {file, at} finds a reference moment in a source.',
   '- Preview one frame without rendering: project_still {project, at, width?} writes a png (default out/still-<at>s.png).',
-  '- One intent per batch, then check the result. Stop once the request is satisfied — do not tidy, re-trim or re-edit afterwards.',
+  '- One intent per batch, then check. Stop once satisfied — no tidying or re-editing.',
   '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
-  '- Plan a creative cut on the canvas first: one card per beat (range like 2.5s-5.0s) and per on-screen line, wired in order.',
-  '- A voice-over: voice_over makes the audio, then clip.add places it on an audio track (track.add first if none). An image plate: image_generate, then clip.add on the top video track. Both spend credit: say so first and report any failure at the end.',
+  '- Plan creative cuts on the canvas first: one card per beat (range 2.5s-5.0s) and per on-screen line, wired in order.',
+  '- A voice-over: voice_over makes the audio, clip.add places it on an audio track (track.add first if none). An image plate: image_generate, clip.add on the top video track. Both spend credit: say so first, report failures at the end.',
 ].join('\n');
 
 const RULES = [
@@ -90,6 +92,7 @@ function clipLine(clip: Clip): string {
   const bars = isNeutralBars(clip.bars)
     ? ''
     : ` bars ${at(clip.bars.top)}/${at(clip.bars.right)}/${at(clip.bars.bottom)}/${at(clip.bars.left)} ${clip.bars.color}`;
+  const masks = isNeutralMasks(clip.masks) ? '' : ` masks ${clip.masks.length}`;
   const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
   const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
   const above = clip.aboveText ? ' above text' : '';
@@ -104,7 +107,7 @@ function clipLine(clip: Clip): string {
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
   const fx = clip.text === null ? '' : textEffectNotes(clip.text);
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${vfx}${blend}${above}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${vfx}${blend}${above}${graded}`;
 }
 
 /** A19 effect extras ride the cut line only when they differ from the neutral defaults. */
