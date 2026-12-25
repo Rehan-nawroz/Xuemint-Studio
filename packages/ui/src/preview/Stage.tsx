@@ -5,6 +5,7 @@ import {
   applyGradeLutRgba,
   applyGradeSpatialRgba,
   applyInvertRgba,
+  applyRotoRgba,
   applySelectiveRgba,
   buildGradeLut,
   durationOf,
@@ -12,11 +13,17 @@ import {
   isNeutralAdvancedGrade,
   isNeutralBars,
   isNeutralMasks,
+  isNeutralRoto,
   maskEffectPx,
+  MAX_ROTO_POINTS,
   parseCube,
+  ROTO_POINT_MIN_SIZE,
+  rotoShapeAt,
   type CubeLut,
   type Grade,
   type Project,
+  type RotoMask,
+  type RotoPoint,
 } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
@@ -146,6 +153,17 @@ function paintKeyed(
   }
   applySelectiveRgba(frame.data, outWidth, outHeight, layer.selective);
   applyInvertRgba(frame.data, layer.invert);
+  if (!isNeutralRoto(layer.mask)) {
+    /* The canvas holds the kept picture: tell the mask maths where that sub-rect sits in the layer box. */
+    const layerWidth = layer.width > 0 ? layer.width : 1;
+    const layerHeight = layer.height > 0 ? layer.height : 1;
+    applyRotoRgba(frame.data, outWidth, outHeight, layer.mask, layer.local, {
+      x: layer.visual.left / layerWidth,
+      y: layer.visual.top / layerHeight,
+      width: layer.visual.width / layerWidth,
+      height: layer.visual.height / layerHeight,
+    });
+  }
   ctx.putImageData(frame, 0, 0);
 }
 
@@ -205,7 +223,7 @@ function GradeCanvas({
       const current = layerRef.current;
       const video = media instanceof HTMLVideoElement ? media : null;
       const busy = video !== null && (!video.paused || video.seeking);
-      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
+      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
       /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
@@ -228,6 +246,267 @@ function GradeCanvas({
       aria-hidden="true"
       style={flipOnly(layer)}
     />
+  );
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Rotoscoping overlay: outlines and draggable points for the selected clip's shape masks.
+ * Coordinates are fractions of the layer box, matching the renderer's clip box.
+ * ------------------------------------------------------------------------------------------- */
+
+type RotoDrag = {
+  shape: number;
+  point: number;
+  base: RotoPoint[];
+  current: RotoPoint[];
+  moved: boolean;
+};
+
+/* Map a pointer to layer-box fractions, undoing the layer's rotation around its centre. */
+function rotoLocal(
+  event: { clientX: number; clientY: number },
+  overlay: HTMLElement,
+  rotationDeg: number,
+): { x: number; y: number } | null {
+  const rect = overlay.getBoundingClientRect();
+  const width = overlay.offsetWidth > 0 ? overlay.offsetWidth : rect.width;
+  const height = overlay.offsetHeight > 0 ? overlay.offsetHeight : rect.height;
+  if (width <= 0 || height <= 0) return null;
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = event.clientX - cx;
+  const dy = event.clientY - cy;
+  const rad = (rotationDeg * Math.PI) / 180;
+  const lx = dx * Math.cos(rad) + dy * Math.sin(rad);
+  const ly = -dx * Math.sin(rad) + dy * Math.cos(rad);
+  return { x: 0.5 + lx / width, y: 0.5 + ly / height };
+}
+
+function RotoOverlay({ store, layer }: { store: StoreApi<EditorState>; layer: StageLayer }) {
+  const project = useStore(store, (state) => state.project);
+  const selection = useStore(store, (state) => state.selection);
+  const apply = useStore(store, (state) => state.apply);
+  const t = useT();
+  const [preview, setPreview] = useState<{ shape: number; points: RotoPoint[] } | null>(null);
+  const dragRef = useRef<RotoDrag | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+
+  if (project === null || selection === null || layer.clipId !== selection.clipId) return null;
+  const track =
+    project.tracks.find((candidate) => candidate.id === selection.trackId) ??
+    project.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
+  const clip = track?.clips.find((candidate) => candidate.id === layer.clipId);
+  if (track === undefined || clip === undefined || clip.text !== null || isNeutralRoto(clip.mask)) return null;
+  const masks = clip.mask;
+  const locked = track.locked;
+  const at = Math.min(clip.duration, Math.max(0, layer.local));
+
+  function liveClip() {
+    const live = store.getState().project;
+    return live?.tracks.flatMap((candidate) => candidate.clips).find((candidate) => candidate.id === layer.clipId);
+  }
+
+  function commit(shapeIndex: number, nextPoints: RotoPoint[]): void {
+    const current = liveClip();
+    if (current === undefined) return;
+    const copy = nextPoints.map((point) => ({
+      x: Math.round(Math.min(1, Math.max(0, point.x)) * 10000) / 10000,
+      y: Math.round(Math.min(1, Math.max(0, point.y)) * 10000) / 10000,
+    }));
+    const next = current.mask.map((mask, index) => {
+      if (index !== shapeIndex) return mask;
+      if (mask.keyframes.length === 0) return { ...mask, points: copy };
+      /* With keys on the shape the drag edits the pose at the playhead: replace or add a key. */
+      const time = Math.round(Math.min(current.duration, Math.max(0, at)) * 1000) / 1000;
+      const keys = mask.keyframes.map((key) => ({ ...key, points: key.points.map((point) => ({ ...point })) }));
+      const existing = keys.findIndex((key) => Math.abs(key.at - time) <= 0.002);
+      if (existing >= 0) keys[existing] = { ...keys[existing]!, at: time, points: copy };
+      else {
+        keys.push({ at: time, points: copy, ease: 'linear' });
+        keys.sort((a, b) => a.at - b.at);
+        for (let k = keys.length - 1; k > 0; k -= 1) {
+          if (keys[k]!.at - keys[k - 1]!.at < 0.001) {
+            if (keys[k]!.points === copy) keys.splice(k - 1, 1);
+            else keys.splice(k, 1);
+          }
+        }
+      }
+      return { ...mask, keyframes: keys };
+    });
+    void apply([{ op: 'clip.update', args: { clipId: current.id, mask: next } }]);
+  }
+
+  function insertPoint(shapeIndex: number, afterIndex: number): void {
+    if (locked) return;
+    const current = liveClip();
+    if (current === undefined) return;
+    const next = current.mask.map((mask, index) => {
+      if (index !== shapeIndex || mask.shape !== 'polygon' || mask.points.length >= MAX_ROTO_POINTS) return mask;
+      const insert = (points: readonly RotoPoint[]): RotoPoint[] => {
+        const a = points[afterIndex % points.length]!;
+        const b = points[(afterIndex + 1) % points.length]!;
+        const mid = {
+          x: Math.round(((a.x + b.x) / 2) * 10000) / 10000,
+          y: Math.round(((a.y + b.y) / 2) * 10000) / 10000,
+        };
+        const out = points.map((point) => ({ ...point }));
+        out.splice(afterIndex + 1, 0, mid);
+        return out;
+      };
+      return {
+        ...mask,
+        points: insert(mask.points),
+        keyframes: mask.keyframes.map((key) => ({ ...key, points: insert(key.points) })),
+      };
+    });
+    void apply([{ op: 'clip.update', args: { clipId: current.id, mask: next } }]);
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, shapeIndex: number, pointIndex: number): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (locked) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const mask = masks[shapeIndex]!;
+    const points = rotoShapeAt(mask, at).points;
+    const base = points.map((point) => ({ ...point }));
+    dragRef.current = { shape: shapeIndex, point: pointIndex, base, current: base, moved: false };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current;
+    const overlay = overlayRef.current;
+    if (drag === null || overlay === null) return;
+    event.stopPropagation();
+    const mapped = rotoLocal(event, overlay, layer.rotation);
+    if (mapped === null) return;
+    const mask = masks[drag.shape];
+    if (mask === undefined) return;
+    const points = drag.base.map((point) => ({ ...point }));
+    let x = clamp(mapped.x, 0, 1);
+    let y = clamp(mapped.y, 0, 1);
+    if (mask.shape !== 'polygon') {
+      const other = points[1 - drag.point] ?? { x: 0.5, y: 0.5 };
+      const side = other.x > 0.5 ? -1 : 1;
+      const sideY = other.y > 0.5 ? -1 : 1;
+      if (Math.abs(x - other.x) < ROTO_POINT_MIN_SIZE) x = clamp(other.x + side * ROTO_POINT_MIN_SIZE, 0, 1);
+      if (Math.abs(y - other.y) < ROTO_POINT_MIN_SIZE) y = clamp(other.y + sideY * ROTO_POINT_MIN_SIZE, 0, 1);
+    }
+    points[drag.point] = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+    drag.current = points;
+    drag.moved = true;
+    setPreview({ shape: drag.shape, points });
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>): void {
+    event.stopPropagation();
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag !== null && drag.moved) commit(drag.shape, drag.current);
+    setPreview(null);
+  }
+
+  function cancelDrag(): void {
+    dragRef.current = null;
+    setPreview(null);
+  }
+
+  const outline = masks.map((mask, index) => {
+    const sample = rotoShapeAt(mask, at);
+    const points = preview !== null && preview.shape === index ? preview.points : sample.points;
+    const p0 = points[0] ?? { x: 0, y: 0 };
+    const p1 = points[1] ?? p0;
+    const active = dragRef.current?.shape === index || preview?.shape === index;
+    const className = `stage__roto-shape${active ? ' is-active' : ''}`;
+    if (mask.shape === 'rect') {
+      return (
+        <rect
+          key={index}
+          className={className}
+          data-shape-index={index}
+          x={Math.min(p0.x, p1.x)}
+          y={Math.min(p0.y, p1.y)}
+          width={Math.abs(p1.x - p0.x)}
+          height={Math.abs(p1.y - p0.y)}
+          vectorEffect="non-scaling-stroke"
+        />
+      );
+    }
+    if (mask.shape === 'ellipse') {
+      return (
+        <ellipse
+          key={index}
+          className={className}
+          data-shape-index={index}
+          cx={(p0.x + p1.x) / 2}
+          cy={(p0.y + p1.y) / 2}
+          rx={Math.abs(p1.x - p0.x) / 2}
+          ry={Math.abs(p1.y - p0.y) / 2}
+          vectorEffect="non-scaling-stroke"
+        />
+      );
+    }
+    return (
+      <polygon
+        key={index}
+        className={className}
+        data-shape-index={index}
+        points={points.map((point) => `${point.x},${point.y}`).join(' ')}
+        vectorEffect="non-scaling-stroke"
+      />
+    );
+  });
+
+  const handles = masks.flatMap((mask, index) => {
+    const sample = rotoShapeAt(mask, at);
+    const points = preview !== null && preview.shape === index ? preview.points : sample.points;
+    const nodes = points.map((point, pointIndex) => (
+      <button
+        key={`p-${index}-${pointIndex}`}
+        type="button"
+        className={`stage__roto-point${mask.shape === 'polygon' ? '' : ' stage__roto-point--corner'}`}
+        data-shape-index={index}
+        data-point-index={pointIndex}
+        data-shape-kind={mask.shape}
+        data-shape-mode={mask.mode}
+        aria-label={`${t('inspector.rotoPoint')} ${pointIndex + 1}`}
+        style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+        disabled={locked}
+        onPointerDown={(event) => startDrag(event, index, pointIndex)}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={cancelDrag}
+      />
+    ));
+    if (mask.shape === 'polygon' && points.length < MAX_ROTO_POINTS) {
+      points.forEach((a, i) => {
+        const b = points[(i + 1) % points.length]!;
+        nodes.push(
+          <button
+            key={`m-${index}-${i}`}
+            type="button"
+            className="stage__roto-mid"
+            data-shape-index={index}
+            data-mid-index={i}
+            aria-label={t('inspector.rotoMidpoint')}
+            style={{ left: `${((a.x + b.x) / 2) * 100}%`, top: `${((a.y + b.y) / 2) * 100}%` }}
+            disabled={locked}
+            onClick={() => insertPoint(index, i)}
+            onPointerDown={(event) => event.stopPropagation()}
+          />,
+        );
+      });
+    }
+    return nodes;
+  });
+
+  return (
+    <div ref={overlayRef} className="stage__roto" data-testid="stage-roto">
+      <svg className="stage__roto-outline" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+        {outline}
+      </svg>
+      {handles}
+    </div>
   );
 }
 
@@ -939,6 +1218,7 @@ export function Stage({
                   ) : null}
                 </div>
               ) : null}
+              {layer !== undefined && selection?.clipId === clipId ? <RotoOverlay store={store} layer={layer} /> : null}
             </div>
           );
   }
