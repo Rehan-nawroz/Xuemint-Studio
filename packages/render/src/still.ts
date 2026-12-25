@@ -63,6 +63,12 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await mkdir(dirname(captionsPath), { recursive: true });
     await writeFile(captionsPath, graph.ass, 'utf8');
   }
+  const extraCaptionPaths: string[] = [];
+  for (const doc of graph.assExtras) {
+    await mkdir(dirname(doc.path), { recursive: true });
+    await writeFile(doc.path, doc.text, 'utf8');
+    extraCaptionPaths.push(doc.path);
+  }
 
   let graphScript: string | null = null;
   try {
@@ -97,6 +103,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     throw error;
   } finally {
     if (graph.ass !== null) await rm(captionsPath, { force: true });
+    for (const path of extraCaptionPaths) await rm(path, { force: true });
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
   }
