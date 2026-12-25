@@ -210,6 +210,35 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_clean 4.00→6.00 in 0.00\n');
   });
 
+  it('briefs shape masks (rotoscoping) and marks masked clips in the cut list only when set', () => {
+    const masked = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_r',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              mask: [{ shape: 'ellipse', points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7 }], mode: 'hide' }],
+            },
+            { id: 'clp_clean', assetId: 'ast_a', start: 4, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: masked, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('shape masks (roto)');
+    expect(prompt).toContain('hide|show|blur|paint');
+    expect(prompt).toContain('keyframes [{at,points,ease?}]');
+    expect(prompt).toContain('clp_r 0.00→4.00 in 0.00 mask 1\n');
+    expect(prompt).toContain('clp_clean 4.00→6.00 in 0.00\n');
+  });
+
   it('briefs asset prep: trim and reframe at import, plus retry guidance for downloads', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
     expect(prompt).toContain('Asset prep');
