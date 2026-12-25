@@ -3,6 +3,7 @@ import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { ClipMasksSchema, isNeutralMasks } from './masks.js';
+import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
@@ -307,6 +308,8 @@ export const ClipSchema = z
     bars: BarsSchema.default(BARS_NONE),
     /** Rectangular masks over baked-in graphics: blur, paint or pixelate regions of the picture. */
     masks: ClipMasksSchema,
+    /** Shape masks (rotoscoping): hide, show, blur or paint rect/ellipse/polygon shapes, with keyframed points. */
+    mask: RotoMasksSchema,
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -357,6 +360,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['masks'],
           message: 'Masks are for picture clips; text layers keep their own style.',
+        });
+      }
+      if (!isNeutralRoto(clip.mask)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['mask'],
+          message: 'Shape masks are for picture clips; text layers keep their own style.',
         });
       }
       if (!isNeutralEffects(clip.effects)) {
@@ -450,6 +460,17 @@ export const ClipSchema = z
         previous = key.at;
       });
     }
+    clip.mask.forEach((shape, shapeIndex) => {
+      shape.keyframes.forEach((key, keyIndex) => {
+        if (key.at > clip.duration + 1e-9) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['mask', shapeIndex, 'keyframes', keyIndex, 'at'],
+            message: `Mask keyframe time ${key.at}s is past the clip's end (${clip.duration}s).`,
+          });
+        }
+      });
+    });
   });
 
 /** A track holds clips of one kind; layering follows track order, later tracks on top. */
