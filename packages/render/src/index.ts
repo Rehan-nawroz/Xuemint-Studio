@@ -1,4 +1,5 @@
 export * from './ass.js';
+export * from './beats.js';
 export * from './contact-sheet.js';
 export * from './encoder.js';
 export * from './ffmpeg.js';
