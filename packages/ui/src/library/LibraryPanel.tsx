@@ -7,13 +7,13 @@ import type { StudioApi } from '../api/client.js';
 import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
 import {
+  ALL_TEXT_PRESETS,
   CAPTION_PRESETS,
   CATEGORY_ORDER,
   EFFECT_PRESETS,
   FILTER_PRESETS,
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
-  TEXT_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
   type CaptionPreset,
@@ -397,7 +397,7 @@ export function LibraryPanel({
   const items: CatalogItem[] = useMemo(() => {
     const targets: Selection | null = selection;
     if (section === 'text') {
-      return TEXT_PRESETS.map((preset) => ({
+      return ALL_TEXT_PRESETS.map((preset) => ({
         id: preset.id,
         name: preset.name,
         category: preset.category,
@@ -469,7 +469,7 @@ export function LibraryPanel({
       thumb: templateThumb(
         preset,
         FILTER_PRESETS.find((entry) => entry.id === preset.filter),
-        TEXT_PRESETS.find((entry) => entry.id === preset.text),
+        ALL_TEXT_PRESETS.find((entry) => entry.id === preset.text),
       ),
       apply: () => run(templateOps(project, preset, playhead)),
     }));
