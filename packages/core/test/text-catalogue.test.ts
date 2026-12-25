@@ -1,9 +1,11 @@
 import { parseProject, TEXT_ANIMATIONS, type Project } from '@xuemint/schema';
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_TEXT_PRESETS,
   CAPTION_PRESETS,
   CATEGORY_ORDER,
   TEMPLATE_PRESETS,
+  TEXT_FX_PRESETS,
   TEXT_PRESETS,
   applyBatch,
   captionStyleOps,
@@ -47,20 +49,33 @@ describe('A14 text preset catalogue', () => {
       lower: 12,
       outro: 10,
     };
-    expect(Object.keys(expected).sort()).toEqual([...CATEGORY_ORDER.text!].sort());
+    const fxCategories = ['glow', 'outline', 'shadow', 'extrude', 'chroma', 'texture', 'mask', 'blend', 'motion'];
+    expect(CATEGORY_ORDER.text).toEqual([...Object.keys(expected), ...fxCategories]);
     for (const [category, count] of Object.entries(expected)) {
       expect(TEXT_PRESETS.filter((preset) => preset.category === category), category).toHaveLength(count);
     }
     for (const preset of TEXT_PRESETS) {
       expect(CATEGORY_ORDER.text).toContain(preset.category);
     }
+    /* A19 adds 108 effect presets in nine new categories; the combined library is 212. */
+    expect(TEXT_FX_PRESETS).toHaveLength(108);
+    expect(ALL_TEXT_PRESETS).toHaveLength(212);
+    for (const category of fxCategories) {
+      expect(TEXT_FX_PRESETS.filter((preset) => preset.category === category), category).toHaveLength(12);
+    }
+    for (const preset of TEXT_FX_PRESETS) {
+      expect(fxCategories, preset.id).toContain(preset.category);
+      expect(preset.tags, preset.id).toBeDefined();
+      expect(preset.tags!.length, preset.id).toBeGreaterThanOrEqual(4);
+      expect(new Set(preset.tags).size, preset.id).toBe(preset.tags!.length);
+    }
   });
 
   it('keeps ids, names and caption names unique and ships 15 caption presets', () => {
     expect(CAPTION_PRESETS).toHaveLength(15);
-    const ids = [...TEXT_PRESETS.map((p) => p.id), ...CAPTION_PRESETS.map((p) => p.id)];
+    const ids = [...ALL_TEXT_PRESETS.map((p) => p.id), ...CAPTION_PRESETS.map((p) => p.id)];
     expect(new Set(ids).size).toBe(ids.length);
-    const names = [...TEXT_PRESETS.map((p) => p.name), ...CAPTION_PRESETS.map((p) => p.name)];
+    const names = [...ALL_TEXT_PRESETS.map((p) => p.name), ...CAPTION_PRESETS.map((p) => p.name)];
     expect(new Set(names).size).toBe(names.length);
     expect(new Set(CAPTION_PRESETS.map((p) => p.category))).toEqual(new Set(CATEGORY_ORDER.captions));
     for (const preset of CAPTION_PRESETS) expect(CATEGORY_ORDER.captions).toContain(preset.category);
