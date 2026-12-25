@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -743,6 +744,53 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).toContain('clp_bars 0→2 in 0');
   });
 
+  it('advertises clip masks, reports them in the timeline and clears them with an empty list', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('masks');
+    }
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, id: 'clp_masks' },
+    });
+    expect(added.isError).toBeFalsy();
+    const updated = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_masks',
+        masks: [{ x: 0.6, y: 0.8, width: 0.4, height: 0.15, mode: 'paint', color: '#112233', strength: 20 }],
+      },
+    });
+    expect(updated.isError).toBeFalsy();
+    const body = JSON.parse(text(updated)) as {
+      data: {
+        timeline: string;
+        project: {
+          tracks: Array<{ clips: Array<{ masks: Array<{ x: number; y: number; width: number; height: number; mode: string; color: string; strength: number }> }> }>;
+        };
+      };
+    };
+    expect(body.data.project.tracks[0]!.clips[0]!.masks).toEqual([
+      { x: 0.6, y: 0.8, width: 0.4, height: 0.15, mode: 'paint', color: '#112233', strength: 20 },
+    ]);
+    expect(body.data.timeline).toContain('masks paint@0.6,0.8,0.4x0.15');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_masks', masks: [] },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ masks: unknown[] }> }> } };
+    };
+    expect(clearedBody.data.project.tracks[0]!.clips[0]!.masks).toEqual([]);
+    expect(clearedBody.data.timeline).not.toContain('masks paint@');
+    expect(clearedBody.data.timeline).not.toContain('] masks');
+    expect(clearedBody.data.timeline).toContain('clp_masks 0→2 in 0');
+  });
+
   it('advertises above-text layering, reports it in the timeline and clears it', async () => {
     const listed = (await harness.client.listTools()).tools;
     for (const name of ['clip_update', 'clip_add']) {
@@ -1320,4 +1368,75 @@ describe('the MCP surface', () => {
     expect(missing.isError).toBe(true);
     expect(JSON.parse(text(missing))).toMatchObject({ ok: false, code: 'IO_FAILED' });
   });
+
+  it('trims and reframes a source into a derived file on asset_import', async () => {
+    const source = join(root, 'source.mp4');
+    await new Promise<void>((resolvePromise, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          'testsrc=size=160x120:rate=10:duration=2',
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          source,
+        ],
+        (error) => (error ? reject(error) : resolvePromise()),
+      );
+    });
+    const tools = (await harness.client.listTools()).tools;
+    const schema = tools.find((tool) => tool.name === 'asset_import')?.inputSchema as {
+      properties?: Record<string, unknown>;
+      additionalProperties?: unknown;
+    };
+    expect(Object.keys(schema.properties ?? {})).toEqual(
+      expect.arrayContaining(['file', 'trim', 'reframe', 'origin', 'license', 'credit', 'sourceUrl']),
+    );
+
+    const imported = await harness.client.callTool({
+      name: 'asset_import',
+      arguments: { project: dir, file: source, trim: { start: 0.4, duration: 1 }, reframe: { aspect: '9:16' } },
+    });
+    expect(imported.isError).toBeFalsy();
+    const body = JSON.parse(text(imported)) as {
+      ok: boolean;
+      revision: number;
+      data: {
+        asset: { id: string; kind: string; path: string };
+        prepared: { trimmed: boolean; reframed: boolean; width: number; height: number; duration: number };
+      };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.revision).toBe(1);
+    expect(body.data.asset.kind).toBe('video');
+    expect(body.data.prepared).toMatchObject({ trimmed: true, reframed: true, width: 90, height: 160 });
+    expect(body.data.prepared.duration).toBeGreaterThan(0.7);
+    expect(body.data.prepared.duration).toBeLessThan(1.3);
+    const stored = await probeMedia(join(dir, body.data.asset.path));
+    expect(stored).toMatchObject({ kind: 'video', width: 90, height: 160 });
+
+    const refusals: Array<[Record<string, unknown>, string]> = [
+      [{ project: dir, file: source, trim: { start: 1, end: 0.5 } }, 'INVALID_ARGS'],
+      [{ project: dir, file: source, reframe: { aspect: 'wide' } }, 'INVALID_ARGS'],
+      [{ project: dir, file: source, reframe: { focusX: 0.4 } }, 'INVALID_ARGS'],
+      [{ project: dir, file: join(root, 'nope.mp4'), trim: { start: 0, duration: 1 } }, 'IO_FAILED'],
+    ];
+    for (const [args, code] of refusals) {
+      const refused = await harness.client.callTool({ name: 'asset_import', arguments: args });
+      expect(refused.isError).toBe(true);
+      expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code });
+    }
+    const read = await harness.client.callTool({ name: 'project_read', arguments: { project: dir } });
+    const readBody = JSON.parse(text(read)) as { revision: number; data: { project: { assets: Array<{ id: string }> } } };
+    expect(readBody.revision).toBe(1);
+    expect(readBody.data.project.assets.map((asset) => asset.id)).toEqual(['ast_a', body.data.asset.id]);
+  }, 60_000);
 });
