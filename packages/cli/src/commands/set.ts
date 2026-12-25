@@ -107,6 +107,32 @@ function masksArg(context: CommandContext): unknown {
   }
 }
 
+/** Shape masks (rotoscoping) arrive as inline JSON or a JSON file; `[]` clears them. */
+function maskArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'mask');
+  const file = value(parsed, 'mask-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --mask or --mask-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read mask file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError(
+      '--mask must be JSON, for example \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"feather":0.04,"mode":"blur","blurRadius":12}]\'',
+    );
+  }
+}
+
 /** Three-band EQ arrives as inline JSON or a JSON file; flat gains clear it. */
 function eqArg(context: CommandContext): unknown {
   const { parsed, io } = context;
@@ -203,7 +229,7 @@ function effectsArg(context: CommandContext): unknown {
   }
 }
 
-/** `set` is the field-by-field edit: numeric clip fields, motion, blend, effects, transition, keyframes, the colour key, grade, frame bars and sound extras, and booleans for the track itself. */
+/** `set` is the field-by-field edit: numeric clip fields, motion, blend, effects, transition, keyframes, the colour key, grade, frame bars, rectangular masks, shape masks and sound extras, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const target = parsed.positionals[1];
@@ -242,6 +268,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (bars !== undefined) args.bars = bars;
     const masks = masksArg(context);
     if (masks !== undefined) args.masks = masks;
+    const mask = maskArg(context);
+    if (mask !== undefined) args.mask = mask;
     const eq = eqArg(context);
     if (eq !== undefined) args.eq = eq;
     const duck = duckArg(context);
@@ -252,7 +280,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
