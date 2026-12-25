@@ -196,9 +196,64 @@ describe('the MCP surface', () => {
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
-    expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'track_remove']);
+    expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
     const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
+  });
+
+  it('rebuilds a whole timeline in two calls: timeline_clear then one project_apply', async () => {
+    type Timeline = { tracks: Array<{ id: string; kind: string; name: string; clips: Array<{ id: string }> }> };
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+
+    const added = await call('clip_add', { project: dir, id: 'clp_old', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(added.body).toMatchObject({ ok: true, revision: 1 });
+
+    /* A stale baseRevision is refused and the document is untouched. */
+    const stale = await call('timeline_clear', { project: dir, baseRevision: 0 });
+    expect(stale.isError).toBe(true);
+    expect(stale.body).toMatchObject({ ok: false, code: 'STALE_REVISION' });
+
+    /* keepTracks empties every track and leaves its id, kind, name and flags in place. */
+    const kept = await call('timeline_clear', { project: dir, keepTracks: true });
+    expect(kept.isError).toBe(false);
+    expect(kept.body.revision).toBe(2);
+    expect((kept.body.data as { project: Timeline }).project.tracks).toEqual([
+      expect.objectContaining({ id: 'trk_v1', kind: 'video', clips: [] }),
+    ]);
+
+    /* A plain clear drops the tracks too, then one project_apply adds every track and clip. */
+    const cleared = await call('timeline_clear', { project: dir });
+    expect(cleared.isError).toBe(false);
+    expect(cleared.body.revision).toBe(3);
+    expect((cleared.body.data as { project: Timeline }).project.tracks).toEqual([]);
+    const rebuilt = await call('project_apply', {
+      project: dir,
+      baseRevision: 3,
+      ops: [
+        { op: 'track_add', args: { id: 'trk_film', kind: 'video', name: 'Film' } },
+        { op: 'track_add', args: { id: 'trk_titles', kind: 'caption', name: 'Titles' } },
+        { op: 'clip_add', args: { id: 'clp_new', trackId: 'trk_film', assetId: 'ast_a', start: 0, duration: 2 } },
+        { op: 'clip_add', args: { id: 'clp_title', trackId: 'trk_titles', start: 0, duration: 2, text: { value: 'APP' } } },
+      ],
+    });
+    expect(rebuilt.isError).toBe(false);
+    expect(rebuilt.body.revision).toBe(4);
+    const timeline = rebuilt.body.data as { project: Timeline; timeline: string };
+    expect(timeline.project.tracks.map((track) => [track.id, track.name, track.clips.map((clip) => clip.id)])).toEqual([
+      ['trk_film', 'Film', ['clp_new']],
+      ['trk_titles', 'Titles', ['clp_title']],
+    ]);
+    expect(timeline.timeline).toContain('trk_film video: clp_new 0→2 in 0');
+    expect(timeline.timeline).toContain('trk_titles caption: clp_title 0→2 in 0 "APP"');
+
+    /* One undo takes back the whole batch in one step: the empty timeline from before it returns. */
+    const undoBatch = await call('project_undo', { project: dir });
+    expect(undoBatch.isError).toBe(false);
+    expect(undoBatch.body.revision).toBe(5);
+    expect((undoBatch.body.data as { project: Timeline }).project.tracks).toEqual([]);
   });
 
   it('undoes the last change and then has nothing left to undo', async () => {
