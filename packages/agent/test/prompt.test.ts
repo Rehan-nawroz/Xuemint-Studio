@@ -240,11 +240,63 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('font_import');
     expect(prompt).toContain('highlightColor for karaoke');
     expect(prompt).toContain('curve -180..180');
-    expect(prompt).toContain('typewriter, karaoke, sway');
-    expect(prompt).toContain('text-* (104 looks');
+    expect(prompt).toContain('typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain');
+    expect(prompt).toContain('glow/glowColor/glowStrength');
+    expect(prompt).toContain('exitAnimation/exitDuration');
+    expect(prompt).toContain('text-* (212 looks');
     expect(prompt).toContain('Fonts: Zmpct');
     expect(prompt).toContain(
       'clp_c 0.00→2.00 in 0.00 "Hello" runs 1 gradient #00FF00 90 reveal words 0.2 curve 24 highlight #FF0000',
+    );
+  });
+
+  it('briefs the A19 text effects and marks them in the cut list', () => {
+    const fx = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [
+            {
+              id: 'clp_fx',
+              start: 0,
+              duration: 2,
+              text: {
+                value: 'NEON',
+                glow: 8,
+                glowColor: '#FF2D95',
+                glowStrength: 0.9,
+                outline2Width: 3,
+                outline2Color: '#00FFFF',
+                frame: 'dashed',
+                frameColor: '#FFFFFF',
+                frameWidth: 4,
+                framePadding: 16,
+                extrude: 6,
+                extrudeAngle: 30,
+                extrudeColor: '#111111',
+                rgbSplit: 5,
+                rgbAngle: 10,
+                texture: 'grunge',
+                textureStrength: 0.6,
+                motionBlur: 12,
+                motionBlurAngle: 15,
+                shadowLayers: 3,
+                shadowBlur: 2,
+                textBlend: 'screen',
+                easing: 'back',
+                exitAnimation: 'glitch',
+                exitDuration: 0.4,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: fx, dir: 'trip', revision: 0 });
+    expect(prompt).toContain(
+      'clp_fx 0.00→2.00 in 0.00 "NEON" glow 8 #FF2D95 0.9 outline2 3 #00FFFF frame dashed #FFFFFF 4/16 extrude 6 30 #111111 rgbSplit 5 10 texture grunge 0.6 motionBlur 12 15 shadows 3 blur 2 textBlend screen easing back exit glitch 0.4',
     );
   });
 
