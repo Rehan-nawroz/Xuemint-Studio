@@ -39,6 +39,7 @@ import {
   isNeutralBars,
   isNeutralEq,
   isNeutralMasks,
+  isNeutralRoto,
   newId,
   type Project,
 } from '@xuemint/schema';
@@ -155,6 +156,11 @@ export function timelineOf(project: Project): string {
       }
       if (!isNeutralMasks(clip.masks)) {
         notes.push(`masks ${clip.masks.map((m) => `${m.mode}@${m.x},${m.y},${m.width}x${m.height}`).join(',')}`);
+      }
+      if (!isNeutralRoto(clip.mask)) {
+        notes.push(
+          `mask ${clip.mask.map((m) => `${m.shape} ${m.mode}${m.invert ? ' invert' : ''}${m.keyframes.length > 0 ? ` k${m.keyframes.length}` : ''}`).join(', ')}`,
+        );
       }
       if (!isNeutralEq(clip.eq)) notes.push(`eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`);
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
