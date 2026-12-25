@@ -89,6 +89,41 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
   const highlight = value(parsed, 'highlight-color');
   if (highlight !== undefined) args.highlightColor = highlight;
   if (value(parsed, 'curve') !== undefined) args.curve = number(parsed, 'curve');
+  const textFields: Array<[string, string]> = [
+    ['glow-color', 'glowColor'],
+    ['outline2-color', 'outline2Color'],
+    ['frame', 'frame'],
+    ['frame-color', 'frameColor'],
+    ['extrude-color', 'extrudeColor'],
+    ['texture', 'texture'],
+    ['text-blend', 'textBlend'],
+    ['easing', 'easing'],
+    ['exit', 'exitAnimation'],
+  ];
+  for (const [flag, key] of textFields) {
+    const entry = value(parsed, flag);
+    if (entry !== undefined) args[key] = entry;
+  }
+  const textNumbers: Array<[string, string]> = [
+    ['glow', 'glow'],
+    ['glow-strength', 'glowStrength'],
+    ['outline2', 'outline2Width'],
+    ['frame-width', 'frameWidth'],
+    ['frame-padding', 'framePadding'],
+    ['extrude', 'extrude'],
+    ['extrude-angle', 'extrudeAngle'],
+    ['rgb-split', 'rgbSplit'],
+    ['rgb-angle', 'rgbAngle'],
+    ['texture-strength', 'textureStrength'],
+    ['motion-blur', 'motionBlur'],
+    ['motion-blur-angle', 'motionBlurAngle'],
+    ['shadow-layers', 'shadowLayers'],
+    ['shadow-blur', 'shadowBlur'],
+    ['exit-duration', 'exitDuration'],
+  ];
+  for (const [flag, key] of textNumbers) {
+    if (value(parsed, flag) !== undefined) args[key] = number(parsed, flag);
+  }
   return args;
 }
 
