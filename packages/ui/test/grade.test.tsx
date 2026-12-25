@@ -282,6 +282,25 @@ describe('grade preview', () => {
     expect(needsCanvas(makeClip({ grade: { ...neutralGrade(), lut: { id: 'lut_a', intensity: 1 } } }))).toBe(true);
     expect(needsCanvas(makeClip({ grade: { ...neutralGrade(), exposure: 0.5 } }))).toBe(true);
     expect(needsCanvas(makeClip({ selective: { target: '#0000ff', tolerance: 0.3, softness: 0.25, hue: -120, saturation: 0.2, amount: 1, region: null } }))).toBe(true);
+    expect(
+      needsCanvas(
+        makeClip({
+          mask: [
+            {
+              shape: 'rect',
+              points: [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.6 }],
+              feather: 0.04,
+              invert: false,
+              opacity: 1,
+              mode: 'hide',
+              color: '#000000',
+              blurRadius: 12,
+              keyframes: [],
+            },
+          ],
+        }),
+      ),
+    ).toBe(true);
   });
 
   it('moves invert into the canvas path when an advanced grade is set', () => {
