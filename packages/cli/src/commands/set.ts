@@ -83,6 +83,30 @@ function barsArg(context: CommandContext): unknown {
   }
 }
 
+/** Clip masks arrive as inline JSON or a JSON file; `[]` clears them. */
+function masksArg(context: CommandContext): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, 'masks');
+  const file = value(parsed, 'masks-file');
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError('pass either --masks or --masks-file, not both');
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read masks file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError('--masks must be JSON, for example \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\'');
+  }
+}
+
 /** Three-band EQ arrives as inline JSON or a JSON file; flat gains clear it. */
 function eqArg(context: CommandContext): unknown {
   const { parsed, io } = context;
@@ -216,6 +240,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (selective !== undefined) args.selective = selective;
     const bars = barsArg(context);
     if (bars !== undefined) args.bars = bars;
+    const masks = masksArg(context);
+    if (masks !== undefined) args.masks = masks;
     const eq = eqArg(context);
     if (eq !== undefined) args.eq = eq;
     const duck = duckArg(context);
@@ -226,7 +252,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
