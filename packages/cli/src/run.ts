@@ -19,6 +19,7 @@ import {
 import { stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
 import { compareCommand } from './commands/compare.js';
+import { beatsCommand } from './commands/beats.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -100,6 +101,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   compare: {
     summary: 'Compare a render against a reference, detect cuts, or match a shot',
     usage: 'compare <dir> --file <out.mp4> [--reference <ref.mp4>] [--cuts] [--cuts-fps 15] [--cuts-threshold 22] [--match-source <src.mp4> --at <s>] [--fps 10] [--start <s>] [--end <s>] [--json]',
+    ops: [],
+  },
+  beats: {
+    summary: 'Detect tempo, beats and onsets in audio',
+    usage: 'beats <dir> --file <audio> [--start <s>] [--end <s>] [--json]',
     ops: [],
   },
   clear: {
@@ -233,6 +239,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return renderCommand(context);
     case 'compare':
       return compareCommand(context);
+    case 'beats':
+      return beatsCommand(context);
     default:
       throw new UsageError(`unknown command "${verb}"`);
   }
