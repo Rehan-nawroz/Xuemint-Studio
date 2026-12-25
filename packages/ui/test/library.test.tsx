@@ -9,7 +9,7 @@ import { LibraryPanel, type LibrarySection } from '../src/library/LibraryPanel.j
 import type { StudioApi } from '../src/api/client.js';
 import { makeProject, projectWithCaption } from './project-fixtures.js';
 import { filterGradeStyle } from '../src/library/previews.js';
-import { TEXT_PRESETS } from '../src/library/catalog.js';
+import { ALL_TEXT_PRESETS, TEXT_FX_PRESETS, TEXT_PRESETS } from '../src/library/catalog.js';
 
 const stickerAsset: Asset = {
   id: 'ast_st',
@@ -153,11 +153,12 @@ describe('LibraryPanel', () => {
     expect(screen.queryByRole('button', { name: 'Add Punch' })).toBeNull();
   });
 
-  it('browses every text preset across the ten categories', () => {
+  it('browses every text preset across the nineteen categories', () => {
     setup('text');
     const cards = document.querySelectorAll('.creative__card');
-    expect(cards.length).toBe(TEXT_PRESETS.length);
-    expect(cards.length).toBeGreaterThanOrEqual(100);
+    expect(cards.length).toBe(ALL_TEXT_PRESETS.length);
+    expect(ALL_TEXT_PRESETS.length).toBe(TEXT_PRESETS.length + TEXT_FX_PRESETS.length);
+    expect(cards.length).toBeGreaterThanOrEqual(200);
     const nav = screen.getByRole('navigation', { name: 'Text categories' });
     expect(Array.from(nav.querySelectorAll('.creative__category')).map((button) => button.textContent)).toEqual([
       'All',
@@ -172,6 +173,15 @@ describe('LibraryPanel', () => {
       'Subtitles',
       'Lower',
       'Outro',
+      'Glow',
+      'Outline',
+      'Shadow',
+      'Extrude',
+      'Chroma',
+      'Texture',
+      'Mask',
+      'Blend',
+      'Motion',
     ]);
   });
 
@@ -190,7 +200,7 @@ describe('LibraryPanel', () => {
     const user = userEvent.setup();
     const search = screen.getByLabelText('Search text');
     await user.type(search, 'tiktok');
-    const byTag = TEXT_PRESETS.filter((preset) => preset.tags?.includes('tiktok'));
+    const byTag = ALL_TEXT_PRESETS.filter((preset) => preset.tags?.includes('tiktok'));
     expect(byTag.length).toBeGreaterThan(1);
     expect(document.querySelectorAll('.creative__card')).toHaveLength(byTag.length);
     for (const preset of byTag) {
@@ -198,11 +208,29 @@ describe('LibraryPanel', () => {
     }
     await user.clear(search);
     await user.type(search, 'loud');
-    const loud = TEXT_PRESETS.filter((preset) =>
+    const loud = ALL_TEXT_PRESETS.filter((preset) =>
       [preset.name, preset.category, preset.value ?? '', ...(preset.tags ?? [])].join(' ').toLowerCase().includes('loud'),
     );
     expect(document.querySelectorAll('.creative__card')).toHaveLength(loud.length);
     expect(screen.getByRole('button', { name: 'Add Block Stack' })).toBeInTheDocument();
+  });
+
+  it('offers the A19 text-effect categories, filters them and applies an effect preset', async () => {
+    const { fake } = setup('text');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Glow' }));
+    const glow = ALL_TEXT_PRESETS.filter((preset) => preset.category === 'glow');
+    expect(glow.length).toBe(12);
+    expect(document.querySelectorAll('.creative__card')).toHaveLength(glow.length);
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await user.type(screen.getByLabelText('Search text'), 'extrude');
+    const found = document.querySelectorAll('.creative__card').length;
+    expect(found).toBeGreaterThan(0);
+    expect(found).toBeLessThan(ALL_TEXT_PRESETS.length);
+    const extrude = ALL_TEXT_PRESETS.find((preset) => preset.category === 'extrude')!;
+    await user.click(screen.getByRole('button', { name: `Add ${extrude.name}` }));
+    const setText = fake.ops.find((op) => op.op === 'clip.setText');
+    expect(setText?.args).toMatchObject({ extrude: extrude.style.extrude });
   });
 
   it('draws sample words, gradients, curves and animation badges in the text thumbs', () => {
