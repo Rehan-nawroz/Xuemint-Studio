@@ -20,8 +20,6 @@ export type HttpDeps = ServerDeps & {
   token: string;
   host?: string;
   port?: number;
-  /** The Studio mounts this handler and refuses any project outside its root. */
-  allowDir?: (dir: string) => boolean;
 };
 
 /** Returns true when the request belonged to the MCP surface, so a host can fall through. */
