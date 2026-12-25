@@ -183,7 +183,7 @@ function toolResultOf(content: string): { ok: boolean; error?: string; revision?
   }
 }
 
-const READ_TOOLS = new Set(['project_read', 'asset_list', 'canvas_read', 'web_read', 'directory_inspect', 'motion_list']);
+const READ_TOOLS = new Set(['project_read', 'asset_list', 'audio_beats', 'canvas_read', 'web_read', 'directory_inspect', 'motion_list']);
 
 function riskOfTool(name: string): ChatRunTool['risk'] {
   if (READ_TOOLS.has(name)) return 'read';
