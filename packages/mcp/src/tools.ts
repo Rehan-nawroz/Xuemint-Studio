@@ -6,9 +6,9 @@ import {
   CAPTION_PRESETS,
   EFFECT_PRESETS,
   FILTER_PRESETS,
+  ALL_TEXT_PRESETS,
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
-  TEXT_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
   opNames,
@@ -23,6 +23,7 @@ import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
   KEYFRAME_PROPERTIES,
+  TEXT_EFFECT_DEFAULTS,
   DEFAULT_SAMPLE_RATE,
   LOUDNESS_RANGE,
   LRA_RANGE,
@@ -148,6 +149,30 @@ export function timelineOf(project: Project): string {
         if (curve !== 0) notes.push(`curve ${curve}`);
         const highlight = clip.text.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR;
         if (highlight.toUpperCase() !== DEFAULT_HIGHLIGHT_COLOR) notes.push(`highlight ${highlight}`);
+        const d = TEXT_EFFECT_DEFAULTS;
+        if ((clip.text.glow ?? d.glow) !== d.glow) notes.push(`glow ${clip.text.glow} ${clip.text.glowColor} ${clip.text.glowStrength}`);
+        if ((clip.text.outline2Width ?? d.outline2Width) !== d.outline2Width) {
+          notes.push(`outline2 ${clip.text.outline2Width} ${clip.text.outline2Color}`);
+        }
+        if ((clip.text.frame ?? d.frame) !== d.frame) {
+          notes.push(`frame ${clip.text.frame} ${clip.text.frameColor} ${clip.text.frameWidth}/${clip.text.framePadding}`);
+        }
+        if ((clip.text.extrude ?? d.extrude) !== d.extrude) {
+          notes.push(`extrude ${clip.text.extrude} ${clip.text.extrudeAngle} ${clip.text.extrudeColor}`);
+        }
+        if ((clip.text.rgbSplit ?? d.rgbSplit) !== d.rgbSplit) notes.push(`rgbSplit ${clip.text.rgbSplit} ${clip.text.rgbAngle}`);
+        if ((clip.text.texture ?? d.texture) !== d.texture) notes.push(`texture ${clip.text.texture} ${clip.text.textureStrength}`);
+        if ((clip.text.motionBlur ?? d.motionBlur) !== d.motionBlur) {
+          notes.push(`motionBlur ${clip.text.motionBlur} ${clip.text.motionBlurAngle}`);
+        }
+        if ((clip.text.shadowLayers ?? d.shadowLayers) !== d.shadowLayers) {
+          notes.push(`shadows ${clip.text.shadowLayers} blur ${clip.text.shadowBlur}`);
+        }
+        if ((clip.text.textBlend ?? d.textBlend) !== d.textBlend) notes.push(`textBlend ${clip.text.textBlend}`);
+        if ((clip.text.easing ?? d.easing) !== d.easing) notes.push(`easing ${clip.text.easing}`);
+        if ((clip.text.exitAnimation ?? d.exitAnimation) !== d.exitAnimation) {
+          notes.push(`exit ${clip.text.exitAnimation} ${clip.text.exitDuration}`);
+        }
       }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
@@ -482,7 +507,7 @@ function getDefinition(name: string) {
 
 /* The creative catalog, shared with the panel: the tool cannot offer an id the panel lacks. */
 const PRESET_IDS = [
-  ...TEXT_PRESETS,
+  ...ALL_TEXT_PRESETS,
   ...STICKER_PRESETS,
   ...EFFECT_PRESETS,
   ...VFX_PRESETS,
@@ -518,7 +543,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* (104 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds and outros) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (52 transitions across fades, slides, wipes, zoom, energy) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (212 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds, outros, glow, outline, shadow, extrude, chroma, texture, mask, blend and motion — the effect looks carry glow halos, double outlines, frames, 3D extrude, RGB split, textures, shadow stacks, masks, blend modes, easing and exits) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (52 transitions across fades, slides, wipes, zoom, energy) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
