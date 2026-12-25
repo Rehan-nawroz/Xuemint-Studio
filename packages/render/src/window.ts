@@ -1,4 +1,4 @@
-import { sliceKeyframes, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
+import { sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
 
 /**
  * Windowed compilation: compile only the part of a film a still or range render asks for, so
@@ -155,6 +155,7 @@ export function windowProject(project: Project, start: number, duration: number,
         duration: clip.duration - head,
         in: sourceIn,
         keyframes: sliceKeyframes(clip.keyframes, head, clip.duration),
+        mask: sliceRotoMasks(clip.mask, head, clip.duration),
         /* Any fade still in flight at the requested start made the preroll eps the clip whole. */
         fadeIn: 0,
         audioFadeIn: 0,
