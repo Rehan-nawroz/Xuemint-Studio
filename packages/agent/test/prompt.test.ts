@@ -182,6 +182,44 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_p 4.00→6.00 in 0.00\n');
   });
 
+  it('briefs clip masks and marks masked clips in the cut list only when set', () => {
+    const masked = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_m',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 4,
+              in: 0,
+              masks: [{ x: 0.6, y: 0.8, width: 0.4, height: 0.15, mode: 'blur' }],
+            },
+            { id: 'clp_clean', assetId: 'ast_a', start: 4, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: masked, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Masks');
+    expect(prompt).toContain('blur|paint|pixelate');
+    expect(prompt).toContain('clp_m 0.00→4.00 in 0.00 masks 1\n');
+    expect(prompt).toContain('clp_clean 4.00→6.00 in 0.00\n');
+  });
+
+  it('briefs asset prep: trim and reframe at import, plus retry guidance for downloads', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Asset prep');
+    expect(prompt).toContain('trim {start,end,duration}');
+    expect(prompt).toContain('reframe {aspect');
+    expect(prompt).toContain('403/format unavailable');
+    expect(prompt).toContain('subtitles on 429');
+    expect(prompt).toContain('subtitles give dialogue timing');
+  });
+
   it('briefs above-text layering and marks only the clips set above text', () => {
     const layered = parseProject({
       ...project,
