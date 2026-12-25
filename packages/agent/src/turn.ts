@@ -39,8 +39,8 @@ function parseObject(raw: string): Record<string, unknown> | undefined {
 
 /**
  * The transcript a model reads back. A write reports its new timeline, not the whole document:
- * `project_read` alone returns the full project, so a long turn cannot blow the context on
- * repeated copies of the same film.
+ * `project_read` alone returns the full project (plus the timeline string), so a long turn
+ * cannot blow the context on repeated copies of the same film.
  */
 function resultContent(result: unknown, tool?: string): string {
   if (tool !== 'project_read' && isRecord(result) && isRecord(result.data) && typeof result.data.timeline === 'string') {
