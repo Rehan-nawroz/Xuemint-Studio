@@ -665,6 +665,52 @@ describe('run', () => {
     expect(off.tracks[0]!.clips[0]!.aboveText).toBe(false);
   });
 
+  it('sets clip masks inline and from a file and clears them with an empty list', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    type Doc = {
+      tracks: Array<{
+        clips: Array<{ masks: Array<{ x: number; y: number; width: number; height: number; mode: string; color: string; strength: number }> }>;
+      }>;
+    };
+    const masks = JSON.stringify([{ x: 0.6, y: 0.8, width: 0.4, height: 0.15, mode: 'paint', color: '#112233', strength: 20 }]);
+    expect(await run(['set', dir, 'clip', clipId, '--masks', masks, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const painted = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(painted.tracks[0]!.clips[0]!.masks).toEqual([
+      { x: 0.6, y: 0.8, width: 0.4, height: 0.15, mode: 'paint', color: '#112233', strength: 20 },
+    ]);
+
+    const file = join(dir, 'masks.json');
+    await writeFile(file, JSON.stringify([{ x: 0, y: 0, width: 0.5, height: 0.5 }]), 'utf8');
+    expect(await run(['set', dir, 'clip', clipId, '--masks-file', file, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const blurred = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(blurred.tracks[0]!.clips[0]!.masks).toEqual([
+      { x: 0, y: 0, width: 0.5, height: 0.5, mode: 'blur', color: '#000000', strength: 12 },
+    ]);
+
+    expect(await run(['set', dir, 'clip', clipId, '--masks', '[]', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(cleared.tracks[0]!.clips[0]!.masks).toEqual([]);
+  });
+
+  it('refuses malformed masks JSON, both mask flags and out-of-bounds regions', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--masks', 'not json'], makeIo(lines))).toBe(2);
+    expect(lines.err.join('\n')).toContain('--masks must be JSON');
+
+    const file = join(dir, 'masks.json');
+    await writeFile(file, JSON.stringify([]), 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--masks', '[]', '--masks-file', file], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('either --masks or --masks-file');
+
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--masks', '[{"x":0.8,"y":0,"width":0.4,"height":0.2}]', '--json'], makeIo(bad))).toBe(1);
+    expect(JSON.parse(bad.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
   it('refuses malformed bars JSON and passing both --bars and --bars-file', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
@@ -1061,4 +1107,56 @@ describe('run', () => {
     expect(CLI_VERBS.beats?.usage).toContain('--file');
     expect((await statusJson()).project.revision).toBe(before.project.revision);
   });
+
+  it('imports a source trimmed and reframed without placing it', async () => {
+    await newProject();
+    const before = await statusJson();
+    const lines: Lines = { out: [], err: [] };
+    expect(
+      await run(['import', dir, fixture, '--trim-start', '1', '--trim-end', '2', '--aspect', '9:16'], makeIo(lines)),
+    ).toBe(0);
+    expect(lines.out.join('\n')).toContain('trimmed, reframed');
+    expect(CLI_VERBS.import?.usage).toContain('--aspect');
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      revision: number;
+      tracks: Array<{ clips: unknown[] }>;
+      assets: Array<{ id: string; path: string; kind: string }>;
+    };
+    expect(project.revision).toBe(before.project.revision + 1);
+    expect(project.tracks.every((track) => track.clips.length === 0)).toBe(true);
+    const asset = project.assets.at(-1)!;
+    expect(asset.path).toMatch(/^assets\/ast_.+\.mp4$/);
+    const stored = await probeMedia(join(dir, asset.path));
+    expect(stored).toMatchObject({ kind: 'video', width: 36, height: 64 });
+    expect(stored.duration!).toBeGreaterThan(0.7);
+    expect(stored.duration!).toBeLessThan(1.3);
+
+    /* A plain import of the original bytes adds a separate asset; the same bytes import once. */
+    const plain: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, fixture], makeIo(plain))).toBe(0);
+    const afterPlain = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      revision: number;
+      assets: Array<{ id: string }>;
+    };
+    expect(afterPlain.revision).toBe(project.revision + 1);
+    expect(afterPlain.assets).toHaveLength(2);
+    const plainAgain: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, fixture], makeIo(plainAgain))).toBe(0);
+    const afterAgain = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { revision: number };
+    expect(afterAgain.revision).toBe(afterPlain.revision);
+
+    /* Refusals leave the project untouched. */
+    const noFile: Lines = { out: [], err: [] };
+    expect(await run(['import', dir], makeIo(noFile))).toBe(2);
+    const badRange: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, fixture, '--trim-start', '2', '--trim-end', '1'], makeIo(badRange))).toBe(1);
+    expect(badRange.err.join('\n')).toContain('INVALID_ARGS');
+    const badAspect: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, fixture, '--aspect', 'wide'], makeIo(badAspect))).toBe(1);
+    expect(badAspect.err.join('\n')).toContain('INVALID_ARGS');
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, join(root, 'nope.mp4'), '--trim-start', '0', '--trim-end', '1'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('IO_FAILED');
+    expect((await statusJson()).project.revision).toBe(afterPlain.revision);
+  }, 60_000);
 });
