@@ -26,6 +26,7 @@ import { pluginCommand } from './commands/plugin.js';
 import { fontCommand } from './commands/font.js';
 import { lutCommand } from './commands/lut.js';
 import { applyCommand, clearCommand } from './commands/timeline.js';
+import { importCommand } from './commands/import.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -75,7 +76,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -92,6 +93,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>]', ops: [] },
   subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
+  import: {
+    summary: 'Import an asset without placing it, optionally trimmed or reframed',
+    usage:
+      'import <dir> <file> [--trim-start 0] [--trim-end 2.5] [--trim-duration 2] [--aspect 9:16] [--focus-x 0.5] [--focus-y 0.5] [--width 1080] [--height 1920]',
+    ops: [],
+  },
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
@@ -233,6 +240,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return stillCommand(context);
     case 'subs':
       return subsCommand(context);
+    case 'import':
+      return importCommand(context);
     case 'undo':
       return undoCommand(context);
     case 'render':
