@@ -1,5 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
@@ -37,10 +38,22 @@ import {
   gradeSummary,
   isNeutralBars,
   isNeutralEq,
+  isNeutralMasks,
   newId,
   type Project,
 } from '@xuemint/schema';
-import { detectBeats, exportStill, filmLength, PRESETS, stickerPng, type PresetName, type renderProject } from '@xuemint/render';
+import {
+  detectBeats,
+  exportStill,
+  filmLength,
+  PRESETS,
+  prepMedia,
+  probeMedia,
+  stickerPng,
+  type PreparedMedia,
+  type PresetName,
+  type renderProject,
+} from '@xuemint/render';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { canvasTools } from './canvas.js';
 import { motionTools, type MotionBridge } from './motion.js';
@@ -139,6 +152,9 @@ export function timelineOf(project: Project): string {
       }
       if (!isNeutralBars(clip.bars)) {
         notes.push(`bars ${clip.bars.top}/${clip.bars.right}/${clip.bars.bottom}/${clip.bars.left} ${clip.bars.color}`);
+      }
+      if (!isNeutralMasks(clip.masks)) {
+        notes.push(`masks ${clip.masks.map((m) => `${m.mode}@${m.x},${m.y},${m.width}x${m.height}`).join(',')}`);
       }
       if (!isNeutralEq(clip.eq)) notes.push(`eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`);
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
@@ -881,6 +897,24 @@ function projectCreateTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const ASSET_TRIM = z
+  .object({
+    start: z.number().min(0).optional().describe('First second to keep. Defaults to 0.'),
+    end: z.number().positive().optional().describe('Second to stop at. Give end or duration, not both.'),
+    duration: z.number().positive().optional().describe('Length of the kept window in seconds.'),
+  })
+  .strict();
+
+const ASSET_REFRAME = z
+  .object({
+    aspect: z.string().min(3).max(12).optional().describe('Target aspect ratio such as 9:16, 16:9, 1:1, 4:5, 3:4 or 4:3. Without width/height the longer source side is kept.'),
+    focusX: z.number().min(0).max(1).optional().describe('Horizontal crop focus: 0 = left, 0.5 = centre (default), 1 = right.'),
+    focusY: z.number().min(0).max(1).optional().describe('Vertical crop focus: 0 = top, 0.5 = centre (default), 1 = bottom.'),
+    width: z.number().int().min(16).max(8192).optional().describe('Output width in pixels (evened down).'),
+    height: z.number().int().min(16).max(8192).optional().describe('Output height in pixels (evened down).'),
+  })
+  .strict();
+
 const ASSET_IMPORT = z
   .object({
     project: PROJECT,
@@ -889,15 +923,19 @@ const ASSET_IMPORT = z
     sourceUrl: z.string().max(2048).optional().describe('Original URL when the file was downloaded.'),
     license: z.string().max(200).optional().describe('License of the file.'),
     credit: z.string().max(500).optional().describe('Credit line for the file.'),
+    trim: ASSET_TRIM.optional().describe('Cut a window out of a video or audio file before importing (video/audio only).'),
+    reframe: ASSET_REFRAME.optional().describe('Cover-scale and crop a video or image to another aspect ratio or size around a focus point before importing.'),
   })
   .strict();
+
+const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png' };
 
 function assetImportTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_import',
     title: 'asset.import',
     description:
-      'Import a video, audio or image file into the project and return the asset record (id, kind, duration, width, height, hasAudio, path). The same bytes import once (sha256 dedupe). Importing does not place anything: add a clip with clip_add or project_apply.',
+      'Import a video, audio or image file into the project and return the asset record (id, kind, duration, width, height, hasAudio, path). Optional trim {start?, end?, duration?} cuts a video/audio window and reframe {aspect?, focusX?, focusY?, width?, height?} crop-scales a video/image (cover fit, long source side kept when only aspect is given) into a derived file first, so the project only stores the prepared cut. The same bytes import once (sha256 dedupe). Importing does not place anything: add a clip with clip_add or project_apply.',
     inputSchema: ASSET_IMPORT,
     annotations: { title: 'asset.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -909,13 +947,43 @@ function assetImportTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.license === undefined ? {} : { license: parsed.license }),
           ...(parsed.credit === undefined ? {} : { credit: parsed.credit }),
         };
-        const asset = await store.importAsset(
-          resolve(deps.cwd ?? process.cwd(), parsed.file),
-          deps.author ?? DEFAULT_AUTHOR,
-          meta,
-        );
-        const project = store.read();
-        return { ok: true, revision: project.revision, data: { ...changed(project), asset } };
+        const source = resolve(deps.cwd ?? process.cwd(), parsed.file);
+        let file = source;
+        let workDir: string | undefined;
+        let prepared: PreparedMedia | undefined;
+        try {
+          if (parsed.trim !== undefined || parsed.reframe !== undefined) {
+            try {
+              await stat(source);
+            } catch (error) {
+              throw new XuemintError('IO_FAILED', `Could not read "${source}".`, { path: source, cause: String(error) });
+            }
+            const probe = await probeMedia(source);
+            workDir = await mkdtemp(join(tmpdir(), 'xuemint-import-'));
+            const derived = join(workDir, `prepared${PREP_EXTENSION[probe.kind]}`);
+            prepared = await prepMedia(source, derived, {
+              ...(parsed.trim === undefined ? {} : { trim: parsed.trim }),
+              ...(parsed.reframe === undefined ? {} : { reframe: parsed.reframe }),
+            });
+            file = derived;
+          }
+          const asset = await store.importAsset(file, deps.author ?? DEFAULT_AUTHOR, meta);
+          const project = store.read();
+          const info = prepared === undefined
+            ? {}
+            : {
+                prepared: {
+                  trimmed: prepared.trimmed,
+                  reframed: prepared.reframed,
+                  width: prepared.width,
+                  height: prepared.height,
+                  duration: prepared.duration,
+                },
+              };
+          return { ok: true, revision: project.revision, data: { ...changed(project), asset, ...info } };
+        } finally {
+          if (workDir !== undefined) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+        }
       });
     },
   };
