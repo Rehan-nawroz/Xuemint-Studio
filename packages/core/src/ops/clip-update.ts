@@ -4,6 +4,7 @@ import {
   BlendSchema,
   ClipEffectsSchema,
   ClipKeyframesSchema,
+  ClipMasksSchema,
   ClipSchema,
   CropSchema,
   DuckSchema,
@@ -85,6 +86,9 @@ export const clipUpdateArgs = z
     bars: BarsSchema.optional().describe(
       "Frame bars drawn over the picture's edges on picture clips: {top, right, bottom, left in box fractions 0..0.45 (opposite edges sum <= 0.9), color '#rrggbb' (default #000000)}. Send the complete object; all zeros clear them. Text clips refuse bars.",
     ),
+    masks: ClipMasksSchema.nullable().optional().describe(
+      "Replace the clip's rectangular masks over baked-in graphics: up to 16 regions {x, y, width, height (clip-box fractions, top-left, inside the box), mode 'blur'|'paint'|'pixelate' (default blur), color '#rrggbb' (paint only), strength 1..100 (blur radius or pixelate block px at a 1080-wide reference, default 12)}. Send the complete list; [] or null clears them. Text clips refuse masks.",
+    ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
     transition: TransitionSchema.nullable()
@@ -111,7 +115,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -161,6 +165,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.selective !== undefined) merged.selective = args.selective;
     if (args.crop !== undefined) merged.crop = args.crop;
     if (args.bars !== undefined) merged.bars = args.bars;
+    if (args.masks !== undefined) merged.masks = args.masks ?? [];
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
     if (args.transition !== undefined) merged.transition = args.transition;
