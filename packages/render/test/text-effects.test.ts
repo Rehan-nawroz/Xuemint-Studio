@@ -176,4 +176,26 @@ describe('real ffmpeg text effects', () => {
     expect(pixels.red).toBeGreaterThan(200);
     expect(pixels.white).toBeGreaterThan(200);
   }, 60_000);
+
+  it('paints a text box in its box colour, not the outline colour', async () => {
+    // libass BorderStyle 3 fills the box with OutlineColour; the style must carry boxColor there.
+    const box = withText(
+      'BOX',
+      {
+        fontSize: 80, bold: true, outlineWidth: 0, outlineColor: '#0000FF', shadow: 0,
+        color: '#FFFFFF', box: true, boxColor: '#FF0000', boxPadding: 24,
+      },
+      { start: 0, duration: 1 },
+    );
+    const still = await exportStill(box, { projectDir: dir, at: 0.5, outPath: join(dir, 'box.png') });
+    const pixels = await rgb(paths.ffmpeg, still.outPath);
+    const counts = coloured(pixels, 320);
+    let blue = 0;
+    for (let i = 0; i + 2 < pixels.length; i += 3) {
+      if (pixels[i + 2]! > 150 && pixels[i]! < 90 && pixels[i + 1]! < 90) blue += 1;
+    }
+    expect(counts.red).toBeGreaterThan(2000);
+    expect(counts.white).toBeGreaterThan(200);
+    expect(blue).toBe(0);
+  }, 60_000);
 });
