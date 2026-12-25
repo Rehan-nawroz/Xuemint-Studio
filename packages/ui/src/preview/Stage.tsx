@@ -11,6 +11,8 @@ import {
   hasGradeSpatial,
   isNeutralAdvancedGrade,
   isNeutralBars,
+  isNeutralMasks,
+  maskEffectPx,
   parseCube,
   type CubeLut,
   type Grade,
@@ -668,6 +670,13 @@ export function Stage({
 
   if (project === null) return null;
   const sounds = stageAudio(project);
+  /* Pixelate masks share one SVG filter per block size (in stage pixels). */
+  const pixelBlocks = new Set<number>();
+  for (const layer of model.layers) {
+    for (const mask of layer.masks ?? []) {
+      if (mask.mode === 'pixelate') pixelBlocks.add(Math.max(2, Math.round(maskEffectPx(mask.strength, layer.width))));
+    }
+  }
 
   function source(assetId: string): string {
     return dir === undefined ? `media/${assetId}` : `api/projects/${encodeURIComponent(dir)}/media/${assetId}`;
@@ -868,6 +877,40 @@ export function Stage({
                   />
                 ) : null}
               </div>
+              {layer !== undefined && !isNeutralMasks(layer.masks) ? (
+                <div className="stage__masks" aria-hidden="true" data-testid="stage-masks">
+                  {layer.masks.map((mask, index) => {
+                    const px = maskEffectPx(mask.strength, layer.width);
+                    const block = Math.max(2, Math.round(px));
+                    const style: React.CSSProperties = {
+                      left: `${mask.x * 100}%`,
+                      top: `${mask.y * 100}%`,
+                      width: `${mask.width * 100}%`,
+                      height: `${mask.height * 100}%`,
+                    };
+                    if (mask.mode === 'paint') {
+                      style.background = mask.color;
+                    } else if (mask.mode === 'blur') {
+                      const value = `blur(${Math.max(0.2, px / 2)}px)`;
+                      style.backdropFilter = value;
+                      style.WebkitBackdropFilter = value;
+                    } else {
+                      const value = `url(#xuemint-pixelate-${block})`;
+                      style.backdropFilter = value;
+                      style.WebkitBackdropFilter = value;
+                    }
+                    return (
+                      <span
+                        key={index}
+                        className={`stage__mask stage__mask--${mask.mode}`}
+                        data-mask-mode={mask.mode}
+                        data-mask-index={index}
+                        style={style}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
               {layer !== undefined && !isNeutralBars(layer.bars) ? (
                 <div
                   className="stage__bars"
@@ -912,6 +955,22 @@ export function Stage({
           '--stage-h': project.height,
         } as React.CSSProperties}
       >
+        {pixelBlocks.size > 0 ? (
+          <svg className="stage__filters" aria-hidden="true" width={0} height={0}>
+            {[...pixelBlocks].map((block) => {
+              const radius = Math.max(1, block / 2);
+              return (
+                <filter key={block} id={`xuemint-pixelate-${block}`} x="0" y="0" width="100%" height="100%">
+                  <feFlood x={radius} y={radius} width="1" height="1" />
+                  <feComposite width={block} height={block} />
+                  <feTile result="tiles" />
+                  <feComposite in="SourceGraphic" in2="tiles" operator="in" />
+                  <feMorphology operator="dilate" radius={radius} />
+                </filter>
+              );
+            })}
+          </svg>
+        ) : null}
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
         {visuals.filter((visual) => !visual.aboveText).map(renderVisual)}
         <CaptionLayer
