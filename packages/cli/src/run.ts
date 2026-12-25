@@ -24,6 +24,7 @@ import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
 import { fontCommand } from './commands/font.js';
 import { lutCommand } from './commands/lut.js';
+import { applyCommand, clearCommand } from './commands/timeline.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -99,6 +100,16 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   compare: {
     summary: 'Compare a render against a reference, detect cuts, or match a shot',
     usage: 'compare <dir> --file <out.mp4> [--reference <ref.mp4>] [--cuts] [--cuts-fps 15] [--cuts-threshold 22] [--match-source <src.mp4> --at <s>] [--fps 10] [--start <s>] [--end <s>] [--json]',
+    ops: [],
+  },
+  clear: {
+    summary: 'Remove every clip and track, or empty the tracks with --keep-tracks',
+    usage: 'clear <dir> [--keep-tracks]',
+    ops: ['timeline.clear'],
+  },
+  apply: {
+    summary: 'Apply several operations at once from a JSON file',
+    usage: 'apply <dir> --ops <file.json> [--base-revision <n>]',
     ops: [],
   },
   ops: { summary: 'List the editing operations', usage: 'ops [--json]', ops: [] },
@@ -208,6 +219,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return fontCommand(context);
     case 'lut':
       return lutCommand(context);
+    case 'clear':
+      return clearCommand(context);
+    case 'apply':
+      return applyCommand(context);
     case 'still':
       return stillCommand(context);
     case 'subs':
