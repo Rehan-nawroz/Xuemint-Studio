@@ -181,6 +181,42 @@ describe('Stage', () => {
     expect(screen.queryByTestId('stage-bars')).not.toBeInTheDocument();
   });
 
+  it('draws rectangular masks over the picture and shares one pixelate filter per block size', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              masks: [
+                { x: 0.1, y: 0.6, width: 0.4, height: 0.2, mode: 'paint', color: '#ff0000', strength: 12 },
+                { x: 0.5, y: 0.1, width: 0.3, height: 0.3, mode: 'blur', color: '#000000', strength: 24 },
+                { x: 0.05, y: 0.05, width: 0.2, height: 0.2, mode: 'pixelate', color: '#000000', strength: 20 },
+                { x: 0.7, y: 0.6, width: 0.2, height: 0.2, mode: 'pixelate', color: '#000000', strength: 20 },
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    render(<Stage store={storeWith(project)} />);
+    const overlay = screen.getByTestId('stage-masks');
+    const masks = overlay.querySelectorAll<HTMLElement>('[data-mask-mode]');
+    expect(masks).toHaveLength(4);
+    /* 320-wide canvas: paint 12px strength scales to 3.56px; blur sigma 24 -> 7.11px; pixelate block 6. */
+    expect(masks[0]).toHaveStyle({ left: '10%', top: '60%', width: '40%', height: '20%', background: '#ff0000' });
+    expect(masks[1]!.style.backdropFilter).toBe('blur(3.55556px)');
+    expect(masks[2]!.style.backdropFilter).toBe('url("#xuemint-pixelate-6")');
+    expect(masks[3]!.style.backdropFilter).toBe('url("#xuemint-pixelate-6")');
+    expect(document.querySelectorAll('#xuemint-pixelate-6')).toHaveLength(1);
+    const layer = screen.getByTestId('stage-video').closest('.stage__layer');
+    expect(layer?.contains(overlay)).toBe(true);
+
+    cleanup();
+    render(<Stage store={storeWith()} />);
+    expect(screen.queryByTestId('stage-masks')).not.toBeInTheDocument();
+    expect(document.querySelector('#xuemint-pixelate-6')).toBeNull();
+  });
+
   it('draws a free text layer with its own look, scale and rotation', () => {
     const project = projectWithCaption();
     const clip = project.tracks[1]!.clips[0]!;
