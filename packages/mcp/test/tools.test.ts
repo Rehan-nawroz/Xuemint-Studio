@@ -9,7 +9,7 @@ import { opNames } from '@xuemint/core';
 import { probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
-import { toolName } from '../src/tools.js';
+import { timelineOf, toolName } from '../src/tools.js';
 
 const stubProbe = async () => ({ kind: 'video' as const, duration: 10, width: 320, height: 180 });
 
@@ -114,6 +114,7 @@ describe('the MCP surface', () => {
       ...opNames().map(toolName),
       'asset_import',
       'asset_list',
+      'audio_beats',
       'canvas_apply',
       'canvas_read',
       'film_inspect',
@@ -187,17 +188,41 @@ describe('the MCP surface', () => {
   it('reads the document without changing it', async () => {
     const response = await harness.client.callTool({ name: 'project_read', arguments: { project: dir } });
     expect(response.isError).toBeFalsy();
-    const body = JSON.parse(text(response)) as { ok: boolean; revision: number; data: { project: { id: string } } };
+    const body = JSON.parse(text(response)) as {
+      ok: boolean;
+      revision: number;
+      data: { project: { id: string }; timeline: string };
+    };
     expect(body).toMatchObject({ ok: true, revision: 0, data: { project: { id: 'prj_test' } } });
+    /* The compact timeline matches the one write tools report, so a reader needs no extra call. */
+    expect(body.data.timeline).toBe(timelineOf(body.data.project));
+    expect(body.data.timeline).toContain('Test film: 0s at 10 fps');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools.find((tool) => tool.name === 'project_read')?.annotations).toMatchObject({ readOnlyHint: true });
+    const readTool = tools.find((tool) => tool.name === 'project_read');
+    expect(readTool?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(readTool?.description).toContain('timeline');
+
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 },
+    });
+    const write = JSON.parse(text(added)) as { ok: boolean; revision: number; data: { timeline: string } };
+    expect(write).toMatchObject({ ok: true, revision: 1 });
+    const after = JSON.parse(text(await harness.client.callTool({ name: 'project_read', arguments: { project: dir } }))) as {
+      revision: number;
+      data: { project: { revision: number }; timeline: string };
+    };
+    expect(after.revision).toBe(1);
+    expect(after.data.project.revision).toBe(1);
+    expect(after.data.timeline).toBe(write.data.timeline);
+    expect(after.data.timeline).toContain('clp_');
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
-    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
+    const readers = new Set(['project_read', 'asset_list', 'audio_beats', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -437,6 +462,102 @@ describe('the MCP surface', () => {
     expect(negative.isError).toBe(true);
     const tiny = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0, width: 100 } });
     expect(tiny.isError).toBe(true);
+  });
+
+  it('detects beats and onsets through audio_beats from an asset or a project file', async () => {
+    const beatDir = join(root, 'beats');
+    const rate = 44100;
+    const seconds = 8;
+    const samples = new Int16Array(rate * seconds);
+    for (let t = 0.25; t < seconds - 0.1; t += 0.5) {
+      const start = Math.round(t * rate);
+      for (let i = 0; i < Math.round(0.04 * rate); i += 1) {
+        const x = i / rate;
+        const value = Math.sin(2 * Math.PI * 1000 * x) * Math.exp(-x / 0.008) * 0.8;
+        const index = start + i;
+        if (index < samples.length) samples[index] = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+      }
+    }
+    const wav = Buffer.alloc(44 + samples.length * 2);
+    wav.write('RIFF', 0, 'ascii');
+    wav.writeUInt32LE(36 + samples.length * 2, 4);
+    wav.write('WAVE', 8, 'ascii');
+    wav.write('fmt ', 12, 'ascii');
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(rate, 24);
+    wav.writeUInt32LE(rate * 2, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36, 'ascii');
+    wav.writeUInt32LE(samples.length * 2, 40);
+    for (let i = 0; i < samples.length; i += 1) wav.writeInt16LE(samples[i]!, 44 + i * 2);
+    await mkdir(join(beatDir, 'assets'), { recursive: true });
+    await writeFile(join(beatDir, 'assets', 'beat.wav'), wav);
+    await writeFile(
+      join(beatDir, 'project.json'),
+      serializeProject(
+        parseProject({
+          ...document(),
+          id: 'prj_beats',
+          name: 'Beat film',
+          assets: [{ id: 'ast_beat', kind: 'audio', path: 'assets/beat.wav', duration: 8, width: 1, height: 1 }],
+        }),
+      ),
+    );
+
+    const byAsset = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, asset: 'ast_beat' } });
+    expect(byAsset.isError).toBeFalsy();
+    const body = JSON.parse(text(byAsset)) as {
+      ok: boolean;
+      revision: number;
+      data: { source: string; asset: string | null; start: number; end: number; duration: number; bpm: number | null; beatInterval: number | null; beats: number[]; onsets: number[] };
+    };
+    expect(body).toMatchObject({ ok: true, revision: 0, data: { source: 'assets/beat.wav', asset: 'ast_beat', start: 0, duration: 8 } });
+    expect(body.data.bpm).not.toBeNull();
+    expect(body.data.bpm!).toBeGreaterThan(117.5);
+    expect(body.data.bpm!).toBeLessThan(122.5);
+    expect(body.data.beatInterval).toBeCloseTo(60 / body.data.bpm!, 3);
+    expect(body.data.beats.length).toBeGreaterThanOrEqual(14);
+    for (const expected of [0.25, 0.75, 1.25, 2.25]) {
+      expect(Math.min(...body.data.beats.map((beat) => Math.abs(beat - expected)))).toBeLessThan(0.05);
+    }
+    expect(body.data.onsets.length).toBeGreaterThanOrEqual(14);
+
+    /* A project-relative file over a window reports source-clock times and leaves the revision alone. */
+    const window = await harness.client.callTool({
+      name: 'audio_beats',
+      arguments: { project: beatDir, file: 'assets/beat.wav', start: 2, end: 5 },
+    });
+    expect(window.isError).toBeFalsy();
+    const windowBody = JSON.parse(text(window)) as { revision: number; data: { source: string; asset: string | null; start: number; end: number; duration: number; bpm: number | null; beats: number[] } };
+    expect(windowBody).toMatchObject({ revision: 0, data: { source: 'assets/beat.wav', asset: null, start: 2, end: 5, duration: 3 } });
+    expect(windowBody.data.bpm!).toBeGreaterThan(117.5);
+    expect(windowBody.data.bpm!).toBeLessThan(122.5);
+    for (const beat of windowBody.data.beats) {
+      expect(beat).toBeGreaterThanOrEqual(1.9);
+      expect(beat).toBeLessThanOrEqual(5.05);
+      expect(Math.min(...body.data.beats.map((other) => Math.abs(other - beat)))).toBeLessThan(0.05);
+    }
+    const read = JSON.parse(text(await harness.client.callTool({ name: 'project_read', arguments: { project: beatDir } }))) as { revision: number };
+    expect(read.revision).toBe(0);
+
+    const both = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, asset: 'ast_beat', file: 'assets/beat.wav' } });
+    expect(both.isError).toBe(true);
+    expect(JSON.parse(text(both))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const neither = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir } });
+    expect(JSON.parse(text(neither))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const missingAsset = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, asset: 'ast_missing' } });
+    expect(JSON.parse(text(missingAsset))).toMatchObject({ ok: false, code: 'ASSET_NOT_FOUND' });
+    const escaped = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, file: '../beat.wav' } });
+    expect(JSON.parse(text(escaped))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const badRange = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, file: 'assets/beat.wav', start: 3, end: 2 } });
+    expect(JSON.parse(text(badRange))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const missingFile = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, file: 'assets/nope.wav' } });
+    expect(JSON.parse(text(missingFile))).toMatchObject({ ok: false, code: 'ASSET_UNREADABLE' });
+    const negative = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, file: 'assets/beat.wav', start: -1 } });
+    expect(negative.isError).toBe(true);
   });
 
   it('advertises the 1440x1600 portrait preset on project_render', async () => {
