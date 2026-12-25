@@ -10,6 +10,7 @@ import {
   remapRuns,
   runsProblem,
   sliceKeyframes,
+  sliceRotoMasks,
   speedSourceSpan,
   type Clip,
   type ClipText,
@@ -137,7 +138,8 @@ export const clipTrim = defineOp<ClipTrimArgs>({
     /* Keyframes ride on the clip's own clock, so a trim rebases the kept window to 0. */
     const keyframes =
       delta === 0 && duration === clip.duration ? clip.keyframes : sliceKeyframes(clip.keyframes, delta, delta + duration);
-    const clipped = clampFades({ ...clip, start, duration, in: inPoint, keyframes }, duration);
+    const mask = delta === 0 && duration === clip.duration ? clip.mask : sliceRotoMasks(clip.mask, delta, delta + duration);
+    const clipped = clampFades({ ...clip, start, duration, in: inPoint, keyframes, mask }, duration);
     const trimmed = start === clip.start ? clampTransition(clipped, duration) : { ...clipped, transition: null };
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
@@ -183,7 +185,14 @@ export const clipSplit = defineOp<ClipSplitArgs>({
        the seam so both halves keep the motion they already had. */
     const first = clampTransition(
       clampFades(
-        { ...clip, duration: head, fadeOut: 0, audioFadeOut: 0, keyframes: sliceKeyframes(clip.keyframes, 0, head) },
+        {
+          ...clip,
+          duration: head,
+          fadeOut: 0,
+          audioFadeOut: 0,
+          keyframes: sliceKeyframes(clip.keyframes, 0, head),
+          mask: sliceRotoMasks(clip.mask, 0, head),
+        },
         head,
       ),
       head,
@@ -199,6 +208,7 @@ export const clipSplit = defineOp<ClipSplitArgs>({
         audioFadeIn: 0,
         transition: null,
         keyframes: sliceKeyframes(clip.keyframes, head, clip.duration),
+        mask: sliceRotoMasks(clip.mask, head, clip.duration),
       },
       tail,
     );
