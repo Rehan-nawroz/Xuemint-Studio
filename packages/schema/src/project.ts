@@ -12,9 +12,15 @@ import { SelectiveSchema } from './selective.js';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
+  TEXT_EFFECT_DEFAULTS,
   FillSchema,
   RevealSchema,
+  TextBlendSchema,
+  TextEasingSchema,
+  TextExitSchema,
+  TextFrameSchema,
   TextRunSchema,
+  TextTextureSchema,
   runsProblem,
   type Reveal,
 } from './text.js';
@@ -71,6 +77,12 @@ export const TEXT_ANIMATIONS = [
   'typewriter',
   'karaoke',
   'sway',
+  'iris',
+  'diagonal',
+  'blinds',
+  'clock',
+  'split',
+  'curtain',
 ] as const;
 
 export const TextAnimationSchema = z.enum(TEXT_ANIMATIONS);
@@ -140,6 +152,41 @@ const TextStyleBase = z.object({
   highlightColor: z.string().regex(COLOR).default(DEFAULT_HIGHLIGHT_COLOR),
   /** Arc angle in degrees: 0 is a straight line, positive arches upward, negative dips into a smile. */
   curve: z.number().finite().min(-180).max(180).default(0),
+  /** Soft neon halo around the letters: radius in px, colour, and strength 0..1. */
+  glow: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.glow),
+  glowColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.glowColor),
+  glowStrength: z.number().finite().min(0).max(1).default(TEXT_EFFECT_DEFAULTS.glowStrength),
+  /** A second outline band drawn outside the main outline. */
+  outline2Width: z.number().finite().min(0).max(24).default(TEXT_EFFECT_DEFAULTS.outline2Width),
+  outline2Color: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.outline2Color),
+  /** Decorative frame around the line's box. */
+  frame: TextFrameSchema.default(TEXT_EFFECT_DEFAULTS.frame),
+  frameColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.frameColor),
+  frameWidth: z.number().finite().min(1).max(20).default(TEXT_EFFECT_DEFAULTS.frameWidth),
+  framePadding: z.number().finite().min(0).max(80).default(TEXT_EFFECT_DEFAULTS.framePadding),
+  /** 3D extrusion depth in px, direction in degrees and side colour. */
+  extrude: z.number().finite().min(0).max(40).default(TEXT_EFFECT_DEFAULTS.extrude),
+  extrudeAngle: z.number().finite().min(0).max(360).default(TEXT_EFFECT_DEFAULTS.extrudeAngle),
+  extrudeColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.extrudeColor),
+  /** Chromatic split: offset distance in px and direction in degrees. */
+  rgbSplit: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.rgbSplit),
+  rgbAngle: z.number().finite().min(0).max(360).default(TEXT_EFFECT_DEFAULTS.rgbAngle),
+  /** Distress / grain treatment and how strong it is. */
+  texture: TextTextureSchema.default(TEXT_EFFECT_DEFAULTS.texture),
+  textureStrength: z.number().finite().min(0).max(1).default(TEXT_EFFECT_DEFAULTS.textureStrength),
+  /** Directional smear trail: length in px and angle in degrees. */
+  motionBlur: z.number().finite().min(0).max(12).default(TEXT_EFFECT_DEFAULTS.motionBlur),
+  motionBlurAngle: z.number().finite().min(0).max(360).default(TEXT_EFFECT_DEFAULTS.motionBlurAngle),
+  /** Blend mode of the text layer against the picture behind it. */
+  textBlend: TextBlendSchema.default(TEXT_EFFECT_DEFAULTS.textBlend),
+  /** Extra stacked drop shadows (0..4), each blurred by shadowBlur. */
+  shadowLayers: z.number().int().min(0).max(4).default(TEXT_EFFECT_DEFAULTS.shadowLayers),
+  shadowBlur: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.shadowBlur),
+  /** Timing curve of the entrance motion. */
+  easing: TextEasingSchema.default(TEXT_EFFECT_DEFAULTS.easing),
+  /** Motion that plays as the clip ends, and how many seconds it takes. */
+  exitAnimation: TextExitSchema.default(TEXT_EFFECT_DEFAULTS.exitAnimation),
+  exitDuration: z.number().finite().min(0).max(2).default(TEXT_EFFECT_DEFAULTS.exitDuration),
 });
 
 /** The optional part of a text block; the edit operation validates it against the same shape. */
@@ -555,6 +602,30 @@ export function resolveTextStyle(
     revealInterval: text.revealInterval ?? base.revealInterval,
     highlightColor: text.highlightColor ?? base.highlightColor,
     curve: text.curve ?? base.curve,
+    glow: text.glow ?? base.glow,
+    glowColor: text.glowColor ?? base.glowColor,
+    glowStrength: text.glowStrength ?? base.glowStrength,
+    outline2Width: text.outline2Width ?? base.outline2Width,
+    outline2Color: text.outline2Color ?? base.outline2Color,
+    frame: text.frame ?? base.frame,
+    frameColor: text.frameColor ?? base.frameColor,
+    frameWidth: text.frameWidth ?? base.frameWidth,
+    framePadding: text.framePadding ?? base.framePadding,
+    extrude: text.extrude ?? base.extrude,
+    extrudeAngle: text.extrudeAngle ?? base.extrudeAngle,
+    extrudeColor: text.extrudeColor ?? base.extrudeColor,
+    rgbSplit: text.rgbSplit ?? base.rgbSplit,
+    rgbAngle: text.rgbAngle ?? base.rgbAngle,
+    texture: text.texture ?? base.texture,
+    textureStrength: text.textureStrength ?? base.textureStrength,
+    motionBlur: text.motionBlur ?? base.motionBlur,
+    motionBlurAngle: text.motionBlurAngle ?? base.motionBlurAngle,
+    textBlend: text.textBlend ?? base.textBlend,
+    shadowLayers: text.shadowLayers ?? base.shadowLayers,
+    shadowBlur: text.shadowBlur ?? base.shadowBlur,
+    easing: text.easing ?? base.easing,
+    exitAnimation: text.exitAnimation ?? base.exitAnimation,
+    exitDuration: text.exitDuration ?? base.exitDuration,
   };
 }
 
