@@ -13,6 +13,7 @@ import {
   LookSchema,
   XuemintError,
   MotionSchema,
+  RotoMasksSchema,
   SelectiveSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
@@ -125,6 +126,9 @@ export const clipAddArgs = z
     masks: ClipMasksSchema.optional().describe(
       "Rectangular masks over baked-in graphics on picture clips: up to 16 regions {x, y, width, height (clip-box fractions, top-left, inside the box), mode 'blur'|'paint'|'pixelate' (default blur), color '#rrggbb' (paint only, default #000000), strength 1..100 (blur radius or pixelate block px at a 1080-wide reference, default 12)}. Use paint to cover a chyron, blur or pixelate to soften a logo or watermark; [] clears them.",
     ),
+    mask: RotoMasksSchema.optional().describe(
+      "Shape masks (rotoscoping) on picture clips: up to 16 shapes stacked bottom to top, each {shape: 'rect'|'ellipse'|'polygon', points: [{x,y}] (clip-box fractions; rect/ellipse are 2 opposite corners, polygon 3..64 vertices), feather 0..0.5 (default 0.04, edge softness as a fraction of the shorter side), invert? (flip covered area, default false), opacity 0..1 (default 1), mode: 'hide' (cut the picture inside) | 'show' (keep only inside; default) | 'blur' (blur inside) | 'paint' (fill with color), color '#rrggbb' (paint), blurRadius 1..100 px at 1080-wide (default 12), keyframes: [{at, points, feather?, ease?}] (max 120; point/feather track over clip-local seconds, same point count as base)}. Use it to mask a subject, cut a hole, spotlight a face, cover a logo with a blob or paint over a moving object; [] clears them.",
+    ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
   })
@@ -149,7 +153,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -200,6 +204,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       crop: args.crop,
       bars: args.bars,
       masks: args.masks,
+      mask: args.mask,
       flipH: args.flipH,
       flipV: args.flipV,
       fadeIn: args.fadeIn,
