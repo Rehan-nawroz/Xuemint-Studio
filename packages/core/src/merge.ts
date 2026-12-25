@@ -269,6 +269,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     selective: mergeScalar(base.selective, ours.selective, theirs.selective, `${path}/selective`, conflicts),
     crop: mergeScalar(base.crop, ours.crop, theirs.crop, `${path}/crop`, conflicts),
     bars: mergeScalar(base.bars, ours.bars, theirs.bars, `${path}/bars`, conflicts),
+    masks: mergeScalar(base.masks, ours.masks, theirs.masks, `${path}/masks`, conflicts),
     flipH: mergeScalar(base.flipH, ours.flipH, theirs.flipH, `${path}/flipH`, conflicts),
     flipV: mergeScalar(base.flipV, ours.flipV, theirs.flipV, `${path}/flipV`, conflicts),
     transition: mergeScalar(base.transition, ours.transition, theirs.transition, `${path}/transition`, conflicts),
