@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -973,5 +973,92 @@ describe('run', () => {
     expect((await statusJson()).project).toMatchObject({ revision: revision + 1, tracks: 3, clips: 0 });
     expect(CLI_VERBS.clear?.ops).toEqual(['timeline.clear']);
     expect(CLI_VERBS.apply?.usage).toContain('--ops');
+  });
+
+  it('detects tempo, beats and onsets with beats and refuses bad input', async () => {
+    expect(await newProject()).toBe(0);
+    const before = await statusJson();
+    const rate = 44100;
+    const seconds = 8;
+    const samples = new Int16Array(rate * seconds);
+    for (let t = 0.25; t < seconds - 0.1; t += 0.5) {
+      const start = Math.round(t * rate);
+      for (let i = 0; i < Math.round(0.04 * rate); i += 1) {
+        const x = i / rate;
+        const value = Math.sin(2 * Math.PI * 1000 * x) * Math.exp(-x / 0.008) * 0.8;
+        const index = start + i;
+        if (index < samples.length) samples[index] = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+      }
+    }
+    const wav = Buffer.alloc(44 + samples.length * 2);
+    wav.write('RIFF', 0, 'ascii');
+    wav.writeUInt32LE(36 + samples.length * 2, 4);
+    wav.write('WAVE', 8, 'ascii');
+    wav.write('fmt ', 12, 'ascii');
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(rate, 24);
+    wav.writeUInt32LE(rate * 2, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36, 'ascii');
+    wav.writeUInt32LE(samples.length * 2, 40);
+    for (let i = 0; i < samples.length; i += 1) wav.writeInt16LE(samples[i]!, 44 + i * 2);
+    const beatFile = join(root, 'beat-120.wav');
+    await writeFile(beatFile, wav);
+
+    const jsonLines: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile, '--json'], makeIo(jsonLines))).toBe(0);
+    const report = JSON.parse(jsonLines.out.at(-1)!) as {
+      ok: boolean;
+      bpm: number | null;
+      beatInterval: number | null;
+      beats: number[];
+      onsets: number[];
+      duration: number;
+    };
+    expect(report.ok).toBe(true);
+    expect(report.bpm!).toBeGreaterThan(117.5);
+    expect(report.bpm!).toBeLessThan(122.5);
+    expect(report.beatInterval).toBeCloseTo(60 / report.bpm!, 3);
+    expect(report.beats.length).toBeGreaterThanOrEqual(14);
+    expect(report.onsets.length).toBeGreaterThanOrEqual(14);
+    expect(Math.min(...report.beats.map((beat) => Math.abs(beat - 0.25)))).toBeLessThan(0.05);
+
+    /* A relative path resolves inside the project and a window keeps source-clock times. */
+    await mkdir(join(dir, 'assets'), { recursive: true });
+    await writeFile(join(dir, 'assets', 'beat.wav'), wav);
+    const windowed: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', 'assets/beat.wav', '--start', '2', '--end', '5', '--json'], makeIo(windowed))).toBe(0);
+    const window = JSON.parse(windowed.out.at(-1)!) as { start: number; end: number; duration: number; bpm: number | null; beats: number[] };
+    expect(window).toMatchObject({ start: 2, end: 5, duration: 3 });
+    expect(window.bpm!).toBeGreaterThan(117.5);
+    expect(window.bpm!).toBeLessThan(122.5);
+    for (const beat of window.beats) {
+      expect(beat).toBeGreaterThanOrEqual(1.9);
+      expect(beat).toBeLessThanOrEqual(5.05);
+    }
+
+    const textLines: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile], makeIo(textLines))).toBe(0);
+    const text = textLines.out.join('\n');
+    expect(text).toContain('BPM');
+    expect(text).toContain('Beat times:');
+    expect(text).toContain('Onsets:');
+
+    const missingFlag: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir], makeIo(missingFlag))).toBe(2);
+    expect(missingFlag.err.join('\n')).toContain('--file');
+    const badNumber: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile, '--start', 'soon'], makeIo(badNumber))).toBe(2);
+    const missingFile: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', 'assets/nope.wav'], makeIo(missingFile))).toBe(1);
+    expect(missingFile.err.join('\n')).toContain('ASSET_UNREADABLE');
+    const badRange: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile, '--start', '3', '--end', '2'], makeIo(badRange))).toBe(1);
+    expect(badRange.err.join('\n')).toContain('INVALID_ARGS');
+    expect(CLI_VERBS.beats?.usage).toContain('--file');
+    expect((await statusJson()).project.revision).toBe(before.project.revision);
   });
 });
