@@ -1,4 +1,12 @@
-import type { TextAnimation, TextRun } from '@xuemint/schema';
+import type {
+  TextAnimation,
+  TextBlend,
+  TextEasing,
+  TextExit,
+  TextFrame,
+  TextRun,
+  TextTexture,
+} from '@xuemint/schema';
 
 /**
  * The text look catalogue: 100+ named type treatments grouped by where a film uses them.
@@ -17,7 +25,16 @@ export type TextPresetCategory =
   | 'minimal'
   | 'subtitles'
   | 'lower'
-  | 'outro';
+  | 'outro'
+  | 'glow'
+  | 'outline'
+  | 'shadow'
+  | 'extrude'
+  | 'chroma'
+  | 'texture'
+  | 'mask'
+  | 'blend'
+  | 'motion';
 
 export type CaptionCategory = 'basic' | 'boxed' | 'bold' | 'social';
 
@@ -49,6 +66,31 @@ export type TextStyleFields = {
   revealInterval?: number;
   highlightColor?: string;
   curve?: number;
+  /* A19 text effects */
+  glow?: number;
+  glowColor?: string;
+  glowStrength?: number;
+  outline2Width?: number;
+  outline2Color?: string;
+  frame?: TextFrame;
+  frameColor?: string;
+  frameWidth?: number;
+  framePadding?: number;
+  extrude?: number;
+  extrudeAngle?: number;
+  extrudeColor?: string;
+  rgbSplit?: number;
+  rgbAngle?: number;
+  texture?: TextTexture;
+  textureStrength?: number;
+  motionBlur?: number;
+  motionBlurAngle?: number;
+  textBlend?: TextBlend;
+  shadowLayers?: number;
+  shadowBlur?: number;
+  easing?: TextEasing;
+  exitAnimation?: TextExit;
+  exitDuration?: number;
 };
 
 export type TextPreset = {
