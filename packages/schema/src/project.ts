@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
+import { ClipMasksSchema, isNeutralMasks } from './masks.js';
 import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
@@ -304,6 +305,8 @@ export const ClipSchema = z
     crop: CropSchema.default({ left: 0, top: 0, right: 0, bottom: 0 }),
     /** Coloured bars over the clip's edges (letterbox / pillarbox framing); drawn above the picture. */
     bars: BarsSchema.default(BARS_NONE),
+    /** Rectangular masks over baked-in graphics: blur, paint or pixelate regions of the picture. */
+    masks: ClipMasksSchema,
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -347,6 +350,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['bars'],
           message: 'Frame bars are for picture clips; text layers keep their own style.',
+        });
+      }
+      if (!isNeutralMasks(clip.masks)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['masks'],
+          message: 'Masks are for picture clips; text layers keep their own style.',
         });
       }
       if (!isNeutralEffects(clip.effects)) {
