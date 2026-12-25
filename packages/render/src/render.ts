@@ -291,6 +291,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await mkdir(dirname(captionsPath), { recursive: true });
     await writeFile(captionsPath, captions, 'utf8');
   }
+  const extraCaptionPaths: string[] = [];
+  for (const doc of graph.assExtras) {
+    await mkdir(dirname(doc.path), { recursive: true });
+    await writeFile(doc.path, doc.text, 'utf8');
+    extraCaptionPaths.push(doc.path);
+  }
 
   const partPath = `${opts.outPath}.part`;
   let graphScript: string | null = null;
@@ -313,6 +319,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     throw error;
   } finally {
     if (captions !== null) await rm(captionsPath, { force: true });
+    for (const path of extraCaptionPaths) await rm(path, { force: true });
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
   }
