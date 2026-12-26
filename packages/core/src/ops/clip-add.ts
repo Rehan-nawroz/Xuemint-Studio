@@ -84,6 +84,12 @@ export const clipAddArgs = z
       .describe(
         "Draw this picture layer over the film's text (titles and captions) instead of under it; true lets a fire or light leak pass over the words.",
       ),
+    adjustment: z
+      .boolean()
+      .optional()
+      .describe(
+        'Make this clip an adjustment layer: no asset and no text, on a video track; its look, advanced grade, visual effects, selective key and invert apply to the composite of every layer beneath it for its duration (aboveText also grades captions). One adjustment clip edits a whole group of cuts instead of each clip.',
+      ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
     transition: TransitionSchema.nullable()
@@ -153,7 +159,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, or a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -192,6 +198,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       opacity: args.opacity,
       blend: args.blend,
       aboveText: args.aboveText,
+      adjustment: args.adjustment,
       look: args.look,
       lookStrength: args.lookStrength,
       brightness: args.brightness,
