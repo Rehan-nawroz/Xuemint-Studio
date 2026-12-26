@@ -1,6 +1,6 @@
-import { XuemintError, sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingAfter, touchingBefore, type Clip } from '@xuemint/schema';
+import { XuemintError, compDuration, findComp, sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingAfter, touchingBefore, type Clip } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertFades, assertTrackEditable, clampFades, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 const EPSILON = 1e-4;
@@ -25,6 +25,24 @@ export const clipSlip = defineOp<ClipSlipArgs>({
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
+    if (clip.compId !== null) {
+      const comp = findComp(project, clip.compId);
+      if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${clip.compId} in this project.`, { compId: clip.compId });
+      const span = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
+      const inPoint = clip.in + args.by;
+      const limit = compDuration(comp) - span;
+      if (inPoint < -EPSILON || inPoint > limit + EPSILON) {
+        throw new XuemintError('INVALID_DURATION', `Slip would put clip ${clip.id} outside its composition.`, {
+          clipId: clip.id,
+          in: inPoint,
+          limit: Math.max(0, limit),
+        });
+      }
+      return withTrack(project, track.id, (candidate) => ({
+        ...candidate,
+        clips: ordered(candidate.clips.map((other) => (other.id === clip.id ? { ...other, in: Math.max(0, inPoint) } : other))),
+      }));
+    }
     if (clip.assetId === null) {
       throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no source to slip.`, { clipId: clip.id });
     }
@@ -128,6 +146,9 @@ export const clipSlide = defineOp<ClipSlideArgs>({
     }
 
     const clips = sorted.map((candidate) => replacements.get(candidate.id) ?? candidate);
+    for (const replacement of replacements.values()) {
+      if (replacement.compId !== null) assertClipFitsTrack(project, track, replacement);
+    }
     return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
   },
 });
@@ -186,6 +207,8 @@ export const clipRoll = defineOp<ClipRollArgs>({
       rightDuration,
     );
     assertFades(right);
+    if (left.compId !== null) assertClipFitsTrack(project, track, left);
+    if (right.compId !== null) assertClipFitsTrack(project, track, right);
     const clips = sorted.map((candidate) => (candidate.id === clip.id ? left : candidate.id === next.id ? right : candidate));
     return withTrack(project, track.id, (candidate) => ({ ...candidate, clips }));
   },
