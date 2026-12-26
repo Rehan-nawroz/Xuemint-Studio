@@ -37,7 +37,9 @@ import {
   SAMPLE_RATES,
   TRUE_PEAK_RANGE,
   XuemintError,
+  compDuration,
   durationOf,
+  findComp,
   gradeSummary,
   isNeutralBars,
   isNeutralEq,
@@ -131,6 +133,17 @@ export function timelineOf(project: Project): string {
   if (project.luts.length > 0) {
     lines.push(`luts: ${project.luts.map((lut) => `${lut.id} ${lut.name}`).join(' · ')}`);
   }
+  /* Compositions travel with their length and clip count, so a comp clip's span can be checked. */
+  if (project.compositions.length > 0) {
+    lines.push(
+      `comps: ${project.compositions
+        .map((comp) => {
+          const clips = comp.tracks.reduce((total, track) => total + track.clips.length, 0);
+          return `${comp.id} "${comp.name}" ${seconds(compDuration(comp))}s ${clips} clip${clips === 1 ? '' : 's'}`;
+        })
+        .join(' · ')}`,
+    );
+  }
   /* Marker ids travel too, so a follow-up marker.update or marker.remove never guesses. */
   if (project.markers.length > 0) {
     const shown = project.markers.slice(0, 24).map((marker) => {
@@ -149,6 +162,7 @@ export function timelineOf(project: Project): string {
       const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 24)}"`;
       /* Non-default looks and fades travel with the line, so a step can be checked, not remembered. */
       const notes: string[] = [];
+      if (clip.compId !== null) notes.push(`→ comp ${findComp(project, clip.compId)?.name ?? clip.compId}`);
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
@@ -1041,14 +1055,15 @@ function assetListTool(deps: ToolDeps): ToolDefinition {
 /**
  * Marker operations stay reachable through `project_apply` batches (a batch accepts any
  * registered operation), so the beat workflow costs no extra tool slots and the tool list
- * keeps its size.
+ * keeps its size. Composition operations (`comp.add`, `comp.update`, `comp.remove`) are marked
+ * `expose: false` and stay batch-only for the same reason.
  */
 export const BATCH_ONLY_OPS: ReadonlySet<string> = new Set(['marker.add', 'marker.update', 'marker.remove', 'marker.clear', 'marker.fromBeats']);
 
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
   const editing = opNames()
-    .filter((name) => !BATCH_ONLY_OPS.has(name))
+    .filter((name) => !BATCH_ONLY_OPS.has(name) && getDefinition(name).expose !== false)
     .map((name) => opTool(getDefinition(name), deps));
   const tools = [
     ...editing,
