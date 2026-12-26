@@ -37,6 +37,7 @@ import {
   speedAt,
   stageAudio,
   stageModel,
+  type StageAdjustment,
   type StageLayer,
 } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
@@ -141,7 +142,7 @@ function paintKeyed(
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, outWidth, outHeight);
-  ctx.filter = layer.filter ?? 'none';
+  ctx.filter = layer.canvasFilter ?? layer.filter ?? 'none';
   ctx.drawImage(source, (outWidth - drawWidth) / 2, (outHeight - drawHeight) / 2, drawWidth, drawHeight);
   ctx.filter = 'none';
   ctx.restore();
@@ -153,6 +154,18 @@ function paintKeyed(
   }
   applySelectiveRgba(frame.data, outWidth, outHeight, layer.selective);
   applyInvertRgba(frame.data, layer.invert);
+  /* Adjustment layers above this picture: advanced grade, colour key and invert as pixel maths. */
+  for (const adjustment of layer.adjustments) {
+    if (!isNeutralAdvancedGrade(adjustment.grade)) {
+      const cube = adjustment.grade.lut === null ? null : cubeFor(project, adjustment.grade.lut.id);
+      applyGradeLutRgba(frame.data, builtGradeLut(adjustment.grade, cube));
+      if (hasGradeSpatial(adjustment.grade)) {
+        applyGradeSpatialRgba(frame.data, outWidth, outHeight, adjustment.grade);
+      }
+    }
+    applySelectiveRgba(frame.data, outWidth, outHeight, adjustment.selective);
+    applyInvertRgba(frame.data, adjustment.invert);
+  }
   if (!isNeutralRoto(layer.mask)) {
     /* The canvas holds the kept picture: tell the mask maths where that sub-rect sits in the layer box. */
     const layerWidth = layer.width > 0 ? layer.width : 1;
@@ -223,7 +236,7 @@ function GradeCanvas({
       const current = layerRef.current;
       const video = media instanceof HTMLVideoElement ? media : null;
       const busy = video !== null && (!video.paused || video.seeking);
-      const signature = `${current.filter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
+      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
       /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
@@ -851,7 +864,7 @@ export function Stage({
   /* Stopped on the film's last frame at the very end; the black beyond it helps nobody. */
   const at = project === null ? 0 : Math.min(playhead, Math.max(0, duration - 0.25 / fps));
   const model = useMemo(
-    () => (project === null ? { layers: [], captions: [] } : stageModel(project, at, canvas)),
+    () => (project === null ? { layers: [], captions: [], adjustments: [] } : stageModel(project, at, canvas)),
     [project, at, canvas.width, canvas.height],
   );
   /* Every picture clip keeps its element for the whole film: a cut must never mount a cold video,
@@ -1223,6 +1236,52 @@ export function Stage({
           );
   }
 
+  /* An adjustment layer has no picture of its own: the CSS filter half is folded into the layers
+     it grades, and the overlay half (tint, scanlines, vignette, letterbox) rides above them. */
+  function renderAdjustment(adjustment: StageAdjustment) {
+    const vfx = adjustment.vfx;
+    return (
+      <div
+        key={`adjust-${adjustment.clipId}`}
+        className="stage__adjust"
+        data-testid="stage-adjustment"
+        data-adjustment-id={adjustment.clipId}
+        data-needs-canvas={adjustment.needsCanvas || undefined}
+        aria-hidden="true"
+      >
+        {vfx?.tint != null ? (
+          <span
+            className="stage__tint stage__vfx-tint"
+            style={{
+              background: vfx.tint,
+              opacity: vfx.tintOpacity,
+              mixBlendMode: vfx.tintBlend as React.CSSProperties['mixBlendMode'],
+            }}
+          />
+        ) : null}
+        {vfx?.scanlines ? <span className="stage__vfx-scanlines" /> : null}
+        {(vfx?.vignette ?? 0) > 0 ? (
+          <span className="stage__vfx-vignette" style={{ opacity: vfx!.vignette }} />
+        ) : null}
+        {(vfx?.letterbox ?? 0) > 0 ? (
+          <>
+            <span
+              className="stage__vfx-bar stage__vfx-bar--top"
+              style={{ height: `${vfx!.letterbox * 100}%` }}
+            />
+            <span
+              className="stage__vfx-bar stage__vfx-bar--bottom"
+              style={{ height: `${vfx!.letterbox * 100}%` }}
+            />
+          </>
+        ) : null}
+        {adjustment.tint !== null ? (
+          <span className="stage__tint" style={{ background: adjustment.tint, opacity: adjustment.tintOpacity }} />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="stage" role="region" aria-label={t('stage.aria')}>
       <div
@@ -1253,6 +1312,7 @@ export function Stage({
         ) : null}
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
         {visuals.filter((visual) => !visual.aboveText).map(renderVisual)}
+        {model.adjustments.filter((adjustment) => !adjustment.aboveText).map(renderAdjustment)}
         <CaptionLayer
           cues={model.captions}
           project={project}
@@ -1264,6 +1324,7 @@ export function Stage({
           onTransform={transformCaption}
         />
         {visuals.filter((visual) => visual.aboveText).map(renderVisual)}
+        {model.adjustments.filter((adjustment) => adjustment.aboveText).map(renderAdjustment)}
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
             <span className="stage__safe--action" />
@@ -1274,7 +1335,7 @@ export function Stage({
           <ScopesCanvas
             mode={scopes}
             box={box}
-            signature={`${at}|${model.layers.map((layer) => `${layer.clipId}:${layer.opacity}`).join(',')}|${cubeTick}`}
+            signature={`${at}|${model.layers.map((layer) => `${layer.clipId}:${layer.opacity}:${layer.filter ?? ''}:${layer.canvasFilter ?? ''}:${JSON.stringify(layer.adjustments)}`).join(',')}|${model.adjustments.map((adjustment) => adjustment.clipId).join(',')}|${cubeTick}`}
             playing={playing}
           />
         ) : null}
