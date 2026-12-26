@@ -23,11 +23,14 @@ import {
 import type { PluginHost } from '@xuemint/plugins';
 import {
   AssetOriginSchema,
+  DEFAULT_EXPORT_FORMAT,
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
+  EXPORT_FORMATS,
   KEYFRAME_PROPERTIES,
   TEXT_EFFECT_DEFAULTS,
   DEFAULT_SAMPLE_RATE,
+  defaultOutForFormat,
   LOUDNESS_RANGE,
   LRA_RANGE,
   MASTER_GAIN_RANGE,
@@ -127,6 +130,16 @@ export function timelineOf(project: Project): string {
   }
   if (project.luts.length > 0) {
     lines.push(`luts: ${project.luts.map((lut) => `${lut.id} ${lut.name}`).join(' · ')}`);
+  }
+  /* Marker ids travel too, so a follow-up marker.update or marker.remove never guesses. */
+  if (project.markers.length > 0) {
+    const shown = project.markers.slice(0, 24).map((marker) => {
+      const label = marker.name === '' ? '' : ` "${marker.name}"`;
+      const beat = marker.beat === null ? '' : ` beat ${marker.beat}`;
+      return `${marker.id} ${seconds(marker.time)}${beat}${label} ${marker.color}`;
+    });
+    const extra = project.markers.length > 24 ? ` (+${project.markers.length - 24} more)` : '';
+    lines.push(`markers: ${shown.join(' · ')}${extra}`);
   }
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
@@ -443,7 +456,15 @@ const PRESET_NAMES = Object.keys(PRESETS) as [PresetName, ...PresetName[]];
 const RENDER = z
   .object({
     project: PROJECT,
-    out: z.string().min(1).optional().describe('Where to write the mp4. Defaults to out/film.mp4 inside the project.'),
+    out: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('Where to write the output, relative to the project. A single file for h264, h265, prores or dnxhr (.mp4 or .mov), or a folder that will hold frame-000001.png, frame-000002.png, ... for png. Defaults to out/film.mp4, or out/film-frames for png.'),
+    format: z
+      .enum(EXPORT_FORMATS)
+      .optional()
+      .describe('Delivery format. h264 (default) is H.264 MP4 with AAC; h265 is H.265/HEVC MP4 with AAC; prores is ProRes 422 HQ MOV with PCM audio; dnxhr is DNxHR HQ MOV with PCM audio; png is a numbered PNG image sequence folder with no audio. The encoder must exist in the ffmpeg on this machine or the render refuses with ENCODER_MISSING.'),
     preset: z
       .enum(PRESET_NAMES)
       .optional()
@@ -495,19 +516,23 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: `Render the film to mp4 and report the output path, frame count and duration. Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the AAC sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
+    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes and DNxHR are MOV with PCM audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
       const parsed = RENDER.parse(args);
       return withStore(deps, parsed.project, async (store) => {
+        const format = parsed.format ?? DEFAULT_EXPORT_FORMAT;
         const outPath =
-          parsed.out === undefined ? join(store.dir, 'out', 'film.mp4') : join(store.dir, parsed.out);
+          parsed.out === undefined
+            ? join(store.dir, 'out', defaultOutForFormat(format))
+            : join(store.dir, parsed.out);
         await mkdir(dirname(outPath), { recursive: true });
         const project = store.read();
         const rendered = await deps.render(project, {
           projectDir: store.dir,
           outPath,
+          format,
           ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
           ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
@@ -1013,9 +1038,18 @@ function assetListTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+/**
+ * Marker operations stay reachable through `project_apply` batches (a batch accepts any
+ * registered operation), so the beat workflow costs no extra tool slots and the tool list
+ * keeps its size.
+ */
+export const BATCH_ONLY_OPS: ReadonlySet<string> = new Set(['marker.add', 'marker.update', 'marker.remove', 'marker.clear', 'marker.fromBeats']);
+
 /** One editing tool per registered operation, then the batch, presets, project and plugin tools. */
 export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
-  const editing = opNames().map((name) => opTool(getDefinition(name), deps));
+  const editing = opNames()
+    .filter((name) => !BATCH_ONLY_OPS.has(name))
+    .map((name) => opTool(getDefinition(name), deps));
   const tools = [
     ...editing,
     ...(deps.projectCreate === false ? [] : [projectCreateTool(deps)]),
