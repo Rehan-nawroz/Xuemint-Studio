@@ -114,7 +114,7 @@ export function Timeline({
               const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
               return (
               <div
-                className={`timeline__row${drop?.trackId === track.id ? ' timeline__row--drop' : ''}${moving?.toTrackId === track.id ? ' timeline__row--drag-target' : ''}`}
+                className={`timeline__row${index % 2 === 1 ? ' timeline__row--alt' : ''}${drop?.trackId === track.id ? ' timeline__row--drop' : ''}${moving?.toTrackId === track.id ? ' timeline__row--drag-target' : ''}`}
                 key={track.id}
                 style={{ top: index * trackHeight, height: trackHeight }}
                 onContextMenu={(event) => {
@@ -180,6 +180,15 @@ export function Timeline({
               </div>
               );
             })}
+            {layout.beatGrid.map((line) => (
+              <div
+                key={`grid-${line.time}`}
+                className="timeline__beat-gridline"
+                style={{ left: HEADER_WIDTH + line.time * pixelsPerSecond, '--marker-color': line.color } as CSSProperties}
+                data-beat-at={line.time}
+                aria-hidden="true"
+              />
+            ))}
             <div className="playhead" style={{ left: layout.playheadX }} aria-hidden="true" />
           </div>
         </div>
