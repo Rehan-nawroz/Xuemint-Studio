@@ -68,16 +68,12 @@ export const clipMove = defineOp<ClipMoveArgs>({
       const clips = sorted(source.clips.map((candidate) => (candidate.id === clip.id ? moved : candidate)));
       return withTrack(project, target.id, (track) => reconcileTransitions({ ...track, clips }));
     }
-    return {
-      ...project,
-      tracks: project.tracks.map((track) =>
-        track.id === source.id
-          ? reconcileTransitions({ ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) })
-          : track.id === target.id
-            ? reconcileTransitions({ ...track, clips: sorted([...track.clips, moved]) })
-            : track,
-      ),
-    };
+    const removed = withTrack(project, source.id, (track) =>
+      reconcileTransitions({ ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) }),
+    );
+    return withTrack(removed, target.id, (track) =>
+      reconcileTransitions({ ...track, clips: sorted([...track.clips, moved]) }),
+    );
   },
 });
 
@@ -152,6 +148,7 @@ export const clipTrim = defineOp<ClipTrimArgs>({
     const mask = delta === 0 && duration === clip.duration ? clip.mask : sliceRotoMasks(clip.mask, delta, delta + duration);
     const clipped = clampFades({ ...clip, start, duration, in: inPoint, keyframes, mask }, duration);
     const trimmed = start === clip.start ? clampTransition(clipped, duration) : { ...clipped, transition: null };
+    if (trimmed.compId !== null) assertClipFitsTrack(project, track, trimmed);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
         ...candidate,
