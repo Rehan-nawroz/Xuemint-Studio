@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Font, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -236,6 +236,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
   return {
     id: ours.id,
     assetId: mergeScalar(base.assetId, ours.assetId, theirs.assetId, `${path}/assetId`, conflicts),
+    compId: mergeScalar(base.compId, ours.compId, theirs.compId, `${path}/compId`, conflicts),
     start: mergeScalar(base.start, ours.start, theirs.start, `${path}/start`, conflicts),
     duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
     in: mergeScalar(base.in, ours.in, theirs.in, `${path}/in`, conflicts),
@@ -291,6 +292,20 @@ function mergeTrack(base: Track, ours: Track, theirs: Track, path: string, confl
     hidden: mergeScalar(base.hidden, ours.hidden, theirs.hidden, `${path}/hidden`, conflicts),
     muted: mergeScalar(base.muted, ours.muted, theirs.muted, `${path}/muted`, conflicts),
     caption: mergeCaption(base.caption, ours.caption, theirs.caption, `${path}/caption`, conflicts),
+  };
+}
+
+function mergeComposition(
+  base: Composition,
+  ours: Composition,
+  theirs: Composition,
+  path: string,
+  conflicts: Conflict[],
+): Composition {
+  return {
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, `${path}/tracks`, mergeTrack, conflicts),
   };
 }
 
@@ -356,6 +371,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     fonts: mergeKeyed(base.fonts, ours.fonts, theirs.fonts, 'fonts', mergeFont, conflicts),
     luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
     markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
+    compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
