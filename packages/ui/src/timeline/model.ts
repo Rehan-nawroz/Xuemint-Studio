@@ -1,4 +1,4 @@
-import { durationOf, type Project } from '@xuemint/schema';
+import { durationOf, type Marker, type Project } from '@xuemint/schema';
 
 export const TIMELINE_HEADER_WIDTH = 176;
 export const TIMELINE_BASE_PPS = 100;
@@ -38,6 +38,10 @@ const LANE_EPSILON = 1e-6;
 export type TimelineLayout = {
   rows: TrackRow[];
   ticks: Array<{ at: number; x: number; major: boolean; label: boolean }>;
+  /** Ruler flags: one per marker, in time order, at their pixel positions. */
+  markers: Array<Marker & { x: number }>;
+  /** Beat-marker positions and colours, for the grid lines drawn through the tracks. */
+  beatGrid: Array<{ time: number; color: string }>;
   playheadX: number;
   contentWidth: number;
   pixelsPerSecond: number;
@@ -136,10 +140,22 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   return {
     rows,
     ticks,
+    markers: project.markers.map((marker) => ({
+      ...marker,
+      x: view.headerWidth + marker.time * view.pixelsPerSecond - view.scrollLeft,
+    })),
+    beatGrid: project.markers
+      .filter((marker) => marker.beat !== null)
+      .map((marker) => ({ time: marker.time, color: marker.color })),
     playheadX: view.headerWidth + (view.playhead ?? 0) * view.pixelsPerSecond - view.scrollLeft,
     contentWidth: Math.max(view.width, view.headerWidth + duration * view.pixelsPerSecond + 80),
     pixelsPerSecond: view.pixelsPerSecond,
   };
+}
+
+/** Marker times the timeline can snap drag edits to, in time order. */
+export function markerTimes(project: Project): number[] {
+  return project.markers.map((marker) => marker.time);
 }
 
 /** The zoom that fits the whole project inside the visible timeline body. */
