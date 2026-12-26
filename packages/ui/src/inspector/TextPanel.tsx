@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
+  DEFAULT_TEXT_PATH,
   TEXT_MAX,
+  formatTextPathData,
   hasRunStyle,
+  hasTextPath,
+  parseTextPathData,
   resolveTextStyle,
   type Clip,
   type ClipText,
@@ -395,6 +399,14 @@ export function TextPanel({
     setColorDraft(runColor);
     sentColor.current = runColor.toUpperCase();
   }, [runColor, clip.id, range.start, range.end]);
+  const activePath = hasTextPath(style.path) ? style.path : null;
+  const formattedPath = activePath === null ? '' : formatTextPathData(activePath);
+  const [pathDraft, setPathDraft] = useState(formattedPath);
+  const [pathError, setPathError] = useState(false);
+  useEffect(() => {
+    setPathDraft(formattedPath);
+    setPathError(false);
+  }, [clip.id, formattedPath]);
   if (text === null) return null;
   const locked = track.locked;
   const projectFonts = store.getState().project?.fonts ?? [];
@@ -449,6 +461,17 @@ export function TextPanel({
   function commit(patch: TextPatch): void {
     const current = draft.consume();
     void store.getState().apply([{ op: 'clip.setText', args: { clipId: clip.id, value: current, ...patch } }]);
+  }
+
+  function commitPath(): void {
+    const parsed = parseTextPathData(pathDraft);
+    if (parsed === null) {
+      setPathError(true);
+      return;
+    }
+    setPathError(false);
+    if (formatTextPathData(parsed) === formattedPath) return;
+    commit({ path: parsed });
   }
 
   function resetStyle(): void {
@@ -1033,6 +1056,58 @@ export function TextPanel({
                 step={1}
                 onCommit={(value) => commit({ curve: Number(value) })}
               />
+            </div>
+            <div className="text-panel__stack" role="group" aria-label={t('text.path')}>
+              <div className="text-panel__grid">
+                <button
+                  type="button"
+                  className={`text-panel__tool text-panel__tool--label${activePath !== null ? ' is-active' : ''}`}
+                  aria-pressed={activePath !== null}
+                  onClick={() => commit({ path: activePath !== null ? null : DEFAULT_TEXT_PATH })}
+                >
+                  {activePath !== null ? t('text.pathRemove') : t('text.pathAdd')}
+                </button>
+                {activePath !== null ? (
+                  <button
+                    type="button"
+                    className="text-panel__tool text-panel__tool--label"
+                    onClick={() => {
+                      setPathDraft(formatTextPathData(DEFAULT_TEXT_PATH));
+                      setPathError(false);
+                      commit({ path: DEFAULT_TEXT_PATH });
+                    }}
+                  >
+                    {t('text.pathReset')}
+                  </button>
+                ) : null}
+              </div>
+              <span className="field__label">{t('text.path')}</span>
+              {activePath !== null ? (
+                <textarea
+                  className="field__input text-panel__path-input"
+                  aria-label={t('text.pathData')}
+                  rows={2}
+                  value={pathDraft}
+                  spellCheck={false}
+                  onChange={(event) => {
+                    setPathDraft(event.target.value);
+                    setPathError(false);
+                  }}
+                  onBlur={commitPath}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      commitPath();
+                    }
+                  }}
+                />
+              ) : null}
+              {pathError ? (
+                <p className="text-panel__hint" role="alert">
+                  {t('text.pathError')}
+                </p>
+              ) : null}
+              <p className="text-panel__hint">{t('text.pathHint')}</p>
             </div>
             <p className="text-panel__hint">{t('text.timingHint')}</p>
             <Disclosure title={t('text.fxTitle')}>
