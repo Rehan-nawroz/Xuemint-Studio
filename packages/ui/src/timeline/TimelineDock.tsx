@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { durationOf, newId, type Asset, type Track } from '@xuemint/schema';
+import { compDuration, durationOf, newId, type Asset, type Track } from '@xuemint/schema';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
@@ -29,6 +29,7 @@ export function TimelineDock({
   onRedo,
   onAddTitle,
   onAddAdjustment,
+  onAddComp,
   onImportMedia,
   onAssetDrop,
   onNudge,
@@ -41,6 +42,7 @@ export function TimelineDock({
   onRedo?: () => void;
   onAddTitle?: () => void;
   onAddAdjustment?: () => void;
+  onAddComp?: () => void;
   onImportMedia?: () => void;
   onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
   onNudge?: (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1) => void;
@@ -50,6 +52,7 @@ export function TimelineDock({
   const playhead = useStore(store, (state) => state.playhead);
   const zoom = useStore(store, (state) => state.zoom);
   const snapMarkers = useStore(store, (state) => state.snapMarkers);
+  const editingComp = useStore(store, (state) => state.editingComp);
   const [height, setHeight] = useState<TrackHeight>('standard');
   const [manager, setManager] = useState(false);
   const [menu, setMenu] = useState<{ point: MenuPoint; trackId?: string } | null>(null);
@@ -58,16 +61,18 @@ export function TimelineDock({
   const plural = usePlural();
   if (project === null) return null;
 
-  const duration = durationOf(project);
-  const clip = clipFor(project, selection, playhead);
-  const selectedTrack = selection === null ? undefined : project.tracks.find((track) => track.id === selection.trackId);
+  const comp = editingComp === null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === editingComp);
+  const tracks = comp === undefined ? project.tracks : comp.tracks;
+  const duration = comp === undefined ? durationOf(project) : compDuration(comp);
+  const clip = clipFor(project, selection, playhead, editingComp);
+  const selectedTrack = selection === null ? undefined : tracks.find((track) => track.id === selection.trackId);
   const locked = selectedTrack?.locked === true;
   const canSplit = clip !== undefined && !locked && playhead > clip.start && playhead < clip.start + clip.duration;
   const canDelete = clip !== undefined && !locked;
-  const targetTrack = menu?.trackId === undefined ? undefined : project.tracks.find((track) => track.id === menu.trackId);
+  const targetTrack = menu?.trackId === undefined ? undefined : tracks.find((track) => track.id === menu.trackId);
   const deleteTarget = targetTrack ?? selectedTrack;
-  const emptyTracks = project.tracks.filter((track) => track.clips.length === 0 && !track.locked);
-  const allLocked = project.tracks.length > 0 && project.tracks.every((track) => track.locked);
+  const emptyTracks = tracks.filter((track) => track.clips.length === 0 && !track.locked);
+  const allLocked = tracks.length > 0 && tracks.every((track) => track.locked);
 
   const openAt = (x: number, y: number, trackId?: string): void => setMenu({ point: { x, y }, trackId });
   const openFrom = (event: { currentTarget: HTMLElement }, trackId?: string): void => {
@@ -75,7 +80,7 @@ export function TimelineDock({
     openAt(rect.left, rect.bottom + 4, trackId);
   };
   const addTrack = (kind: Track['kind']): void => {
-    void store.getState().apply([{ op: 'track.add', args: { id: newId('trk'), kind } }]);
+    void store.getState().apply([{ op: 'track.add', args: { id: newId('trk'), kind, ...(comp === undefined ? {} : { comp: comp.id }) } }]);
   };
   const deleteTrack = (): void => {
     if (deleteTarget === undefined || deleteTarget.locked) return;
@@ -86,7 +91,7 @@ export function TimelineDock({
     void store.getState().apply(emptyTracks.map((track) => ({ op: 'track.remove', args: { trackId: track.id, force: true } })));
   };
   const lockAll = (): void => {
-    const ops = project.tracks
+    const ops = tracks
       .filter((track) => track.locked !== !allLocked)
       .map((track) => ({ op: 'track.update', args: { trackId: track.id, locked: !allLocked } }));
     if (ops.length > 0) void store.getState().apply(ops);
@@ -112,7 +117,7 @@ export function TimelineDock({
     { label: t('timeline.adjustTrackHeight'), submenu: heightItems },
     { label: t('timeline.openTrackManager'), onSelect: () => setManager(true) },
     { separator: true },
-    { label: allLocked ? t('timeline.unlockAllTracks') : t('timeline.lockAllTracks'), disabled: project.tracks.length === 0, onSelect: lockAll },
+    { label: allLocked ? t('timeline.unlockAllTracks') : t('timeline.lockAllTracks'), disabled: tracks.length === 0, onSelect: lockAll },
     { label: t('timeline.snapMarkersTitle'), checked: snapMarkers, onSelect: () => store.getState().toggleSnapMarkers() },
   ];
 
@@ -146,11 +151,24 @@ export function TimelineDock({
         >
           <Icon name="menu" size={14} />
         </button>
-        <div className="timeline-head__title">
-          <Icon name="split" size={13} />
-          <h2>{t('timeline.title')}</h2>
-          <span>{plural('common.track', project.tracks.length)}</span>
-        </div>
+        {comp === undefined ? (
+          <div className="timeline-head__title">
+            <Icon name="split" size={13} />
+            <h2>{t('timeline.title')}</h2>
+            <span>{plural('common.track', tracks.length)}</span>
+          </div>
+        ) : (
+          <div className="timeline-head__title timeline-head__title--comp" data-testid="comp-breadcrumb">
+            <button type="button" className="timeline-head__back" onClick={() => store.getState().setEditingComp(null)} title={t('timeline.backToFilm')} aria-label={t('timeline.backToFilm')}>
+              <Icon name="chevron" size={12} />
+            </button>
+            <button type="button" className="timeline-head__crumb" onClick={() => store.getState().setEditingComp(null)}>{t('timeline.filmCrumb')}</button>
+            <span className="timeline-head__sep" aria-hidden="true">/</span>
+            <Icon name="film" size={13} />
+            <h2>{comp.name}</h2>
+            <span>{plural('common.track', tracks.length)}</span>
+          </div>
+        )}
         <button
           type="button"
           className="timeline-tool timeline-tool--nudge"
@@ -200,6 +218,9 @@ export function TimelineDock({
           </button>
           <button type="button" className="timeline-tool" aria-label={t('timeline.addAdjustment')} title={t('timeline.addAdjustmentAtPlayhead')} disabled={onAddAdjustment === undefined} onClick={onAddAdjustment}>
             <Icon name="sliders" size={13} />
+          </button>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.addComp')} title={t('timeline.addCompTitle')} disabled={onAddComp === undefined} onClick={onAddComp}>
+            <Icon name="film" size={13} />
           </button>
           <button type="button" className="timeline-tool" aria-label={t('timeline.importAudio')} title={t('editor.importMediaTitle')} disabled={onImportMedia === undefined} onClick={onImportMedia}>
             <Icon name="music" size={13} />
