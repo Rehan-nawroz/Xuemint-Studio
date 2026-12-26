@@ -7,6 +7,7 @@ import {
   isNeutralEffects,
   isNeutralRoto,
   MIN_TRANSITION_DURATION,
+  motionEdgePad,
   motionUsesRotate,
   resolveGrade,
   resolveTextStyle,
@@ -20,6 +21,7 @@ import {
   type ClipText,
   type Grade,
   type Keyframe,
+  type MotionEdge,
   type Project,
   type ResolvedTextStyle,
   type Selective,
@@ -42,6 +44,18 @@ export type StageTransition = {
 
 /** The picture's box inside its layer after crop and fit, in layer pixels. */
 export type StageVisual = { left: number; top: number; width: number; height: number };
+
+/**
+ * A49 edge fill as the stage previews it: the clip's picture is padded on every side with its
+ * own reflected, tiled or stretched edges so a camera move exposes the fill instead of black.
+ * `padX`/`padY` are fractions of the picture box's own width/height (the same ratio the renderer
+ * builds its plate with).
+ */
+export type StageEdgeFill = {
+  mode: Exclude<MotionEdge, 'none'>;
+  padX: number;
+  padY: number;
+};
 
 /**
  * An active adjustment layer as the stage previews it: CSS-expressible grade/VFX filters
@@ -104,6 +118,8 @@ export type StageLayer = {
   flipV: boolean;
   transition: StageTransition | null;
   frozen: boolean;
+  /* A49 motion edge fill plate around the picture box, when the clip asks for one. */
+  edgeFill: StageEdgeFill | null;
 };
 
 export type StageAudio = {
@@ -365,6 +381,17 @@ function makeLayer(
   const tint = tintFor(clip);
   const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
   const baseFilter = joinFilters(legacyFilter(clip), vfx?.filter ?? null);
+  /* A49: the same measured pad the renderer uses, kept as a fraction of the picture box so the
+     preview plate grows by exactly the amount the camera move can uncover. */
+  const edgeMode = clip.motionEdge ?? 'none';
+  const edgePad =
+    edgeMode === 'none'
+      ? { x: 0, y: 0 }
+      : motionEdgePad(clip.motion, clip.motionStrength, clip.scale, clip.x, clip.y);
+  const edgeFill: StageEdgeFill | null =
+    edgeMode !== 'none' && (edgePad.x > 0 || edgePad.y > 0)
+      ? { mode: edgeMode, padX: edgePad.x / clip.scale, padY: edgePad.y / clip.scale }
+      : null;
   return {
     clipId: clip.id,
     assetId: asset.id,
@@ -401,6 +428,7 @@ function makeLayer(
     flipV: clip.flipV,
     transition: null,
     frozen,
+    edgeFill,
   };
 }
 
