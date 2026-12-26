@@ -37,6 +37,7 @@ export function Timeline({
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
   const zoom = useStore(store, (state) => state.zoom);
+  const editingComp = useStore(store, (state) => state.editingComp);
   const seek = useStore(store, (state) => state.seek);
   const [width, setWidth] = useState(900);
   const [drop, setDrop] = useState<{ trackId: string; start: number } | null>(null);
@@ -69,14 +70,17 @@ export function Timeline({
   }, [playhead, zoom]);
 
   const pixelsPerSecond = BASE_PPS * zoom;
-  const view = { pixelsPerSecond, scrollLeft: 0, width, headerWidth: HEADER_WIDTH, rowHeight: trackHeight, playhead, selection };
+  const comp = project === null || editingComp === null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === editingComp);
+  const tracks = comp === undefined ? (project?.tracks ?? []) : comp.tracks;
+  const viewProject = project === null ? null : comp === undefined ? project : { ...project, tracks: comp.tracks, markers: [] };
+  const view = { pixelsPerSecond, scrollLeft: 0, width, headerWidth: HEADER_WIDTH, rowHeight: trackHeight, playhead, selection, compId: comp?.id ?? null };
   const trackAt = (clientY: number): Track | undefined => {
     const rect = body.current?.getBoundingClientRect();
-    if (project === null || rect === undefined) return undefined;
+    if (viewProject === null || rect === undefined) return undefined;
     const index = Math.floor((clientY - rect.top) / trackHeight);
-    return project.tracks[index];
+    return tracks[index];
   };
-  const drag = useClipDrag(project ?? ({ tracks: [], assets: [] } as never), view, store, trackAt);
+  const drag = useClipDrag(viewProject ?? ({ tracks: [], assets: [] } as never), view, store, trackAt);
 
   const dropTarget = (event: ReactDragEvent<HTMLElement>, track: Track): { start: number } | null => {
     if (project === null || onAssetDrop === undefined) return null;
@@ -91,7 +95,7 @@ export function Timeline({
 
   if (project === null) return null;
   const layout = timelineLayout(project, view);
-  const clips = new Map<string, Clip>(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
+  const clips = new Map<string, Clip>(tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
   const assets = new Map(project.assets.map((asset) => [asset.id, asset] as const));
   const moving = drag.drag?.mode === 'move' ? drag.drag : null;
 
@@ -108,10 +112,10 @@ export function Timeline({
           <div
             className="timeline__body"
             ref={body}
-            style={{ height: project.tracks.length * trackHeight }}
+            style={{ height: tracks.length * trackHeight }}
           >
-            {project.tracks.map((track, index) => {
-              const kindIndex = project.tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
+            {tracks.map((track, index) => {
+              const kindIndex = tracks.slice(0, index).filter((candidate) => candidate.kind === track.kind).length;
               return (
               <div
                 className={`timeline__row${index % 2 === 1 ? ' timeline__row--alt' : ''}${drop?.trackId === track.id ? ' timeline__row--drop' : ''}${moving?.toTrackId === track.id ? ' timeline__row--drag-target' : ''}`}
