@@ -70,6 +70,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     transition: null,
     blend: 'normal',
     aboveText: false,
+    adjustment: false,
     keyframes: {},
     ...overrides,
   };
