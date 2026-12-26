@@ -278,9 +278,11 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (grade !== undefined) args.grade = grade;
     if (parsed.switches.has('above-text')) args.aboveText = true;
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
+    if (parsed.switches.has('adjustment')) args.adjustment = true;
+    else if (parsed.switches.has('no-adjustment')) args.adjustment = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text or --no-above-text`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text, --no-above-text, --adjustment or --no-adjustment`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
