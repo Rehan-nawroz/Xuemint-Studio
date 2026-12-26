@@ -91,6 +91,15 @@ export type AudioMaster = {
   range?: { pivotDb: number; ratio: number };
 };
 
+/** One rendered composition mezzanine: a seekable media file standing in for a `compId` clip. */
+export type CompFile = {
+  file: string;
+  duration: number;
+  width: number;
+  height: number;
+  hasAudio: boolean;
+};
+
 export type CompileOptions = {
   projectDir: string;
   width?: number;
@@ -109,6 +118,8 @@ export type CompileOptions = {
   /* Compile only [start, start+duration) as a graph whose clock starts at 0, seeking each clip's
      input and dropping clips outside the window. */
   window?: WindowSpec;
+  /* Rendered composition mezzanines keyed by comp id; `compId` clips read them like media. */
+  compFiles?: Record<string, CompFile>;
 };
 
 /**
@@ -174,7 +185,9 @@ function cutMap(project: Project): Map<string, Cut> {
   for (const track of project.tracks) {
     /* Clips on one track may overlap, so a cut's left side is the latest-starting picture clip
        ending at its start, and its right side the longest-transition clip starting at its end. */
-    const pictures = track.clips.filter((clip) => clip.text === null && clip.assetId !== null);
+    const pictures = track.clips.filter(
+      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null),
+    );
     for (const clip of pictures) {
       const previous = touchingBefore(pictures, clip);
       if (previous === null) continue;
@@ -639,7 +652,19 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const native = sameAspect(project.width, project.height, outWidth, outHeight);
   const width = native ? outWidth : project.width;
   const height = native ? outHeight : project.height;
-  const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
+  const assets = new Map<string, Asset>(project.assets.map((asset) => [asset.id, asset]));
+  /* Rendered compositions join the asset table under their comp id, so every media path works. */
+  for (const [compId, comp] of Object.entries(opts.compFiles ?? {})) {
+    assets.set(compId, {
+      id: compId,
+      kind: 'video',
+      path: comp.file,
+      duration: comp.duration,
+      width: comp.width,
+      height: comp.height,
+      hasAudio: comp.hasAudio,
+    });
+  }
 
   const audioOnly = opts.audioOnly === true;
   const inputs: string[] = [];
@@ -686,8 +711,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const visualInputs = new Map<string, { index: number; seeked: boolean }>();
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
-    const asset = assets.get(clip.assetId!);
-    if (!asset || asset.kind === 'image') return { index: ensureInput(clip.assetId!), seeked: false };
+    const sourceId = clip.compId ?? clip.assetId!;
+    const asset = assets.get(sourceId);
+    if (!asset || asset.kind === 'image') return { index: ensureInput(sourceId), seeked: false };
     const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
     const index = nextInput;
     nextInput += 1;
@@ -718,8 +744,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         visual.push({ clip, trackId: track.id });
         continue;
       }
-      if (!clip.assetId) continue;
-      const asset: Asset | undefined = assets.get(clip.assetId);
+      if (!clip.assetId && !clip.compId) continue;
+      const sourceId = clip.compId ?? clip.assetId!;
+      const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
         continue;
@@ -1424,7 +1451,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* A video clip's sound rides the clip's own seeked input, so picture and sound share one
        decoder and one timeline. Audio-only assets and stills use the shared asset input. */
     const own = visualInputs.get(clip.id);
-    const input = own ? own.index : ensureInput(clip.assetId!);
+    const input = own ? own.index : ensureInput(clip.compId ?? clip.assetId!);
     const sourceOffset = own?.seeked ? 0 : clip.in;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
