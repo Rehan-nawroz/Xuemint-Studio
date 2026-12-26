@@ -498,6 +498,38 @@ describe('keyframes and speed ramps', () => {
     expect(graph).toContain('pad=320:180:');
   });
 
+  it('emits the shared piecewise table for a custom bezier segment and lets hold win', () => {
+    const linear = keyed({
+      scale: [
+        { at: 0, value: 0.5, ease: 'linear' },
+        { at: 2, value: 1.5, ease: 'linear' },
+      ],
+    });
+    const curved = keyed({
+      scale: [
+        { at: 0, value: 0.5, ease: 'linear' },
+        { at: 2, value: 1.5, ease: 'linear', bezier: [0.25, 0.1, 0.4, 1.7] },
+      ],
+    });
+    expect(curved).toContain('scale=eval=frame');
+    expect(curved).toContain('max(0,');
+    expect(curved).not.toBe(linear);
+    /* A hold key keeps its previous value even when a curve is stored on it. */
+    const hold = keyed({
+      scale: [
+        { at: 0, value: 0.5, ease: 'linear' },
+        { at: 2, value: 1.5, ease: 'hold' },
+      ],
+    });
+    const holdWithBezier = keyed({
+      scale: [
+        { at: 0, value: 0.5, ease: 'linear' },
+        { at: 2, value: 1.5, ease: 'hold', bezier: [0.25, 0.1, 0.4, 1.7] },
+      ],
+    });
+    expect(holdWithBezier).toBe(hold);
+  });
+
   it('animates position through the overlay expressions', () => {
     const graph = keyed({
       x: [
