@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Font, Lut, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Font, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -324,6 +324,16 @@ function mergeLut(base: Lut, ours: Lut, theirs: Lut, path: string, conflicts: Co
   };
 }
 
+function mergeMarker(base: Marker, ours: Marker, theirs: Marker, path: string, conflicts: Conflict[]): Marker {
+  return {
+    id: ours.id,
+    time: mergeScalar(base.time, ours.time, theirs.time, `${path}/time`, conflicts),
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
+    beat: mergeScalar(base.beat, ours.beat, theirs.beat, `${path}/beat`, conflicts),
+  };
+}
+
 /**
  * Three-way merge of whole documents: `base` is what the incoming write was built on, `ours` is
  * the project as it stands, `theirs` is the incoming document. Nobody loses silently: every
@@ -343,6 +353,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
     fonts: mergeKeyed(base.fonts, ours.fonts, theirs.fonts, 'fonts', mergeFont, conflicts),
     luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
+    markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
