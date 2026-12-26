@@ -397,4 +397,24 @@ describe('finishing inspector', () => {
     await user.selectOptions(select, 'dutch-right');
     expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', motion: 'dutch-right' } });
   });
+
+  it('offers motion edge fill for moving clips and sends the chosen mode', async () => {
+    const user = userEvent.setup();
+    renderInspector(makeProject());
+    expect(screen.getByRole('combobox', { name: 'Edge fill' })).toBeDisabled();
+    expect(screen.queryByText(/uncover the canvas edge/i)).not.toBeInTheDocument();
+    cleanup();
+
+    const moving = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ motion: 'pan-right', motionStrength: 1 })] })],
+    });
+    const fake = renderInspector(moving);
+    const edge = screen.getByRole('combobox', { name: 'Edge fill' }) as HTMLSelectElement;
+    expect(edge).toBeEnabled();
+    expect(edge.value).toBe('none');
+    expect(Array.from(edge.options).map((option) => option.value)).toEqual(['none', 'mirror', 'tile', 'stretch']);
+    expect(screen.getByText(/uncover the canvas edge/i)).toBeInTheDocument();
+    await user.selectOptions(edge, 'tile');
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'tile' } });
+  });
 });
