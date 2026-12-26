@@ -15,6 +15,7 @@ import {
   SelectiveSchema,
   XuemintError,
   MotionSchema,
+  MotionEdgeSchema,
   TransitionSchema,
   mergeGrade,
   type Clip,
@@ -54,6 +55,9 @@ export const clipUpdateArgs = z
       'How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.',
     ),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    motionEdge: MotionEdgeSchema.optional().describe(
+      "What fills the canvas edge a camera move uncovers: 'none' (background shows through), 'mirror' (reflect the picture back into the gap), 'tile' (repeat it) or 'stretch' (smear the edge pixels out). The fill is built from the clip's own picture before the move, so a shake, whip pan or zoom-out never shows a black border. Picture clips only.",
+    ),
     effects: ClipEffectsSchema.nullable().optional().describe(
       'Replace the clip\'s visual effect stack (up to 6 items, picture clips only): [{id, strength 0..2}]. Send [] or null to clear.',
     ),
@@ -133,7 +137,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
 
-    const motion = args.motion ?? args.motionStrength;
+    const motion = args.motion ?? args.motionStrength ?? args.motionEdge;
     if (motion !== undefined && clip.text !== null) {
       throw new XuemintError(
         'INVALID_ARGS',
@@ -157,6 +161,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.audioFadeOut !== undefined) merged.audioFadeOut = args.audioFadeOut;
     if (args.motion !== undefined) merged.motion = args.motion;
     if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
+    if (args.motionEdge !== undefined) merged.motionEdge = args.motionEdge;
     if (args.effects !== undefined) merged.effects = args.effects ?? [];
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
