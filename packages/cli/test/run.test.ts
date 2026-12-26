@@ -1063,16 +1063,25 @@ describe('run', () => {
     const clipId = await placeFixture('0', '2');
 
     expect(await run(['set', dir, 'clip', clipId, '--motion', 'dutch-right', '--motion-strength', '1.4'], makeIo({ out: [], err: [] }))).toBe(0);
-    const updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
-      tracks: Array<{ kind: string; clips: Array<{ motion: string; motionStrength: number }> }>;
+    let updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ motion: string; motionStrength: number; motionEdge: string }> }>;
     };
-    const clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
+    let clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
     expect(clip.motion).toBe('dutch-right');
     expect(clip.motionStrength).toBe(1.4);
+    expect(clip.motionEdge).toBe('none');
+
+    expect(await run(['set', dir, 'clip', clipId, '--motion-edge', 'mirror'], makeIo({ out: [], err: [] }))).toBe(0);
+    updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof updated;
+    clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
+    expect(clip.motionEdge).toBe('mirror');
 
     const errLines: Lines = { out: [], err: [] };
     expect(await run(['set', dir, 'clip', clipId, '--motion', 'barrel-roll'], makeIo(errLines))).toBe(1);
     expect(errLines.err.join('\n')).toMatch(/invalid|enum|barrel-roll/i);
+    const badEdge: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--motion-edge', 'reflect'], makeIo(badEdge))).toBe(1);
+    expect(badEdge.err.join('\n')).toMatch(/invalid|enum|reflect/i);
   });
 
   it('adds a named track in one command', async () => {
