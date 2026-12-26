@@ -28,6 +28,7 @@ export function TimelineDock({
   onUndo,
   onRedo,
   onAddTitle,
+  onAddAdjustment,
   onImportMedia,
   onAssetDrop,
   onNudge,
@@ -39,6 +40,7 @@ export function TimelineDock({
   onUndo?: () => void;
   onRedo?: () => void;
   onAddTitle?: () => void;
+  onAddAdjustment?: () => void;
   onImportMedia?: () => void;
   onAssetDrop?: (asset: Asset, trackId: string, start: number) => void;
   onNudge?: (kind: 'slip' | 'slide' | 'roll', direction: -1 | 1) => void;
@@ -183,6 +185,9 @@ export function TimelineDock({
           <span className="timeline-tools__divider" aria-hidden="true" />
           <button type="button" className="timeline-tool" aria-label={t('timeline.addTitle')} title={t('timeline.addTitleAtPlayhead')} disabled={onAddTitle === undefined} onClick={onAddTitle}>
             <Icon name="text" size={13} />
+          </button>
+          <button type="button" className="timeline-tool" aria-label={t('timeline.addAdjustment')} title={t('timeline.addAdjustmentAtPlayhead')} disabled={onAddAdjustment === undefined} onClick={onAddAdjustment}>
+            <Icon name="sliders" size={13} />
           </button>
           <button type="button" className="timeline-tool" aria-label={t('timeline.importAudio')} title={t('editor.importMediaTitle')} disabled={onImportMedia === undefined} onClick={onImportMedia}>
             <Icon name="music" size={13} />
