@@ -10,9 +10,12 @@ import {
   MAX_MASKS,
   MIN_TRANSITION_DURATION,
   MOTIONS,
+  MOTION_EDGES,
   TRANSITIONS,
   VFX_IDS,
   curveProblem,
+  motionEdgeLabelKey,
+  motionExposesEdges,
   transitionCategory,
   type Blend,
   type Clip,
@@ -1064,6 +1067,25 @@ export function FinishingSection({
           disabled={locked || clip.motion === 'none'}
           onCommit={(value) => update({ motionStrength: value })}
         />
+        <label className="field">
+          <span className="field__label">{t('inspector.motionEdge')}</span>
+          <select
+            className="field__input"
+            aria-label={t('inspector.motionEdge')}
+            value={clip.motionEdge ?? 'none'}
+            disabled={locked || clip.motion === 'none'}
+            onChange={(event) => update({ motionEdge: event.target.value })}
+          >
+            {MOTION_EDGES.map((edge) => (
+              <option key={edge} value={edge}>
+                {t(motionEdgeLabelKey(edge) as MessageKey)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {clip.motion !== 'none' && motionExposesEdges(clip.motion, clip.motionStrength) ? (
+          <p className="inspector__meta">{t('inspector.motionEdgeHint')}</p>
+        ) : null}
       </section>
         </>
       )}
