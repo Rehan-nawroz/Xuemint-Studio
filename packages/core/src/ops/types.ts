@@ -16,6 +16,8 @@ export type OpDefinition<A = unknown> = {
   schema: z.ZodType<A, any, any>;
   readOnly: boolean;
   destructive: boolean;
+  /** false keeps the op out of the MCP tool list; it stays reachable through project_apply and the CLI. */
+  expose?: boolean;
   apply(project: Project, args: A, ctx: OpContext): Project;
 };
 
