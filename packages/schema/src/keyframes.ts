@@ -9,11 +9,87 @@ export const EaseSchema = z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out'
 
 export type Ease = z.infer<typeof EaseSchema>;
 
+/**
+ * Cubic-bezier easing handles [x1, y1, x2, y2] for the segment arriving at a key. X controls
+ * are clamped into 0..1 so the curve stays a function of time; Y may overshoot 0..1 for snap
+ * and bounce feels. Absent means the `ease` preset applies.
+ */
+export type Bezier = [number, number, number, number];
+
+/** Piecewise-linear sample count shared by the preview and the renderer for custom curves. */
+export const BEZIER_STEPS = 32;
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+export const BezierSchema = z
+  .tuple([
+    z.number().finite().transform(clamp01),
+    z.number().finite(),
+    z.number().finite().transform(clamp01),
+    z.number().finite(),
+  ])
+  .describe('Cubic-bezier easing handles [x1, y1, x2, y2]: x is clamped to 0..1, y may overshoot.');
+
+/** Normalises x handles into 0..1 so the curve stays a function of time. */
+function normalizeBezier(bezier: Bezier): Bezier {
+  return [clamp01(bezier[0]), bezier[1], clamp01(bezier[2]), bezier[3]];
+}
+
+/** One axis of the cubic-bezier with endpoints 0 and 1 and handles a, b. */
+function bezierAxis(a: number, b: number, t: number): number {
+  const s = 1 - t;
+  return 3 * s * s * t * a + 3 * s * t * t * b + t * t * t;
+}
+
+/** Exact cubic-bezier progress (CSS timing-function semantics) at time fraction u. */
+export function cubicBezierProgress(bezier: Bezier, u: number): number {
+  const target = clamp01(u);
+  if (target <= 0) return 0;
+  if (target >= 1) return 1;
+  const [x1, y1, x2, y2] = normalizeBezier(bezier);
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (bezierAxis(x1, x2, mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return bezierAxis(y1, y2, (lo + hi) / 2);
+}
+
+const bezierSampleCache = new Map<string, readonly number[]>();
+
+/**
+ * Evenly spaced samples of the exact cubic-bezier at u = i / BEZIER_STEPS. The renderer
+ * emits the same piecewise-linear table so the live preview and ffmpeg agree exactly.
+ */
+export function bezierSamples(bezier: Bezier): readonly number[] {
+  const norm = normalizeBezier(bezier);
+  const key = norm.join(',');
+  const cached = bezierSampleCache.get(key);
+  if (cached !== undefined) return cached;
+  const samples = Array.from({ length: BEZIER_STEPS + 1 }, (_, i) => cubicBezierProgress(norm, i / BEZIER_STEPS));
+  samples[0] = 0;
+  samples[BEZIER_STEPS] = 1;
+  bezierSampleCache.set(key, samples);
+  return samples;
+}
+
+/** The shared piecewise-linear curve evaluator for a bezier at progress u. */
+export function bezierProgress(bezier: Bezier, u: number): number {
+  const t = clamp01(u);
+  const samples = bezierSamples(bezier);
+  const scaled = t * BEZIER_STEPS;
+  const index = Math.min(BEZIER_STEPS - 1, Math.max(0, Math.floor(scaled)));
+  return samples[index]! + (samples[index + 1]! - samples[index]!) * (scaled - index);
+}
+
 export const KeyframeSchema = z
   .object({
     at: z.number().finite().nonnegative(),
     value: z.number().finite(),
     ease: EaseSchema.default('linear'),
+    bezier: BezierSchema.optional(),
   })
   .strict();
 
@@ -52,9 +128,15 @@ export const ClipKeyframesSchema = z
 
 export type ClipKeyframes = z.infer<typeof ClipKeyframesSchema>;
 
-/** Ease progress: maps linear time u in [0, 1] to eased progress. `hold` never moves. */
-export function easeProgress(ease: Ease, u: number): number {
+/**
+ * Ease progress: maps linear time u in [0, 1] to eased progress. `hold` never moves.
+ * A custom `bezier` replaces the named ease for the segment (except hold), using the
+ * shared sample table both the preview and the renderer evaluate.
+ */
+export function easeProgress(ease: Ease, u: number, bezier?: Bezier | null): number {
   const t = Math.min(1, Math.max(0, u));
+  if (ease === 'hold') return 0;
+  if (bezier) return bezierProgress(bezier, t);
   switch (ease) {
     case 'ease-in':
       return t * t;
@@ -62,8 +144,6 @@ export function easeProgress(ease: Ease, u: number): number {
       return 1 - (1 - t) * (1 - t);
     case 'ease-in-out':
       return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
-    case 'hold':
-      return 0;
     default:
       return t;
   }
@@ -83,7 +163,7 @@ export function evaluateKeyframes(keys: readonly Keyframe[] | undefined, fallbac
       if (to.ease === 'hold') return from.value;
       const span = to.at - from.at;
       if (span <= 0) return to.value;
-      return from.value + (to.value - from.value) * easeProgress(to.ease, (at - from.at) / span);
+      return from.value + (to.value - from.value) * easeProgress(to.ease, (at - from.at) / span, to.bezier);
     }
   }
   return last.value;
@@ -152,7 +232,14 @@ export function sliceKeyframes(keyframes: ClipKeyframes, from: number, to: numbe
       out.push({ ...exactEnd, at: to - from });
     } else {
       const arriving = keys.find((key) => key.at > to + 1e-9);
-      if (arriving) out.push({ at: to - from, value: valueAt(to), ease: arriving.ease });
+      if (arriving) {
+        out.push({
+          at: to - from,
+          value: valueAt(to),
+          ease: arriving.ease,
+          ...(arriving.bezier ? { bezier: arriving.bezier } : {}),
+        });
+      }
     }
 
     /* Keep the array strictly ascending if an exact boundary duplicated a neighbour. */
