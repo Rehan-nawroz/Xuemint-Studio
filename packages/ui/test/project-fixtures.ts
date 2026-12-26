@@ -52,6 +52,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     audioFadeOut: 0,
     motion: 'none',
     motionStrength: 1,
+    motionEdge: 'none',
     look: 'none',
     lookStrength: 1,
     brightness: 0,
