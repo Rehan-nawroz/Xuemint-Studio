@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { FilmRange } from '@xuemint/schema';
+import { EXPORT_FORMATS, isExportFormat, type ExportFormat, type FilmRange } from '@xuemint/schema';
 import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -22,6 +22,14 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     }
     preset = raw as PresetName;
   }
+  const formatRaw = value(parsed, 'format');
+  let format: ExportFormat | undefined;
+  if (formatRaw !== undefined) {
+    if (!isExportFormat(formatRaw)) {
+      throw new UsageError(`unknown format "${formatRaw}"; use ${EXPORT_FORMATS.join(', ')}`);
+    }
+    format = formatRaw;
+  }
   const loudness = value(parsed, 'loudness') === undefined ? undefined : number(parsed, 'loudness');
   const truePeak = value(parsed, 'true-peak') === undefined ? undefined : number(parsed, 'true-peak');
   const masterGain = value(parsed, 'master-gain') === undefined ? undefined : number(parsed, 'master-gain');
@@ -31,6 +39,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     projectDir: store.dir,
     outPath,
     ...(preset === undefined ? {} : { preset }),
+    ...(format === undefined ? {} : { format }),
     ...(loudness === undefined ? {} : { loudness }),
     ...(truePeak === undefined ? {} : { truePeak }),
     ...(masterGain === undefined ? {} : { masterGain }),
