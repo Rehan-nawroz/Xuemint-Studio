@@ -79,6 +79,8 @@
 .stage__filters { position: absolute; width: 0; height: 0; pointer-events: none; }
 .stage__bars { position: absolute; inset: 0; pointer-events: none; }
 .stage__bars span { position: absolute; display: block; background: var(--bar-color, #000000); }
+.stage__adjust { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.stage__adjust > span { position: absolute; display: block; pointer-events: none; }
 .stage-captions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .stage-captions__cue { position: absolute; inset: 0; display: flex; box-sizing: border-box; }
 .stage-captions__cue--free { inset: auto; display: block; transform-origin: center center; }
@@ -1016,6 +1018,9 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 }
 .clip--audio .clip__badge, .clip--caption .clip__badge { top: 50%; transform: translateY(-50%); }
 .clip__badge--glyph { border-color: transparent; }
+.clip--adjustment { border-style: dashed; border-color: var(--accent); background: var(--clip-video-fill); }
+.clip--adjustment .clip__label { opacity: 1; top: 50%; left: 25px; max-width: calc(100% - 34px); padding: 2px 6px; border-radius: 4px; background: var(--clip-chip); text-shadow: none; transform: translateY(-50%); }
+.clip--adjustment .clip__badge { top: 50%; transform: translateY(-50%); border-color: var(--accent); color: var(--accent); }
 .clip__time {
   position: absolute; right: 7px; top: 50%; z-index: 1; transform: translateY(-50%);
   color: var(--clip-label); text-shadow: var(--clip-label-shadow); opacity: 0.75;
