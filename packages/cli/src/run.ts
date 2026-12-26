@@ -108,7 +108,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4> [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000]',
+    usage: 'render <dir> -o <out.mp4|out.mov|frames-dir> [--format h264|h265|prores|dnxhr|png] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000]',
     ops: [],
   },
   compare: {
