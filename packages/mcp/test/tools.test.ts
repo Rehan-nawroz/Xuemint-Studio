@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ALL_TEXT_PRESETS, ProjectStore } from '@xuemint/core';
-import { opNames } from '@xuemint/core';
+import { getOp, opNames } from '@xuemint/core';
 import { probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
@@ -113,7 +113,7 @@ describe('the MCP surface', () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
     const expected = [
       /* Marker operations ride project_apply batches instead of taking their own tool slots. */
-      ...opNames().filter((name) => !BATCH_ONLY_OPS.has(name)).map(toolName),
+      ...opNames().filter((name) => !BATCH_ONLY_OPS.has(name) && getOp(name).expose !== false).map(toolName),
       'asset_import',
       'asset_list',
       'audio_beats',
@@ -1596,4 +1596,47 @@ describe('the MCP surface', () => {
     expect(readBody.revision).toBe(1);
     expect(readBody.data.project.assets.map((asset) => asset.id)).toEqual(['ast_a', body.data.asset.id]);
   }, 60_000);
+
+  it('creates a composition through project_apply, plays it with clip_add and notes it in the timeline', async () => {
+    const applied = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'comp.add', args: { id: 'cmp_intro', name: 'Intro' } }] },
+    });
+    expect(applied.isError).toBeFalsy();
+    const appliedBody = JSON.parse(text(applied)) as {
+      revision: number;
+      data: {
+        project: { compositions: Array<{ id: string; name: string; tracks: Array<{ id: string; kind: string }> }> };
+        timeline: string;
+      };
+    };
+    expect(appliedBody.data.project.compositions[0]).toMatchObject({ id: 'cmp_intro', name: 'Intro' });
+    expect(appliedBody.data.timeline).toContain('comps: cmp_intro "Intro" 0s 0 clips');
+    const compTrack = appliedBody.data.project.compositions[0]!.tracks.find((track) => track.kind === 'video')!.id;
+    const built = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: {
+        project: dir,
+        ops: [
+          { op: 'clip.add', args: { id: 'clp_in', trackId: compTrack, assetId: 'ast_a', start: 0, duration: 2 } },
+          { op: 'clip.add', args: { id: 'clp_root', trackId: 'trk_v1', compId: 'cmp_intro', start: 0, duration: 2 } },
+        ],
+      },
+    });
+    expect(built.isError).toBeFalsy();
+    const builtBody = JSON.parse(text(built)) as { data: { timeline: string } };
+    expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
+    expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+    expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
+    expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
+    expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
+    const refused = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', compId: 'cmp_intro', assetId: 'ast_a', start: 0, duration: 1 },
+    });
+    expect(refused.isError).toBe(true);
+    expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
 });
