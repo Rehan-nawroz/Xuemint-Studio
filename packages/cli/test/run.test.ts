@@ -665,6 +665,66 @@ describe('run', () => {
     expect(off.tracks[0]!.clips[0]!.aboveText).toBe(false);
   });
 
+  it('places an adjustment layer, grades it, bypasses it and refuses bad targets', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(CLI_VERBS.adjust?.ops).toEqual(['clip.add', 'track.add']);
+    expect(CLI_VERBS.adjust?.usage).toContain('--above-text');
+    type Doc = {
+      tracks: Array<{
+        id: string;
+        kind: string;
+        clips: Array<{
+          id: string;
+          adjustment: boolean;
+          assetId: string | null;
+          start: number;
+          duration: number;
+          grade: { exposure: number };
+          invert: number;
+          aboveText: boolean;
+        }>;
+      }>;
+    };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const placed: Lines = { out: [], err: [] };
+    expect(await run(['adjust', dir, '--at', '0', '--duration', '0.5', '--above-text', '--json'], makeIo(placed))).toBe(0);
+    const doc = await read();
+    const adj = doc.tracks[0]!.clips.find((clip) => clip.adjustment)!;
+    expect(adj).toBeTruthy();
+    expect(adj).toMatchObject({ assetId: null, start: 0, duration: 0.5, aboveText: true });
+    const adjustId = adj.id;
+
+    expect(
+      await run(['set', dir, 'clip', adjustId, '--grade', '{"exposure":0.5}', '--invert', '0.5', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const styled = (await read()).tracks[0]!.clips.find((clip) => clip.id === adjustId)!;
+    expect(styled.grade.exposure).toBe(0.5);
+    expect(styled.invert).toBe(0.5);
+
+    expect(await run(['set', dir, 'clip', adjustId, '--no-adjustment'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === adjustId)!.adjustment).toBe(false);
+    expect(await run(['set', dir, 'clip', adjustId, '--adjustment'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === adjustId)!.adjustment).toBe(true);
+
+    const notEmpty: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--adjustment'], makeIo(notEmpty))).toBe(1);
+    expect(notEmpty.err.join('\n')).toContain('no media');
+
+    expect(await run(['track', dir, 'add', 'caption', '--name', 'Titles', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const caption = (await read()).tracks.find((track) => track.kind === 'caption')!;
+    const wrongTrack: Lines = { out: [], err: [] };
+    expect(await run(['adjust', dir, '--track', caption.id], makeIo(wrongTrack))).toBe(1);
+    expect(wrongTrack.err.join('\n')).toContain('video track');
+
+    const badAt: Lines = { out: [], err: [] };
+    expect(await run(['adjust', dir, '--at', 'soon'], makeIo(badAt))).toBe(2);
+    const none: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', adjustId], makeIo(none))).toBe(2);
+    expect(none.err.join('\n')).toContain('--adjustment or --no-adjustment');
+  });
+
   it('sets clip masks inline and from a file and clears them with an empty list', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
