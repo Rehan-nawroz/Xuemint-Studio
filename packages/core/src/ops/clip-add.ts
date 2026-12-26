@@ -26,7 +26,7 @@ import {
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
+import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
 import { SnapSchema, snapToMarkerTimes } from './marker.js';
 import { defineOp } from './registry.js';
 
@@ -42,7 +42,15 @@ export const clipAddArgs = z
   .object({
     id: z.string().min(1).optional(),
     trackId: z.string().min(1).describe('The track the clip lands on.'),
-    assetId: z.string().min(1).nullable().optional().describe('The media to play; omit for a text-only title.'),
+    assetId: z.string().min(1).nullable().optional().describe('The media to play; omit for a text-only title or a composition clip.'),
+    compId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        'Play a project composition instead of an asset: the comp id from comp.add. A comp clip sits on a video track, carries the usual picture fields (grade, effects, motion, keyframes, transitions, masks, blend, opacity, aboveText) and uses in as the comp-local offset; duration must fit inside the comp length. Cannot be combined with assetId, text or adjustment.',
+      ),
     start: z.number().finite().nonnegative().describe('Where the clip begins on the timeline, in seconds.'),
     snap: SnapSchema.optional().describe('Optional: land the clip start on the nearest timeline marker ("marker") or beat marker ("beat") instead of the raw time.'),
     duration: z.number().finite().positive().describe('How long the clip runs, in seconds.'),
@@ -165,7 +173,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
+    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -189,14 +197,14 @@ export const clipAdd = defineOp<ClipAddArgs>({
       );
     }
 
-    const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
-    if (taken) throw new XuemintError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
+    assertClipIdFree(project, id);
 
     const start = snapToMarkerTimes(project, args.start, args.snap);
 
     const parsed = ClipSchema.safeParse({
       id,
       assetId: args.assetId ?? null,
+      compId: args.compId ?? null,
       start,
       duration: args.duration,
       in: args.in ?? 0,
@@ -250,11 +258,6 @@ export const clipAdd = defineOp<ClipAddArgs>({
     assertFades(parsed.data);
 
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
-    return {
-      ...project,
-      tracks: project.tracks.map((candidate) =>
-        candidate.id === track.id ? reconcileTransitions({ ...candidate, clips }) : candidate,
-      ),
-    };
+    return withTrack(project, track.id, (candidate) => reconcileTransitions({ ...candidate, clips }));
   },
 });
