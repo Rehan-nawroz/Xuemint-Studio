@@ -2,32 +2,49 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { XuemintError } from '@xuemint/schema';
-
-/** The per-platform encoders we trust for a shipped film, in preference order. */
-const PREFERENCE: Partial<Record<NodeJS.Platform, string[]>> = {
-  darwin: ['h264_videotoolbox', 'libopenh264'],
-  win32: ['h264_mf', 'libopenh264'],
-  linux: ['libopenh264'],
-};
+import {
+  DEFAULT_EXPORT_FORMAT,
+  XuemintError,
+  encodersForFormat,
+  exportFormatSpec,
+  type ExportFormat,
+} from '@xuemint/schema';
 
 export type EncoderChoice = { encoder: string; args: string[] };
 
 const BITRATE = '12M';
 
-/** libx264 is a development override only; it is GPL and never a shipped choice. */
-export function argsForEncoder(encoder: string): string[] {
-  if (encoder === 'libx264') return ['-crf', '18'];
-  return ['-b:v', BITRATE];
+/**
+ * Encoder options for one delivery format. H.264/H.265 pick a rate target (or CRF for the
+ * libx264/libx265 development encoders), ProRes and DNxHR select their HQ profile, and PNG needs none.
+ * libx264/libx265 are development overrides only; they are GPL and never a shipped choice.
+ */
+export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_EXPORT_FORMAT): string[] {
+  switch (format) {
+    case 'h265':
+      return encoder === 'libx265' ? ['-crf', '20'] : ['-b:v', BITRATE];
+    case 'prores':
+      return encoder === 'prores_ks' ? ['-profile:v', '3', '-vendor', 'apl0'] : ['-profile:v', '3'];
+    case 'dnxhr':
+      return ['-profile:v', 'dnxhr_hq'];
+    case 'png':
+      return [];
+    case 'h264':
+    default:
+      if (encoder === 'libx264') return ['-crf', '18'];
+      return ['-b:v', BITRATE];
+  }
 }
 
-export type EncoderInput = { platform: NodeJS.Platform; available: string[] };
+export type EncoderInput = { platform: NodeJS.Platform; available: string[]; format?: ExportFormat };
 
 /**
  * Pick a platform encoder from the encoders this ffmpeg reports. A caller may set
  * XUEMINT_ENCODER for a development build; the override must still be available.
  */
 export function selectEncoder(input: EncoderInput, env: Record<string, string | undefined> = process.env): EncoderChoice {
+  const format = input.format ?? DEFAULT_EXPORT_FORMAT;
+  const spec = exportFormatSpec(format);
   const override = env.XUEMINT_ENCODER?.trim();
   if (override !== undefined && override !== '') {
     if (!input.available.includes(override)) {
@@ -36,18 +53,18 @@ export function selectEncoder(input: EncoderInput, env: Record<string, string | 
         tried: [override],
       });
     }
-    return { encoder: override, args: argsForEncoder(override) };
+    return { encoder: override, args: argsForEncoder(override, format) };
   }
-  const tried = PREFERENCE[input.platform] ?? [];
+  const tried = encodersForFormat(format, input.platform);
   const encoder = tried.find((name) => input.available.includes(name));
   if (encoder === undefined) {
     throw new XuemintError(
       'ENCODER_MISSING',
-      `This ffmpeg has no H.264 encoder Xuemint can ship for ${input.platform}. Install one of: ${tried.join(', ')}.`,
+      `This ffmpeg has no ${spec.label} encoder Xuemint can ship for ${input.platform}. Install one of: ${tried.join(', ')}.`,
       { platform: input.platform, tried },
     );
   }
-  return { encoder, args: argsForEncoder(encoder) };
+  return { encoder, args: argsForEncoder(encoder, format) };
 }
 
 let cache: Promise<string[]> | undefined;
@@ -86,7 +103,11 @@ export function resetEncoderCache(): void {
   resolved.clear();
 }
 
-export type EncoderProbe = (ffmpegPath: string, encoder: string) => Promise<{ ok: boolean; error: string }>;
+export type EncoderProbe = (
+  ffmpegPath: string,
+  encoder: string,
+  format?: ExportFormat,
+) => Promise<{ ok: boolean; error: string }>;
 
 /**
  * Many encoders appear in `ffmpeg -encoders` yet refuse to open on a given machine — an
@@ -94,7 +115,12 @@ export type EncoderProbe = (ffmpegPath: string, encoder: string) => Promise<{ ok
  * that fails to open is only reported when the first frame reaches the encoder, which for a
  * long graded timeline is minutes into the render. A two-frame test encode tells us now.
  */
-export function probeEncoder(ffmpegPath: string, encoder: string): Promise<{ ok: boolean; error: string }> {
+export function probeEncoder(
+  ffmpegPath: string,
+  encoder: string,
+  format: ExportFormat = DEFAULT_EXPORT_FORMAT,
+): Promise<{ ok: boolean; error: string }> {
+  const spec = exportFormatSpec(format);
   return new Promise((resolve, reject) => {
     const child = spawn(
       ffmpegPath,
@@ -110,9 +136,9 @@ export function probeEncoder(ffmpegPath: string, encoder: string): Promise<{ ok:
         '2',
         '-c:v',
         encoder,
-        ...argsForEncoder(encoder),
+        ...argsForEncoder(encoder, format),
         '-pix_fmt',
-        'yuv420p',
+        spec.pixFmt,
         '-f',
         'null',
         '-',
@@ -138,25 +164,30 @@ export function probeEncoder(ffmpegPath: string, encoder: string): Promise<{ ok:
  */
 const resolved = new Map<string, EncoderChoice>();
 
-export async function resolveEncoder(ffmpegPath = 'ffmpeg', probe: EncoderProbe = probeEncoder): Promise<EncoderChoice> {
-  const key = `${ffmpegPath}\u0000${process.env.XUEMINT_ENCODER?.trim() ?? ''}`;
+export async function resolveEncoder(
+  ffmpegPath = 'ffmpeg',
+  probe: EncoderProbe = probeEncoder,
+  format: ExportFormat = DEFAULT_EXPORT_FORMAT,
+): Promise<EncoderChoice> {
+  const spec = exportFormatSpec(format);
+  const key = `${ffmpegPath}\u0000${format}\u0000${process.env.XUEMINT_ENCODER?.trim() ?? ''}`;
   const remembered = resolved.get(key);
   if (remembered !== undefined) return remembered;
   const available = await availableEncoders(ffmpegPath);
   const override = process.env.XUEMINT_ENCODER?.trim();
   let candidates: string[];
   if (override !== undefined && override !== '') {
-    if (!available.includes(override)) return selectEncoder({ platform: process.platform, available });
+    if (!available.includes(override)) return selectEncoder({ platform: process.platform, available, format });
     candidates = [override];
   } else {
-    candidates = (PREFERENCE[process.platform] ?? []).filter((name) => available.includes(name));
-    if (candidates.length === 0) return selectEncoder({ platform: process.platform, available });
+    candidates = encodersForFormat(format, process.platform).filter((name) => available.includes(name));
+    if (candidates.length === 0) return selectEncoder({ platform: process.platform, available, format });
   }
   const failures: { encoder: string; error: string }[] = [];
   for (const encoder of candidates) {
-    const result = await probe(ffmpegPath, encoder);
+    const result = await probe(ffmpegPath, encoder, format);
     if (result.ok) {
-      const choice: EncoderChoice = { encoder, args: argsForEncoder(encoder) };
+      const choice: EncoderChoice = { encoder, args: argsForEncoder(encoder, format) };
       resolved.set(key, choice);
       return choice;
     }
@@ -170,7 +201,7 @@ export async function resolveEncoder(ffmpegPath = 'ffmpeg', probe: EncoderProbe 
       error: failures[0]?.error ?? '',
     });
   }
-  throw new XuemintError('ENCODER_MISSING', 'None of the H.264 encoders this ffmpeg lists could open a test encode.', {
+  throw new XuemintError('ENCODER_MISSING', `None of the ${spec.label} encoders this ffmpeg lists could open a test encode.`, {
     platform: process.platform,
     tried: failures,
   });
