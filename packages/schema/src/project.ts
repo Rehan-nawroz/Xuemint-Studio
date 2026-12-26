@@ -280,6 +280,8 @@ export const ClipSchema = z
     blend: BlendSchema.default('normal'),
     /** Draw this picture layer over the film's text (titles and captions) instead of under it. */
     aboveText: z.boolean().default(false),
+    /** An adjustment layer: no media of its own; its grade/effects/selective/invert filter the composite of every layer beneath it for its duration. */
+    adjustment: z.boolean().default(false),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
     /** Sound fades on their own clock: 0 keeps them on the picture's fades. */
@@ -318,6 +320,39 @@ export const ClipSchema = z
   })
   .strict()
   .superRefine((clip, ctx) => {
+    if (clip.adjustment) {
+      const refuse = (path: string, message: string): void => {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      };
+      if (clip.text !== null) refuse('text', 'An adjustment layer has no text; it applies its look to the picture beneath it.');
+      if (clip.assetId !== null) refuse('assetId', 'An adjustment layer has no media; it applies its look to the layers beneath it.');
+      if (clip.transition !== null) refuse('transition', 'An adjustment layer has no cut; transitions attach to picture clips.');
+      if (clip.blend !== 'normal') refuse('blend', 'An adjustment layer edits the composite; blend modes are for picture clips.');
+      if (clip.crop.left !== 0 || clip.crop.top !== 0 || clip.crop.right !== 0 || clip.crop.bottom !== 0) {
+        refuse('crop', 'An adjustment layer covers the whole canvas; crop is for picture clips.');
+      }
+      if (!isNeutralBars(clip.bars)) refuse('bars', 'An adjustment layer edits the composite; frame bars are for picture clips.');
+      if (!isNeutralMasks(clip.masks)) refuse('masks', 'An adjustment layer edits the composite; rectangular masks are for picture clips.');
+      if (!isNeutralRoto(clip.mask)) refuse('mask', 'An adjustment layer edits the composite; shape masks are for picture clips.');
+      if (clip.flipH) refuse('flipH', 'An adjustment layer edits the composite; flips are for picture clips.');
+      if (clip.flipV) refuse('flipV', 'An adjustment layer edits the composite; flips are for picture clips.');
+      if (clip.in !== 0) refuse('in', 'An adjustment layer has no source media; in stays 0.');
+      if (clip.speed !== 1) refuse('speed', 'An adjustment layer has no source media; speed stays 1.');
+      if (clip.volume !== 1) refuse('volume', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (!isNeutralEq(clip.eq)) refuse('eq', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.pitch !== 0) refuse('pitch', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.duck !== null) refuse('duck', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.x !== 0.5) refuse('x', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
+      if (clip.y !== 0.5) refuse('y', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
+      if (clip.scale !== 1) refuse('scale', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
+      if (clip.rotation !== 0) refuse('rotation', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
+      if (clip.opacity !== 1) refuse('opacity', 'An adjustment layer edits the composite; opacity is for picture clips.');
+      if (clip.fadeIn !== 0) refuse('fadeIn', 'An adjustment layer has no fade; fades are for media clips.');
+      if (clip.fadeOut !== 0) refuse('fadeOut', 'An adjustment layer has no fade; fades are for media clips.');
+      if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'An adjustment layer has no sound; fades are for media clips.');
+      if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'An adjustment layer has no sound; fades are for media clips.');
+      if (clip.motion !== 'none') refuse('motion', 'An adjustment layer edits the composite; motion is for picture clips.');
+    }
     if (clip.text !== null) {
       const problem = runsProblem(clip.text.value, clip.text.runs);
       if (problem !== null) {
@@ -408,6 +443,14 @@ export const ClipSchema = z
     for (const property of KEYFRAME_PROPERTIES) {
       const keys = clip.keyframes[property as KeyframeProperty];
       if (!keys || keys.length === 0) continue;
+      if (clip.adjustment) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['keyframes', property],
+          message: 'An adjustment layer applies its grade to the layers under it; keyframes are for picture and sound clips.',
+        });
+        continue;
+      }
       if (clip.text !== null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
