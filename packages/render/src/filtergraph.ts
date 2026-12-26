@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import {
+  BEZIER_STEPS,
+  bezierSamples,
   blendIdentityColor,
   buildGradeLut,
   duckRatio,
@@ -217,6 +219,20 @@ function sumExpr(terms: readonly string[]): string {
   return `(${sumExpr(terms.slice(0, mid))}+${sumExpr(terms.slice(mid))})`;
 }
 
+/** Hinge-form piecewise linear table shared with `bezierProgress` in @xuemint/schema. */
+function bezierCurveExpr(bezier: readonly [number, number, number, number], u: string): string {
+  const samples = bezierSamples([bezier[0], bezier[1], bezier[2], bezier[3]]);
+  const slopes: number[] = [];
+  for (let i = 0; i < BEZIER_STEPS; i += 1) slopes.push(BEZIER_STEPS * (samples[i + 1]! - samples[i]!));
+  const terms: string[] = [`${num(slopes[0]!)}*${u}`];
+  for (let i = 1; i < BEZIER_STEPS; i += 1) {
+    const delta = slopes[i]! - slopes[i - 1]!;
+    if (Math.abs(delta) < 1e-12) continue;
+    terms.push(`${num(delta)}*max(0,${u}-${num(i / BEZIER_STEPS)})`);
+  }
+  return sumExpr(terms);
+}
+
 /**
  * A keyframe track as an ffmpeg expression in film time. `time` is the ffmpeg time variable
  * the host filter understands ('t' for most filters, 'T' for geq); the clip's own local time
@@ -232,6 +248,7 @@ function curveExpr(keys: Keys, start: number, duration: number, time: string): s
     if (span <= 0 || b.ease === 'hold' || a.value === b.value) return num(a.value);
     const delta = num(b.value - a.value);
     const u = `((${local}-${num(a.at)})/${num(span)})`;
+    if (b.bezier) return `${num(a.value)}+${delta}*(${bezierCurveExpr(b.bezier, u)})`;
     switch (b.ease) {
       case 'ease-in':
         return `${num(a.value)}+${delta}*${u}*${u}`;
