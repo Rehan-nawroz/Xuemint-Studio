@@ -15,6 +15,8 @@ export type EditorState = {
   playhead: number;
   playing: boolean;
   zoom: number;
+  /** When on, dragging and trimming clips snap to the timeline's markers and beats. */
+  snapMarkers: boolean;
   notice: EditorNotice | null;
   load(dir: string): Promise<void>;
   apply(ops: Op[], options?: { quiet?: boolean }): Promise<boolean>;
@@ -28,6 +30,7 @@ export type EditorState = {
   toggle(): void;
   stop(): void;
   setZoom(zoom: number): void;
+  toggleSnapMarkers(): void;
   notify(kind: 'info' | 'error', message: string): void;
 };
 
@@ -73,6 +76,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       playhead: 0,
       playing: false,
       zoom: 1,
+      snapMarkers: false,
       notice: null,
 
       async load(nextDir) {
@@ -173,6 +177,10 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
 
       setZoom(zoom) {
         set({ zoom: Math.min(8, Math.max(0.1, zoom)) });
+      },
+
+      toggleSnapMarkers() {
+        set({ snapMarkers: !get().snapMarkers });
       },
 
       notify(kind, message) {
