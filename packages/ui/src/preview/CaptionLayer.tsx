@@ -327,7 +327,8 @@ export function CaptionLayer({
                   color: colour,
                   WebkitTextFillColor: colour,
                   WebkitTextStroke: stroke,
-                  filter: glyphBlur > 0.05 ? `blur(${glyphBlur}px)` : undefined,
+                  filter:
+                    [glyphBlur > 0.05 ? `blur(${glyphBlur}px)` : null, cue.filter].filter((part) => part !== null && part !== undefined).join(' ') || undefined,
                   opacity: glyphOpacity < 1 ? glyphOpacity : undefined,
                   transform: transforms.join(' '),
                   transformOrigin: 'center center',
@@ -562,7 +563,8 @@ export function CaptionLayer({
                         layer.shadow && style.shadow > 0
                           ? `${style.shadow * textScale}px ${style.shadow * textScale}px 0 ${rgba(style.shadowColor, 1)}`
                           : undefined,
-                      filter: layer.blur > 0.05 ? `blur(${layer.blur * textScale}px)` : undefined,
+                      filter:
+                        [layer.blur > 0.05 ? `blur(${layer.blur * textScale}px)` : null, cue.filter].filter((part) => part !== null && part !== undefined).join(' ') || undefined,
                       opacity: layer.alpha,
                       transform: `translate(${layer.dx * fit}px, ${layer.dy * fit}px)`,
                     }}
@@ -737,7 +739,10 @@ export function CaptionLayer({
                     : undefined,
                 transform: outerTransform,
                 transformOrigin: curved ? 'center center' : `${rotateX} ${rotateY}`,
-                filter: blur > 0.05 ? `blur(${blur * textScale}px)` : undefined,
+                filter:
+                  [blur > 0.05 ? `blur(${blur * textScale}px)` : null, cue.filter]
+                    .filter(Boolean)
+                    .join(' ') || undefined,
                 clipPath,
                 maskImage,
                 WebkitMaskImage: maskImage,
