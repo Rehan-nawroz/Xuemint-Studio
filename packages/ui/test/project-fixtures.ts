@@ -93,6 +93,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true }],
     fonts: [],
     luts: [],
+    markers: [],
     revision: 3,
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
