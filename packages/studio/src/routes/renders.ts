@@ -1,7 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
-import { XuemintError, masteringProblem, sampleRateProblem, type FilmRange, type JobEvent } from '@xuemint/schema';
+import {
+  XuemintError,
+  exportFormatProblem,
+  masteringProblem,
+  sampleRateProblem,
+  type ExportFormat,
+  type FilmRange,
+  type JobEvent,
+} from '@xuemint/schema';
 import { PRESETS, exportStill, type PresetName } from '@xuemint/render';
 import type { RenderResult } from '@xuemint/render';
 import type { JobStatus, RenderQueue } from '../jobs.js';
@@ -19,6 +27,7 @@ function isPreset(value: unknown): value is PresetName {
 export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: string, name: string, input: unknown): string {
   const body = (input ?? {}) as {
     preset?: unknown;
+    format?: unknown;
     loudness?: unknown;
     truePeak?: unknown;
     masterGain?: unknown;
@@ -30,6 +39,8 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
   if (body.preset !== undefined && !isPreset(body.preset)) {
     throw new XuemintError('INVALID_ARGS', `Unknown preset "${String(body.preset)}".`, { preset: body.preset });
   }
+  const formatError = exportFormatProblem(body.format);
+  if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: body.format });
   const masteringFields = [
     ['loudness', 'Loudness must be a number in LUFS.'],
     ['truePeak', 'True peak must be a number in dBTP.'],
@@ -80,6 +91,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     projectDir,
     name: requested === '' ? name : requested,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
+    ...(body.format === undefined ? {} : { format: body.format as ExportFormat }),
     ...mastering,
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(range === undefined ? {} : { range }),
