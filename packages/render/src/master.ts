@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { XuemintError, masteringActive, type Project, type ResolvedMastering } from '@xuemint/schema';
-import { compile, type AudioMaster } from './filtergraph.js';
+import { compile, type AudioMaster, type CompFile } from './filtergraph.js';
 
 /**
  * Mastering planner: measure the raw mix, then find the gain, limiter ceiling, clipper trim and
@@ -51,6 +51,8 @@ export type MasterContext = {
   /* Output sample rate in Hz; probe encodes use it so loudness matches the final render. */
   sampleRate?: number;
   signal?: AbortSignal;
+  /* Rendered composition mezzanines, so comp audio is measured with the rest of the mix. */
+  compFiles?: Record<string, CompFile>;
 };
 
 /* Nine passes is the mastering budget: gain, ceiling and range corrections converge together,
@@ -151,6 +153,7 @@ async function measure(ctx: MasterContext, master: AudioMaster | undefined, prob
     audioOnly: true,
     ...(master === undefined ? {} : { master }),
     ...(ctx.sampleRate === undefined ? {} : { sampleRate: ctx.sampleRate }),
+    ...(ctx.compFiles === undefined ? {} : { compFiles: ctx.compFiles }),
     ...(ctx.duration === undefined
       ? {}
       : { window: { start: ctx.start ?? 0, duration: ctx.duration } }),
