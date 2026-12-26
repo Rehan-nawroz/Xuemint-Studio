@@ -17,6 +17,35 @@ describe('motionAt', () => {
   });
 });
 
+describe('A49 motion edge fill in the stage model', () => {
+  const layerFor = (overrides: Parameters<typeof makeClip>[0]) => {
+    const project = makeProject({ tracks: [makeTrack({ clips: [makeClip(overrides)] })] });
+    return stageModel(project, 0.5, { width: 320, height: 180 }).layers[0]!;
+  };
+
+  it('sizes the stage plate with the same pad the renderer builds', () => {
+    const layer = layerFor({ motion: 'pan-right', motionStrength: 2, motionEdge: 'mirror' });
+    expect(layer.edgeFill).toMatchObject({ mode: 'mirror' });
+    expect(layer.edgeFill!.padX).toBeCloseTo(0.12, 6);
+    expect(layer.edgeFill!.padY).toBeCloseTo(0, 6);
+    /* A clip with the default `none` mode has no plate. */
+    expect(layerFor({ motion: 'pan-right', motionStrength: 2 }).edgeFill).toBeNull();
+    /* A move that cannot uncover the edge builds no plate, even with a mode chosen. */
+    expect(layerFor({ motion: 'zoom-in', motionStrength: 2, motionEdge: 'tile' }).edgeFill).toBeNull();
+    expect(layerFor({ motion: 'pan-right', motionStrength: 2, scale: 0.5, motionEdge: 'mirror' }).edgeFill).toBeNull();
+  });
+
+  it('keeps the pad a fraction of the picture box for tiled and stretched fills', () => {
+    const tile = layerFor({ motion: 'earthquake', motionStrength: 1, motionEdge: 'tile' });
+    expect(tile.edgeFill).toMatchObject({ mode: 'tile' });
+    expect(tile.edgeFill!.padX).toBeCloseTo(0.048, 6);
+    expect(tile.edgeFill!.padY).toBeCloseTo(0.048, 6);
+    const stretch = layerFor({ motion: 'wobble', motionStrength: 2, motionEdge: 'stretch' });
+    expect(stretch.edgeFill).toMatchObject({ mode: 'stretch' });
+    expect(stretch.edgeFill!.padX).toBeCloseTo(0.5 / 0.9 - 0.5, 6);
+  });
+});
+
 describe('stageModel', () => {
   it('places a half-scale clip by its centre', () => {
     const project = makeProject({ tracks: [makeTrack({ clips: [makeTrack().clips[0]! && { ...makeTrack().clips[0]!, scale: 0.5, x: 0.25 }] })] });
