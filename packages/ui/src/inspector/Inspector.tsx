@@ -45,10 +45,14 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
-          <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+          {selectedClip.adjustment ? null : (
+            <>
+              <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+              <RotoSection clip={selectedClip} track={selectedTrack} store={store} />
+              <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
+            </>
+          )}
           <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} />
-          <RotoSection clip={selectedClip} track={selectedTrack} store={store} />
-          <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
           <TrackSection track={selectedTrack} store={store} />
         </>
       )}
