@@ -156,12 +156,22 @@ export function assertMediaFits(project: Project, track: Track, assetId: string)
   }
 }
 
-/** A clip is text or a slice of an asset, never both, and it must match its track. */
+/** A clip is text, an adjustment layer or a slice of an asset, and it must match its track. */
 export function assertClipFitsTrack(
   project: Project,
   track: Track,
-  clip: { id: string; text: ClipText | null; assetId: string | null },
+  clip: { id: string; text: ClipText | null; assetId: string | null; adjustment?: boolean },
 ): void {
+  if (clip.adjustment) {
+    if (track.kind !== 'video') {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Clip ${clip.id} is an adjustment layer and can only sit on a video track, not a ${track.kind} track.`,
+        { clipId: clip.id, trackId: track.id },
+      );
+    }
+    return;
+  }
   if (clip.text && clip.assetId) {
     throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has both text and an asset; a clip is one or the other.`, {
       clipId: clip.id,
