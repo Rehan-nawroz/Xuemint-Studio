@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -947,6 +947,27 @@ describe('run', () => {
     const probe = await probeMedia(out);
     expect({ width: probe.width, height: probe.height }).toEqual({ width: 1440, height: 1600 });
   });
+
+  it('renders a ProRes MOV and a PNG frame folder with --format and refuses an unknown format', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const mov = join(root, 'deliver.mov');
+    expect(await run(['render', dir, '-o', mov, '--format', 'prores', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const probe = await probeMedia(mov);
+    expect({ width: probe.width, height: probe.height }).toEqual({ width: 320, height: 180 });
+
+    const frames = join(root, 'frames');
+    const pngLines: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', frames, '--format', 'png', '--json'], makeIo(pngLines))).toBe(0);
+    const files = (await readdir(frames)).filter((name) => name.endsWith('.png')).sort();
+    expect(files.length).toBe(20);
+    expect(files[0]).toBe('frame-000001.png');
+    expect(JSON.parse(pngLines.out.at(-1)!)).toMatchObject({ ok: true });
+
+    const unknown: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', join(root, 'bad.mp4'), '--format', 'av1', '--json'], makeIo(unknown))).toBe(2);
+    expect(unknown.err.join('\n')).toContain('unknown format "av1"; use h264, h265, prores, dnxhr, png');
+  }, 120_000);
 
   it('renders only a --range span of the film and refuses a malformed range', async () => {
     await newProject();
