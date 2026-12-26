@@ -71,7 +71,7 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
         <Field label={t('inspector.fadeIn')} type="number" min={0} max={600} step={0.1} value={fades.fadeIn} disabled={locked} onCommit={(value) => fade('fadeIn', value as number)} />
         <Field label={t('inspector.fadeOut')} type="number" min={0} max={600} step={0.1} value={fades.fadeOut} disabled={locked} onCommit={(value) => fade('fadeOut', value as number)} />
       </div>
-      {clip.assetId !== null ? (
+      {clip.assetId !== null || clip.compId != null ? (
         <>
           <div className="field-row">
             <Field label={t('inspector.soundFadeIn')} type="number" min={0} max={600} step={0.1} value={clip.audioFadeIn} disabled={locked} onCommit={(value) => update({ audioFadeIn: value })} />
