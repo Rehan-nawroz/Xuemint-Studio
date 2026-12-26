@@ -41,5 +41,9 @@ export async function beatsCommand(context: CommandContext): Promise<CommandResu
   if (report.onsets.length > 0) {
     lines.push(`Onsets: ${report.onsets.map((time) => Number(time.toFixed(3))).join(', ')}`);
   }
+  /* Point at the marker path: the same times become snap targets for clip.add/move/trim. */
+  if (report.beats.length > 0 || report.onsets.length > 0) {
+    lines.push('Snap cuts to these: apply marker.fromBeats {beats}, then clip.add/clip.move/clip.trim with snap "beat" (see `xuemint ops`).');
+  }
   return { project, note: '', raw: lines.join('\n') };
 }
