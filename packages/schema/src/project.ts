@@ -7,6 +7,7 @@ import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
+import { MarkerSchema } from './markers.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
 import { TransitionKindSchema, TransitionSchema, type Transition, type TransitionKind } from './transitions.js';
@@ -500,6 +501,13 @@ export const ClipSchema = z
             message: 'A speed ramp supports only linear and hold easing.',
           });
         }
+        if (property === 'speed' && key.bezier !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['keyframes', property, index, 'bezier'],
+            message: 'A speed ramp supports only linear and hold easing; a custom bezier curve is not allowed on speed keys.',
+          });
+        }
         previous = key.at;
       });
     }
@@ -582,6 +590,8 @@ export const ProjectSchema = z
     assets: z.array(AssetSchema).default([]),
     fonts: z.array(FontSchema).default([]),
     luts: z.array(LutSchema).default([]),
+    /** Flagged moments on the timeline: hand-placed cues and markers derived from beat detection. */
+    markers: z.array(MarkerSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
