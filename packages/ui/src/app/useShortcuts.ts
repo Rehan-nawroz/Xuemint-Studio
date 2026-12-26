@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { durationOf, type Clip, type Project } from '@xuemint/schema';
+import { durationOf, type Clip, type Project, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState, Selection } from '../store/editor.js';
 
@@ -29,10 +29,20 @@ export type EditorShortcutCommands = {
   stop(): void;
 };
 
-export function clipFor(project: Project, selection: Selection | null, playhead: number): Clip | undefined {
-  const clips = project.tracks.flatMap((track) => track.clips);
+export function clipFor(project: Project, selection: Selection | null, playhead: number, compId: string | null = null): Clip | undefined {
+  const comp = compId === null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === compId);
+  const clips = (comp === undefined ? project.tracks : comp.tracks).flatMap((track) => track.clips);
   if (selection !== null) return clips.find((clip) => clip.id === selection.clipId);
   return clips.find((clip) => clip.start <= playhead && playhead < clip.start + clip.duration);
+}
+
+/** The track that holds a clip, whether it lives on the film timeline or inside a composition. */
+export function trackOfClip(project: Project, clipId: string): Track | undefined {
+  for (const track of project.tracks) if (track.clips.some((clip) => clip.id === clipId)) return track;
+  for (const comp of project.compositions ?? []) {
+    for (const track of comp.tracks) if (track.clips.some((clip) => clip.id === clipId)) return track;
+  }
+  return undefined;
 }
 
 /** The editor's single key map: transport, edit, history, files and zoom. */
@@ -143,8 +153,8 @@ export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShor
 
       const project = state.project;
       if (project === null) return;
-      const clip = clipFor(project, state.selection, state.playhead);
-      const clipTrack = clip === undefined ? undefined : project.tracks.find((track) => track.clips.some((item) => item.id === clip.id));
+      const clip = clipFor(project, state.selection, state.playhead, state.editingComp);
+      const clipTrack = clip === undefined ? undefined : trackOfClip(project, clip.id);
       const locked = clipTrack?.locked === true;
       if (event.key === ' ') {
         event.preventDefault();
