@@ -1,20 +1,56 @@
-import { MIN_TRANSITION_DURATION, XuemintError, touchingBefore, type Asset, type Clip, type ClipText, type Project, type Track } from '@xuemint/schema';
+import {
+  MAX_COMP_DEPTH,
+  MIN_TRANSITION_DURATION,
+  XuemintError,
+  compAncestorDepth,
+  compClipLocalSpan,
+  compDepth,
+  compDuration,
+  compHasAudio,
+  compOfTrack,
+  compReaches,
+  findComp,
+  touchingBefore,
+  type Asset,
+  type Clip,
+  type ClipText,
+  type Composition,
+  type Project,
+  type Track,
+} from '@xuemint/schema';
 
 /** A clip and the track it sits on, which every clip operation needs. */
 export type ClipLocation = { track: Track; clip: Clip };
 
+/** Every track in the film: the root timeline first, then each composition's tracks. */
+export function allTracks(project: Pick<Project, 'tracks' | 'compositions'>): Track[] {
+  return [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+}
+
 export function findTrack(project: Project, trackId: string): Track {
-  const track = project.tracks.find((candidate) => candidate.id === trackId);
+  const track = allTracks(project).find((candidate) => candidate.id === trackId);
   if (!track) throw new XuemintError('TRACK_NOT_FOUND', `No track ${trackId} in this project.`, { trackId });
   return track;
 }
 
 export function findClip(project: Project, clipId: string): ClipLocation {
-  for (const track of project.tracks) {
+  for (const track of allTracks(project)) {
     const clip = track.clips.find((candidate) => candidate.id === clipId);
     if (clip) return { track, clip };
   }
   throw new XuemintError('CLIP_NOT_FOUND', `No clip ${clipId} in this project.`, { clipId });
+}
+
+/** Clip ids are unique across the film and its compositions, so a new id must be free everywhere. */
+export function assertClipIdFree(project: Project, clipId: string): void {
+  const taken = allTracks(project).some((track) => track.clips.some((clip) => clip.id === clipId));
+  if (taken) throw new XuemintError('INVALID_ARGS', `Clip id ${clipId} is already used in this project.`, { clipId });
+}
+
+export function findComposition(project: Project, compId: string): Composition {
+  const comp = findComp(project, compId);
+  if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${compId} in this project.`, { compId });
+  return comp;
 }
 
 /** A locked track refuses every clip edit until it is unlocked through `track.update`. */
@@ -48,14 +84,16 @@ export function clampFades(clip: Clip, duration: number): Clip {
  */
 export function assertTransition(project: Project, track: Track, clip: Clip): void {
   if (clip.transition === null) return;
-  if (track.kind !== 'video' || clip.text !== null || clip.assetId === null) {
+  if (track.kind !== 'video' || clip.text !== null || (clip.assetId === null && clip.compId === null)) {
     throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} needs picture before it can carry a transition.`, {
       clipId: clip.id,
       trackId: track.id,
     });
   }
   /* Clips may overlap, so the cut's left side is found by the cut time, not the sorted neighbour. */
-  const pictures = track.clips.filter((candidate) => candidate.text === null && candidate.assetId !== null);
+  const pictures = track.clips.filter(
+    (candidate) => candidate.text === null && (candidate.assetId !== null || candidate.compId !== null),
+  );
   const previous = touchingBefore(pictures, clip);
   if (previous === null) {
     throw new XuemintError('TRANSITION_NEEDS_CUT', `Clip ${clip.id} needs a touching picture clip on its left for a transition.`, {
@@ -80,7 +118,9 @@ export function assertTransition(project: Project, track: Track, clip: Clip): vo
 export function assertDuck(project: Project, track: Track, clip: Clip): void {
   if (clip.duck === null) return;
   const triggerId = clip.duck.by;
-  const trigger = project.tracks.find((candidate) => candidate.id === triggerId);
+  const parent = compOfTrack(project, track.id);
+  const siblings = parent === null ? project.tracks : parent.tracks;
+  const trigger = siblings.find((candidate) => candidate.id === triggerId);
   if (!trigger) {
     throw new XuemintError('TRACK_NOT_FOUND', `No track ${triggerId} in this project to duck under.`, {
       clipId: clip.id,
@@ -98,6 +138,15 @@ export function assertDuck(project: Project, track: Track, clip: Clip): void {
       clipId: clip.id,
       trackId: trigger.id,
     });
+  }
+  if (clip.compId !== null) {
+    if (!compHasAudio(project, clip.compId)) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no sound to duck; ducking is for clips whose source has audio.`, {
+        clipId: clip.id,
+        compId: clip.compId,
+      });
+    }
+    return;
   }
   const asset = clip.assetId === null ? undefined : project.assets.find((candidate) => candidate.id === clip.assetId);
   if (!asset || (asset.kind !== 'audio' && !asset.hasAudio)) {
@@ -121,12 +170,14 @@ export function clampTransition(clip: Clip, duration: number): Clip {
  */
 export function reconcileTransitions(track: Track): Track {
   if (!track.clips.some((clip) => clip.transition !== null)) return track;
-  const pictures = track.clips.filter((candidate) => candidate.text === null && candidate.assetId !== null);
+  const pictures = track.clips.filter(
+    (candidate) => candidate.text === null && (candidate.assetId !== null || candidate.compId !== null),
+  );
   const fixed = new Map<string, Clip>();
   for (const clip of track.clips) {
     if (clip.transition === null) continue;
     const previous = touchingBefore(pictures, clip);
-    if (track.kind !== 'video' || previous === null || clip.text !== null || clip.assetId === null) {
+    if (track.kind !== 'video' || previous === null || clip.text !== null || (clip.assetId === null && clip.compId === null)) {
       fixed.set(clip.id, { ...clip, transition: null });
       continue;
     }
@@ -156,11 +207,89 @@ export function assertMediaFits(project: Project, track: Track, assetId: string)
   }
 }
 
-/** A clip is text, an adjustment layer or a slice of an asset, and it must match its track. */
+/**
+ * A composition clip must sit on a video track, play a comp that exists and has content, fit
+ * inside that comp's length, and never close a cycle or nest deeper than MAX_COMP_DEPTH.
+ */
+export function assertCompFits(
+  project: Project,
+  track: Track,
+  clip: { id: string; compId: string; in?: number; duration?: number; speed?: number; keyframes?: Clip['keyframes'] },
+): void {
+  if (track.kind !== 'video') {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `Clip ${clip.id} is a composition and can only sit on a video track, not a ${track.kind} track.`,
+      { clipId: clip.id, trackId: track.id },
+    );
+  }
+  const comp = findComp(project, clip.compId);
+  if (!comp) {
+    throw new XuemintError('INVALID_ARGS', `No composition ${clip.compId} in this project.`, {
+      clipId: clip.id,
+      compId: clip.compId,
+    });
+  }
+  const length = compDuration(comp);
+  if (length <= 0) {
+    throw new XuemintError('INVALID_ARGS', `Composition ${comp.id} is empty; add a clip inside it before placing it.`, {
+      clipId: clip.id,
+      compId: comp.id,
+    });
+  }
+  const parent = compOfTrack(project, track.id);
+  if (parent !== null) {
+    if (compReaches(project, comp.id, parent.id)) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Composition ${comp.id} cannot go inside ${parent.id}; that would make a cycle.`,
+        { clipId: clip.id, compId: comp.id, parentCompId: parent.id },
+      );
+    }
+    const depth = Math.max(
+      compDepth(project, parent.id),
+      compAncestorDepth(project, parent.id) + 1 + compDepth(project, comp.id),
+    );
+    if (depth > MAX_COMP_DEPTH) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Putting composition ${comp.id} inside ${parent.id} would nest ${depth} levels deep; compositions nest at most ${MAX_COMP_DEPTH} deep.`,
+        { clipId: clip.id, compId: comp.id, depth, limit: MAX_COMP_DEPTH },
+      );
+    }
+  }
+  if (clip.in !== undefined && clip.duration !== undefined) {
+    const span = compClipLocalSpan({
+      in: clip.in,
+      duration: clip.duration,
+      speed: clip.speed ?? 1,
+      keyframes: clip.keyframes ?? ({} as Clip['keyframes']),
+    });
+    if (span > length + 1e-6) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Clip ${clip.id} plays ${Number(span.toFixed(3))}s of composition ${comp.id}, which is only ${Number(length.toFixed(3))}s long.`,
+        { clipId: clip.id, compId: comp.id, span, length },
+      );
+    }
+  }
+}
+
+/** A clip is text, an adjustment layer, a composition or a slice of an asset, and it must match its track. */
 export function assertClipFitsTrack(
   project: Project,
   track: Track,
-  clip: { id: string; text: ClipText | null; assetId: string | null; adjustment?: boolean },
+  clip: {
+    id: string;
+    text: ClipText | null;
+    assetId: string | null;
+    compId?: string | null;
+    adjustment?: boolean;
+    in?: number;
+    duration?: number;
+    speed?: number;
+    keyframes?: Clip['keyframes'];
+  },
 ): void {
   if (clip.adjustment) {
     if (track.kind !== 'video') {
@@ -170,6 +299,20 @@ export function assertClipFitsTrack(
         { clipId: clip.id, trackId: track.id },
       );
     }
+    return;
+  }
+  if (clip.compId) {
+    if (clip.assetId) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has both an asset and a composition; a clip is one or the other.`, {
+        clipId: clip.id,
+      });
+    }
+    if (clip.text) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has both text and a composition; a clip is one or the other.`, {
+        clipId: clip.id,
+      });
+    }
+    assertCompFits(project, track, { ...clip, compId: clip.compId });
     return;
   }
   if (clip.text && clip.assetId) {
@@ -189,7 +332,17 @@ export function assertClipFitsTrack(
   if (clip.assetId) assertMediaFits(project, track, clip.assetId);
 }
 
-/** Replace one track without touching the rest of the document. */
+/** Replace one track without touching the rest of the document; the track may live in a composition. */
 export function withTrack(project: Project, trackId: string, update: (track: Track) => Track): Project {
-  return { ...project, tracks: project.tracks.map((track) => (track.id === trackId ? update(track) : track)) };
+  if (project.tracks.some((track) => track.id === trackId)) {
+    return { ...project, tracks: project.tracks.map((track) => (track.id === trackId ? update(track) : track)) };
+  }
+  return {
+    ...project,
+    compositions: project.compositions.map((comp) =>
+      comp.tracks.some((track) => track.id === trackId)
+        ? { ...comp, tracks: comp.tracks.map((track) => (track.id === trackId ? update(track) : track)) }
+        : comp,
+    ),
+  };
 }
