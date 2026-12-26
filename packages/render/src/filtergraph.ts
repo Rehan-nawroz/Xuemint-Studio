@@ -22,6 +22,7 @@ import {
   LUMA_G,
   LUMA_R,
   MIN_TRANSITION_DURATION,
+  motionEdgePad,
   motionExpressions,
   motionMaxAngle,
   parseHex,
@@ -47,7 +48,7 @@ import {
   type TextBlend,
   type TransitionKind,
 } from '@xuemint/schema';
-import { BLEND_MODE, emitVfxStack } from './vfx.js';
+import { BLEND_MODE, emitMotionEdgePlate, emitVfxStack, type MotionEdgePlate } from './vfx.js';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -1233,6 +1234,23 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       incoming !== null && incoming.kind === 'glitch-cut'
         ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)})',format=rgba`
         : null;
+    /* A49 edge fill: a full-canvas layer that a camera move slides or shrinks pulls away from
+       the frame edge and would expose the background there. The plate grows the finished picture
+       with its own reflected/tiled/stretched edges before the per-frame zoom and the overlay
+       position (which stays centred on the picture) put it under the move. */
+    const edgeMode = clip.motionEdge ?? 'none';
+    const edgePad =
+      edgeMode === 'none' ? { x: 0, y: 0 } : motionEdgePad(clip.motion, clip.motionStrength, clip.scale, clip.x, clip.y);
+    const edgePlate: MotionEdgePlate | null =
+      edgeMode !== 'none' && (edgePad.x > 0 || edgePad.y > 0)
+        ? {
+            edge: edgeMode,
+            width: boxW,
+            height: boxH,
+            padX: Math.ceil(edgePad.x * width),
+            padY: Math.ceil(edgePad.y * height),
+          }
+        : null;
     const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
     const chainSuffix = [
       barsChain(clip),
@@ -1254,11 +1272,23 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip,
       chainPreMasks,
       chainSuffix,
-      `[ov${index}]`,
-      scaleFilter,
+      edgePlate !== null ? `[ovr${index}]` : `[ov${index}]`,
+      edgePlate !== null ? null : scaleFilter,
       boxW,
       boxH,
     );
+    /* The plate is built at a fixed size (it is what grows the picture), so the per-frame zoom
+       is applied after it, exactly as it is applied last inside the clip chain otherwise. */
+    if (edgePlate !== null) {
+      segments.push(`[ovr${index}]format=rgba[pl${index}a]`);
+      const grown = emitMotionEdgePlate(edgePlate, `[pl${index}a]`, `pl${index}`, segments);
+      if (scaleFilter !== null) {
+        segments.push(`${grown}format=rgba,${scaleFilter}[pl${index}z]`);
+        segments.push(`[pl${index}z]null[ov${index}]`);
+      } else {
+        segments.push(`${grown}null[ov${index}]`);
+      }
+    }
     const end = Math.min(clip.start + clip.duration + freeze, duration);
     let xExpr = xKeys
       ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
