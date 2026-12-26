@@ -1,4 +1,4 @@
-import { DUOTONE_STOPS, type Blend, type ClipEffect, type VfxId } from '@xuemint/schema';
+import { DUOTONE_STOPS, type Blend, type ClipEffect, type MotionEdge, type VfxId } from '@xuemint/schema';
 
 /** Schema blend names mapped to ffmpeg's `blend` filter mode names (all LGPL-verified). */
 export const BLEND_MODE: Record<Exclude<Blend, 'normal'>, string> = {
@@ -27,6 +27,90 @@ function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   const n = Number.parseInt(clean, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * The plate a moving picture is padded onto before its per-frame zoom and shift run: the
+ * clip's own picture (the centre cell) plus a fill of `padX`/`padY` pixels on every side.
+ */
+export type MotionEdgePlate = {
+  /** The fill style; `none` never reaches here. */
+  edge: Exclude<MotionEdge, 'none'>;
+  /** Width of the picture cell, in pixels. */
+  width: number;
+  /** Height of the picture cell, in pixels. */
+  height: number;
+  /** Fill width added to the left and to the right, in pixels. */
+  padX: number;
+  /** Fill height added to the top and to the bottom, in pixels. */
+  padY: number;
+};
+
+/**
+ * Grow a graded picture into a plate whose border is made of its own edge pixels, so a camera
+ * move that slides or shrinks the picture keeps filling the canvas instead of uncovering the
+ * background. The plate is a three-cell row (`left | picture | right`) stacked the same way
+ * vertically, which is why the fill wraps around the corners too:
+ *
+ * - `mirror` flips the cells facing the picture, so the border continues across the edge,
+ * - `tile` repeats the picture, wrapping the far edge into the near one,
+ * - `stretch` squeezes the outermost pixel column/row into the border, smearing the edge out.
+ *
+ * Every cell is a plain crop/flip/scale, so the plate costs one swscale pass per axis rather
+ * than a per-pixel expression, and the pads are constants in pixels (fractions of the canvas)
+ * while the frame extents are `iw`/`ih`, so a rotating clip whose frame grows still works.
+ * Pads are clamped to half the picture, which is the most a single reflection or wrap covers.
+ * Returns the label holding the plate.
+ */
+export function emitMotionEdgePlate(
+  plate: MotionEdgePlate,
+  source: string,
+  tag: string,
+  segments: string[],
+): string {
+  const padX = Math.max(0, Math.min(Math.round(plate.padX), Math.floor((plate.width - 2) / 2)));
+  const padY = Math.max(0, Math.min(Math.round(plate.padY), Math.floor((plate.height - 2) / 2)));
+  if (padX === 0 && padY === 0) return source;
+  const mirror = plate.edge === 'mirror';
+  const stretch = plate.edge === 'stretch';
+  let current = source;
+  if (padX > 0) {
+    /* `mirror` shows the picture's own left columns flipped over its edge, `tile` brings the
+       far columns across the seam and `stretch` spreads the outermost column out. */
+    const near = stretch
+      ? `crop=1:ih:0:0,scale=${padX}:ih`
+      : mirror
+        ? `crop=${padX}:ih:0:0,hflip`
+        : `crop=${padX}:ih:iw-${padX}:0`;
+    const far = stretch
+      ? `crop=1:ih:iw-1:0,scale=${padX}:ih`
+      : mirror
+        ? `crop=${padX}:ih:iw-${padX}:0,hflip`
+        : `crop=${padX}:ih:0:0`;
+    segments.push(`${current}split=3[el${tag}][ec${tag}][er${tag}]`);
+    segments.push(`[el${tag}]${near}[elx${tag}]`);
+    segments.push(`[er${tag}]${far}[erx${tag}]`);
+    segments.push(`[elx${tag}][ec${tag}][erx${tag}]hstack=inputs=3[eh${tag}]`);
+    current = `[eh${tag}]`;
+  }
+  if (padY > 0) {
+    const near = stretch
+      ? `crop=iw:1:0:0,scale=iw:${padY}`
+      : mirror
+        ? `crop=iw:${padY}:0:0,vflip`
+        : `crop=iw:${padY}:0:ih-${padY}`;
+    const far = stretch
+      ? `crop=iw:1:0:ih-1,scale=iw:${padY}`
+      : mirror
+        ? `crop=iw:${padY}:0:ih-${padY},vflip`
+        : `crop=iw:${padY}:0:0`;
+    segments.push(`${current}split=3[et${tag}][em${tag}][eb${tag}]`);
+    segments.push(`[et${tag}]${near}[etx${tag}]`);
+    segments.push(`[eb${tag}]${far}[ebx${tag}]`);
+    segments.push(`[etx${tag}][em${tag}][ebx${tag}]vstack=inputs=3[ev${tag}]`);
+    current = `[ev${tag}]`;
+  }
+  return current;
 }
 
 /**
