@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { snapToFrame, type Clip, type Project, type Track } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
-import { edgesOf, snap, type TimelineView } from './model.js';
+import { edgesOf, markerTimes, snap, type TimelineView } from './model.js';
 
 export type DragMode = 'move' | 'start' | 'end';
 export type DragState = {
@@ -71,14 +71,18 @@ export function useClipDrag(project: Project, view: TimelineView, store: StoreAp
     const current = active.current;
     if (current === null) return;
     commit(null);
-    const playhead = store.getState().playhead;
+    const state = store.getState();
+    const playhead = state.playhead;
+    /* Marker snapping replaces frame snapping: a beat rarely lands on a frame edge. */
+    const snapTargets = (): number[] => {
+      const edges = [...edgesOf(project, current.clipId), playhead];
+      return state.snapMarkers ? [...edges, ...markerTimes(project)] : edges;
+    };
+    const quantize = (at: number): number => (state.snapMarkers ? at : snapToFrame(at, project.fps));
     if (current.mode === 'move') {
       if (current.toTrackId === undefined && Math.abs(current.dx) < DRAG_THRESHOLD) return;
       const delta = Math.abs(current.dx) < DRAG_THRESHOLD ? 0 : current.dx / view.pixelsPerSecond;
-      const start = snapToFrame(
-        snap(Math.max(0, current.startAt + delta), [...edgesOf(project, current.clipId), playhead], 8, view.pixelsPerSecond),
-        project.fps,
-      );
+      const start = quantize(snap(Math.max(0, current.startAt + delta), snapTargets(), 8, view.pixelsPerSecond));
       const args: Record<string, unknown> = { clipId: current.clipId, start };
       if (current.toTrackId !== undefined) args.toTrackId = current.toTrackId;
       void store.getState().apply([{ op: 'clip.move', args }]);
@@ -87,12 +91,13 @@ export function useClipDrag(project: Project, view: TimelineView, store: StoreAp
     if (Math.abs(current.dx) < DRAG_THRESHOLD) return;
     const delta = current.dx / view.pixelsPerSecond;
     if (current.mode === 'end') {
-      const end = snapToFrame(current.startAt + current.startDuration + delta, project.fps);
+      const rawEnd = current.startAt + current.startDuration + delta;
+      const end = state.snapMarkers ? snap(rawEnd, markerTimes(project), 8, view.pixelsPerSecond) : snapToFrame(rawEnd, project.fps);
       const duration = Math.max(1 / project.fps, end - current.startAt);
       void store.getState().apply([{ op: 'clip.trim', args: { clipId: current.clipId, duration } }]);
       return;
     }
-    const start = snapToFrame(Math.max(0, current.startAt + delta), project.fps);
+    const start = quantize(snap(Math.max(0, current.startAt + delta), snapTargets(), 8, view.pixelsPerSecond));
     const duration = Math.max(1 / project.fps, current.startDuration - (start - current.startAt));
     void store.getState().apply([
       { op: 'clip.trim', args: { clipId: current.clipId, start, duration } },
