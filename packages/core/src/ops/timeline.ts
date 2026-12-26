@@ -20,7 +20,7 @@ export type TimelineClearArgs = z.infer<typeof timelineClearArgs>;
 export const timelineClear = defineOp<TimelineClearArgs>({
   name: 'timeline.clear',
   description:
-    'Remove every clip and track from the timeline in one step (one revision). Assets, fonts, LUTs and film settings stay; locked tracks do not block it. Pass keepTracks to keep the tracks and only empty their clips. Follow with project_apply to add a whole new timeline in one call.',
+    'Remove every clip and track from the root timeline in one step (one revision). Assets, fonts, LUTs, film settings and compositions stay (delete a composition with comp.remove); locked tracks do not block it. Pass keepTracks to keep the tracks and only empty their clips. Follow with project_apply to add a whole new timeline in one call.',
   schema: timelineClearArgs,
   readOnly: false,
   destructive: true,
