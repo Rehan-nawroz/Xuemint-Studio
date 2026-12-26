@@ -20,6 +20,8 @@ export type ClipBox = {
   label: string;
   selected: boolean;
   kind: 'media' | 'text';
+  /** An adjustment layer has no media of its own and filters the layers beneath it. */
+  adjustment: boolean;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
   lane: number;
   top: number;
@@ -107,6 +109,7 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           label: labelOf(project, clip.id, clip.text?.value ?? null, clip.assetId),
           selected: view.selection?.clipId === clip.id,
           kind: clip.text === null ? 'media' : 'text',
+          adjustment: clip.adjustment,
           lane,
           top: box.top,
           height: box.height,
