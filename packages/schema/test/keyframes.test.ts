@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BEZIER_STEPS,
   SCHEMA_VERSION,
+  bezierProgress,
+  bezierSamples,
+  cubicBezierProgress,
+  easeProgress,
   evaluateKeyframes,
   parseProject,
   sliceKeyframes,
@@ -55,6 +60,34 @@ describe('keyframe helpers', () => {
     expect(evaluateKeyframes(keys, 0, 6)).toBe(30);
   });
 
+  it('evaluates a custom cubic-bezier curve shared with the renderer table', () => {
+    /* CSS ease = cubic-bezier(0.25, 0.1, 0.25, 1): progress at the midpoint is ~0.8024. */
+    expect(cubicBezierProgress([0.25, 0.1, 0.25, 1], 0.5)).toBeCloseTo(0.8024, 3);
+    expect(cubicBezierProgress([0.25, 0.1, 0.25, 1], 0)).toBe(0);
+    expect(cubicBezierProgress([0.25, 0.1, 0.25, 1], 1)).toBe(1);
+    /* X handles clamp into 0..1 so the curve stays a function of time; Y overshoot is allowed. */
+    expect(cubicBezierProgress([2, 0.1, -1, 0.9], 0.5)).toBeCloseTo(cubicBezierProgress([1, 0.1, 0, 0.9], 0.5), 12);
+    const over = [0.25, 0.1, 0.4, 1.7] as [number, number, number, number];
+    const samples = bezierSamples(over);
+    expect(samples).toHaveLength(BEZIER_STEPS + 1);
+    expect(Math.max(...samples)).toBeGreaterThan(1.1);
+    expect(samples[0]).toBe(0);
+    expect(samples[BEZIER_STEPS]).toBe(1);
+    expect(bezierProgress(over, 0.5)).toBeCloseTo(easeProgress('linear', 0.5, over), 12);
+    expect(bezierProgress(over, 0.3)).not.toBeCloseTo(0.3, 2);
+    /* Absent bezier keeps the named ease; hold still wins over a stored curve. */
+    expect(easeProgress('ease-in', 0.5)).toBeCloseTo(0.25);
+    expect(easeProgress('hold', 0.5, over)).toBe(0);
+    const keys: Keyframe[] = [
+      { at: 0, value: 0, ease: 'linear' },
+      { at: 2, value: 10, ease: 'ease-in-out', bezier: over },
+      { at: 4, value: 20, ease: 'hold', bezier: over },
+    ];
+    expect(evaluateKeyframes(keys, 0, 1)).toBeCloseTo(10 * bezierProgress(over, 0.5), 10);
+    expect(evaluateKeyframes(keys, 0, 1)).not.toBeCloseTo(5, 1);
+    expect(evaluateKeyframes(keys, 0, 3)).toBe(10);
+  });
+
   it('integrates a speed curve into source seconds', () => {
     expect(speedSourceSpan(2, undefined, 0, 3)).toBe(6);
     const keys: Keyframe[] = [
@@ -75,6 +108,28 @@ describe('keyframe helpers', () => {
     /* Signed: before the first key the first value applies (2 s at speed 1 + ∫1..2 of 1 + (t - 1)). */
     expect(speedSourceSpan(1, keys, -1, 2)).toBeCloseTo(2 + 1.5);
     expect(speedSourceSpan(1, keys, 2, -1)).toBeCloseTo(-(2 + 1.5));
+  });
+
+  it('keeps a custom bezier on inner keys and the arriving key when slicing', () => {
+    const curve = [0.7, 0, 0.3, 1] as [number, number, number, number];
+    const sliced = sliceKeyframes(
+      {
+        scale: [
+          { at: 0, value: 1, ease: 'linear' },
+          { at: 4, value: 3, ease: 'ease-in', bezier: curve },
+        ],
+      },
+      1,
+      3,
+    );
+    const keys: Keyframe[] = [
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 4, value: 3, ease: 'ease-in', bezier: curve },
+    ];
+    const [start, end] = sliced.scale!;
+    expect(start).toEqual({ at: 0, value: evaluateKeyframes(keys, 1, 1), ease: 'linear' });
+    expect(end).toEqual({ at: 2, value: evaluateKeyframes(keys, 1, 3), ease: 'ease-in', bezier: curve });
+    expect(start!.value).not.toBeCloseTo(1.5, 1);
   });
 
   it('slices keyframes to a kept window and rebases to zero', () => {
@@ -132,6 +187,43 @@ describe('Clip keyframe validation', () => {
       clipDoc({ keyframes: { speed: [{ at: 0, value: 1, ease: 'hold' }, { at: 2, value: 2, ease: 'linear' }] } }),
     );
     expect(project.tracks[0]!.clips[0]!.keyframes.speed).toHaveLength(2);
+  });
+
+  it('stores a bezier curve on keys, clamps its x handles and refuses it on speed keys', () => {
+    const project = parseProject(
+      clipDoc({
+        keyframes: {
+          scale: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 2, value: 2, ease: 'ease-in-out', bezier: [1.4, -0.3, -0.2, 1.6] },
+          ],
+        },
+      }),
+    );
+    expect(project.tracks[0]!.clips[0]!.keyframes.scale![1]).toEqual({
+      at: 2,
+      value: 2,
+      ease: 'ease-in-out',
+      bezier: [1, -0.3, 0, 1.6],
+    });
+    expect(() =>
+      parseProject(clipDoc({ keyframes: { scale: [{ at: 0, value: 1 }, { at: 2, value: 2, bezier: [0.4, 0, 0.2] }] } })),
+    ).toThrow();
+    expect(() =>
+      parseProject(clipDoc({ keyframes: { scale: [{ at: 0, value: 1 }, { at: 2, value: 2, bezier: [0.4, Number.NaN, 0.2, 1] }] } })),
+    ).toThrow();
+    expect(() =>
+      parseProject(
+        clipDoc({
+          keyframes: {
+            speed: [
+              { at: 0, value: 1, ease: 'linear' },
+              { at: 2, value: 2, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+            ],
+          },
+        }),
+      ),
+    ).toThrow(/custom bezier curve is not allowed on speed keys/);
   });
 
   it('refuses keyframes on text clips and position/scale/opacity keys on blend layers', () => {
