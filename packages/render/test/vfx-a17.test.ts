@@ -124,7 +124,7 @@ describe('A17 flash transitions (real ffmpeg)', () => {
       await execFileAsync(ffmpegBin, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:s=${W}x${H}`, '-frames:v', '1', join(dir, 'assets', name)]);
     }
     const project: Project = ProjectSchema.parse({
-      schemaVersion: 3,
+      schemaVersion: 4,
       id: 'prj_flash_test',
       name: 'Flash Test',
       revision: 1,
