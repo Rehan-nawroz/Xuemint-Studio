@@ -27,6 +27,14 @@ import { defineOp } from './registry.js';
 export const clipUpdateArgs = z
   .object({
     clipId: z.string().min(1).describe('The clip to change.'),
+    compId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        'Switch the clip to play a project composition (comp id from comp.add), or null to clear it. Setting a comp clears assetId; the clip must sit on a video track and its span must fit the comp length.',
+      ),
     x: z.number().finite().min(0).max(1).optional().describe('Where the clip centre sits across the canvas, 0 to 1.'),
     y: z.number().finite().min(0).max(1).optional().describe('Where the clip centre sits down the canvas, 0 to 1.'),
     scale: z.number().finite().min(0.05).max(10).optional().describe('Size multiplier over the fitted picture.'),
@@ -129,7 +137,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -147,6 +155,10 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     }
 
     const merged: Clip = { ...clip };
+    if (args.compId !== undefined) {
+      merged.compId = args.compId;
+      if (args.compId !== null) merged.assetId = null;
+    }
     if (args.x !== undefined) merged.x = args.x;
     if (args.y !== undefined) merged.y = args.y;
     if (args.scale !== undefined) merged.scale = args.scale;
@@ -195,7 +207,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
         issues: parsed.error.issues,
       });
     }
-    if (args.adjustment !== undefined) assertClipFitsTrack(project, track, parsed.data);
+    if (args.adjustment !== undefined || args.compId !== undefined) assertClipFitsTrack(project, track, parsed.data);
     assertFades(parsed.data);
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
