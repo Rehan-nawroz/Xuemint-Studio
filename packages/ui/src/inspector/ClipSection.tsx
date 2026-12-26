@@ -47,6 +47,13 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
         <Field label={t('inspector.start')} type="number" min={0} step={0.01} value={clip.start} disabled={locked} onCommit={(start) => trim({ start })} />
         <Field label={t('inspector.duration')} type="number" min={0.01} step={0.01} value={clip.duration} disabled={locked} onCommit={(duration) => trim({ duration })} />
       </div>
+      {clip.adjustment ? (
+        <>
+          <p className="inspector__meta">{t('inspector.adjustmentHint')}</p>
+          {locked ? null : <p className="inspector__meta">{t('inspector.adjustmentSpanHint')}</p>}
+        </>
+      ) : (
+        <>
       <p className="inspector__meta">{t('inspector.sourceRange', { inSec: clip.in.toFixed(2), outSec: (clip.in + clip.duration * speed).toFixed(2) })}</p>
       <div className="field-row">
         <Field label={t('inspector.x')} type="number" min={0} max={1} step={0.01} value={clip.x} disabled={locked} onCommit={(x) => update({ x })} />
@@ -86,6 +93,8 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
           update({ speed: value });
         }}
       />
+        </>
+      )}
     </section>
   );
 }
