@@ -26,6 +26,7 @@ import {
 } from '@xuemint/schema';
 import { z } from 'zod';
 import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions } from './lookup.js';
+import { SnapSchema, snapToMarkerTimes } from './marker.js';
 import { defineOp } from './registry.js';
 
 /* A text block may arrive with only words; the look fields fall back to the document defaults.
@@ -42,6 +43,7 @@ export const clipAddArgs = z
     trackId: z.string().min(1).describe('The track the clip lands on.'),
     assetId: z.string().min(1).nullable().optional().describe('The media to play; omit for a text-only title.'),
     start: z.number().finite().nonnegative().describe('Where the clip begins on the timeline, in seconds.'),
+    snap: SnapSchema.optional().describe('Optional: land the clip start on the nearest timeline marker ("marker") or beat marker ("beat") instead of the raw time.'),
     duration: z.number().finite().positive().describe('How long the clip runs, in seconds.'),
     in: z.number().finite().nonnegative().optional().describe('Where in the source media the clip starts, in seconds. Defaults to 0.'),
     speed: z.number().finite().positive().max(100).optional(),
@@ -96,7 +98,7 @@ export const clipAddArgs = z
       .optional()
       .describe('The way this clip arrives over the one before it: {kind (52 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe), duration >= 0.03 in seconds}.'),
     keyframes: ClipKeyframesSchema.optional().describe(
-      "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only); volume keys ride the sound level 0..4.",
+      "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?, bezier?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value); bezier [x1, y1, x2, y2] on a key replaces its ease with a cubic-bezier curve for the segment arriving at that key (x clamped 0..1, y may overshoot 0..1; not on speed keys). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only); volume keys ride the sound level 0..4.",
     ),
     audioFadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade in. Omit to follow fadeIn.'),
     audioFadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the sound takes to fade out. Omit to follow fadeOut.'),
@@ -159,7 +161,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume.',
+    'Place a clip on a track: a slice of an asset at a start time, a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -179,10 +181,12 @@ export const clipAdd = defineOp<ClipAddArgs>({
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
     if (taken) throw new XuemintError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
 
+    const start = snapToMarkerTimes(project, args.start, args.snap);
+
     const parsed = ClipSchema.safeParse({
       id,
       assetId: args.assetId ?? null,
-      start: args.start,
+      start,
       duration: args.duration,
       in: args.in ?? 0,
       speed: args.speed ?? 1,
