@@ -6,6 +6,7 @@ import { UsageError, parseArgv, type ParsedArgs } from './flags.js';
 import { createProject, status } from './commands/project.js';
 import {
   addAsset,
+  adjustClip,
   assetCommand,
   duplicateClip,
   moveClip,
@@ -64,6 +65,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
       'text <dir> --text "<text>" [--at 0] [--duration 2] [--track <id>] [--clip <id>] [--runs \'[{"start":0,"end":4,"bold":true}]\' | --runs-file <file.json>] [--fill solid|gradient] [--fill-color2 #rrggbb] [--fill-angle 180] [--reveal none|words|letters] [--reveal-interval 0.16] [--animation none|fade|rise|drop|slide|pop|zoom|blur|stamp|slide-left|slide-right|slide-up|slide-down|flip|spin|swing|bounce|elastic|wave|scatter|glitch|flicker|wipe|shutter|focus|typewriter|karaoke|sway|iris|diagonal|blinds|clock|split|curtain] [--highlight-color #rrggbb] [--curve 0] [--glow 0] [--glow-color #rrggbb] [--glow-strength 0.85] [--outline2 0] [--outline2-color #rrggbb] [--frame none|solid|dashed|double] [--frame-color #rrggbb] [--frame-width 3] [--frame-padding 12] [--extrude 0] [--extrude-angle 45] [--extrude-color #rrggbb] [--rgb-split 0] [--rgb-angle 0] [--texture none|grunge|distress|speckle|scanline|weathered] [--texture-strength 0.5] [--motion-blur 0] [--motion-blur-angle 0] [--shadow-layers 0] [--shadow-blur 0] [--text-blend normal|multiply|screen|overlay|soft-light|hard-light|difference|exclusion|lighten|darken|color-dodge] [--easing linear|ease-in|ease-out|ease-in-out|back] [--exit none|fade|blur|drop|rise|zoom-out|slide-left|slide-right|glitch|flicker|spin] [--exit-duration 0.35]',
     ops: ['clip.add', 'clip.setText', 'track.add'],
   },
+  adjust: {
+    summary: 'Place an adjustment layer that grades or effects every layer beneath it',
+    usage: 'adjust <dir> [--track <id>] [--at 0] [--duration 2] [--above-text]',
+    ops: ['clip.add', 'track.add'],
+  },
   mv: { summary: 'Move a clip', usage: 'mv <dir> --clip <id> [--to <s>] [--track <id>]', ops: ['clip.move'] },
   trim: { summary: 'Trim a clip', usage: 'trim <dir> --clip <id> [--start <s>] [--duration <s>]', ops: ['clip.trim'] },
   split: { summary: 'Split a clip in two', usage: 'split <dir> --clip <id> --at <s>', ops: ['clip.split'] },
@@ -76,7 +82,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] [--adjustment|--no-adjustment] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -212,6 +218,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return addAsset(context);
     case 'text':
       return textClip(context);
+    case 'adjust':
+      return adjustClip(context);
     case 'mv':
       return moveClip(context);
     case 'trim':
