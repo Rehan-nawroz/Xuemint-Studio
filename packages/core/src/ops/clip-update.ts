@@ -20,7 +20,7 @@ import {
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertDuck, assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -39,6 +39,12 @@ export const clipUpdateArgs = z
       .optional()
       .describe(
         "Draw this picture layer over the film's text (titles and captions) instead of under it; true lets a fire or light leak pass over the words. Text clips refuse it.",
+      ),
+    adjustment: z
+      .boolean()
+      .optional()
+      .describe(
+        "Turn this clip into an adjustment layer (true) or bypass it (false). An adjustment layer has no asset and no text, sits on a video track, and filters the composite of every layer beneath it for its duration with its look, advanced grade, visual effects, selective key and invert; false leaves the clip on the track but inert. Only empty clips can become adjustment layers.",
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
@@ -119,7 +125,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -144,6 +150,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.opacity !== undefined) merged.opacity = args.opacity;
     if (args.blend !== undefined) merged.blend = args.blend;
     if (args.aboveText !== undefined) merged.aboveText = args.aboveText;
+    if (args.adjustment !== undefined) merged.adjustment = args.adjustment;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;
@@ -183,6 +190,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
         issues: parsed.error.issues,
       });
     }
+    if (args.adjustment !== undefined) assertClipFitsTrack(project, track, parsed.data);
     assertFades(parsed.data);
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
