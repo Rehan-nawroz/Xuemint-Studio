@@ -262,6 +262,181 @@ function GradeCanvas({
   );
 }
 
+/* The edge-fill plate never needs more pixels than this; the stage is a monitor, not an export. */
+const EDGE_MAX_WIDTH = 960;
+
+/**
+ * Draw the A49 plate: the source fitted into its picture box, surrounded by reflected, tiled or
+ * stretched copies of its own edges. Mirrors the renderer's three-cell horizontal then vertical
+ * stack, so the corners wrap the same way.
+ */
+function paintEdgeFill(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  source: Picture,
+  layer: StageLayer,
+): void {
+  const fill = layer.edgeFill;
+  if (fill === null) return;
+  const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
+  const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+  if (sourceWidth === 0 || sourceHeight === 0) return;
+  const fullW = Math.max(2, Math.round(layer.width * (1 + 2 * fill.padX)));
+  const fullH = Math.max(2, Math.round(layer.height * (1 + 2 * fill.padY)));
+  const ratio = fullW > EDGE_MAX_WIDTH ? EDGE_MAX_WIDTH / fullW : 1;
+  const pictureW = Math.max(2, Math.round(layer.width * ratio));
+  const pictureH = Math.max(2, Math.round(layer.height * ratio));
+  const padX = Math.max(0, Math.round(layer.width * fill.padX * ratio));
+  const padY = Math.max(0, Math.round(layer.height * fill.padY * ratio));
+  const outW = pictureW + 2 * padX;
+  const outH = pictureH + 2 * padY;
+  if (canvas.width !== outW || canvas.height !== outH) {
+    canvas.width = outW;
+    canvas.height = outH;
+  }
+  /* The picture itself: object-fit contain, flipped like the media element if the clip is flipped. */
+  const snap = document.createElement('canvas');
+  snap.width = pictureW;
+  snap.height = pictureH;
+  const sctx = snap.getContext('2d');
+  if (sctx === null) return;
+  const fit = Math.min(pictureW / sourceWidth, pictureH / sourceHeight);
+  const drawW = sourceWidth * fit;
+  const drawH = sourceHeight * fit;
+  sctx.save();
+  sctx.translate(layer.flipH ? pictureW : 0, layer.flipV ? pictureH : 0);
+  sctx.scale(layer.flipH ? -1 : 1, layer.flipV ? -1 : 1);
+  sctx.drawImage(source, (pictureW - drawW) / 2, (pictureH - drawH) / 2, drawW, drawH);
+  sctx.restore();
+  /* Horizontal row: left fill + picture + right fill. */
+  let plate: HTMLCanvasElement = snap;
+  if (padX > 0) {
+    const row = document.createElement('canvas');
+    row.width = pictureW + 2 * padX;
+    row.height = pictureH;
+    const rctx = row.getContext('2d');
+    if (rctx === null) return;
+    rctx.drawImage(snap, padX, 0);
+    if (fill.mode === 'mirror') {
+      rctx.save();
+      rctx.translate(padX, 0);
+      rctx.scale(-1, 1);
+      rctx.drawImage(snap, 0, 0, Math.min(padX, pictureW), pictureH, 0, 0, Math.min(padX, pictureW), pictureH);
+      rctx.restore();
+      rctx.save();
+      rctx.translate(pictureW + 2 * padX, 0);
+      rctx.scale(-1, 1);
+      const sw = Math.min(padX, pictureW);
+      rctx.drawImage(snap, pictureW - sw, 0, sw, pictureH, 0, 0, sw, pictureH);
+      rctx.restore();
+    } else if (fill.mode === 'tile') {
+      const sw = Math.min(padX, pictureW);
+      rctx.drawImage(snap, pictureW - sw, 0, sw, pictureH, 0, 0, sw, pictureH);
+      rctx.drawImage(snap, 0, 0, sw, pictureH, pictureW + padX, 0, sw, pictureH);
+    } else {
+      rctx.drawImage(snap, 0, 0, 1, pictureH, 0, 0, padX, pictureH);
+      rctx.drawImage(snap, pictureW - 1, 0, 1, pictureH, pictureW + padX, 0, padX, pictureH);
+    }
+    plate = row;
+  }
+  /* Vertical pass over the finished row, so the corners reflect the horizontal fill too. */
+  ctx.clearRect(0, 0, outW, outH);
+  if (padY === 0) {
+    ctx.drawImage(plate, 0, 0);
+    return;
+  }
+  ctx.drawImage(plate, 0, padY);
+  const sw = Math.min(padY, pictureH);
+  if (fill.mode === 'mirror') {
+    ctx.save();
+    ctx.translate(0, padY);
+    ctx.scale(1, -1);
+    ctx.drawImage(plate, 0, 0, outW, sw, 0, 0, outW, sw);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(0, pictureH + 2 * padY);
+    ctx.scale(1, -1);
+    ctx.drawImage(plate, 0, pictureH - sw, outW, sw, 0, 0, outW, sw);
+    ctx.restore();
+  } else if (fill.mode === 'tile') {
+    ctx.drawImage(plate, 0, pictureH - sw, outW, sw, 0, 0, outW, sw);
+    ctx.drawImage(plate, 0, 0, outW, sw, 0, pictureH + padY, outW, sw);
+  } else {
+    ctx.drawImage(plate, 0, 0, outW, 1, 0, 0, outW, padY);
+    ctx.drawImage(plate, 0, pictureH - 1, outW, 1, 0, pictureH + padY, outW, padY);
+  }
+}
+
+/**
+ * A canvas plate that fills the uncovered canvas edges of a moving clip with its own reflected,
+ * tiled or stretched border. It sits behind the media/grade visual and repaints as frames arrive.
+ */
+function EdgeFillCanvas({ source, layer }: { source: () => Picture | undefined; layer: StageLayer }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return;
+    let context: CanvasRenderingContext2D | null = null;
+    try {
+      context = canvas.getContext('2d');
+    } catch {
+      context = null;
+    }
+    if (context === null || typeof requestAnimationFrame !== 'function') return;
+    const ctx = context;
+    let raf = 0;
+    let previous = '';
+    const tick = (): void => {
+      raf = requestAnimationFrame(tick);
+      const media = sourceRef.current();
+      if (media === undefined) return;
+      const ready =
+        media instanceof HTMLVideoElement ? media.readyState >= 2 : media.complete && media.naturalWidth > 0;
+      if (!ready) {
+        previous = '';
+        return;
+      }
+      const current = layerRef.current;
+      const fill = current.edgeFill;
+      if (fill === null) return;
+      const video = media instanceof HTMLVideoElement ? media : null;
+      const busy = video !== null && (!video.paused || video.seeking);
+      const signature = `${fill.mode}|${fill.padX}|${fill.padY}|${current.width}|${current.height}|${current.flipH}|${current.flipV}|${video === null ? 0 : video.currentTime}`;
+      if (!busy && signature === previous) return;
+      previous = signature;
+      try {
+        paintEdgeFill(ctx, canvas, media, current);
+      } catch {
+        previous = '';
+      }
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const fill = layer.edgeFill;
+  if (fill === null) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="stage__edge-fill"
+      data-testid="stage-edge-fill"
+      data-edge-mode={fill.mode}
+      aria-hidden="true"
+      style={{
+        left: -fill.padX * layer.width,
+        top: -fill.padY * layer.height,
+        width: layer.width * (1 + 2 * fill.padX),
+        height: layer.height * (1 + 2 * fill.padY),
+        filter: layer.filter ?? undefined,
+      }}
+    />
+  );
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Rotoscoping overlay: outlines and draggable points for the selected clip's shape masks.
  * Coordinates are fractions of the layer box, matching the renderer's clip box.
@@ -1050,6 +1225,7 @@ export function Stage({
                       clipPath: layer.transition?.clipPath,
                       transform: `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)`,
                       cursor: 'grab',
+                      overflow: layer.edgeFill !== null ? 'visible' : undefined,
                       ...hidden,
                     }
               }
@@ -1062,6 +1238,12 @@ export function Stage({
                     onPointerCancel: () => setDrag(null),
                   })}
             >
+              {layer !== undefined && layer.edgeFill !== null ? (
+                <EdgeFillCanvas
+                  source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
+                  layer={layer}
+                />
+              ) : null}
               <div
                 className="stage__visual"
                 style={
