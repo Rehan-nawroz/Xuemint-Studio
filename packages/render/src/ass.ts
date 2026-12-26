@@ -9,6 +9,8 @@ import {
   curveLayout,
   frameRects,
   gradientDirection,
+  hasTextPath,
+  pathLayout,
   maskRegions,
   mixHex,
   resolveTextStyle,
@@ -444,7 +446,8 @@ function curvedEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[]
   const { clip, name } = cue;
   const text = clip.text;
   const resolved = cue.resolved;
-  if (resolved.curve === 0 || text.value.length === 0) return null;
+  /* A free path goes through the glyph-effect pipeline (`effectGlyphEvents`) instead. */
+  if (hasTextPath(resolved.path) || resolved.curve === 0 || text.value.length === 0) return null;
   const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
   const point = pointOf(cue, opts);
   const scale = clip.scale;
@@ -763,6 +766,7 @@ function hasTextEffects(r: ResolvedTextStyle): boolean {
     r.extrude > 0 ||
     r.rgbSplit > 0 ||
     r.texture !== 'none' ||
+    hasTextPath(r.path) ||
     r.motionBlur > 0 ||
     r.textBlend !== 'normal' ||
     r.shadowLayers > 0 ||
@@ -1417,28 +1421,37 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
   const chunks = textChunks(text.value, text.runs, resolved.reveal);
   const stepMs = Math.round(resolved.revealInterval * 1000);
   const tokenAnimation = tokenAnimationOf(resolved.animation, resolved.reveal);
-  const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
+  /* A free text path has its own normalized baseline in canvas space; when set it replaces both
+     the circular arc and the x/y anchor. The path's bounding-box centre is the block anchor. */
+  const pathResult = hasTextPath(resolved.path)
+    ? pathLayout(text.value, resolved.path, resolved.fontSize, resolved.letterSpacing, opts.width, opts.height)
+    : null;
+  const layout = pathResult ?? curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
   /* A straight glyph block sits like a plain line: above the bottom margin, below the top one and
-     flush to the left/right margin. Curved lines keep their centre anchor, as the DOM does. */
-  const straight = resolved.curve === 0;
+     flush to the left/right margin. Curved and path lines keep their centre anchor, as the DOM does. */
+  const straight = pathResult === null && resolved.curve === 0;
   const blockWidth = layout.width * scale;
   const blockHeight = layout.height * scale;
   const originX =
-    !straight || text.x !== undefined
-      ? point.x
-      : text.align === 'left'
-        ? point.x + blockWidth / 2
-        : text.align === 'right'
-          ? point.x - blockWidth / 2
-          : point.x;
+    pathResult !== null
+      ? pathResult.anchorX
+      : !straight || text.x !== undefined
+        ? point.x
+        : text.align === 'left'
+          ? point.x + blockWidth / 2
+          : text.align === 'right'
+            ? point.x - blockWidth / 2
+            : point.x;
   const originY =
-    !straight || text.y !== undefined
-      ? point.y
-      : style.position === 'top'
-        ? point.y + blockHeight / 2
-        : style.position === 'center'
-          ? point.y
-          : point.y - blockHeight / 2;
+    pathResult !== null
+      ? pathResult.anchorY
+      : !straight || text.y !== undefined
+        ? point.y
+        : style.position === 'top'
+          ? point.y + blockHeight / 2
+          : style.position === 'center'
+            ? point.y
+            : point.y - blockHeight / 2;
   const dir = gradientDirection(resolved.fillAngle);
   const extent = Math.max(1, Math.abs(dir.x) * layout.width + Math.abs(dir.y) * layout.height);
   const lines = text.value.split('\n');
@@ -1607,7 +1620,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
 
 function effectDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   const r = cue.resolved;
-  if (r.curve !== 0 || r.texture !== 'none') return effectGlyphEvents(cue, style, opts);
+  if (r.curve !== 0 || r.texture !== 'none' || hasTextPath(r.path)) return effectGlyphEvents(cue, style, opts);
   return effectLineEvents(cue, style, opts);
 }
 
