@@ -45,6 +45,37 @@ describe('selectEncoder', () => {
     expect(argsForEncoder('h264_mf')).toEqual(['-b:v', '12M']);
     expect(argsForEncoder('libx264')).toEqual(['-crf', '18']);
   });
+
+  it('picks per-format encoder args: H.265 CRF or bitrate, ProRes HQ, DNxHR HQ, PNG none', () => {
+    expect(argsForEncoder('libx265', 'h265')).toEqual(['-crf', '20']);
+    expect(argsForEncoder('hevc_nvenc', 'h265')).toEqual(['-b:v', '12M']);
+    expect(argsForEncoder('prores_ks', 'prores')).toEqual(['-profile:v', '3', '-vendor', 'apl0']);
+    expect(argsForEncoder('prores', 'prores')).toEqual(['-profile:v', '3']);
+    expect(argsForEncoder('dnxhd', 'dnxhr')).toEqual(['-profile:v', 'dnxhr_hq']);
+    expect(argsForEncoder('png', 'png')).toEqual([]);
+  });
+
+  it('selects an encoder per requested format from the platform candidates', () => {
+    expect(selectEncoder({ platform: 'win32', available: ['h264_mf', 'libx265', 'prores_ks', 'dnxhd', 'png'], format: 'h265' }, {}).encoder).toBe('libx265');
+    expect(selectEncoder({ platform: 'darwin', available: ['hevc_videotoolbox', 'libx265'], format: 'h265' }, {}).encoder).toBe('hevc_videotoolbox');
+    expect(selectEncoder({ platform: 'win32', available: ['prores_aw', 'prores_ks', 'prores'], format: 'prores' }, {}).encoder).toBe('prores_ks');
+    expect(selectEncoder({ platform: 'win32', available: ['prores_aw', 'prores'], format: 'prores' }, {}).encoder).toBe('prores_aw');
+    expect(selectEncoder({ platform: 'win32', available: ['dnxhd'], format: 'dnxhr' }, {}).encoder).toBe('dnxhd');
+    expect(selectEncoder({ platform: 'linux', available: ['libx264', 'png'], format: 'png' }, {}).encoder).toBe('png');
+  });
+
+  it('names the format and candidates when no encoder for it is available', () => {
+    expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf', 'png'], format: 'h265' }, {})).toThrowError(
+      expect.objectContaining({
+        code: 'ENCODER_MISSING',
+        message: expect.stringContaining('This ffmpeg has no H.265 encoder Xuemint can ship for win32. Install one of: hevc_mf, hevc_nvenc, hevc_amf, hevc_qsv, libx265.'),
+        details: expect.objectContaining({ tried: ['hevc_mf', 'hevc_nvenc', 'hevc_amf', 'hevc_qsv', 'libx265'] }),
+      }),
+    );
+    expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf'], format: 'dnxhr' }, {})).toThrowError(
+      expect.objectContaining({ message: expect.stringContaining('no DNxHR encoder'), details: expect.objectContaining({ tried: ['dnxhd'] }) }),
+    );
+  });
 });
 
 describe('probeEncoder / resolveEncoder', () => {
@@ -80,6 +111,36 @@ describe('probeEncoder / resolveEncoder', () => {
       details: expect.objectContaining({ tried: expect.arrayContaining([expect.objectContaining({ error: 'driver too old' })]) }),
     });
     resetEncoderCache();
+  });
+
+  it('resolves and remembers each format separately and passes the format to the probe', async () => {
+    resetEncoderCache();
+    const calls: Array<{ encoder: string; format?: string }> = [];
+    const probe = async (_bin: string, encoder: string, format?: string): Promise<{ ok: boolean; error: string }> => {
+      calls.push({ encoder, ...(format === undefined ? {} : { format }) });
+      return { ok: true, error: '' };
+    };
+    const png = await resolveEncoder('ffmpeg', probe, 'png');
+    expect(png).toEqual({ encoder: 'png', args: [] });
+    expect(calls[0]).toEqual({ encoder: 'png', format: 'png' });
+    /* A different format is not answered from the PNG cache entry. */
+    const prores = await resolveEncoder('ffmpeg', probe, 'prores');
+    expect(prores.encoder).toBe('prores_ks');
+    expect(prores.args).toEqual(['-profile:v', '3', '-vendor', 'apl0']);
+    expect(calls.at(-1)).toEqual({ encoder: 'prores_ks', format: 'prores' });
+    const again = await resolveEncoder('ffmpeg', async () => {
+      throw new Error('should not probe an encoder already resolved');
+    }, 'png');
+    expect(again).toEqual(png);
+    resetEncoderCache();
+  });
+
+  it('opens a real test encode for ProRes, DNxHR and PNG with this ffmpeg', async () => {
+    const available = await availableEncoders('ffmpeg');
+    for (const [format, encoder] of [['prores', 'prores_ks'], ['dnxhr', 'dnxhd'], ['png', 'png']] as const) {
+      if (!available.includes(encoder)) continue;
+      expect((await probeEncoder('ffmpeg', encoder, format)).ok).toBe(true);
+    }
   });
 
   it('reports why a forced XUEMINT_ENCODER override could not encode instead of switching', async () => {
