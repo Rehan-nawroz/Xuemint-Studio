@@ -29,6 +29,7 @@ import {
   withTrack,
 } from './lookup.js';
 import { defineOp } from './registry.js';
+import { SnapSchema, snapToMarkerTimes } from './marker.js';
 
 function sorted(clips: Clip[]): Clip[] {
   return [...clips].sort((a, b) => a.start - b.start);
@@ -38,6 +39,7 @@ export const clipMoveArgs = z
   .object({
     clipId: z.string().min(1).describe('The clip to move.'),
     start: z.number().finite().nonnegative().describe('Where the clip begins on the timeline, in seconds.'),
+    snap: SnapSchema.optional().describe('Optional: land the clip start on the nearest timeline marker ("marker") or beat marker ("beat") instead of the raw time.'),
     toTrackId: z.string().min(1).optional().describe('Another track to move the clip onto; omit to keep its track.'),
   })
   .strict();
@@ -57,7 +59,8 @@ export const clipMove = defineOp<ClipMoveArgs>({
     assertTrackEditable(source);
     const target = args.toTrackId ? findTrack(project, args.toTrackId) : source;
     if (target.id !== source.id) assertTrackEditable(target);
-    const moved: Clip = { ...clip, start: args.start, transition: args.start === clip.start && target.id === source.id ? clip.transition : null };
+    const start = snapToMarkerTimes(project, args.start, args.snap);
+    const moved: Clip = { ...clip, start, transition: start === clip.start && target.id === source.id ? clip.transition : null };
     assertClipFitsTrack(project, target, moved);
     assertDuck(project, target, moved);
 
@@ -93,6 +96,9 @@ export const clipTrimArgs = z
       .nonnegative()
       .optional()
       .describe('How long the clip runs, in seconds. Shortening it trims the tail. Omit to keep the tail where it is.'),
+    snap: SnapSchema.optional().describe(
+      'Optional: snap the trimmed edges to markers — the new start ("marker") or beat marker ("beat"), and the tail end when duration is given.',
+    ),
   })
   .strict()
   .refine((args) => args.start !== undefined || args.duration !== undefined, {
@@ -116,11 +122,16 @@ export const clipTrim = defineOp<ClipTrimArgs>({
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
-    const start = args.start ?? clip.start;
+    const start = args.start === undefined ? clip.start : snapToMarkerTimes(project, args.start, args.snap);
     const delta = start - clip.start;
     /* With a speed ramp the head consumes the area under the curve, not speed * time. */
     const inPoint = clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, delta);
-    const duration = args.duration ?? clip.duration - delta;
+    const duration =
+      args.duration === undefined
+        ? clip.duration - delta
+        : args.snap === undefined
+          ? args.duration
+          : snapToMarkerTimes(project, start + args.duration, args.snap) - start;
 
     if (duration <= 0) {
       throw new XuemintError('INVALID_DURATION', `Trim would leave clip ${clip.id} ${duration}s long; a clip must stay longer than 0 s.`, {
