@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Inspector } from '../src/inspector/Inspector.js';
 import { Timeline } from '../src/timeline/Timeline.js';
@@ -41,6 +41,42 @@ function renderInspector(project: Project, selection = { trackId: 'trk_v', clipI
   store.setState({ status: 'ready', project, selection, playhead });
   render(<Inspector store={store} />);
   return fake;
+}
+
+/** A fake server that really applies keyframe updates so the inspector re-renders after each edit. */
+function renderLiveInspector(project: Project, selection = { trackId: 'trk_v', clipId: 'clp_a' }) {
+  const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
+  let current = project;
+  const client = {
+    get: async () => ({ project: current, history: [] }),
+    post: async (_path: string, body?: unknown) => {
+      const incoming = (body as { ops: typeof ops }).ops;
+      ops.push(...incoming);
+      for (const op of incoming) {
+        if (op.op !== 'clip.update' || op.args.keyframes === undefined) continue;
+        const keyframes = op.args.keyframes as Record<string, unknown>;
+        current = {
+          ...current,
+          revision: current.revision + 1,
+          tracks: current.tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === op.args.clipId
+                ? { ...clip, keyframes: keyframes as unknown as Project['tracks'][number]['clips'][number]['keyframes'] }
+                : clip,
+            ),
+          })),
+        };
+      }
+      return { project: current, history: [] };
+    },
+    del: async () => undefined,
+    sse: () => () => {},
+  } as StudioApi;
+  const store = createEditorStore(client);
+  store.setState({ status: 'ready', project: current, selection, playhead: 0 });
+  render(<Inspector store={store} />);
+  return { ops, project: () => current };
 }
 
 describe('keyframed preview model', () => {
@@ -91,6 +127,34 @@ describe('keyframed preview model', () => {
     /* Before the first key the first value already applies; after the last it holds. */
     expect(stageModel(project, 0.2, canvas).layers[0]!.width).toBeCloseTo(1280);
     expect(stageModel(project, 2.5, canvas).layers[0]!.width).toBeCloseTo(1280);
+  });
+
+  it('evaluates a custom cubic-bezier curve on the clip clock', () => {
+    const curve: [number, number, number, number] = [0.8, 0, 0.4, 0.2];
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              start: 0,
+              duration: 2,
+              opacity: 1,
+              keyframes: {
+                opacity: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 0.2, ease: 'linear', bezier: curve },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    const layer = stageModel(project, 1, { width: 640, height: 360 }).layers[0]!;
+    /* [0.8, 0, 0.4, 0.2] is a hard ease-in: at the midpoint its piecewise table is ~0.096. */
+    expect(layer.opacity).toBeCloseTo(1 - 0.8 * 0.096, 2);
+    expect(layer.opacity).toBeGreaterThan(0.9);
+    expect(layer.opacity).not.toBeCloseTo(0.6, 1);
   });
 
   it('maps timeline time through a speed ramp and reports the instantaneous rate', () => {
@@ -393,5 +457,226 @@ describe('keyframe timeline markers', () => {
     const marks = [...container.querySelectorAll('.clip__key')];
     expect(marks.map((mark) => mark.getAttribute('data-at'))).toEqual(['0', '2', '4']);
     expect((marks[1] as HTMLElement).style.left).toBe('50%');
+  });
+});
+
+function domRect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    toJSON: () => ({}),
+  };
+}
+
+describe('bezier curve editor', () => {
+  function keyedScale(second: Partial<{ ease: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold'; bezier: [number, number, number, number] }> = {}) {
+    return makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              start: 0,
+              duration: 2,
+              keyframes: {
+                scale: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 1, value: 1.5, ease: second.ease ?? 'linear', ...(second.bezier ? { bezier: second.bezier } : {}) },
+                  { at: 2, value: 2, ease: 'linear' },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  it('draws the curve graph, lets a pointer drag a handle and commits the curve on release', async () => {
+    const { ops } = renderLiveInspector(keyedScale());
+    expect(document.querySelector('.bezier')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    const graph = document.querySelector('.bezier') as HTMLElement;
+    expect(graph).not.toBeNull();
+    expect(graph.querySelector('.bezier__title')?.textContent).toBe('Curve · Scale 2');
+    expect(graph.querySelector('.bezier__values')?.textContent).toBe('[0, 0, 1, 1]');
+    const svg = graph.querySelector('svg') as SVGSVGElement;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(domRect(0, 0, 200, 140));
+    const handle = graph.querySelector('[data-handle="2"]') as SVGCircleElement;
+    expect(handle.getAttribute('aria-label')).toBe('Curve handle 2');
+    expect(handle.getAttribute('aria-valuetext')).toBe('1, 1');
+    fireEvent.pointerDown(handle, { pointerId: 4, clientX: 184, clientY: 14, button: 0 });
+    expect(ops).toHaveLength(0);
+    /* Graph x 100 -> (100 - 16) / 168 = 0.5; graph y 28 -> -0.5 + ((14 + 112 - 28) / 112) * 2 = 1.25. */
+    fireEvent.pointerMove(handle, { pointerId: 4, clientX: 100, clientY: 28 });
+    expect(handle.getAttribute('aria-valuetext')).toBe('0.5, 1.25');
+    expect(ops).toHaveLength(0);
+    await act(async () => {
+      fireEvent.pointerUp(handle, { pointerId: 4, clientX: 100, clientY: 28 });
+    });
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        keyframes: {
+          scale: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 1, value: 1.5, ease: 'linear', bezier: [0, 0, 0.5, 1.25] },
+            { at: 2, value: 2, ease: 'linear' },
+          ],
+        },
+      },
+    });
+    expect(document.querySelector('.bezier__values')?.textContent).toBe('[0, 0, 0.5, 1.25]');
+  });
+
+  it('cancels a drag on pointercancel and ignores moves for another pointer', () => {
+    const { ops } = renderLiveInspector(keyedScale());
+    fireEvent.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    const handle = document.querySelector('[data-handle="2"]') as SVGCircleElement;
+    fireEvent.pointerDown(handle, { pointerId: 7, clientX: 184, clientY: 14, button: 0 });
+    fireEvent.pointerMove(handle, { pointerId: 8, clientX: 100, clientY: 28 });
+    expect(handle.getAttribute('aria-valuetext')).toBe('1, 1');
+    fireEvent.pointerCancel(handle, { pointerId: 7, clientX: 100, clientY: 28 });
+    expect(ops).toHaveLength(0);
+    expect(document.querySelector('.bezier__values')?.textContent).toBe('[0, 0, 1, 1]');
+    expect(handle.getAttribute('aria-valuetext')).toBe('1, 1');
+  });
+
+  it('nudges handles with the keyboard and clamps X handles into the plot', async () => {
+    const { ops } = renderLiveInspector(keyedScale());
+    fireEvent.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    const key = (handle: 1 | 2, init: KeyboardEventInit) =>
+      act(async () => {
+        fireEvent.keyDown(document.querySelector(`[data-handle="${handle}"]`) as SVGCircleElement, init);
+      });
+    await key(1, { key: 'ArrowRight', shiftKey: true });
+    expect((ops.at(-1) as { args: { keyframes: { scale: Array<{ bezier?: number[] }> } } }).args.keyframes.scale[1]!.bezier).toEqual([0.05, 0, 1, 1]);
+    await key(1, { key: 'ArrowUp' });
+    await key(1, { key: 'ArrowDown', shiftKey: true });
+    await key(2, { key: 'ArrowRight', shiftKey: true });
+    for (let i = 0; i < 5; i += 1) await key(2, { key: 'ArrowLeft', shiftKey: true });
+    await key(1, { key: 'ArrowLeft' });
+    await key(1, { key: 'ArrowUp', shiftKey: true });
+    await key(1, { key: 'Enter' });
+    await key(1, { key: 'a' });
+    const last = ops.at(-1) as { args: { keyframes: { scale: Array<{ bezier?: number[] }> } } };
+    /* X handles clamp into 0..1: x1 0.05 -> 0.04, y1 -0.04 + 0.05 shift -> 0.01, x2 1 - 0.25 -> 0.75. */
+    expect(last.args.keyframes.scale[1]!.bezier).toEqual([0.04, 0.01, 0.75, 1]);
+  });
+
+  it('clears a stored curve back to its ease preset and lets an ease preset clear it too', async () => {
+    const user = userEvent.setup();
+    const curve: [number, number, number, number] = [0.8, 0.1, 0.4, 0.9];
+    const { ops } = renderLiveInspector(keyedScale({ ease: 'ease-in-out', bezier: curve }));
+    const ease = screen.getAllByLabelText('Scale: Ease')[1] as HTMLSelectElement;
+    expect(ease.value).toBe('custom');
+    expect(within(ease).getByRole('option', { name: 'Custom curve' }).selected).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    expect(document.querySelector('.bezier__values')?.textContent).toBe('[0.8, 0.1, 0.4, 0.9]');
+    const reset = screen.getByRole('button', { name: 'Clear curve: Scale 2' }) as HTMLButtonElement;
+    expect(reset).not.toBeDisabled();
+    await user.click(reset);
+    expect(ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        keyframes: {
+          scale: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 1, value: 1.5, ease: 'ease-in-out' },
+            { at: 2, value: 2, ease: 'linear' },
+          ],
+        },
+      },
+    });
+    expect(document.querySelector('.bezier__values')?.textContent).toBe('[0.42, 0, 0.58, 1]');
+    expect((screen.getByRole('button', { name: 'Clear curve: Scale 2' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    expect(document.querySelector('.bezier')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    const easeAgain = screen.getAllByLabelText('Scale: Ease')[1] as HTMLSelectElement;
+    await user.selectOptions(easeAgain, 'ease-out');
+    const cleared = ops.at(-1) as { args: { keyframes: { scale: Array<Record<string, unknown>> } } };
+    expect(cleared.args.keyframes.scale[1]).toEqual({ at: 1, value: 1.5, ease: 'ease-out' });
+    expect('bezier' in cleared.args.keyframes.scale[1]!).toBe(false);
+  });
+
+  it('closes the graph and drops the curve when hold is chosen', async () => {
+    const user = userEvent.setup();
+    const { ops } = renderLiveInspector(keyedScale());
+    await user.click(screen.getByRole('button', { name: 'Curve: Scale 2' }));
+    expect(document.querySelector('.bezier')).not.toBeNull();
+    await user.selectOptions(screen.getAllByLabelText('Scale: Ease')[1]!, 'hold');
+    expect(document.querySelector('.bezier')).toBeNull();
+    expect((ops.at(-1) as { args: { keyframes: { scale: unknown[] } } }).args.keyframes.scale[1]).toEqual({
+      at: 1,
+      value: 1.5,
+      ease: 'hold',
+    });
+  });
+
+  it('keeps Curve disabled on the first key, hold keys, speed keys and locked tracks', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              start: 0,
+              duration: 2,
+              keyframes: {
+                scale: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 1, value: 1.5, ease: 'hold' },
+                  { at: 2, value: 2, ease: 'ease-in' },
+                ],
+                speed: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 2, ease: 'linear' },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    renderInspector(project);
+    expect((screen.getByRole('button', { name: 'Curve: Scale 1' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Curve: Scale 2' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Curve: Scale 3' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Curve: Speed 1' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Curve: Speed 2' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps Curve disabled while the track is locked', () => {
+    const project = makeProject({
+      tracks: [
+        makeTrack({
+          locked: true,
+          clips: [
+            makeClip({
+              start: 0,
+              duration: 2,
+              keyframes: {
+                scale: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 2, ease: 'ease-in' },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    renderInspector(project);
+    expect((screen.getByRole('button', { name: 'Curve: Scale 2' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
