@@ -1,6 +1,6 @@
-import { CaptionStyleSchema, XuemintError, newId, type Track } from '@xuemint/schema';
+import { CaptionStyleSchema, XuemintError, compOfTrack, findComp, newId, type Track } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertTrackEditable, findTrack } from './lookup.js';
+import { allTracks, assertTrackEditable, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const trackAddArgs = z
@@ -9,6 +9,7 @@ export const trackAddArgs = z
     kind: z.enum(['video', 'audio', 'caption']),
     name: z.string().max(100).optional().describe('Optional display name for the new track, for example "Titles" or "Music".'),
     index: z.number().int().nonnegative().optional(),
+    comp: z.string().min(1).optional().describe('Composition id to add the track inside; omit to add it to the root timeline.'),
   })
   .strict();
 
@@ -17,22 +18,14 @@ export type TrackAddArgs = z.infer<typeof trackAddArgs>;
 export const trackAdd = defineOp<TrackAddArgs>({
   name: 'track.add',
   description:
-    'Add an empty track, optionally named (name), so no follow-up track.update is needed; appended after the existing tracks unless an index is given.',
+    'Add an empty track, optionally named (name), so no follow-up track.update is needed; appended after the existing tracks unless an index is given. Pass comp to add the track inside a composition instead of the root timeline.',
   schema: trackAddArgs,
   readOnly: false,
   destructive: false,
   apply(project, args) {
     const id = args.id ?? newId('trk');
-    if (project.tracks.some((track) => track.id === id)) {
+    if (allTracks(project).some((track) => track.id === id)) {
       throw new XuemintError('INVALID_ARGS', `Track id ${id} is already used in this project.`, { trackId: id });
-    }
-    const index = args.index ?? project.tracks.length;
-    if (index > project.tracks.length) {
-      throw new XuemintError(
-        'INVALID_ARGS',
-        `Index ${index} is past the end; the project has ${project.tracks.length} tracks.`,
-        { requestedIndex: index, tracks: project.tracks.length },
-      );
     }
     const track: Track = {
       id,
@@ -44,6 +37,32 @@ export const trackAdd = defineOp<TrackAddArgs>({
       muted: false,
       caption: null,
     };
+    if (args.comp !== undefined) {
+      const comp = findComp(project, args.comp);
+      if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${args.comp} in this project.`, { compId: args.comp });
+      const index = args.index ?? comp.tracks.length;
+      if (index > comp.tracks.length) {
+        throw new XuemintError(
+          'INVALID_ARGS',
+          `Index ${index} is past the end; composition ${comp.id} has ${comp.tracks.length} tracks.`,
+          { requestedIndex: index, tracks: comp.tracks.length },
+        );
+      }
+      const tracks = [...comp.tracks];
+      tracks.splice(index, 0, track);
+      return {
+        ...project,
+        compositions: project.compositions.map((candidate) => (candidate.id === comp.id ? { ...candidate, tracks } : candidate)),
+      };
+    }
+    const index = args.index ?? project.tracks.length;
+    if (index > project.tracks.length) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Index ${index} is past the end; the project has ${project.tracks.length} tracks.`,
+        { requestedIndex: index, tracks: project.tracks.length },
+      );
+    }
     const tracks = [...project.tracks];
     tracks.splice(index, 0, track);
     return { ...project, tracks };
@@ -98,18 +117,29 @@ export const trackUpdate = defineOp<TrackUpdateArgs>({
       next.caption = parsed.data;
     }
 
+    const parent = compOfTrack(project, track.id);
+    const siblings = parent === null ? project.tracks : parent.tracks;
+    const replace = (tracks: Track[]): Track[] => tracks.map((candidate) => (candidate.id === track.id ? next : candidate));
     if (args.index === undefined) {
-      return { ...project, tracks: project.tracks.map((candidate) => (candidate.id === track.id ? next : candidate)) };
+      if (parent === null) return { ...project, tracks: replace(project.tracks) };
+      return {
+        ...project,
+        compositions: project.compositions.map((comp) => (comp.id === parent.id ? { ...comp, tracks: replace(comp.tracks) } : comp)),
+      };
     }
-    if (args.index >= project.tracks.length) {
-      throw new XuemintError('INVALID_ARGS', `Index ${args.index} is past the end; the project has ${project.tracks.length} tracks.`, {
+    if (args.index >= siblings.length) {
+      throw new XuemintError('INVALID_ARGS', `Index ${args.index} is past the end; the ${parent === null ? 'project' : `composition ${parent.id}`} has ${siblings.length} tracks.`, {
         requestedIndex: args.index,
-        tracks: project.tracks.length,
+        tracks: siblings.length,
       });
     }
-    const tracks = project.tracks.filter((candidate) => candidate.id !== track.id);
-    tracks.splice(args.index, 0, next);
-    return { ...project, tracks };
+    const reordered = siblings.filter((candidate) => candidate.id !== track.id);
+    reordered.splice(args.index, 0, next);
+    if (parent === null) return { ...project, tracks: reordered };
+    return {
+      ...project,
+      compositions: project.compositions.map((comp) => (comp.id === parent.id ? { ...comp, tracks: reordered } : comp)),
+    };
   },
 });
 
@@ -136,13 +166,18 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
       );
     }
     /* Ducks aimed at the removed track would point at nothing; clear them so the rest stays valid. */
-    const remaining = project.tracks
-      .filter((candidate) => candidate.id !== track.id)
-      .map((candidate) =>
-        candidate.clips.some((clip) => clip.duck?.by === track.id)
-          ? { ...candidate, clips: candidate.clips.map((clip) => (clip.duck?.by === track.id ? { ...clip, duck: null } : clip)) }
-          : candidate,
-      );
-    return { ...project, tracks: remaining };
+    const clean = (tracks: Track[]): Track[] =>
+      tracks
+        .filter((candidate) => candidate.id !== track.id)
+        .map((candidate) =>
+          candidate.clips.some((clip) => clip.duck?.by === track.id)
+            ? { ...candidate, clips: candidate.clips.map((clip) => (clip.duck?.by === track.id ? { ...clip, duck: null } : clip)) }
+            : candidate,
+        );
+    return {
+      ...project,
+      tracks: clean(project.tracks),
+      compositions: project.compositions.map((comp) => ({ ...comp, tracks: clean(comp.tracks) })),
+    };
   },
 });
