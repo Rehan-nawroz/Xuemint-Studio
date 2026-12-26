@@ -13,6 +13,7 @@ import {
   LookSchema,
   XuemintError,
   MotionSchema,
+  MotionEdgeSchema,
   RotoMasksSchema,
   SelectiveSchema,
   TEXT_ANCHOR_X_HINT,
@@ -58,7 +59,7 @@ export const clipAddArgs = z
         "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Null or omit for no ducking.",
       ),
     text: TextBlockArgs.optional().describe(
-      'A block of words for a text clip: {value, align, fontFamily, fontSize, color, x, y, animation, runs, fill, reveal, curve, ...}. x and y are the ASS anchor point (align left/center/right anchors the left edge / middle / right edge at x), not the box corner; omit them to use the caption track margin and position.',
+      'A block of words for a text clip: {value, align, fontFamily, fontSize, color, x, y, animation, runs, fill, reveal, curve, path, ...}. path is 2..64 normalized 0..1 anchors {x,y,in?,out?} (optional cubic handles) that the glyphs follow, replacing curve and x/y placement. x and y are the ASS anchor point (align left/center/right anchors the left edge / middle / right edge at x), not the box corner; omit them to use the caption track margin and position.',
     ),
     x: z
       .number()
@@ -105,6 +106,9 @@ export const clipAddArgs = z
     motion: MotionSchema.optional()
       .describe('How the picture moves while it plays: none, zoom-in, zoom-out, pan-left, pan-right, pan-up, pan-down, shake. Picture clips only; text layers use their animation.'),
     motionStrength: z.number().finite().min(0).max(2).optional().describe('How far the motion moves the picture; 1 is the built-in travel.'),
+    motionEdge: MotionEdgeSchema.optional().describe(
+      "What fills the canvas edge a camera move uncovers: 'none' (background shows through), 'mirror' (reflect the picture back into the gap), 'tile' (repeat it) or 'stretch' (smear the edge pixels out). Picture clips only.",
+    ),
     effects: ClipEffectsSchema.optional().describe(
       'Ordered stack of up to 6 visual effects on picture clips: [{id, strength 0..2}] (glitch, light, blur, stylize, distort, film). Omit or [] for none.',
     ),
@@ -177,6 +181,13 @@ export const clipAdd = defineOp<ClipAddArgs>({
         { motion: args.motion },
       );
     }
+    if (args.text && args.motionEdge !== undefined && args.motionEdge !== 'none') {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        'Text layers move through their animation (rise, pop, zoom, …); edge fill is for picture clips.',
+        { motionEdge: args.motionEdge },
+      );
+    }
 
     const taken = project.tracks.some((candidate) => candidate.clips.some((clip) => clip.id === id));
     if (taken) throw new XuemintError('INVALID_ARGS', `Clip id ${id} is already used in this project.`, { clipId: id });
@@ -224,6 +235,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       audioFadeOut: args.audioFadeOut,
       motion: args.motion,
       motionStrength: args.motionStrength,
+      motionEdge: args.motionEdge,
       effects: args.effects,
       transition: args.transition ?? null,
       keyframes: args.keyframes,
