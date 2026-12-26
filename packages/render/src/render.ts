@@ -2,7 +2,19 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { XuemintError, masteringProblem, resolveMastering, resolveSampleRate, sampleRateProblem, type FilmRange, type Project } from '@xuemint/schema';
+import {
+  XuemintError,
+  exportFormatProblem,
+  exportFormatSpec,
+  masteringProblem,
+  resolveExportFormat,
+  resolveMastering,
+  resolveSampleRate,
+  sampleRateProblem,
+  type ExportFormat,
+  type FilmRange,
+  type Project,
+} from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
@@ -27,10 +39,15 @@ export type RenderProgress = { frame: number; outTime: number };
 export type RenderOptions = {
   /** The project directory that holds project.json, assets/, luts/, fonts/ and .xuemint/. */
   projectDir: string;
-  /** Destination mp4. Work goes to `<outPath>.part` and is renamed into place only on success. */
+  /**
+   * Destination: an mp4/mov file, or a folder of PNG frames when `format` is `png`. Work goes to
+   * `<outPath>.part` and is renamed into place only on success.
+   */
   outPath: string;
   /** Target canvas preset (PRESETS); omitted, the project's own width/height/fps is used. */
   preset?: PresetName;
+  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, DNxHR MOV or a PNG frame sequence. */
+  format?: ExportFormat;
   /* Integrated loudness target in LUFS, -70..0; values above -5 are mastered by our own stage. */
   loudness?: number;
   /* True-peak ceiling in dBTP, -9..+6; above 0 requests a hard-clipped master, defaults to -1.5 when loudness, loudness range or master gain is set. */
@@ -56,9 +73,10 @@ export type RenderOptions = {
 };
 
 /**
- * What renderProject resolves with once the mp4 is in place: its path, the rendered span length
- * in seconds (`range.end - range.start` when `range` is set, otherwise the film duration) and
- * the frame count for that span.
+ * What renderProject resolves with once the output is in place: its path (the video file, or the
+ * folder of numbered PNG frames for the `png` format), the rendered span length in seconds
+ * (`range.end - range.start` when `range` is set, otherwise the film duration) and the frame count
+ * for that span.
  */
 export type RenderResult = { outPath: string; duration: number; frames: number };
 
@@ -74,10 +92,17 @@ function buildArgs(
   duration: number,
   outPath: string,
   codec: EncoderChoice,
+  format: ExportFormat,
   start = 0,
   sampleRate = 48000,
 ): string[] {
-  const hasAudio = graph.audioLabel !== null;
+  const spec = exportFormatSpec(format);
+  const hasAudio = graph.audioLabel !== null && spec.audio !== 'none';
+  const audioArgs = !hasAudio
+    ? []
+    : spec.audio === 'aac'
+      ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE, '-ar', num(sampleRate)]
+      : ['-c:a', 'pcm_s16le', '-ar', num(sampleRate)];
   return [
     '-hide_banner',
     '-loglevel',
@@ -97,14 +122,14 @@ function buildArgs(
     '-c:v',
     codec.encoder,
     '-pix_fmt',
-    'yuv420p',
+    spec.pixFmt,
     ...codec.args,
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE, '-ar', num(sampleRate)] : []),
-    '-movflags',
-    '+faststart',
+    ...(format === 'h265' ? ['-tag:v', 'hvc1'] : []),
+    ...audioArgs,
+    ...(spec.sequence ? [] : ['-movflags', '+faststart']),
     /* The work file ends in `.part`, so the muxer has to be named. */
     '-f',
-    'mp4',
+    spec.muxer,
     outPath,
   ];
 }
@@ -207,20 +232,28 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
 }
 
 /**
- * Render the project to one mp4. The file appears only when the whole render succeeded: work
- * goes to `<outPath>.part`, and the caption document is removed either way.
+ * Render the project in the chosen delivery `format` (H.264 MP4 by default; also H.265 MP4,
+ * ProRes MOV, DNxHR MOV and a PNG image-sequence folder). The output appears only when the whole
+ * render succeeded: work goes to `<outPath>.part` (for a sequence, `<outPath>.part/frame-NNNNNN.png`,
+ * swapped into `<outPath>/` on success), and the caption document is removed either way. The `png`
+ * format writes video frames only and skips loudness mastering.
  *
  * @param project The parsed project document (tracks, clips, assets, grade, luts...).
- * @param opts Options: `projectDir` + `outPath`, optional `preset`, mastering (`loudness`,
+ * @param opts Options: `projectDir` + `outPath`, optional `format`, `preset`, mastering (`loudness`,
  *   `truePeak`, `masterGain`), output `sampleRate`, `range`, `onProgress` and `signal`. `onProgress` receives
  *   `{ frame, outTime }` each time ffmpeg prints progress (see {@link RenderProgress}).
  * @returns {@link RenderResult}: the final `outPath`, rendered `duration` in seconds and `frames`.
- * @throws XuemintError with code `INVALID_ARGS` for bad ranges/mastering, `ASSET_UNREADABLE`
- *   for missing media, `ENCODER_MISSING` when a forced encoder cannot open, `FFMPEG_MISSING`
- *   when ffmpeg is not found, and `RENDER_FAILED` for ffmpeg errors or cancellation.
+ * @throws XuemintError with code `INVALID_ARGS` for bad ranges/mastering/formats, `ASSET_UNREADABLE`
+ *   for missing media, `ENCODER_MISSING` when no encoder for the format exists or a forced encoder
+ *   cannot open, `FFMPEG_MISSING` when ffmpeg is not found, and `RENDER_FAILED` for ffmpeg errors or
+ *   cancellation.
  */
 export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
   if (opts.signal?.aborted) throw cancelled();
+  const formatError = exportFormatProblem(opts.format);
+  if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: opts.format });
+  const format = resolveExportFormat(opts.format);
+  const spec = exportFormatSpec(format);
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -253,16 +286,19 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
   /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
-     already accounts for inter-sample overshoot and the gain for the limiter's effect. */
-  const plan = await planMaster(mastering, {
-    project,
-    projectDir: opts.projectDir,
-    ffmpeg,
-    start,
-    duration,
-    sampleRate,
-    signal: opts.signal,
-  });
+     already accounts for inter-sample overshoot and the gain for the limiter's effect. PNG
+     sequences carry no audio, so there is nothing to master or measure. */
+  const plan = spec.sequence
+    ? null
+    : await planMaster(mastering, {
+        project,
+        projectDir: opts.projectDir,
+        ffmpeg,
+        start,
+        duration,
+        sampleRate,
+        signal: opts.signal,
+      });
   const master: AudioMaster | undefined =
     plan === null
       ? undefined
@@ -280,6 +316,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     sampleRate,
     cubes: importedCubes,
     ...(range === undefined ? {} : { window: { start, duration } }),
+    ...(spec.sequence ? { includeAudio: false } : {}),
   });
   /* A windowed graph starts at graph.windowStart (which may include a short preroll), so the
      output seek is the distance from that start to the requested range start. */
@@ -303,19 +340,22 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   try {
     await writeCubes(graph.cubes);
     const codec = opts.encoder === undefined
-      ? await resolveEncoder(ffmpeg)
-      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder) };
+      ? await resolveEncoder(ffmpeg, undefined, format)
+      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format) };
     await mkdir(dirname(opts.outPath), { recursive: true });
+    if (spec.sequence) await mkdir(partPath, { recursive: true });
     const filter = await filterComplexArgs(
       graph.filterComplex,
       join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
     );
     graphScript = filter.script;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, partPath, codec, seek, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
+    const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
+    if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
-    await rm(partPath, { force: true });
+    await rm(partPath, { recursive: true, force: true });
     throw error;
   } finally {
     if (captions !== null) await rm(captionsPath, { force: true });
