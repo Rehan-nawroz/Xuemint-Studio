@@ -105,6 +105,12 @@ async function projectWithSound(): Promise<void> {
   expect(ops.status).toBe(200);
 }
 
+async function videoCodec(file: string): Promise<{ codec: string; pixFmt: string }> {
+  const { stdout } = await run(bin, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt', '-of', 'json', file]);
+  const parsed = JSON.parse(stdout) as { streams: Array<{ codec_name: string; pix_fmt: string }> };
+  return { codec: parsed.streams[0]!.codec_name, pixFmt: parsed.streams[0]!.pix_fmt };
+}
+
 async function dimensions(file: string): Promise<{ width: number; height: number }> {
   const { stdout } = await run(bin, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', file]);
   const parsed = JSON.parse(stdout) as { streams: Array<{ width: number; height: number }> };
@@ -161,6 +167,42 @@ describe('render jobs', () => {
     if (plainDone?.type !== 'done') throw new Error('no done event');
     expect(await audioRate(plainDone.path)).toBe(48000);
   }, 120_000);
+
+  it('renders the requested delivery format: ProRes MOV and a PNG frame folder', async () => {
+    await projectWithClip();
+    const prores = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'prores' });
+    expect(prores.status).toBe(202);
+    const proresEvents = await collectEvents(`${studio.studio.url}api/jobs/${prores.body.jobId}/events`, studio.cookie);
+    const proresDone = proresEvents.at(-1);
+    expect(proresDone).toMatchObject({ type: 'done' });
+    if (proresDone?.type !== 'done') throw new Error('no done event');
+    expect(proresDone.path).toMatch(/out[\\/].*\.mov$/);
+    expect(await videoCodec(proresDone.path)).toEqual({ codec: 'prores', pixFmt: 'yuv422p10le' });
+
+    const png = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'png' });
+    expect(png.status).toBe(202);
+    const pngEvents = await collectEvents(`${studio.studio.url}api/jobs/${png.body.jobId}/events`, studio.cookie);
+    const pngDone = pngEvents.at(-1);
+    expect(pngDone).toMatchObject({ type: 'done' });
+    if (pngDone?.type !== 'done') throw new Error('no done event');
+    expect(pngDone.path).toMatch(/out[\\/].*-frames$/);
+    expect((await stat(pngDone.path)).isDirectory()).toBe(true);
+    const frames = (await readdir(pngDone.path)).sort();
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames[0]).toBe('frame-000001.png');
+    expect(await videoCodec(join(pngDone.path, frames[0]!))).toEqual({ codec: 'png', pixFmt: 'rgb24' });
+  }, 120_000);
+
+  it('refuses an unknown export format before queueing', async () => {
+    await projectWithClip();
+    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.code).toBe('INVALID_ARGS');
+    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, prores, dnxhr, png.');
+    const numeric = await call(studio, 'POST', 'api/projects/trip/renders', { format: 5 });
+    expect(numeric.status).toBe(400);
+    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, prores, dnxhr, png.');
+  });
 
   it('refuses an unsupported sample rate before queueing', async () => {
     await projectWithClip();
