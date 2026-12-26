@@ -46,7 +46,7 @@ const PLAYBOOK = [
   '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold}; null clears. Volume 0..4.',
   '- preset_apply: text-* (212 looks, 21 rails), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
   '- A bed: clip.add on an audio track with volume, then audioFadeIn/audioFadeOut, under voice. Intense edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut + audioFadeOut last.',
-  '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets (source clock; clip in for film time); snap cuts, flashes, titles to them.',
+  '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets (source clock; clip in for film time); marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker" snaps to them.',
   '- Rebuild in 2 calls: timeline_clear (atomic; keepTracks keeps tracks), then one project_apply with every track.add and clip.add (one revision).',
   '- Every write returns clip lines with notes; read them.',
   '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Volume 0 still carries its level. Fade first+last clip only unless asked.',
