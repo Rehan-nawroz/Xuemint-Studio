@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FilmRange, JobEvent, Project } from '@xuemint/schema';
-import { XuemintError } from '@xuemint/schema';
+import type { ExportFormat, FilmRange, JobEvent, Project } from '@xuemint/schema';
+import { XuemintError, exportFormatSpec, resolveExportFormat } from '@xuemint/schema';
 import { renderProject, type PresetName, type RenderResult } from '@xuemint/render';
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled';
@@ -12,6 +12,8 @@ export type RenderRequest = {
   projectDir: string;
   name: string;
   preset?: PresetName;
+  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, DNxHR MOV or a PNG frame folder. */
+  format?: ExportFormat;
   loudness?: number;
   truePeak?: number;
   masterGain?: number;
@@ -57,7 +59,9 @@ export class RenderQueue {
 
   add(request: RenderRequest): Job {
     const id = `job_${randomUUID()}`;
-    const outPath = join(request.projectDir, 'out', `${request.name}-${request.preset ?? 'native'}-${Date.now()}.mp4`);
+    const spec = exportFormatSpec(resolveExportFormat(request.format));
+    const suffix = spec.sequence ? '-frames' : spec.extension;
+    const outPath = join(request.projectDir, 'out', `${request.name}-${request.preset ?? 'native'}-${Date.now()}${suffix}`);
     const job: InternalJob = {
       id,
       status: 'queued',
@@ -136,6 +140,7 @@ export class RenderQueue {
         projectDir: request.projectDir,
         outPath: job.outPath,
         ...(request.preset === undefined ? {} : { preset: request.preset }),
+        ...(request.format === undefined ? {} : { format: request.format }),
         ...(request.loudness === undefined ? {} : { loudness: request.loudness }),
         ...(request.truePeak === undefined ? {} : { truePeak: request.truePeak }),
         ...(request.masterGain === undefined ? {} : { masterGain: request.masterGain }),
@@ -149,7 +154,10 @@ export class RenderQueue {
       job.status = 'done';
       this.emit(job, { type: 'done', path: result.outPath, duration: result.duration, frames: result.frames });
     } catch (error) {
-      await Promise.all([rm(job.outPath, { force: true }), rm(`${job.outPath}.part`, { force: true })]);
+      await Promise.all([
+        rm(job.outPath, { recursive: true, force: true }),
+        rm(`${job.outPath}.part`, { recursive: true, force: true }),
+      ]);
       if (job.controller.signal.aborted) {
         job.status = 'cancelled';
         this.emit(job, { type: 'cancelled' });
