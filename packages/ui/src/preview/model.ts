@@ -43,6 +43,26 @@ export type StageTransition = {
 /** The picture's box inside its layer after crop and fit, in layer pixels. */
 export type StageVisual = { left: number; top: number; width: number; height: number };
 
+/**
+ * An active adjustment layer as the stage previews it: CSS-expressible grade/VFX filters
+ * plus the pixel ops for the advanced grade, selective colour key and invert.
+ */
+export type StageAdjustment = {
+  clipId: string;
+  /* Legacy grade (brightness/contrast/saturation) and VFX CSS filter, without invert. */
+  filter: string | null;
+  /* Full CSS filter for a CSS-only target (filter plus invert); used on layers and captions. */
+  cssFilter: string | null;
+  vfx: VfxCssPreview | null;
+  tint: string | null;
+  tintOpacity: number;
+  grade: Grade;
+  selective: Selective | null;
+  invert: number;
+  needsCanvas: boolean;
+  aboveText: boolean;
+};
+
 export type StageLayer = {
   clipId: string;
   assetId: string;
@@ -58,6 +78,10 @@ export type StageLayer = {
   volume: number;
   src: string;
   filter: string | null;
+  /* On the pixel canvas: the CSS filter applied while drawing the source (own filter + adjustment chains). */
+  canvasFilter: string | null;
+  /* Adjustment layers above this one that grade it, in the order they apply. */
+  adjustments: StageAdjustment[];
   vfx: VfxCssPreview | null;
   /* The selective colour key and invert, applied on a canvas when `selective` is set. */
   selective: Selective | null;
@@ -111,9 +135,11 @@ export type CaptionCue = {
   scale: number;
   rotation: number;
   opacity: number;
+  /* Adjustment layers above the captions (an `aboveText` adjustment layer grades text too). */
+  filter: string | null;
 };
 
-export type StageModel = { layers: StageLayer[]; captions: CaptionCue[] };
+export type StageModel = { layers: StageLayer[]; captions: CaptionCue[]; adjustments: StageAdjustment[] };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
@@ -221,15 +247,41 @@ export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: C
 }
 
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
-function filterFor(clip: Clip): string | null {
+function legacyFilter(clip: Clip): string | null {
   const grade = resolveGrade(clip);
   const parts: string[] = [];
   if (grade.brightness !== 0) parts.push(`brightness(${round(1 + grade.brightness)})`);
   if (grade.contrast !== 0) parts.push(`contrast(${round(1 + grade.contrast)})`);
   if (grade.saturation !== 0) parts.push(`saturate(${round(1 + grade.saturation)})`);
-  /* On the canvas path the pixels are edited in order: legacy grade, advanced grade, key, invert. */
-  if (!needsCanvas(clip) && clip.invert > 0) parts.push(`invert(${round(clip.invert)})`);
   return parts.length === 0 ? null : parts.join(' ');
+}
+
+function invertCss(value: number): string | null {
+  return value > 0 ? `invert(${round(value)})` : null;
+}
+
+function joinFilters(...parts: (string | null | undefined)[]): string | null {
+  const kept = parts.filter((part): part is string => part !== null && part !== undefined && part.length > 0);
+  return kept.length === 0 ? null : kept.join(' ');
+}
+
+function makeAdjustment(clip: Clip): StageAdjustment {
+  const tint = tintFor(clip);
+  const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
+  const filter = joinFilters(legacyFilter(clip), vfx?.filter ?? null);
+  return {
+    clipId: clip.id,
+    filter,
+    cssFilter: joinFilters(filter, invertCss(clip.invert)),
+    vfx,
+    tint: tint.color,
+    tintOpacity: tint.opacity,
+    grade: clip.grade,
+    selective: clip.selective,
+    invert: clip.invert,
+    needsCanvas: needsCanvas(clip),
+    aboveText: clip.aboveText,
+  };
 }
 
 function tintFor(clip: Clip): { color: string | null; opacity: number } {
@@ -312,11 +364,7 @@ function makeLayer(
   const height = project.height * scale * motion.zoom * autoCover * fit;
   const tint = tintFor(clip);
   const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
-  const baseFilter = filterFor(clip);
-  const combinedFilter =
-    baseFilter !== null && vfx?.filter != null
-      ? `${baseFilter} ${vfx.filter}`
-      : (baseFilter ?? vfx?.filter ?? null);
+  const baseFilter = joinFilters(legacyFilter(clip), vfx?.filter ?? null);
   return {
     clipId: clip.id,
     assetId: asset.id,
@@ -332,7 +380,9 @@ function makeLayer(
     blendCss: blendToCss(clip.blend),
     volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, local)),
     src: `media/${asset.id}`,
-    filter: combinedFilter,
+    filter: baseFilter,
+    canvasFilter: null,
+    adjustments: [],
     vfx,
     selective: clip.selective,
     invert: clip.invert,
@@ -354,20 +404,54 @@ function makeLayer(
   };
 }
 
+type StageEntry =
+  | { kind: 'layer'; layer: StageLayer }
+  | { kind: 'adjustment'; adjustment: StageAdjustment };
+
+/* Fold the adjustment layers above a picture into its own filter chain (CSS only) or canvas pixel
+   chain. Mirrors the renderer: adjustments apply in pass order, and an adjustment that needs pixel
+   maths pushes every layer it grades onto the canvas with it. */
+function chainLayer(layer: StageLayer, chain: StageAdjustment[]): StageLayer {
+  if (layer.needsCanvas || chain.some((adjustment) => adjustment.needsCanvas)) {
+    return {
+      ...layer,
+      needsCanvas: true,
+      filter: layer.filter,
+      canvasFilter: joinFilters(layer.filter, ...chain.map((adjustment) => adjustment.filter)),
+      adjustments: chain,
+    };
+  }
+  return {
+    ...layer,
+    needsCanvas: false,
+    filter: joinFilters(
+      layer.filter,
+      invertCss(layer.invert),
+      ...chain.map((adjustment) => adjustment.cssFilter),
+    ),
+    canvasFilter: null,
+    adjustments: chain,
+  };
+}
+
 /**
  * Pure geometry for one frame. `fit` is the largest scale that puts the whole canvas inside the
  * stage, and `x`/`y` are the clip centre as a fraction of the canvas, exactly like the renderer.
  */
 export function stageModel(project: Project, at: number, canvas: StageCanvas): StageModel {
   const fit = Math.min(canvas.width / project.width, canvas.height / project.height);
-  const layers: StageLayer[] = [];
+  const under: StageEntry[] = [];
+  const over: StageEntry[] = [];
   const captions: CaptionCue[] = [];
+  const builtLayers = new Set<string>();
 
   for (const track of project.tracks) {
     if (track.hidden) continue;
     const ordered = [...track.clips].sort((a, b) => a.start - b.start);
     /* Clips may overlap on one track, so a transition's left side is found by the cut point. */
-    const pictures = ordered.filter((candidate) => candidate.text === null && candidate.assetId !== null);
+    const pictures = ordered.filter(
+      (candidate) => candidate.text === null && !candidate.adjustment && candidate.assetId !== null,
+    );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
       if (clip.text !== null) {
@@ -386,16 +470,22 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
           scale: clip.scale,
           rotation: clip.rotation,
           opacity: clip.opacity,
+          filter: null,
         });
         continue;
       }
       if (track.kind !== 'video') continue;
+      const pass = clip.aboveText ? over : under;
+      if (clip.adjustment) {
+        pass.push({ kind: 'adjustment', adjustment: makeAdjustment(clip) });
+        continue;
+      }
       const incoming = transitionAt(clip, touchingBefore(pictures, clip), at);
       if (
         incoming !== null &&
         transitionHoldsPrevious(incoming.kind) &&
         incoming.progress < 1 &&
-        !layers.some((layer) => layer.clipId === incoming.previous.id)
+        !builtLayers.has(incoming.previous.id)
       ) {
         const held = makeLayer(
           project,
@@ -405,10 +495,14 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
           incoming.previous.start + incoming.previous.duration - 0.001,
           true,
         );
-        if (held !== null) layers.push(held);
+        if (held !== null) {
+          builtLayers.add(held.clipId);
+          (incoming.previous.aboveText ? over : under).push({ kind: 'layer', layer: held });
+        }
       }
       const layer = makeLayer(project, canvas, fit, clip, at, false);
       if (layer === null) continue;
+      builtLayers.add(layer.clipId);
       if (incoming !== null) {
         const p = incoming.progress;
         const k = incoming.kind;
@@ -488,8 +582,38 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
         layer.transition = tr;
         layer.volume *= p;
       }
-      layers.push(layer);
+      pass.push({ kind: 'layer', layer });
     }
   }
-  return { layers, captions };
+
+  /* Each pass runs in list order: an adjustment layer grades everything drawn before it in the
+     same pass. Under-text adjustments grade only the under layers below them; over-text
+     adjustments also grade the complete under pass and every caption. */
+  const overAdjustments = over.flatMap((entry) => (entry.kind === 'adjustment' ? [entry.adjustment] : []));
+  const underAdjustments = under.flatMap((entry) => (entry.kind === 'adjustment' ? [entry.adjustment] : []));
+  const resolvePass = (entries: StageEntry[], trailing: StageAdjustment[]): StageLayer[] => {
+    const layers: StageLayer[] = [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index]!;
+      if (entry.kind !== 'layer') continue;
+      const chain: StageAdjustment[] = [];
+      for (let later = index + 1; later < entries.length; later += 1) {
+        const next = entries[later]!;
+        if (next.kind === 'adjustment') chain.push(next.adjustment);
+      }
+      chain.push(...trailing);
+      layers.push(chainLayer(entry.layer, chain));
+    }
+    return layers;
+  };
+  const underLayers = resolvePass(under, overAdjustments);
+  const overLayers = resolvePass(over, []);
+  const captionFilter = joinFilters(...overAdjustments.map((adjustment) => adjustment.cssFilter));
+  const filteredCaptions =
+    captionFilter === null ? captions : captions.map((cue) => ({ ...cue, filter: captionFilter }));
+  return {
+    layers: [...underLayers, ...overLayers],
+    captions: filteredCaptions,
+    adjustments: [...underAdjustments, ...overAdjustments],
+  };
 }
