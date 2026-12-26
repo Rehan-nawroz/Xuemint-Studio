@@ -695,6 +695,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         captionBlends.add(resolveTextStyle(track, clip).textBlend);
         continue;
       }
+      if (clip.adjustment) {
+        /* An adjustment layer has no picture of its own: it filters the composite drawn so far. */
+        visual.push({ clip, trackId: track.id });
+        continue;
+      }
       if (!clip.assetId) continue;
       const asset: Asset | undefined = assets.get(clip.assetId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
@@ -971,6 +976,31 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* Frame timestamps after setpts can land a hair under a fractional cut; widen enable windows a
        quarter frame so the first and last frames of a clip are never skipped. */
     const frameEps = 0.25 / fps;
+    if (clip.adjustment) {
+      /* An adjustment layer edits the composite drawn beneath it: split the base so far, run the
+         layer's look / advanced grade / spatial effects / VFX stack / selective key / invert over
+         that copy, and overlay the adjusted copy back for the layer's window. Every track below it
+         is graded together as one picture, and layers above it (and captions after it) are
+         untouched. `aboveText` moves the layer to the over pass, so it grades captions too. */
+      segments.push(`${base}format=rgba,split[adbase${index}][adfeed${index}]`);
+      emitVisual(
+        `[adfeed${index}]`,
+        `ad${index}`,
+        ['format=rgba', gradeChain(clip)],
+        clip,
+        [selectiveChain(clip), invertChain(clip)],
+        [],
+        `[adout${index}]`,
+        null,
+        width,
+        height,
+      );
+      segments.push(
+        `[adbase${index}][adout${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration + frameEps)})':eof_action=pass[b${index}]`,
+      );
+      base = `[b${index}]`;
+      return;
+    }
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
