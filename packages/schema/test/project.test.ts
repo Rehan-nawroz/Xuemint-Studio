@@ -25,9 +25,9 @@ const doc = {
 };
 
 it('rejects another schema version with UNSUPPORTED_SCHEMA', () => {
-  expect(() => parseProject({ ...doc, schemaVersion: 4 })).toThrowError(XuemintError);
+  expect(() => parseProject({ ...doc, schemaVersion: 5 })).toThrowError(XuemintError);
   try {
-    parseProject({ ...doc, schemaVersion: 4 });
+    parseProject({ ...doc, schemaVersion: 5 });
   } catch (error) {
     expect((error as XuemintError).code).toBe('UNSUPPORTED_SCHEMA');
   }
