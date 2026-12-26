@@ -1,5 +1,5 @@
 /** The kinds of id a project or board document holds. */
-export type IdPrefix = 'prj' | 'trk' | 'clp' | 'ast' | 'fnt' | 'lut' | 'nod' | 'edg';
+export type IdPrefix = 'prj' | 'trk' | 'clp' | 'mrk' | 'ast' | 'fnt' | 'lut' | 'nod' | 'edg';
 
 /* 32 symbols, all matching [0-9a-z], so an id is safe in URLs, filter graphs and tool names. */
 const ALPHABET = '0123456789abcdefghijklmnopqrstuv';
