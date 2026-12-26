@@ -160,6 +160,33 @@ export async function textClip(context: CommandContext): Promise<CommandResult> 
   return { project: result.project, note: `Caption on ${trackId}.` };
 }
 
+/**
+ * `adjust` places an adjustment layer: no asset and no text, on a video track (the first one
+ * unless --track names another). Its look, grade, VFX, selective key and invert then filter every
+ * layer beneath it for its span; `set clip <id> --no-adjustment` bypasses it.
+ */
+export async function adjustClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const project = store.read();
+  const ops: OpInvocation[] = [];
+  let trackId = value(parsed, 'track');
+  if (trackId === undefined) {
+    const videoTrack = project.tracks.find((track) => track.kind === 'video');
+    trackId = videoTrack?.id ?? newId('trk');
+    if (!videoTrack) ops.push({ op: 'track.add', args: { id: trackId, kind: 'video' } });
+  }
+  const args: Record<string, unknown> = {
+    trackId,
+    adjustment: true,
+    start: number(parsed, 'at', 0),
+    duration: number(parsed, 'duration', 2),
+  };
+  if (parsed.switches.has('above-text')) args.aboveText = true;
+  ops.push({ op: 'clip.add', args });
+  const result = await store.apply({ author, ops });
+  return { project: result.project, note: `Adjustment layer on ${trackId}.` };
+}
+
 export async function moveClip(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const clipId = required(parsed, 'clip');
