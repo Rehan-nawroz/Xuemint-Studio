@@ -697,15 +697,29 @@ export function FinishingSection({
   project: Project;
 }) {
   const t = useT();
-  if (track.kind !== 'video' || clip.text !== null || clip.assetId === null) return null;
+  if (track.kind !== 'video' || clip.text !== null) return null;
   const locked = track.locked;
+  const adjustment = clip.adjustment;
   const update = (args: Record<string, unknown>): void => {
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...args } }]);
   };
+  /* A bypassed adjustment layer is an empty picture clip; keep its toggle reachable. */
+  if (clip.assetId === null && !adjustment) {
+    return (
+      <section className="inspector__section inspector__section--adjustment" aria-label={t('inspector.adjustment')}>
+        <h3>{t('inspector.adjustment')}</h3>
+        <label className="finishing__toggle">
+          <input type="checkbox" checked={false} disabled={locked} onChange={(event) => update({ adjustment: event.target.checked })} />
+          {t('inspector.adjustmentToggle')}
+        </label>
+        <p className="inspector__meta">{t('inspector.adjustmentHint')}</p>
+      </section>
+    );
+  }
   const previous = previousPicture(track, clip);
   const transition = clip.transition;
   const limit = previous === null ? 0 : Math.min(previous.duration, clip.duration, 5);
-  const canTransition = previous !== null && limit >= MIN_TRANSITION_DURATION;
+  const canTransition = !adjustment && previous !== null && limit >= MIN_TRANSITION_DURATION;
   const duration = transition?.duration ?? Math.min(0.5, limit);
 
   function setTransition(kind: string): void {
@@ -773,6 +787,20 @@ export function FinishingSection({
 
   return (
     <>
+      <section className="inspector__section inspector__section--adjustment" aria-label={t('inspector.adjustment')}>
+        <h3>{t('inspector.adjustment')}</h3>
+        <label className="finishing__toggle">
+          <input
+            type="checkbox"
+            checked={clip.adjustment}
+            disabled={locked}
+            onChange={(event) => update({ adjustment: event.target.checked })}
+          />
+          {t('inspector.adjustmentToggle')}
+        </label>
+        <p className="inspector__meta">{t('inspector.adjustmentHint')}</p>
+      </section>
+
       <section className="inspector__section" aria-label={t('inspector.colour')}>
         <div className="finishing__head">
           <h3>{t('inspector.colour')}</h3>
@@ -835,6 +863,8 @@ export function FinishingSection({
 
       <ColourKeySection clip={clip} locked={locked} update={update} />
 
+      {adjustment ? null : (
+        <>
       <section className="inspector__section" aria-label={t('inspector.bars')}>
         <div className="finishing__head">
           <h3>{t('inspector.bars')}</h3>
@@ -937,25 +967,29 @@ export function FinishingSection({
           </div>
         ))}
       </section>
+        </>
+      )}
 
       <section className="inspector__section" aria-label={t('inspector.layerOrder')}>
         <h3>{t('inspector.layerOrder')}</h3>
-        <label className="field">
-          <span className="field__label">{t('inspector.blendMode')}</span>
-          <select
-            className="field__input"
-            aria-label={t('inspector.blendMode')}
-            value={clip.blend}
-            disabled={locked}
-            onChange={(event) => update({ blend: event.target.value as Blend })}
-          >
-            {BLEND_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {labelFor(mode)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {adjustment ? null : (
+          <label className="field">
+            <span className="field__label">{t('inspector.blendMode')}</span>
+            <select
+              className="field__input"
+              aria-label={t('inspector.blendMode')}
+              value={clip.blend}
+              disabled={locked}
+              onChange={(event) => update({ blend: event.target.value as Blend })}
+            >
+              {BLEND_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {labelFor(mode)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="finishing__toggle">
           <input
             type="checkbox"
@@ -968,6 +1002,8 @@ export function FinishingSection({
         <p className="inspector__meta">{t('inspector.aboveTextHint')}</p>
       </section>
 
+      {adjustment ? null : (
+        <>
       <section className="inspector__section" aria-label={t('inspector.cropFlipAria')}>
         <div className="finishing__head">
           <h3>{t('inspector.cropFlip')}</h3>
@@ -1029,6 +1065,8 @@ export function FinishingSection({
           onCommit={(value) => update({ motionStrength: value })}
         />
       </section>
+        </>
+      )}
 
       <section className="inspector__section" aria-label={t('inspector.vfx')}>
         <div className="finishing__head">
