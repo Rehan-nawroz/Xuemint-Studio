@@ -337,6 +337,49 @@ export function titlePlacementOps(project: Project, playhead: number, duration =
   return { ops, trackId, clipId, start };
 }
 
+export type AdjustmentPlacement = { ops: PresetOp[]; trackId: string; clipId: string; start: number };
+
+/**
+ * Put an empty adjustment layer on top of the video stack: reuse the topmost track when it holds
+ * nothing but adjustment layers, otherwise add a new video track above every existing one, so the
+ * adjustment always grades the layers beneath it.
+ */
+export function adjustmentPlacementOps(
+  project: Project,
+  playhead: number,
+  duration = 2,
+  name?: string,
+): AdjustmentPlacement {
+  const last = project.tracks[project.tracks.length - 1];
+  const reusable =
+    last !== undefined &&
+    last.kind === 'video' &&
+    !last.locked &&
+    last.clips.every((clip) => clip.adjustment);
+  const trackId = reusable ? last.id : newId('trk');
+  const clipId = newId('clp');
+  const ops: PresetOp[] = [];
+  if (!reusable) {
+    ops.push({
+      op: 'track.add',
+      args: name === undefined ? { id: trackId, kind: 'video' } : { id: trackId, kind: 'video', name },
+    });
+  }
+  const start = freeStart(project, trackId, playhead, duration);
+  ops.push({
+    op: 'clip.add',
+    args: {
+      id: clipId,
+      trackId,
+      assetId: null,
+      start,
+      duration,
+      adjustment: true,
+    },
+  });
+  return { ops, trackId, clipId, start };
+}
+
 /* ---- operation builders: every preset becomes ordinary edits ---- */
 
 /** Picture clips are the grade/effect targets; text-only layers never take a picture effect. */
