@@ -56,6 +56,16 @@ describe('TimelineDock', () => {
     await user.click(screen.getByRole('menuitem', { name: /Slip right/ }));
     expect(calls).toEqual([['slip', 1]]);
   });
+  it('toggles marker snapping from the toolbar', async () => {
+    const user = userEvent.setup();
+    const { store } = renderDock();
+    const button = screen.getByRole('button', { name: 'Snap clip moves and trims to markers and beats' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button);
+    expect(store.getState().snapMarkers).toBe(true);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('renames and deletes tracks from the track manager', async () => {
     const user = userEvent.setup();
     const project = makeProject({ tracks: [makeTrack({ clips: [makeClip()] })] });
