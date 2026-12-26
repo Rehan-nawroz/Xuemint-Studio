@@ -18,6 +18,7 @@ import {
 import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
+import { prepareCompositions } from './compositions.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
@@ -285,6 +286,13 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  /* Every referenced composition renders to a lossless mezzanine first; the graph then treats
+     each comp clip as ordinary media, so grade, masks, motion, speed and transitions all apply. */
+  const prepared = await prepareCompositions(project, {
+    projectDir: opts.projectDir,
+    ffmpeg,
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
+  });
   /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
      already accounts for inter-sample overshoot and the gain for the limiter's effect. PNG
      sequences carry no audio, so there is nothing to master or measure. */
@@ -298,6 +306,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
         duration,
         sampleRate,
         signal: opts.signal,
+        compFiles: prepared.files,
       });
   const master: AudioMaster | undefined =
     plan === null
@@ -315,6 +324,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(size === null ? {} : { width: size.width, height: size.height }),
     sampleRate,
     cubes: importedCubes,
+    compFiles: prepared.files,
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
   });
@@ -362,5 +372,6 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     for (const path of extraCaptionPaths) await rm(path, { force: true });
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
+    await prepared.cleanup();
   }
 }
