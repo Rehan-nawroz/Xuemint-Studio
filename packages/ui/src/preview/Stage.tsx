@@ -24,6 +24,7 @@ import {
   type Project,
   type RotoMask,
   type RotoPoint,
+  type Track,
 } from '@xuemint/schema';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
@@ -37,6 +38,7 @@ import {
   speedAt,
   stageAudio,
   stageModel,
+  stageVisuals,
   type StageAdjustment,
   type StageLayer,
 } from './model.js';
@@ -1039,40 +1041,36 @@ export function Stage({
   /* Stopped on the film's last frame at the very end; the black beyond it helps nobody. */
   const at = project === null ? 0 : Math.min(playhead, Math.max(0, duration - 0.25 / fps));
   const model = useMemo(
-    () => (project === null ? { layers: [], captions: [], adjustments: [] } : stageModel(project, at, canvas)),
+    () =>
+      project === null
+        ? { layers: [], captions: [], adjustments: [], compCaptions: [] }
+        : stageModel(project, at, canvas),
     [project, at, canvas.width, canvas.height],
   );
   /* Every picture clip keeps its element for the whole film: a cut must never mount a cold video,
-     and a scrub back into an old clip must not pay for a new media pipeline either. */
-  const visuals = useMemo(() => {
-    if (project === null) return [];
-    const list: { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean }[] = [];
-    for (const track of project.tracks) {
-      if (track.kind !== 'video') continue;
-      for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
-        if (clip.text !== null) continue;
-        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
-        if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) continue;
-        list.push({ clipId: clip.id, assetId: asset.id, kind: asset.kind, aboveText: clip.aboveText });
-      }
-    }
-    return list;
-  }, [project]);
+     and a scrub back into an old clip must not pay for a new media pipeline either. Clips inside
+     compositions keep their elements too, under `<compClipId>/<innerClipId>` ids. */
+  const visuals = useMemo(() => (project === null ? [] : stageVisuals(project)), [project]);
   const lastLayer = useRef(new Map<string, StageLayer>());
 
   useEffect(() => {
     if (project === null) return;
     for (const layer of model.layers) lastLayer.current.set(layer.clipId, layer);
     const clips = new Map(project.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]));
+    const compTiming = new Map(
+      model.layers.flatMap((layer) => (layer.comp === undefined ? [] : [[layer.clipId, layer.comp] as const])),
+    );
     const onStage = new Map(model.layers.map((layer) => [layer.clipId, layer]));
     for (const [clipId, video] of videos.current) {
       const clip = clips.get(clipId);
-      if (clip === undefined) continue;
+      const timing = compTiming.get(clipId);
+      if (clip === undefined && timing === undefined) continue;
       const layer = onStage.get(clipId);
       if (layer === undefined) {
         /* Off screen: hold it warm at its entrance, so crossing a cut never waits on a decoder. */
         video.muted = true;
         if (!video.paused) video.pause();
+        if (clip === undefined) continue;
         const entrance = Math.max(0, clip.in);
         const soon = clip.start + clip.duration > at && clip.start - at <= WARM;
         if (soon && !video.seeking && Math.abs(video.currentTime - entrance) > 0.04) {
@@ -1086,12 +1084,16 @@ export function Stage({
       }
       /* A freeze layer holds the outgoing clip's last frame for the length of the cut. */
       const target = layer.frozen
-        ? Math.max(clip.in, clip.in + sourceSpan(clip) - 0.04)
-        : sourceTimeAt(clip, at);
+        ? timing !== undefined
+          ? timing.timeAt(at)
+          : Math.max(clip!.in, clip!.in + sourceSpan(clip!) - 0.04)
+        : timing !== undefined
+          ? timing.timeAt(at)
+          : sourceTimeAt(clip!, at);
       video.muted = !playing || layer.frozen;
       video.volume = Math.min(1, Math.max(0, layer.volume));
       /* A speed ramp changes the rate frame by frame; the target time follows the same curve. */
-      video.playbackRate = playbackRateAt(speedAt(clip, at));
+      video.playbackRate = playbackRateAt(timing !== undefined ? timing.rateAt(at) : speedAt(clip!, at));
       try {
         syncTo(video, target, layer.frozen || !playing || Math.abs(video.currentTime - target) > DRIFT, playing);
         if (playing && !layer.frozen) void Promise.resolve(video.play()).catch(() => undefined);
@@ -1149,9 +1151,16 @@ export function Stage({
     return dir === undefined ? `media/${assetId}` : `api/projects/${encodeURIComponent(dir)}/media/${assetId}`;
   }
 
+  function trackOfClip(clipId: string): Track | undefined {
+    const tracks = [...project!.tracks, ...(project!.compositions ?? []).flatMap((comp) => comp.tracks)];
+    return tracks.find((candidate) => candidate.clips.some((clip) => clip.id === clipId));
+  }
+
   function positionCaption(clipId: string, x: number, y: number): void {
     const current = store.getState().project;
-    const clip = current?.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId);
+    if (current === null) return;
+    const tracks = [...current.tracks, ...(current.compositions ?? []).flatMap((comp) => comp.tracks)];
+    const clip = tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId);
     if (clip === undefined || clip.text === null) return;
     void apply([{ op: 'clip.setText', args: { clipId, value: clip.text.value, x, y } }]);
   }
@@ -1162,7 +1171,12 @@ export function Stage({
 
   function down(event: PointerEvent<HTMLDivElement>, layer: StageLayer): void {
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const track = project!.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === layer.clipId));
+    if (layer.compClipId !== undefined) {
+      const track = trackOfClip(layer.compClipId);
+      if (track !== undefined) select(track.id, layer.compClipId);
+      return;
+    }
+    const track = trackOfClip(layer.clipId);
     if (track !== undefined) select(track.id, layer.clipId);
     setDrag({ layer, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
   }
@@ -1231,12 +1245,16 @@ export function Stage({
               }
               {...(shown === undefined
                 ? {}
-                : {
-                    onPointerDown: (event: PointerEvent<HTMLDivElement>) => down(event, shown),
-                    onPointerMove: move,
-                    onPointerUp: up,
-                    onPointerCancel: () => setDrag(null),
-                  })}
+                : shown.compClipId !== undefined
+                  ? {
+                      onPointerDown: (event: PointerEvent<HTMLDivElement>) => down(event, shown),
+                    }
+                  : {
+                      onPointerDown: (event: PointerEvent<HTMLDivElement>) => down(event, shown),
+                      onPointerMove: move,
+                      onPointerUp: up,
+                      onPointerCancel: () => setDrag(null),
+                    })}
             >
               {layer !== undefined && layer.edgeFill !== null ? (
                 <EdgeFillCanvas
@@ -1495,6 +1513,28 @@ export function Stage({
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
         {visuals.filter((visual) => !visual.aboveText).map(renderVisual)}
         {model.adjustments.filter((adjustment) => !adjustment.aboveText).map(renderAdjustment)}
+        {model.compCaptions.map((group, index) => (
+          <div
+            key={`comp-captions-${group.compClipId}-${index}`}
+            className="stage__comp-captions"
+            data-testid="stage-comp-captions"
+            data-comp-clip={group.compClipId}
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: group.box.left,
+              top: group.box.top,
+              width: group.box.width,
+              height: group.box.height,
+              opacity: group.box.opacity,
+              transform: `rotate(${group.box.rotation}deg)`,
+              clipPath: group.box.clipPath,
+              pointerEvents: 'none',
+            }}
+          >
+            <CaptionLayer cues={group.cues} project={project} width={group.box.width} height={group.box.height} />
+          </div>
+        ))}
         <CaptionLayer
           cues={model.captions}
           project={project}
