@@ -270,6 +270,29 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_under 4.00→6.00 in 0.00\n');
   });
 
+  it('briefs adjustment layers and marks only adjustment clips in the cut list', () => {
+    const layered = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_adj', start: 0, duration: 4, adjustment: true, invert: 0.5 },
+            { id: 'clp_plain', assetId: 'ast_a', start: 4, duration: 2, in: 0 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: layered, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Adjustment layer');
+    expect(prompt).toContain('adjustment true');
+    expect(prompt).toContain('adjustment false');
+    expect(prompt).toContain('every layer below');
+    expect(prompt).toContain('clp_adj 0.00→4.00 in 0.00 invert 0.50 adjustment');
+    expect(prompt).toContain('clp_plain 4.00→6.00 in 0.00\n');
+  });
+
   it('briefs text extras and fonts and marks styled text in the cut list', () => {
     const styled = parseProject({
       ...project,
