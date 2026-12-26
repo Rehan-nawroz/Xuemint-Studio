@@ -240,6 +240,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
 
   if (target === 'clip') {
     const args: Record<string, unknown> = { clipId: id };
+    const compId = value(parsed, 'comp-id');
+    if (compId !== undefined) args.compId = compId === 'none' || compId === 'null' ? null : compId;
     for (const name of CLIP_FLAGS) {
       if (value(parsed, name) !== undefined) args[field(name)] = number(parsed, name);
     }
@@ -284,7 +286,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-adjustment')) args.adjustment = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --above-text, --no-above-text, --adjustment or --no-adjustment`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
