@@ -252,7 +252,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
   description:
-    'Rewrite the words of a text clip and change its look, placement, animation (34 entrance motions incl. directional slides, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave, and mask reveals iris/diagonal/blinds/clock/split/curtain), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor), curved arc text (curve, degrees -180..180) and text effects: glow/glowColor/glowStrength, outline2Width/outline2Color (double outline), frame solid|dashed|double + frameColor/frameWidth/framePadding, 3D extrude/extrudeAngle/extrudeColor, stage rgbSplit/rgbAngle, grain texture/textureStrength, motionBlur/motionBlurAngle, textBlend (screen, multiply, overlay, soft-light, hard-light, difference, exclusion, lighten, darken, color-dodge), shadowLayers/shadowBlur, entrance easing (linear|ease-in|ease-out|ease-in-out|back) and exitAnimation/exitDuration (fade, blur, drop, rise, zoom-out, slide-left, slide-right, glitch, flicker, spin). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
+    'Rewrite the words of a text clip and change its look, placement, animation (34 entrance motions incl. directional slides, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave, and mask reveals iris/diagonal/blinds/clock/split/curtain), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor), curved arc text (curve, degrees -180..180) or an arbitrary text path (path: 2..64 normalized 0..1 anchors {x,y,in?,out?} with optional cubic handles; null clears it) and text effects: glow/glowColor/glowStrength, outline2Width/outline2Color (double outline), frame solid|dashed|double + frameColor/frameWidth/framePadding, 3D extrude/extrudeAngle/extrudeColor, stage rgbSplit/rgbAngle, grain texture/textureStrength, motionBlur/motionBlurAngle, textBlend (screen, multiply, overlay, soft-light, hard-light, difference, exclusion, lighten, darken, color-dodge), shadowLayers/shadowBlur, entrance easing (linear|ease-in|ease-out|ease-in-out|back) and exitAnimation/exitDuration (fade, blur, drop, rise, zoom-out, slide-left, slide-right, glitch, flicker, spin). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -296,6 +296,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.revealInterval !== undefined) merged.revealInterval = args.revealInterval;
       if (args.highlightColor !== undefined) merged.highlightColor = args.highlightColor;
       if (args.curve !== undefined) merged.curve = args.curve;
+      if (args.path !== undefined) merged.path = args.path;
       if (args.glow !== undefined) merged.glow = args.glow;
       if (args.glowColor !== undefined) merged.glowColor = args.glowColor;
       if (args.glowStrength !== undefined) merged.glowStrength = args.glowStrength;
