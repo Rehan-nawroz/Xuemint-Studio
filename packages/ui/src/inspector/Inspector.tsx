@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { AudioSection } from './AudioSection.js';
 import { ClipSection } from './ClipSection.js';
+import { CompSection } from './CompSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
 import { RotoSection } from './RotoSection.js';
@@ -24,7 +25,8 @@ export function Inspector({
   const selection = useStore(store, (state) => state.selection);
   if (project === null) return null;
 
-  const selectedTrack = selection === null ? undefined : project.tracks.find((track) => track.id === selection.trackId);
+  const allTracks = [...project.tracks, ...(project.compositions ?? []).flatMap((comp) => comp.tracks)];
+  const selectedTrack = selection === null ? undefined : allTracks.find((track) => track.id === selection.trackId);
   const selectedClip = selectedTrack === undefined || selection === null
     ? undefined
     : selectedTrack.clips.find((clip) => clip.id === selection.clipId);
@@ -45,6 +47,9 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+          {selectedClip.compId == null ? null : (
+            <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+          )}
           {selectedClip.adjustment ? null : (
             <>
               <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
