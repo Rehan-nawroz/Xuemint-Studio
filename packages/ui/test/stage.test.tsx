@@ -586,4 +586,30 @@ describe('Stage', () => {
     act(() => store.setState({ playhead: 0.25 }));
     expect(colours()).toEqual(['rgb(255, 209, 102)', 'rgb(255, 209, 102)']);
   });
+
+  it('draws an edge-fill plate behind a moving clip only when its motion uncovers the frame', () => {
+    const project = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ motion: 'pan-right', motionStrength: 2, motionEdge: 'mirror' })] })],
+    });
+    const { unmount } = render(<Stage store={storeWith(project)} />);
+    const fill = screen.getByTestId('stage-edge-fill');
+    expect(fill).toHaveAttribute('data-edge-mode', 'mirror');
+    expect(fill.parentElement).toHaveClass('stage__layer');
+    expect(fill.parentElement).toHaveStyle({ overflow: 'visible' });
+    unmount();
+    cleanup();
+
+    const plain = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ motion: 'pan-right', motionStrength: 2, motionEdge: 'none' })] })],
+    });
+    render(<Stage store={storeWith(plain)} />);
+    expect(screen.queryByTestId('stage-edge-fill')).not.toBeInTheDocument();
+    cleanup();
+
+    const zoomIn = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ motion: 'zoom-in', motionStrength: 2, motionEdge: 'tile' })] })],
+    });
+    render(<Stage store={storeWith(zoomIn)} />);
+    expect(screen.queryByTestId('stage-edge-fill')).not.toBeInTheDocument();
+  });
 });
