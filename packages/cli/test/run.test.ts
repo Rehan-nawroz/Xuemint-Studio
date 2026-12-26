@@ -1327,4 +1327,58 @@ describe('run', () => {
     expect(missing.err.join('\n')).toContain('IO_FAILED');
     expect((await statusJson()).project.revision).toBe(afterPlain.revision);
   }, 60_000);
+
+  it('creates, lists, renames, places and removes compositions with the comp and add verbs', async () => {
+    expect(await newProject()).toBe(0);
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'add', 'Intro'], makeIo(added))).toBe(0);
+    expect(added.out.join('\n')).toContain('Created composition');
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      compositions: Array<{ id: string; name: string; tracks: Array<{ id: string; kind: string; clips: Array<{ id: string }> }> }>;
+      tracks: Array<{ id: string; kind: string; clips: Array<{ id: string; compId: string | null; assetId: string | null }> }>;
+    };
+    const comp = doc.compositions[0]!;
+    expect(comp.name).toBe('Intro');
+    expect(comp.tracks.map((track) => track.kind)).toEqual(['video', 'audio']);
+    const compVideo = comp.tracks.find((track) => track.kind === 'video')!.id;
+    const inner: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--asset', fixture, '--track', compVideo, '--at', '0', '--duration', '2'], makeIo(inner))).toBe(0);
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain(comp.id);
+    expect(listed.out.join('\n')).toContain('2.00s 1 clip(s)');
+    const renamed: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'rename', comp.id, 'Opening'], makeIo(renamed))).toBe(0);
+    const placed: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--comp', comp.id, '--at', '1', '--in', '0.5', '--duration', '1.5'], makeIo(placed))).toBe(0);
+    const afterPlace = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      compositions: Array<{ name: string }>;
+      tracks: Array<{ id: string; kind: string; clips: Array<{ id: string; compId: string | null; in: number; start: number; duration: number }> }>;
+    };
+    expect(afterPlace.compositions[0]!.name).toBe('Opening');
+    const rootClip = afterPlace.tracks[0]!.clips[0]!;
+    expect(rootClip).toMatchObject({ compId: comp.id, in: 0.5, start: 1, duration: 1.5 });
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'rm', comp.id], makeIo(refused))).toBe(1);
+    expect(refused.err.join('\n')).toContain('COMP_IN_USE');
+    const switched: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', rootClip.id, '--comp-id', 'none'], makeIo(switched))).toBe(0);
+    const afterSwitch = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ compId: string | null }> }>;
+    };
+    expect(afterSwitch.tracks[0]!.clips[0]!.compId).toBeNull();
+    const placedAgain: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--comp', comp.id, '--at', '3', '--duration', '1'], makeIo(placedAgain))).toBe(0);
+    const forced: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'rm', comp.id, '--force'], makeIo(forced))).toBe(0);
+    const afterRemove = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { compositions: unknown[] };
+    expect(afterRemove.compositions).toEqual([]);
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--comp', 'cmp_missing', '--duration', '1'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('COMP_NOT_FOUND');
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'add'], makeIo(usage))).toBe(2);
+    const bogus: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'bogus'], makeIo(bogus))).toBe(2);
+  });
 });
