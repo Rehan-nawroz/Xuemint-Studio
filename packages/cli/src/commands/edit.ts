@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { XuemintError, newId, type Project } from '@xuemint/schema';
+import { XuemintError, compDuration, newId, type Project } from '@xuemint/schema';
 import type { OpInvocation } from '@xuemint/core';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -8,7 +8,8 @@ import type { CommandContext, CommandResult } from '../run.js';
 const TRACK_KINDS = new Set(['video', 'audio', 'caption']);
 
 function findClipStart(project: Project, clipId: string): number {
-  for (const track of project.tracks) {
+  const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+  for (const track of tracks) {
     const clip = track.clips.find((candidate) => candidate.id === clipId);
     if (clip) return clip.start;
   }
@@ -21,6 +22,33 @@ function findClipStart(project: Project, clipId: string): number {
  */
 export async function addAsset(context: CommandContext): Promise<CommandResult> {
   const { store, io, author, parsed } = context;
+  const project = store.read();
+  const compId = value(parsed, 'comp');
+  if (compId !== undefined) {
+    const comp = project.compositions.find((candidate) => candidate.id === compId);
+    if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${compId} in this project.`, { compId });
+    const ops: OpInvocation[] = [];
+    const requested = value(parsed, 'track');
+    let trackId = requested;
+    if (trackId === undefined) {
+      const videoTrack = project.tracks.find((track) => track.kind === 'video');
+      trackId = videoTrack?.id ?? newId('trk');
+      if (!videoTrack) ops.push({ op: 'track.add', args: { id: trackId, kind: 'video' } });
+    }
+    const start = number(parsed, 'at', 0);
+    const inPoint = number(parsed, 'in', 0);
+    const length = value(parsed, 'duration') === undefined ? compDuration(comp) - inPoint : number(parsed, 'duration');
+    if (length <= 0) {
+      throw new XuemintError('INVALID_ARGS', `Composition ${compId} has nothing left to play after ${inPoint}s.`, {
+        compId,
+        in: inPoint,
+      });
+    }
+    ops.push({ op: 'clip.add', args: { trackId, compId, start, duration: length, in: inPoint } });
+    const result = await store.apply({ author, ops });
+    return { project: result.project, note: `Placed composition ${compId} on ${trackId}.` };
+  }
+  /* `add --asset` places media on the timeline; `--track` may name a track inside a composition. */
   const file = resolve(io.cwd, required(parsed, 'asset'));
   const asset = await store.importAsset(file, author);
   const length = value(parsed, 'duration') === undefined ? asset.duration : number(parsed, 'duration');
@@ -32,7 +60,6 @@ export async function addAsset(context: CommandContext): Promise<CommandResult> 
 
   const ops: OpInvocation[] = [];
   const kind = asset.kind === 'audio' ? 'audio' : 'video';
-  const project = store.read();
   const requested = value(parsed, 'track');
   const trackId = requested ?? project.tracks.find((track) => track.kind === kind)?.id ?? newId('trk');
   if (!requested && !project.tracks.some((track) => track.id === trackId)) {
@@ -238,11 +265,20 @@ export async function trackCommand(context: CommandContext): Promise<CommandResu
   if (action === 'add') {
     if (!TRACK_KINDS.has(argument)) throw new UsageError(`unknown track kind "${argument}"; use video, audio or caption`);
     const name = value(parsed, 'name');
+    const comp = value(parsed, 'comp');
     const result = await store.apply({
       author,
-      ops: [{ op: 'track.add', args: { kind: argument, ...(name === undefined ? {} : { name }) } }],
+      ops: [
+        {
+          op: 'track.add',
+          args: { kind: argument, ...(name === undefined ? {} : { name }), ...(comp === undefined ? {} : { comp }) },
+        },
+      ],
     });
-    return { project: result.project, note: `Added a ${argument} track${name === undefined ? '' : ` "${name}"`}.` };
+    return {
+      project: result.project,
+      note: `Added a ${argument} track${name === undefined ? '' : ` "${name}"`}${comp === undefined ? '' : ` to composition ${comp}`}.`,
+    };
   }
 
   const result = await store.apply({
