@@ -166,6 +166,7 @@ export function timelineOf(project: Project): string {
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
       if (clip.duck !== null) notes.push(`duck by ${clip.duck.by} ${clip.duck.amount}dB`);
       if (clip.aboveText) notes.push('above text');
+      if (clip.adjustment) notes.push('adjustment');
       const grade = gradeSummary(clip.grade);
       if (grade !== '') notes.push(`grade ${grade}`);
       if (clip.text !== null) {
