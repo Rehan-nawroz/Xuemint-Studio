@@ -315,6 +315,50 @@ it('moves picture clips and refuses motion on text layers', () => {
   ).toThrowError(/Text layers move through their animation/);
 });
 
+it('sets and clears the motion edge fill on picture clips only', () => {
+  const added = applyBatch(fixture(), {
+    author: A,
+    ops: [
+      {
+        op: 'clip.add',
+        args: { id: 'clp_c', trackId: 'trk_v2', assetId: 'ast_1', start: 0, duration: 2, in: 0, motion: 'shake', motionEdge: 'tile' },
+      },
+    ],
+  });
+  expect(added.project.tracks[1]!.clips[0]).toMatchObject({ motion: 'shake', motionEdge: 'tile' });
+
+  const updated = applyBatch(added.project, {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'stretch' } }],
+  });
+  expect(updated.project.tracks[0]!.clips[0]).toMatchObject({ motionEdge: 'stretch' });
+  const cleared = applyBatch(updated.project, {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'none' } }],
+  });
+  expect(cleared.project.tracks[0]!.clips[0]).toMatchObject({ motionEdge: 'none' });
+
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [
+        { op: 'track.add', args: { id: 'trk_c1', kind: 'caption' } },
+        {
+          op: 'clip.add',
+          args: { id: 'clp_t', trackId: 'trk_c1', start: 0, duration: 2, text: { value: 'Hi' }, motionEdge: 'mirror' },
+        },
+      ],
+    }),
+  ).toThrowError(/Text layers move through their animation/);
+
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [{ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'reflect' } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
 it('updates placement and fades in one batch', () => {
   const out = applyBatch(fixture(), {
     author: A,
