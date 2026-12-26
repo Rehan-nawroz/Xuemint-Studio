@@ -4,8 +4,10 @@ import {
   MASK_STEPS,
   curveLayout,
   gradientDirection,
+  hasTextPath,
   maskStep,
   mixHex,
+  pathLayout,
   textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
@@ -129,10 +131,13 @@ export function CaptionLayer({
         const tail = Math.max(0, cue.duration - cue.elapsed);
         let tailFade = 1;
         if (fadeOut > 0) tailFade *= Math.min(1, tail / fadeOut);
-        const curved = (style.curve ?? 0) !== 0;
+        /* A free text path wins over the circular arc and the x/y placement. */
+        const textPath = hasTextPath(style.path) ? style.path : null;
+        const curved = (style.curve ?? 0) !== 0 && textPath === null;
+        const centredGlyph = curved || textPath !== null;
         const texture = style.texture ?? 'none';
-        /* Curved and textured lines place every glyph itself, matching the ASS glyph path. */
-        const glyphPath = curved || texture !== 'none';
+        /* Curved, path and textured lines place every glyph itself, matching the ASS glyph path. */
+        const glyphPath = centredGlyph || texture !== 'none';
         const maskAnimation = MASK_ANIMATIONS.has(animation);
         const maskEntrance = maskAnimation ? textEntranceSeconds(animation, cue.fadeIn) : 0;
         const maskProgress = maskAnimation ? maskStep(local, maskEntrance) : MASK_STEPS;
@@ -177,7 +182,7 @@ export function CaptionLayer({
         const layerStack = effect ? textEffectLayers(style, scale) : null;
         const decorLayers: EffectLayer[] = layerStack === null ? [] : layerStack.decor.slice(0, layerStack.mainIndex);
         const track = project.tracks.find((candidate) => candidate.id === cue.trackId);
-        const draggable = onPosition !== undefined && track?.locked !== true;
+        const draggable = onPosition !== undefined && track?.locked !== true && textPath === null;
         const editable = selectedClipId === cue.clipId && onTransform !== undefined && track?.locked !== true;
         const active = drag?.clipId === cue.clipId ? drag : settle?.clipId === cue.clipId ? settle : null;
         const x = active?.x ?? style.x;
@@ -219,9 +224,16 @@ export function CaptionLayer({
               : style.position === 'center'
                 ? height / 2
                 : height - style.margin * fit;
+        const pathResult =
+          textPath !== null
+            ? pathLayout(cue.text, textPath, style.fontSize, style.letterSpacing, project.width, project.height)
+            : null;
         const layout = glyphPath
-          ? curveLayout(cue.text, curved ? (style.curve ?? 0) : 0, style.fontSize, style.letterSpacing)
+          ? (pathResult ??
+            curveLayout(cue.text, curved ? (style.curve ?? 0) : 0, style.fontSize, style.letterSpacing))
           : null;
+        const anchorX = pathResult !== null ? pathResult.anchorX * fit : curveX;
+        const anchorY = pathResult !== null ? pathResult.anchorY * fit : curveY;
         const gradientDir = gradient ? gradientDirection(gradientAngle) : null;
         const gradientExtent =
           layout !== null && gradientDir !== null
@@ -282,7 +294,7 @@ export function CaptionLayer({
             const exitRotate = maskAnimation ? 0 : exitState.rotate;
             const exitOpacity = maskAnimation ? 1 : exitState.opacity;
             const exitBlur = maskAnimation ? 0 : exitState.blur;
-            const baseRotation = curved ? rotation : 0;
+            const baseRotation = centredGlyph ? rotation : 0;
             const glyphRotation =
               baseRotation + glyph.rotation + grain.rotation + (tokenState?.rotation ?? 0) + exitRotate;
             const glyphScale = grain.scale * (tokenState?.scale ?? 1) * exitScale;
@@ -309,9 +321,11 @@ export function CaptionLayer({
                 key={`${layer?.key ?? 'main'}-${glyph.line}-${glyph.index}-${index}`}
                 {...(copy
                   ? { 'data-fx-layer': layer.key }
-                  : curved
-                    ? { 'data-curve-char': index }
-                    : { 'data-texture-char': index })}
+                  : textPath !== null
+                    ? { 'data-path-char': index }
+                    : curved
+                      ? { 'data-curve-char': index }
+                      : { 'data-texture-char': index })}
                 style={{
                   position: 'absolute',
                   left: '50%',
@@ -626,7 +640,7 @@ export function CaptionLayer({
             );
           })
         );
-        const outerTransform = curved
+        const outerTransform = centredGlyph
           ? 'translate(-50%, -50%)'
           : glyphPath
             ? rotation !== 0
@@ -637,12 +651,12 @@ export function CaptionLayer({
         return (
           <div
             key={cue.clipId}
-            className={`stage-captions__cue${free ? ' stage-captions__cue--free' : ''}${curved ? ' stage-captions__cue--curve' : ''}`}
+            className={`stage-captions__cue${free ? ' stage-captions__cue--free' : ''}${curved ? ' stage-captions__cue--curve' : ''}${textPath !== null ? ' stage-captions__cue--path' : ''}`}
             style={
-              curved
+              centredGlyph
                 ? {
-                    left: `${curveX}px`,
-                    top: `${curveY}px`,
+                    left: `${anchorX}px`,
+                    top: `${anchorY}px`,
                     width: 0,
                     height: 0,
                   }
@@ -687,7 +701,7 @@ export function CaptionLayer({
               }}
               style={{
                 ...(glyphPath && layout !== null
-                  ? curved
+                  ? centredGlyph
                     ? {
                         position: 'absolute' as const,
                         left: 0,
@@ -738,7 +752,7 @@ export function CaptionLayer({
                     ? `${style.outlineWidth * textScale}px ${style.outlineColor}`
                     : undefined,
                 transform: outerTransform,
-                transformOrigin: curved ? 'center center' : `${rotateX} ${rotateY}`,
+                transformOrigin: centredGlyph ? 'center center' : `${rotateX} ${rotateY}`,
                 filter:
                   [blur > 0.05 ? `blur(${blur * textScale}px)` : null, cue.filter]
                     .filter(Boolean)
