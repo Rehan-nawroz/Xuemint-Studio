@@ -49,6 +49,7 @@ export function TimelineDock({
   const selection = useStore(store, (state) => state.selection);
   const playhead = useStore(store, (state) => state.playhead);
   const zoom = useStore(store, (state) => state.zoom);
+  const snapMarkers = useStore(store, (state) => state.snapMarkers);
   const [height, setHeight] = useState<TrackHeight>('standard');
   const [manager, setManager] = useState(false);
   const [menu, setMenu] = useState<{ point: MenuPoint; trackId?: string } | null>(null);
@@ -112,6 +113,7 @@ export function TimelineDock({
     { label: t('timeline.openTrackManager'), onSelect: () => setManager(true) },
     { separator: true },
     { label: allLocked ? t('timeline.unlockAllTracks') : t('timeline.lockAllTracks'), disabled: project.tracks.length === 0, onSelect: lockAll },
+    { label: t('timeline.snapMarkersTitle'), checked: snapMarkers, onSelect: () => store.getState().toggleSnapMarkers() },
   ];
 
   const canNudge = clip !== undefined && !locked && onNudge !== undefined;
@@ -163,6 +165,16 @@ export function TimelineDock({
           }}
         >
           {t('timeline.nudge')}
+        </button>
+        <button
+          type="button"
+          className={`timeline-tool timeline-tool--snap${snapMarkers ? ' timeline-tool--active' : ''}`}
+          aria-label={t('timeline.snapMarkersTitle')}
+          aria-pressed={snapMarkers}
+          title={t('timeline.snapMarkersTitle')}
+          onClick={() => store.getState().toggleSnapMarkers()}
+        >
+          {t('timeline.snapMarkers')}
         </button>
         <div className="timeline-tools" role="toolbar" aria-label={t('timeline.toolsAria')}>
           <button type="button" className="timeline-tool timeline-tool--active" aria-label={t('timeline.selectTool')} title={t('timeline.selectTool')} aria-pressed="true">
