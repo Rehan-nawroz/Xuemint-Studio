@@ -30,6 +30,7 @@ import { SkipLink } from '../components/SkipLink.js';
 import { Transport } from '../preview/Transport.js';
 import { TimelineDock } from '../timeline/TimelineDock.js';
 import { addTitleOps } from '../timeline/add-title.js';
+import { addAdjustmentOps } from '../timeline/add-adjustment.js';
 import { fitTimelineZoom } from '../timeline/model.js';
 import { useHashRoute } from './useHashRoute.js';
 import { StatusBar } from './StatusBar.js';
@@ -186,6 +187,17 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     const state = store.getState();
     if (state.project === null) return;
     const placement = addTitleOps(state.project, state.playhead);
+    void state.apply(placement.ops).then((saved) => {
+      if (!saved) return;
+      state.select(placement.trackId, placement.clipId);
+      setSideTab('inspector');
+    });
+  }
+
+  function addAdjustment(): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    const placement = addAdjustmentOps(state.project, state.playhead);
     void state.apply(placement.ops).then((saved) => {
       if (!saved) return;
       state.select(placement.trackId, placement.clipId);
@@ -678,6 +690,10 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Icon name="text" />
           <span className="toolbar__label">{t('editor.text')}</span>
         </button>
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={addAdjustment} title={t('editor.addAdjustmentTitle')}>
+          <Icon name="sliders" />
+          <span className="toolbar__label">{t('editor.adjustment')}</span>
+        </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title={t('editor.addAudioTitle')}>
           <Icon name="music" />
           <span className="toolbar__label">{t('editor.audio')}</span>
@@ -807,6 +823,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     onUndo={() => void store.getState().undo()}
                     onRedo={() => void store.getState().redo()}
                     onAddTitle={addTitle}
+                    onAddAdjustment={addAdjustment}
                     onImportMedia={importMedia}
                     onAssetDrop={(asset, trackId, start) => requestMedia(asset, { trackId, start })}
                   />
