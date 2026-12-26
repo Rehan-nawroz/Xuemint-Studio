@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { compGraphProblem } from './compositions.js';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
@@ -32,10 +33,10 @@ import {
 } from './text.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
-export const SCHEMA_VERSION = 3 as const;
+export const SCHEMA_VERSION = 4 as const;
 
 /* Older versions this build still reads; the zod defaults and optional fields are the whole migration. */
-const PREVIOUS_VERSIONS = new Set([1, 2]);
+const PREVIOUS_VERSIONS = new Set([1, 2, 3]);
 
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const FONT_FAMILY = z
@@ -270,6 +271,8 @@ export const ClipSchema = z
   .object({
     id: z.string().min(1),
     assetId: z.string().min(1).nullable().default(null),
+    /** A project composition played in place of an asset; `in` is the comp-local offset. */
+    compId: z.string().min(1).nullable().default(null),
     start: z.number().finite().nonnegative(),
     duration: z.number().finite().nonnegative(),
     in: z.number().finite().nonnegative().default(0),
@@ -344,6 +347,7 @@ export const ClipSchema = z
       };
       if (clip.text !== null) refuse('text', 'An adjustment layer has no text; it applies its look to the picture beneath it.');
       if (clip.assetId !== null) refuse('assetId', 'An adjustment layer has no media; it applies its look to the layers beneath it.');
+      if (clip.compId !== null) refuse('compId', 'An adjustment layer has no composition; it applies its look to the layers beneath it.');
       if (clip.transition !== null) refuse('transition', 'An adjustment layer has no cut; transitions attach to picture clips.');
       if (clip.blend !== 'normal') refuse('blend', 'An adjustment layer edits the composite; blend modes are for picture clips.');
       if (clip.crop.left !== 0 || clip.crop.top !== 0 || clip.crop.right !== 0 || clip.crop.bottom !== 0) {
@@ -370,6 +374,22 @@ export const ClipSchema = z
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.motion !== 'none') refuse('motion', 'An adjustment layer edits the composite; motion is for picture clips.');
+    }
+    if (clip.compId !== null) {
+      if (clip.assetId !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['assetId'],
+          message: 'A clip plays either an asset or a composition, not both.',
+        });
+      }
+      if (clip.text !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['text'],
+          message: 'A composition clip has no text; text layers keep their own style.',
+        });
+      }
     }
     if (clip.text !== null) {
       const problem = runsProblem(clip.text.value, clip.text.runs);
@@ -553,6 +573,26 @@ export const TrackSchema = z
     muted: z.boolean().default(false),
     caption: CaptionStyleSchema.nullable().default(null),
   })
+  .strict()
+  .superRefine((track, ctx) => {
+    if (track.kind === 'video') return;
+    track.clips.forEach((clip, index) => {
+      if (clip.compId === null) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clips', index, 'compId'],
+        message: `Clip ${clip.id} is a composition and can only sit on a video track, not a ${track.kind} track.`,
+      });
+    });
+  });
+
+/** A reusable mini-timeline: its own tracks and clips, played as a clip on a video track. */
+export const CompositionSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().max(100).default(''),
+    tracks: z.array(TrackSchema).default([]),
+  })
   .strict();
 
 /** Where an asset came from, so a project carries its own provenance. */
@@ -609,15 +649,50 @@ export const ProjectSchema = z
     luts: z.array(LutSchema).default([]),
     /** Flagged moments on the timeline: hand-placed cues and markers derived from beat detection. */
     markers: z.array(MarkerSchema).default([]),
+    /** Reusable nested compositions, each played as a clip through `compId`. */
+    compositions: z.array(CompositionSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
-  .strict();
+  .strict()
+  .superRefine((project, ctx) => {
+    const problem = compGraphProblem(project);
+    if (problem !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: problem });
+    }
+    /* Root tracks keep their historical tolerance for repeated ids; a composition's tracks and
+       clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
+    const trackIds = new Set(project.tracks.map((track) => track.id));
+    const clipIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+    for (const comp of project.compositions) {
+      for (const track of comp.tracks) {
+        if (trackIds.has(track.id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['compositions'],
+            message: `Track id ${track.id} is used more than once; track ids are unique across the film and its compositions.`,
+          });
+        }
+        trackIds.add(track.id);
+        for (const clip of track.clips) {
+          if (clipIds.has(clip.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['compositions'],
+              message: `Clip id ${clip.id} is used more than once; clip ids are unique across the film and its compositions.`,
+            });
+          }
+          clipIds.add(clip.id);
+        }
+      }
+    }
+  });
 
 export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
 export type ClipText = z.infer<typeof ClipTextSchema>;
 export type Clip = z.infer<typeof ClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
+export type Composition = z.infer<typeof CompositionSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
 export type TextAnimation = z.infer<typeof TextAnimationSchema>;
