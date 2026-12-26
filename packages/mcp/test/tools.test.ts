@@ -10,7 +10,7 @@ import { opNames } from '@xuemint/core';
 import { probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
-import { timelineOf, toolName } from '../src/tools.js';
+import { BATCH_ONLY_OPS, timelineOf, toolName } from '../src/tools.js';
 
 const stubProbe = async () => ({ kind: 'video' as const, duration: 10, width: 320, height: 180 });
 
@@ -112,7 +112,8 @@ describe('the MCP surface', () => {
   it('lists a tool per operation plus the batch and project tools', async () => {
     const names = (await harness.client.listTools()).tools.map((tool) => tool.name);
     const expected = [
-      ...opNames().map(toolName),
+      /* Marker operations ride project_apply batches instead of taking their own tool slots. */
+      ...opNames().filter((name) => !BATCH_ONLY_OPS.has(name)).map(toolName),
       'asset_import',
       'asset_list',
       'audio_beats',
@@ -574,6 +575,16 @@ describe('the MCP surface', () => {
     ]);
   });
 
+  it('advertises the delivery formats on project_render and defaults to the format-specific out path', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    const tool = listed.find((candidate) => candidate.name === 'project_render');
+    const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; out?: { description?: string } } };
+    expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'prores', 'dnxhr', 'png']);
+    expect(schema.properties?.out?.description).toContain('frame-000001.png');
+    expect(tool?.description).toContain('prores');
+    expect(tool?.description).toContain('PNG');
+  });
+
   it('passes a preset and mastering controls to the renderer', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
@@ -604,13 +615,23 @@ describe('the MCP surface', () => {
       expect(badRate.isError).toBeTruthy();
       const badRange = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, loudnessRange: 31 } });
       expect(badRange.isError).toBeTruthy();
+      const prores = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'prores', out: 'out/deliver.mov' } });
+      expect(prores.isError).toBeFalsy();
+      const png = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'png' } });
+      expect(png.isError).toBeFalsy();
+      const badFormat = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'av1' } });
+      expect(badFormat.isError).toBeTruthy();
     } finally {
       await stub.close();
     }
-    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100, loudnessRange: 6 });
+    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100, loudnessRange: 6, format: 'h264' });
     expect(calls[1]).toMatchObject({ range: { start: 1, end: 3 } });
     expect(calls[2]).toMatchObject({ truePeak: 2.8 });
-    expect(calls).toHaveLength(3);
+    expect(calls[3]).toMatchObject({ format: 'prores' });
+    expect(String(calls[3]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/deliver\.mov$/);
+    expect(calls[4]).toMatchObject({ format: 'png' });
+    expect(String(calls[4]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film-frames$/);
+    expect(calls).toHaveLength(5);
   });
 
   it('lists the new editing operations', async () => {
