@@ -73,6 +73,20 @@ export const MOTIONS = [
 export const MotionSchema = z.enum(MOTIONS);
 export type Motion = (typeof MOTIONS)[number];
 
+/**
+ * What a moving layer shows when its own picture no longer reaches the edge of the canvas.
+ * A camera move that pans, whips or shakes slides the picture off the frame, and a zoom-out
+ * pulls it away from every side, so the frame would show the background (black) through the
+ * gap. `none` leaves that gap alone; `mirror` reflects the nearest edge back into it, `tile`
+ * repeats the picture into it, and `stretch` smears the edge pixels outward. The fill is built
+ * from the clip's own picture *before* the move is applied, so the move reveals real picture
+ * instead of a colour — the way a compositor pads its plate.
+ */
+export const MOTION_EDGES = ['none', 'mirror', 'tile', 'stretch'] as const;
+
+export const MotionEdgeSchema = z.enum(MOTION_EDGES);
+export type MotionEdge = (typeof MOTION_EDGES)[number];
+
 /** Evaluated camera pose at a single frame. */
 export interface MotionPose {
   /** Multiplier on top of the clip's own scale (1 = unchanged). */
@@ -176,6 +190,147 @@ export function motionUsesZoom(motion: Motion): boolean {
       return true;
     default:
       return false;
+  }
+}
+
+/**
+ * Static bounds on how far a motion can carry the picture: the largest absolute horizontal and
+ * vertical shift (canvas fractions) and the smallest zoom multiplier it ever reaches. The bounds
+ * are analytic maxima of the closed forms in `evaluateMotion`, so they hold for every frame
+ * without sampling; `packages/schema/test/motion.test.ts` checks them against a dense sweep.
+ */
+export interface MotionTravel {
+  /** Upper bound on `|dx|` as a fraction of the canvas width. */
+  dx: number;
+  /** Upper bound on `|dy|` as a fraction of the canvas height. */
+  dy: number;
+  /** Lower bound on the zoom multiplier (1 or below). */
+  minZoom: number;
+}
+
+const NO_TRAVEL: MotionTravel = { dx: 0, dy: 0, minZoom: 1 };
+
+export function motionTravel(motion: Motion, strength: number): MotionTravel {
+  const s = Math.max(0, Number.isFinite(strength) ? strength : 0);
+  if (motion === 'none' || s === 0) return NO_TRAVEL;
+  /* Sum of the absolute amplitudes on each axis: the oscillations never align perfectly, but a
+     bound has to assume they might, or a peak frame would leave a sliver of background. */
+  const both = (amount: number): MotionTravel => ({ dx: amount * s, dy: amount * s, minZoom: 1 });
+  const across = (amount: number): MotionTravel => ({ dx: amount * s, dy: 0, minZoom: 1 });
+  const down = (amount: number): MotionTravel => ({ dx: 0, dy: amount * s, minZoom: 1 });
+  switch (motion) {
+    case 'pan-left':
+    case 'pan-right':
+      return across(0.06);
+    case 'pan-up':
+    case 'pan-down':
+      return down(0.06);
+    case 'shake':
+      return both(0.008 * (1 + 0.6));
+    case 'punch-in':
+      return { dx: 0, dy: 0, minZoom: 1 - 0.08 * s };
+    case 'punch-out':
+      return { dx: 0, dy: 0, minZoom: 1 - 0.03 * s };
+    case 'crash-zoom':
+      return { dx: 0, dy: 0, minZoom: 1 - 0.06 * s };
+    case 'zoom-bounce':
+      return { dx: 0, dy: 0, minZoom: 1 - 0.07 * s };
+    case 'wobble':
+      return { dx: 0, dy: 0, minZoom: 1 - 0.05 * s };
+    case 'pan-left-ease':
+    case 'pan-right-ease':
+      return across(0.08);
+    case 'pan-up-ease':
+    case 'pan-down-ease':
+      return down(0.08);
+    case 'drift-diag-tl':
+    case 'drift-diag-tr':
+    case 'drift-diag-bl':
+    case 'drift-diag-br':
+      return { dx: 0.06 * s, dy: 0.045 * s, minZoom: 1 };
+    case 'whip-left':
+    case 'whip-right':
+      return across(0.18);
+    case 'whip-up':
+    case 'whip-down':
+      return down(0.18);
+    case 'handheld':
+      return both(0.008 * (1 + 0.55 + 0.25));
+    case 'handheld-heavy':
+      return both(0.016 * (1 + 0.6 + 0.35));
+    case 'camera-bump':
+      return { dx: 0.028 * s, dy: 0.032 * s, minZoom: 1 };
+    case 'bass-hit':
+      return both(0.022);
+    case 'impact-slam':
+      return { dx: 0.018 * s, dy: 0.042 * s, minZoom: 1 };
+    case 'earthquake':
+      return both(0.024 * (1 + 0.65 + 0.35));
+    case 'jitter':
+      return both(0.014 * (1 + 0.5));
+    case 'shiver':
+      return { dx: 0.016 * s, dy: 0.004 * s, minZoom: 1 };
+    case 'glitch-shake':
+      return { dx: 0.03 * s, dy: 0.016 * s, minZoom: 1 };
+    case 'sway':
+      return { dx: 0.025 * s, dy: 0.008 * s, minZoom: 1 };
+    case 'orbit-left':
+    case 'orbit-right':
+      return { dx: 0.032 * s, dy: 0.024 * s, minZoom: 1 };
+    default:
+      /* Zooms, rolls, tilts and swirls only grow the picture and turn it on its centre; the
+         renderer already auto-covers the corners of a rotating frame. */
+      return NO_TRAVEL;
+  }
+}
+
+/**
+ * How far a clip's edges have to be extended, as fractions of the canvas, so that the motion
+ * never uncovers the frame. Returned per axis because a shift and a zoom-out pull different
+ * amounts from each side; both are symmetric around the picture's own centre.
+ *
+ * A picture smaller than the canvas (`scale < 1`) sits inside the frame on purpose — a moving
+ * picture-in-picture card is meant to reveal whatever is behind it — so it asks for no fill.
+ */
+export function motionEdgePad(
+  motion: Motion,
+  strength: number,
+  scale = 1,
+  x = 0.5,
+  y = 0.5,
+): { x: number; y: number } {
+  if (!Number.isFinite(scale) || scale < 1 - 1e-6) return { x: 0, y: 0 };
+  const travel = motionTravel(motion, strength);
+  if (travel.dx === 0 && travel.dy === 0 && travel.minZoom >= 1) return { x: 0, y: 0 };
+  /* The per-frame zoom shrinks the plate too, so a pad of `p` canvas fractions only reaches
+     `p*f` once the zoom is applied: the axis needs `p >= reach/f - scale/2`. */
+  const zoom = Math.min(1, Math.max(0.2, travel.minZoom));
+  const cap = (value: number): number => Math.min(0.5, Math.max(0, value));
+  const axis = (shift: number, centre: number): number => {
+    const middle = Number.isFinite(centre) ? Math.min(1, Math.max(0, centre)) : 0.5;
+    const reach = Math.max(middle, 1 - middle) + Math.max(0, shift);
+    return cap(reach / zoom - scale / 2);
+  };
+  return { x: axis(travel.dx, x), y: axis(travel.dy, y) };
+}
+
+/** Whether this motion can uncover the canvas edge at all, so the inspector can hint at it. */
+export function motionExposesEdges(motion: Motion, strength: number): boolean {
+  const travel = motionTravel(motion, strength);
+  return travel.dx > 0 || travel.dy > 0 || travel.minZoom < 1;
+}
+
+/** Names of the edge fill modes, for the renderer and the inspector's select. */
+export function motionEdgeLabelKey(edge: MotionEdge): string {
+  switch (edge) {
+    case 'mirror':
+      return 'inspector.motionEdgeMirror';
+    case 'tile':
+      return 'inspector.motionEdgeTile';
+    case 'stretch':
+      return 'inspector.motionEdgeStretch';
+    default:
+      return 'inspector.motionEdgeNone';
   }
 }
 
