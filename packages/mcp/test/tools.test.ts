@@ -902,6 +902,69 @@ describe('the MCP surface', () => {
     expect(clearedBody.data.timeline).toContain('clp_above 0→2 in 0');
   });
 
+  it('creates adjustment layers, notes their grade and bypasses them', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    expect(listed).toHaveLength(43);
+    for (const name of ['clip_update', 'clip_add']) {
+      const tool = listed.find((candidate) => candidate.name === name);
+      expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
+      expect(tool?.description).toContain('adjustment layer');
+    }
+    const base = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 4, id: 'clp_base' },
+    });
+    expect(base.isError).toBeFalsy();
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_v1', adjustment: true, start: 0, duration: 2, id: 'clp_adj' },
+    });
+    expect(added.isError).toBeFalsy();
+    const addedBody = JSON.parse(text(added)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ adjustment: boolean; assetId: string | null }> }> } };
+    };
+    expect(addedBody.data.project.tracks[0]!.clips[1]).toMatchObject({ adjustment: true, assetId: null });
+    expect(addedBody.data.timeline).toContain('clp_adj 0→2 in 0 [adjustment]');
+
+    const styled = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_adj', invert: 0.5, grade: { exposure: 0.5 } },
+    });
+    expect(styled.isError).toBeFalsy();
+    const styledBody = JSON.parse(text(styled)) as { data: { timeline: string } };
+    expect(styledBody.data.timeline).toContain('[invert 0.5 adjustment grade exp 0.5]');
+
+    const bypassed = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_adj', adjustment: false },
+    });
+    expect(bypassed.isError).toBeFalsy();
+    const bypassedBody = JSON.parse(text(bypassed)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ adjustment: boolean; invert: number }> }> } };
+    };
+    expect(bypassedBody.data.project.tracks[0]!.clips[1]).toMatchObject({ adjustment: false, invert: 0.5 });
+    expect(bypassedBody.data.timeline).not.toContain('adjustment');
+    expect(bypassedBody.data.timeline).toContain('clp_adj 0→2 in 0 [invert 0.5 grade exp 0.5]');
+
+    const track = await harness.client.callTool({
+      name: 'track_add',
+      arguments: { project: dir, id: 'trk_titles', kind: 'caption', name: 'Titles' },
+    });
+    expect(track.isError).toBeFalsy();
+    const wrongTrack = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, trackId: 'trk_titles', adjustment: true, start: 0, duration: 2, id: 'clp_bad' },
+    });
+    expect(wrongTrack.isError).toBe(true);
+    expect(text(wrongTrack)).toContain('video track');
+    const notEmpty = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: { project: dir, clipId: 'clp_base', adjustment: true },
+    });
+    expect(notEmpty.isError).toBe(true);
+    expect(text(notEmpty)).toContain('no media');
+  });
+
   it('imports a bundled font, reports it in the timeline and removes it', async () => {
     const listed = (await harness.client.listTools()).tools;
     expect(listed.find((tool) => tool.name === 'font_import')?.description).toContain('font');
