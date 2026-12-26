@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
+import { prepareCompositions } from './compositions.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -46,6 +47,8 @@ function run(bin: string, args: string[]): Promise<void> {
  */
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
   const cubes = await readImportedCubes(project, opts.projectDir);
+  const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  const prepared = await prepareCompositions(project, { projectDir: opts.projectDir, ffmpeg });
   const fps = project.fps;
   const film = filmLength(project, fps);
   /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
@@ -55,6 +58,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     projectDir: opts.projectDir,
     includeAudio: false,
     cubes,
+    compFiles: prepared.files,
     window: { start: at, duration: 1 / fps },
   });
   const seek = at - graph.windowStart;
@@ -73,7 +77,6 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   let graphScript: string | null = null;
   try {
     await writeCubes(graph.cubes);
-    const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
     await mkdir(dirname(opts.outPath), { recursive: true });
     const filter =
       opts.width === undefined
@@ -106,5 +109,6 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     for (const path of extraCaptionPaths) await rm(path, { force: true });
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
+    await prepared.cleanup();
   }
 }
