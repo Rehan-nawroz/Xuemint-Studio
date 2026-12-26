@@ -23,6 +23,44 @@ export type TextFrame = z.infer<typeof TextFrameSchema>;
 export const TextTextureSchema = z.enum(['none', 'grunge', 'distress', 'speckle', 'scanline', 'weathered']);
 export type TextTexture = z.infer<typeof TextTextureSchema>;
 
+/** One point in normalized clip space (0..1 across and down the frame). */
+export const TextPathPointSchema = z
+  .object({
+    x: z.number().finite().min(0).max(1),
+    y: z.number().finite().min(0).max(1),
+  })
+  .strict();
+export type TextPathPoint = z.infer<typeof TextPathPointSchema>;
+
+/**
+ * One anchor on a text path. `out` leaves this anchor toward the next one and `in` arrives from
+ * the previous one; a segment with neither is a straight line, so an array of plain points is a
+ * polyline. Coordinates are normalized 0..1 clip space and shared by export and preview.
+ */
+export const TextPathNodeSchema = z
+  .object({
+    x: z.number().finite().min(0).max(1),
+    y: z.number().finite().min(0).max(1),
+    in: TextPathPointSchema.optional(),
+    out: TextPathPointSchema.optional(),
+  })
+  .strict();
+export type TextPathNode = z.infer<typeof TextPathNodeSchema>;
+
+/** Two to 64 anchors describing the baseline a text layer follows. */
+export const TextPathSchema = z.array(TextPathNodeSchema).min(2).max(64);
+export type TextPath = z.infer<typeof TextPathSchema>;
+
+/**
+ * A gentle arch across the frame, used when the path editor is first switched on. It leaves the
+ * old `curve` untouched, so clearing the path restores exactly the previous look.
+ */
+export const DEFAULT_TEXT_PATH: TextPath = [
+  { x: 0.08, y: 0.74, out: { x: 0.26, y: 0.26 } },
+  { x: 0.5, y: 0.26, in: { x: 0.38, y: 0.26 }, out: { x: 0.62, y: 0.26 } },
+  { x: 0.92, y: 0.74, in: { x: 0.74, y: 0.26 } },
+];
+
 /** Blend mode applied to the text layer against the picture behind it (CSS names). */
 export const TextBlendSchema = z.enum([
   'normal',
@@ -598,4 +636,283 @@ export function curveLayout(
     }
   });
   return { chars, width: widest, height: Math.max(1, lines.length) * lineHeight, lineHeight };
+}
+
+/** A flattened point on a text path, in canvas pixels, with its distance from the start. */
+type PathSample = { x: number; y: number; len: number };
+
+function flattenTextPath(path: TextPath, width: number, height: number): PathSample[] {
+  const samples: PathSample[] = [];
+  const toPx = (point: { x: number; y: number }) => ({ x: point.x * width, y: point.y * height });
+  const push = (x: number, y: number): void => {
+    const last = samples[samples.length - 1];
+    const len = last === undefined ? 0 : last.len + Math.hypot(x - last.x, y - last.y);
+    samples.push({ x, y, len });
+  };
+  const first = toPx(path[0]!);
+  push(first.x, first.y);
+  for (let i = 1; i < path.length; i++) {
+    const from = path[i - 1]!;
+    const to = path[i]!;
+    const p0 = toPx(from);
+    const p3 = toPx(to);
+    const outHandle = from.out === undefined ? null : toPx(from.out);
+    const inHandle = to.in === undefined ? null : toPx(to.in);
+    if (outHandle !== null || inHandle !== null) {
+      /* A single handle is a quadratic: raise it to an equivalent cubic with both controls equal. */
+      const aOut = outHandle ?? inHandle!;
+      const bIn = inHandle ?? outHandle!;
+      const steps = 28;
+      for (let k = 1; k <= steps; k++) {
+        const t = k / steps;
+        const mt = 1 - t;
+        push(
+          mt * mt * mt * p0.x + 3 * mt * mt * t * aOut.x + 3 * mt * t * t * bIn.x + t * t * t * p3.x,
+          mt * mt * mt * p0.y + 3 * mt * mt * t * aOut.y + 3 * mt * t * t * bIn.y + t * t * t * p3.y,
+        );
+      }
+    } else {
+      push(p3.x, p3.y);
+    }
+  }
+  return samples;
+}
+
+function sampleAtPath(samples: PathSample[], total: number, at: number): { x: number; y: number; rotation: number } {
+  const first = samples[0]!;
+  if (total <= 1e-9 || samples.length < 2) return { x: first.x, y: first.y, rotation: 0 };
+  const s = Math.max(0, Math.min(total, at));
+  let low = 0;
+  let high = samples.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (samples[mid]!.len <= s) low = mid;
+    else high = mid;
+  }
+  const a = samples[low]!;
+  const b = samples[high]!;
+  const span = b.len - a.len;
+  const t = span > 1e-9 ? (s - a.len) / span : 0;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const rotation = dx === 0 && dy === 0 ? 0 : (Math.atan2(dy, dx) * 180) / Math.PI;
+  return { x: a.x + dx * t, y: a.y + dy * t, rotation };
+}
+
+/** A path layout measured in canvas pixels, with the anchor being the path's bounding-box centre. */
+export type PathLayout = CurveLayout & {
+  anchorX: number;
+  anchorY: number;
+};
+
+/**
+ * Lay a text block along an arbitrary path (a polyline, or cubic/quadratic beziers through each
+ * node's `in`/`out` handles). Nodes arrive in normalized 0..1 canvas space and are scaled by the
+ * canvas size, so the export and the preview produce the same baseline. The text is centred on
+ * the path's arc length with the same em advance `curveLayout` uses; every glyph turns to the
+ * clockwise tangent at its place. Multi-line blocks stack along the path's local normal. Returned
+ * `x`/`y` are offsets from `anchorX`/`anchorY` (the path's bounding-box centre) in canvas pixels.
+ */
+export function pathLayout(
+  value: string,
+  path: TextPath,
+  fontSize: number,
+  letterSpacing: number,
+  canvasW: number,
+  canvasH: number,
+  lineHeightFactor = 1.18,
+): PathLayout {
+  const lines = value.split('\n');
+  const advance = fontSize * TEXT_ADVANCE_EM + letterSpacing;
+  const lineHeight = fontSize * lineHeightFactor;
+  const samples = flattenTextPath(path, canvasW, canvasH);
+  const total = samples[samples.length - 1]?.len ?? 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const sample of samples) {
+    minX = Math.min(minX, sample.x);
+    maxX = Math.max(maxX, sample.x);
+    minY = Math.min(minY, sample.y);
+    maxY = Math.max(maxY, sample.y);
+  }
+  const anchorX = (minX + maxX) / 2;
+  const anchorY = (minY + maxY) / 2;
+  const chars: CurveChar[] = [];
+  let glyphMinX = Infinity;
+  let glyphMaxX = -Infinity;
+  let glyphMinY = Infinity;
+  let glyphMaxY = -Infinity;
+  lines.forEach((line, lineIndex) => {
+    if (line.length === 0) return;
+    const width = line.length * advance;
+    const rowY = (lineIndex - (lines.length - 1) / 2) * lineHeight;
+    for (let i = 0; i < line.length; i++) {
+      const at = total / 2 + (i + 0.5) * advance - width / 2;
+      const sample = sampleAtPath(samples, total, at);
+      const radians = (sample.rotation * Math.PI) / 180;
+      /* Local normal points down for a left-to-right path; `+rowY` stacks lines downward. */
+      const x = sample.x - Math.sin(radians) * rowY;
+      const y = sample.y + Math.cos(radians) * rowY;
+      glyphMinX = Math.min(glyphMinX, x);
+      glyphMaxX = Math.max(glyphMaxX, x);
+      glyphMinY = Math.min(glyphMinY, y);
+      glyphMaxY = Math.max(glyphMaxY, y);
+      chars.push({ char: line[i]!, line: lineIndex, index: i, x: x - anchorX, y: y - anchorY, rotation: sample.rotation });
+    }
+  });
+  const width = chars.length === 0 ? 1 : Math.max(1, glyphMaxX - glyphMinX + Math.abs(advance));
+  const height = chars.length === 0 ? 1 : Math.max(1, glyphMaxY - glyphMinY + lineHeight);
+  return { chars, width, height, lineHeight, anchorX, anchorY };
+}
+
+/** True when a text layer follows a path; an absent or cleared path falls back to `curve`/straight. */
+export function hasTextPath(path: TextPath | null | undefined): path is TextPath {
+  return path !== null && path !== undefined && path.length >= 2;
+}
+
+function formatPathNumber(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
+/**
+ * Serialise a text path as a compact SVG-style path in normalized 0..1 space: `M` starts at the
+ * first anchor, `L` adds a straight segment, `C` uses both anchors' cubic handles and `Q` uses a
+ * single handle. The TextPanel edits this string and `parseTextPathData` reads it back.
+ */
+export function formatTextPathData(path: TextPath): string {
+  if (path.length === 0) return '';
+  const parts: string[] = [`M ${formatPathNumber(path[0]!.x)} ${formatPathNumber(path[0]!.y)}`];
+  for (let index = 1; index < path.length; index++) {
+    const from = path[index - 1]!;
+    const to = path[index]!;
+    const end = `${formatPathNumber(to.x)} ${formatPathNumber(to.y)}`;
+    if (from.out !== undefined && to.in !== undefined) {
+      parts.push(
+        `C ${formatPathNumber(from.out.x)} ${formatPathNumber(from.out.y)} ${formatPathNumber(to.in.x)} ${formatPathNumber(to.in.y)} ${end}`,
+      );
+    } else if (from.out !== undefined) {
+      parts.push(`Q ${formatPathNumber(from.out.x)} ${formatPathNumber(from.out.y)} ${end}`);
+    } else if (to.in !== undefined) {
+      parts.push(`Q ${formatPathNumber(to.in.x)} ${formatPathNumber(to.in.y)} ${end}`);
+    } else {
+      parts.push(`L ${end}`);
+    }
+  }
+  return parts.join(' ');
+}
+
+/**
+ * Parse a path string from the TextPanel into normalized anchors, or null when it cannot be read.
+ * Accepts an SVG-style subset (`M`/`m`, `L`/`l`, `C`/`c`, `Q`/`q`; repeated coordinate groups
+ * continue the command) or a plain list of `x,y` pairs for a polyline. Every number must be in
+ * 0..1 and the result must hold 2..64 anchors, the same limits the schema enforces.
+ */
+export function parseTextPathData(value: string): TextPath | null {
+  const source = value.trim();
+  if (source.length === 0) return null;
+  if (!/^[MLCQmlcq0-9eE+\-.,\s]+$/.test(source)) return null;
+  const tokens = source.match(/[MLCQmlcq]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g);
+  if (tokens === null || tokens.join('').replace(/[\s,]/g, '').length !== source.replace(/[\s,]/g, '').length) {
+    return null;
+  }
+  const numbersOnly = !/[MLCQmlcq]/.test(source);
+  const nodes: TextPathNode[] = [];
+  const addNode = (x: number, y: number): TextPathNode => {
+    const node: TextPathNode = { x, y };
+    nodes.push(node);
+    return node;
+  };
+  let index = 0;
+  const number = (): number | null => {
+    const token = tokens[index];
+    if (token === undefined || /^[MLCQmlcq]$/.test(token)) return null;
+    index += 1;
+    const parsed = Number(token);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  if (numbersOnly) {
+    while (index < tokens.length) {
+      const x = number();
+      const y = number();
+      if (x === null || y === null) return null;
+      addNode(x, y);
+    }
+  } else {
+    let command: string | null = null;
+    let curX = 0;
+    let curY = 0;
+    while (index < tokens.length) {
+      const token = tokens[index]!;
+      if (/^[MLCQmlcq]$/.test(token)) {
+        command = token;
+        index += 1;
+        if (index >= tokens.length) return null;
+      }
+      if (command === null) return null;
+      const current: string = command;
+      if (current === 'M' || current === 'm') {
+        /* One continuous baseline only: a second M after anchors exist begins another subpath. */
+        if (nodes.length > 0) return null;
+        const x = number();
+        const y = number();
+        if (x === null || y === null) return null;
+        curX = x;
+        curY = y;
+        addNode(curX, curY);
+        /* Following pairs after M/m are treated as implicit L/l, as SVG does. */
+        command = current === 'M' ? 'L' : 'l';
+        continue;
+      }
+      if (current === 'L' || current === 'l') {
+        const x = number();
+        const y = number();
+        if (x === null || y === null) return null;
+        const clean = (number: number): number => Number(number.toPrecision(12));
+        curX = current === 'l' ? clean(curX + x) : x;
+        curY = current === 'l' ? clean(curY + y) : y;
+        addNode(curX, curY);
+        continue;
+      }
+      if (current === 'C' || current === 'c') {
+        if (nodes.length === 0) return null;
+        const c1x = number();
+        const c1y = number();
+        const c2x = number();
+        const c2y = number();
+        const x = number();
+        const y = number();
+        if (c1x === null || c1y === null || c2x === null || c2y === null || x === null || y === null) return null;
+        const rel = current === 'c';
+        const clean = (number: number): number => Number(number.toPrecision(12));
+        const out = { x: rel ? clean(curX + c1x) : c1x, y: rel ? clean(curY + c1y) : c1y };
+        const incoming = { x: rel ? clean(curX + c2x) : c2x, y: rel ? clean(curY + c2y) : c2y };
+        const endX = rel ? clean(curX + x) : x;
+        const endY = rel ? clean(curY + y) : y;
+        const previous = nodes[nodes.length - 1]!;
+        previous.out = out;
+        curX = endX;
+        curY = endY;
+        addNode(endX, endY).in = incoming;
+        continue;
+      }
+      /* Q / q: one quadratic control stored as the segment's outgoing handle. */
+      if (nodes.length === 0) return null;
+      const cx = number();
+      const cy = number();
+      const x = number();
+      const y = number();
+      if (cx === null || cy === null || x === null || y === null) return null;
+      const rel = current === 'q';
+      const clean = (number: number): number => Number(number.toPrecision(12));
+      const control = { x: rel ? clean(curX + cx) : cx, y: rel ? clean(curY + cy) : cy };
+      nodes[nodes.length - 1]!.out = control;
+      curX = rel ? clean(curX + x) : x;
+      curY = rel ? clean(curY + y) : y;
+      addNode(curX, curY);
+    }
+  }
+  const parsed = TextPathSchema.safeParse(nodes);
+  return parsed.success ? parsed.data : null;
 }
