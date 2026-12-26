@@ -5,8 +5,20 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
 import { Button } from '../components/Button.js';
-import { useT } from '../i18n/index.js';
+import { useT, type MessageKey } from '../i18n/index.js';
 import { VoiceDialog } from './VoiceDialog.js';
+
+const EXPORT_FORMAT_OPTIONS: ReadonlyArray<{ value: string; labelKey: MessageKey }> = [
+  { value: 'h264', labelKey: 'export.formatH264' },
+  { value: 'h265', labelKey: 'export.formatH265' },
+  { value: 'prores', labelKey: 'export.formatProres' },
+  { value: 'dnxhr', labelKey: 'export.formatDnxhr' },
+  { value: 'png', labelKey: 'export.formatPng' },
+];
+
+const FORMAT_LABEL_KEYS: Record<string, MessageKey> = Object.fromEntries(
+  EXPORT_FORMAT_OPTIONS.map((option) => [option.value, option.labelKey]),
+);
 
 
 export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
@@ -14,6 +26,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const playhead = useStore(store, (state) => state.playhead);
   const t = useT();
   const [preset, setPreset] = useState('720p');
+  const [format, setFormat] = useState('h264');
   const [loudness, setLoudness] = useState('');
   const [truePeak, setTruePeak] = useState('');
   const [masterGain, setMasterGain] = useState('');
@@ -56,6 +69,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     const lra = numberOrNone(loudnessRange);
     void start({
       preset,
+      format,
       ...(chosenRange === null ? {} : { range: chosenRange }),
       ...(lufs === undefined ? {} : { loudness: lufs }),
       ...(peak === undefined ? {} : { truePeak: peak }),
@@ -83,8 +97,21 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     <section className="export" aria-label={t('common.export')}>
       <header className="export__head">
         <h3>{t('export.title')}</h3>
-        <span>MP4 · H.264</span>
+        <span>{t(FORMAT_LABEL_KEYS[format] ?? 'export.formatH264')}</span>
       </header>
+      <label className="field">
+        <span className="field__label">{t('export.format')}</span>
+        <select
+          className="field__input"
+          aria-label={t('export.format')}
+          value={format}
+          onChange={(changed) => setFormat(changed.target.value)}
+        >
+          {EXPORT_FORMAT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
+          ))}
+        </select>
+      </label>
       <div className="field-row">
         <label className="field">
           <span className="field__label">{t('export.preset')}</span>
