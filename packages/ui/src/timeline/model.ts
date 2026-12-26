@@ -1,4 +1,4 @@
-import { durationOf, type Marker, type Project } from '@xuemint/schema';
+import { compDuration, durationOf, findComp, type Marker, type Project } from '@xuemint/schema';
 
 export const TIMELINE_HEADER_WIDTH = 176;
 export const TIMELINE_BASE_PPS = 100;
@@ -11,6 +11,8 @@ export type TimelineView = {
   rowHeight: number;
   playhead?: number;
   selection?: { trackId: string; clipId: string } | null;
+  /** When set, the layout shows this composition's tracks instead of the root timeline. */
+  compId?: string | null;
 };
 
 export type ClipBox = {
@@ -22,6 +24,9 @@ export type ClipBox = {
   kind: 'media' | 'text';
   /** An adjustment layer has no media of its own and filters the layers beneath it. */
   adjustment: boolean;
+  /** A composition clip plays a reusable nested timeline. */
+  comp: boolean;
+  compName?: string;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
   lane: number;
   top: number;
@@ -60,8 +65,9 @@ function stepFor(steps: number[], room: number, pixelsPerSecond: number): number
   return steps[steps.length - 1]!;
 }
 
-function labelOf(project: Project, clipId: string, text: string | null, assetId: string | null): string {
+function labelOf(project: Project, clipId: string, text: string | null, assetId: string | null, compId: string | null): string {
   if (text !== null) return text;
+  if (compId != null) return findComp(project, compId)?.name ?? compId;
   const asset = project.assets.find((candidate) => candidate.id === assetId);
   return asset === undefined ? clipId : (asset.path.split('/').at(-1) ?? clipId);
 }
@@ -94,8 +100,10 @@ function laneBox(lane: number, laneCount: number, rowHeight: number): { top: num
 }
 
 export function timelineLayout(project: Project, view: TimelineView): TimelineLayout {
-  const duration = durationOf(project);
-  const rows: TrackRow[] = project.tracks.map((track, index) => {
+  const comp = view.compId == null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === view.compId);
+  const tracks = comp === undefined ? project.tracks : comp.tracks;
+  const duration = comp === undefined ? durationOf(project) : compDuration(comp);
+  const rows: TrackRow[] = tracks.map((track, index) => {
     const lanes = assignLanes(track.clips);
     const count = lanes.size === 0 ? 1 : Math.max(...lanes.values()) + 1;
     return {
@@ -110,10 +118,12 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           clipId: clip.id,
           left: view.headerWidth + clip.start * view.pixelsPerSecond - view.scrollLeft,
           width: Math.max(2, clip.duration * view.pixelsPerSecond),
-          label: labelOf(project, clip.id, clip.text?.value ?? null, clip.assetId),
+          label: labelOf(project, clip.id, clip.text?.value ?? null, clip.assetId, clip.compId ?? null),
           selected: view.selection?.clipId === clip.id,
           kind: clip.text === null ? 'media' : 'text',
           adjustment: clip.adjustment,
+          comp: clip.compId != null,
+          ...(clip.compId == null ? {} : { compName: findComp(project, clip.compId)?.name ?? clip.compId }),
           lane,
           top: box.top,
           height: box.height,
@@ -140,11 +150,11 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   return {
     rows,
     ticks,
-    markers: project.markers.map((marker) => ({
+    markers: (comp === undefined ? project.markers : []).map((marker) => ({
       ...marker,
       x: view.headerWidth + marker.time * view.pixelsPerSecond - view.scrollLeft,
     })),
-    beatGrid: project.markers
+    beatGrid: (comp === undefined ? project.markers : [])
       .filter((marker) => marker.beat !== null)
       .map((marker) => ({ time: marker.time, color: marker.color })),
     playheadX: view.headerWidth + (view.playhead ?? 0) * view.pixelsPerSecond - view.scrollLeft,
@@ -180,9 +190,10 @@ export function snap(at: number, targets: number[], thresholdPx: number, pixelsP
   return best;
 }
 
-export function edgesOf(project: Project, exceptClipId?: string): number[] {
+export function edgesOf(project: Project, exceptClipId?: string, compId: string | null = null): number[] {
   const edges = [0];
-  for (const track of project.tracks) {
+  const comp = compId === null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === compId);
+  for (const track of comp === undefined ? project.tracks : comp.tracks) {
     for (const clip of track.clips) {
       if (clip.id === exceptClipId) continue;
       edges.push(clip.start, clip.start + clip.duration);
