@@ -16,7 +16,7 @@ import {
 
 function clipDoc(text: unknown) {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     id: 'prj_test',
     name: 'Test',
     width: 1920,
