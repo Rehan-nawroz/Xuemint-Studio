@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluateMotion,
+  MOTION_EDGES,
   MOTIONS,
+  motionEdgeLabelKey,
+  motionEdgePad,
   motionExpressions,
+  motionExposesEdges,
   motionMaxAngle,
+  MotionEdgeSchema,
   MotionSchema,
+  motionTravel,
   motionUsesRotate,
   motionUsesZoom,
   rotationCoverExpr,
@@ -215,5 +221,72 @@ describe('motion primitive engine', () => {
         }
       }
     }
+  });
+});
+
+describe('motion edge fill (A49)', () => {
+  it('accepts only the four edge modes, with none as the default', () => {
+    expect(MOTION_EDGES).toEqual(['none', 'mirror', 'tile', 'stretch']);
+    for (const edge of MOTION_EDGES) expect(MotionEdgeSchema.parse(edge)).toBe(edge);
+    expect(() => MotionEdgeSchema.parse('reflect')).toThrow();
+  });
+
+  it('bounds every motion in the catalogue with a dense sweep', () => {
+    for (const motion of MOTIONS as readonly Motion[]) {
+      for (const strength of [0.4, 1, 1.7]) {
+        const travel = motionTravel(motion, strength);
+        expect(travel.dx).toBeGreaterThanOrEqual(0);
+        expect(travel.dy).toBeGreaterThanOrEqual(0);
+        expect(travel.minZoom).toBeLessThanOrEqual(1);
+        let maxDx = 0;
+        let maxDy = 0;
+        let minZoom = 1;
+        for (let step = 0; step <= 400; step += 1) {
+          const time = step * 0.031;
+          const pose = evaluateMotion(motion, strength, Math.min(1, step / 400), time);
+          maxDx = Math.max(maxDx, Math.abs(pose.dx));
+          maxDy = Math.max(maxDy, Math.abs(pose.dy));
+          minZoom = Math.min(minZoom, pose.zoom);
+        }
+        expect(maxDx, `${motion} dx @${strength}`).toBeLessThanOrEqual(travel.dx + 1e-9);
+        expect(maxDy, `${motion} dy @${strength}`).toBeLessThanOrEqual(travel.dy + 1e-9);
+        expect(minZoom, `${motion} zoom @${strength}`).toBeGreaterThanOrEqual(travel.minZoom - 1e-9);
+      }
+    }
+  });
+
+  it('measures the pad a move needs and skips clips that cannot uncover the frame', () => {
+    expect(motionEdgePad('none', 1)).toEqual({ x: 0, y: 0 });
+    expect(motionEdgePad('zoom-in', 2)).toEqual({ x: 0, y: 0 });
+    expect(motionEdgePad('pan-right', 2, 0.5)).toEqual({ x: 0, y: 0 });
+    expect(motionEdgePad('pan-right', 1).x).toBeCloseTo(0.06, 9);
+    expect(motionEdgePad('pan-right', 1).y).toBe(0);
+    expect(motionEdgePad('pan-up', 2).x).toBe(0);
+    expect(motionEdgePad('pan-up', 2).y).toBeCloseTo(0.12, 9);
+    expect(motionEdgePad('whip-left', 2).x).toBeCloseTo(0.36, 9);
+    expect(motionEdgePad('whip-left', 2).y).toBe(0);
+    expect(motionEdgePad('earthquake', 1).x).toBeCloseTo(0.024 * 2, 6);
+    expect(motionEdgePad('earthquake', 1).y).toBeCloseTo(0.024 * 2, 6);
+    /* A zoom-out grows the pad so the shrunk plate still covers the frame. */
+    expect(motionEdgePad('wobble', 2).x).toBeCloseTo(0.5 / 0.9 - 0.5, 6);
+    /* A zoomed-in clip already covers the canvas, so no fill is needed. */
+    expect(motionEdgePad('pan-right', 2, 2).x).toBe(0);
+    expect(motionEdgePad('pan-right', 2, 2).y).toBe(0);
+    expect(motionEdgePad('wobble', 2, 1.5).x).toBe(0);
+    expect(motionEdgePad('wobble', 2, 1.5).y).toBe(0);
+    /* An off-centre clip needs more fill on the side it sits away from. */
+    expect(motionEdgePad('pan-right', 1, 1, 0.25).x).toBeCloseTo(0.31, 6);
+  });
+
+  it('flags exposing motions and maps edge modes to inspector labels', () => {
+    expect(motionExposesEdges('pan-right', 1)).toBe(true);
+    expect(motionExposesEdges('shake', 1)).toBe(true);
+    expect(motionExposesEdges('wobble', 1)).toBe(true);
+    expect(motionExposesEdges('zoom-in', 1)).toBe(false);
+    expect(motionExposesEdges('pan-right', 0)).toBe(false);
+    expect(motionEdgeLabelKey('none')).toBe('inspector.motionEdgeNone');
+    expect(motionEdgeLabelKey('mirror')).toBe('inspector.motionEdgeMirror');
+    expect(motionEdgeLabelKey('tile')).toBe('inspector.motionEdgeTile');
+    expect(motionEdgeLabelKey('stretch')).toBe('inspector.motionEdgeStretch');
   });
 });
