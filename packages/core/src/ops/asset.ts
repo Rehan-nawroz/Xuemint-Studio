@@ -19,7 +19,8 @@ export const assetRemove = defineOp<AssetRemoveArgs>({
   destructive: true,
   apply(project, args) {
     const asset = findAsset(project, args.assetId);
-    const clipIds = project.tracks.flatMap((track) =>
+    const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+    const clipIds = tracks.flatMap((track) =>
       track.clips.filter((clip) => clip.assetId === asset.id).map((clip) => clip.id),
     );
     if (clipIds.length > 0 && !args.force) {
@@ -29,13 +30,16 @@ export const assetRemove = defineOp<AssetRemoveArgs>({
         { assetId: asset.id, clipIds },
       );
     }
+    const strip = (list: typeof project.tracks) =>
+      list.map((track) => ({
+        ...track,
+        clips: track.clips.filter((clip) => clip.assetId !== asset.id),
+      }));
     return {
       ...project,
       assets: project.assets.filter((candidate) => candidate.id !== asset.id),
-      tracks: project.tracks.map((track) => ({
-        ...track,
-        clips: track.clips.filter((clip) => clip.assetId !== asset.id),
-      })),
+      tracks: strip(project.tracks),
+      compositions: project.compositions.map((comp) => ({ ...comp, tracks: strip(comp.tracks) })),
     };
   },
 });
