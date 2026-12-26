@@ -1,7 +1,10 @@
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   KEYFRAME_PROPERTIES,
   KEYFRAME_RANGES,
+  bezierSamples,
   evaluateKeyframes,
+  type Bezier,
   type Clip,
   type ClipKeyframes,
   type Ease,
@@ -52,6 +55,50 @@ function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/** Portable starting handles for a key without a custom curve, matching common easing curves. */
+const PRESET_BEZIER: Record<Ease, Bezier> = {
+  linear: [0, 0, 1, 1],
+  'ease-in': [0.42, 0, 1, 1],
+  'ease-out': [0, 0, 0.58, 1],
+  'ease-in-out': [0.42, 0, 0.58, 1],
+  hold: [0, 0, 1, 1],
+};
+
+/* Graph geometry: x runs 0..1; y shows overshoot from -0.5 to 1.5. */
+const GRAPH_W = 200;
+const GRAPH_H = 140;
+const PAD_X = 16;
+const PAD_Y = 14;
+const Y_MIN = -0.5;
+const Y_MAX = 1.5;
+const PLOT_W = GRAPH_W - PAD_X * 2;
+const PLOT_H = GRAPH_H - PAD_Y * 2;
+
+function graphX(x: number): number {
+  return PAD_X + clamp(x, 0, 1) * PLOT_W;
+}
+
+function graphY(y: number): number {
+  const clamped = clamp(y, Y_MIN, Y_MAX);
+  return PAD_Y + ((Y_MAX - clamped) / (Y_MAX - Y_MIN)) * PLOT_H;
+}
+
+function round3(value: number): number {
+  return Number(value.toFixed(3));
+}
+
+function pointerCurvePoint(svg: SVGSVGElement, event: ReactPointerEvent<SVGCircleElement>): { x: number; y: number } {
+  const rect = svg.getBoundingClientRect();
+  const width = rect.width > 0 ? rect.width : GRAPH_W;
+  const height = rect.height > 0 ? rect.height : GRAPH_H;
+  const px = ((event.clientX - rect.left) / width) * GRAPH_W;
+  const py = ((event.clientY - rect.top) / height) * GRAPH_H;
+  return {
+    x: round3(clamp((px - PAD_X) / PLOT_W, 0, 1)),
+    y: round3(clamp(Y_MIN + ((PAD_Y + PLOT_H - py) / PLOT_H) * (Y_MAX - Y_MIN), Y_MIN, Y_MAX)),
+  };
+}
+
 /** Replace one track, dropping it entirely when the last key is removed. */
 function withTrack(keyframes: ClipKeyframes, property: KeyframeProperty, keys: Keyframe[]): ClipKeyframes {
   const next: ClipKeyframes = { ...keyframes };
@@ -65,7 +112,15 @@ function withTrack(keyframes: ClipKeyframes, property: KeyframeProperty, keys: K
  * the edited key wins; a duplicate time can never reach the schema.
  */
 function replaceKey(keys: Keyframe[], index: number, patch: Partial<Keyframe>): Keyframe[] {
-  const tagged = keys.map((key, i) => ({ key: i === index ? { ...key, ...patch } : key, i }));
+  const tagged = keys.map((key, i) => {
+    const merged: Keyframe = i === index ? { ...key, ...patch } : key;
+    if ('bezier' in merged && merged.bezier === undefined) {
+      const clean: Keyframe = { ...merged };
+      delete clean.bezier;
+      return { key: clean, i };
+    }
+    return { key: merged, i };
+  });
   tagged.sort((a, b) => a.key.at - b.key.at || a.i - b.i);
   const out: Keyframe[] = [];
   for (const { key } of tagged) {
@@ -79,6 +134,19 @@ function replaceKey(keys: Keyframe[], index: number, patch: Partial<Keyframe>): 
 export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Track; store: StoreApi<EditorState> }) {
   const t = useT();
   const playhead = useStore(store, (state) => state.playhead);
+  const [curveKey, setCurveKey] = useState<{ property: KeyframeProperty; index: number } | null>(null);
+  const [draft, setDraft] = useState<Bezier | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    property: KeyframeProperty;
+    index: number;
+    handle: 0 | 1;
+    ease: Ease;
+    base: Bezier;
+    current: Bezier;
+    moved: boolean;
+  } | null>(null);
+  const graphRef = useRef<SVGSVGElement | null>(null);
   if (clip.text !== null || clip.assetId === null) return null;
 
   const locked = track.locked;
@@ -98,6 +166,22 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
 
   const hasAny = KEYFRAME_PROPERTIES.some((property) => (clip.keyframes[property] ?? []).length > 0);
   const local = clamp(playhead - clip.start, 0, clip.duration);
+  const selectedKeys = curveKey === null ? [] : (clip.keyframes[curveKey.property] ?? []);
+  const selectedKey: Keyframe | undefined = curveKey === null ? undefined : selectedKeys[curveKey.index];
+  const selectedBezier: Bezier | null =
+    selectedKey === undefined
+      ? null
+      : (draft ?? selectedKey.bezier ?? PRESET_BEZIER[selectedKey.ease]);
+  const graphVisible =
+    selectedKey !== undefined &&
+    selectedBezier !== null &&
+    selectedKey.ease !== 'hold' &&
+    curveKey !== null &&
+    curveKey.property !== 'speed';
+  const curveSamples = graphVisible ? bezierSamples(selectedBezier!) : [];
+  const curvePath = curveSamples
+    .map((value, i) => `${i === 0 ? 'M' : 'L'}${graphX(i / (curveSamples.length - 1)).toFixed(2)},${graphY(value).toFixed(2)}`)
+    .join(' ');
 
   function addKey(property: KeyframeProperty): void {
     const keys = clip.keyframes[property] ?? [];
@@ -107,6 +191,8 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     const { min, max } = KEYFRAME_RANGES[property];
     const value = clamp(Number(evaluateKeyframes(keys, clip[property], at).toFixed(3)), min, max);
     const next = [...keys, { at, value, ease: 'linear' as const }].sort((a, b) => a.at - b.at);
+    if (curveKey?.property === property) setCurveKey(null);
+    setDraft(null);
     update(withTrack(clip.keyframes, property, next));
   }
 
@@ -120,12 +206,103 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
       const { min, max } = KEYFRAME_RANGES[property];
       next.value = clamp(Number(next.value.toFixed(3)), min, max);
     }
+    if (next.at !== undefined && curveKey?.property === property) setCurveKey(null);
+    if (next.ease === 'hold' && curveKey?.property === property) setCurveKey(null);
     update(withTrack(clip.keyframes, property, replaceKey(keys, index, next)));
   }
 
   function removeKey(property: KeyframeProperty, index: number): void {
     const keys = clip.keyframes[property] ?? [];
+    if (curveKey?.property === property) setCurveKey(null);
+    setDraft(null);
     update(withTrack(clip.keyframes, property, keys.filter((_, i) => i !== index)));
+  }
+
+  function toggleCurve(property: KeyframeProperty, index: number): void {
+    if (curveKey?.property === property && curveKey.index === index) {
+      setCurveKey(null);
+      setDraft(null);
+      return;
+    }
+    dragRef.current = null;
+    setDraft(null);
+    setCurveKey({ property, index });
+  }
+
+  function startHandle(event: ReactPointerEvent<SVGCircleElement>, handle: 0 | 1): void {
+    const target = curveKey;
+    if (target === null || selectedKey === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const base = selectedKey.bezier ?? PRESET_BEZIER[selectedKey.ease];
+    const copy: Bezier = [base[0], base[1], base[2], base[3]];
+    dragRef.current = {
+      pointerId: event.pointerId,
+      property: target.property,
+      index: target.index,
+      handle,
+      ease: selectedKey.ease,
+      base: copy,
+      current: copy,
+      moved: false,
+    };
+    setDraft(copy);
+  }
+
+  function moveHandle(event: ReactPointerEvent<SVGCircleElement>): void {
+    const drag = dragRef.current;
+    const svg = graphRef.current;
+    if (drag === null || svg === null || event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = pointerCurvePoint(svg, event);
+    const next: Bezier = [drag.current[0], drag.current[1], drag.current[2], drag.current[3]];
+    if (drag.handle === 0) {
+      next[0] = point.x;
+      next[1] = point.y;
+    } else {
+      next[2] = point.x;
+      next[3] = point.y;
+    }
+    drag.current = next;
+    drag.moved = true;
+    setDraft(next);
+  }
+
+  function endHandle(event: ReactPointerEvent<SVGCircleElement>, commit: boolean): void {
+    const drag = dragRef.current;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    event.stopPropagation();
+    dragRef.current = null;
+    if (!commit || !drag.moved) {
+      setDraft(null);
+      return;
+    }
+    const curve = drag.current;
+    setDraft(null);
+    setKey(drag.property, drag.index, { ease: drag.ease === 'hold' ? 'linear' : drag.ease, bezier: curve });
+  }
+
+  function nudgeHandle(event: ReactKeyboardEvent<SVGCircleElement>, handle: 0 | 1): void {
+    if (curveKey === null || selectedKey === undefined || selectedKey.ease === 'hold') return;
+    const step =
+      event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown'
+        ? event.shiftKey
+          ? 0.05
+          : 0.01
+        : null;
+    if (step === null) return;
+    event.preventDefault();
+    const base = selectedKey.bezier ?? PRESET_BEZIER[selectedKey.ease];
+    const next: Bezier = [base[0], base[1], base[2], base[3]];
+    if (event.key === 'ArrowLeft') next[handle === 0 ? 0 : 2] = clamp(next[handle === 0 ? 0 : 2] - step, 0, 1);
+    if (event.key === 'ArrowRight') next[handle === 0 ? 0 : 2] = clamp(next[handle === 0 ? 0 : 2] + step, 0, 1);
+    if (event.key === 'ArrowUp') next[handle === 0 ? 1 : 3] = clamp(next[handle === 0 ? 1 : 3] + step, Y_MIN, Y_MAX);
+    if (event.key === 'ArrowDown') next[handle === 0 ? 1 : 3] = clamp(next[handle === 0 ? 1 : 3] - step, Y_MIN, Y_MAX);
+    const rounded: Bezier = [round3(next[0]), round3(next[1]), round3(next[2]), round3(next[3])];
+    setDraft(null);
+    setKey(curveKey.property, curveKey.index, { ease: selectedKey.ease, bezier: rounded });
   }
 
   return (
@@ -136,7 +313,11 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
           type="button"
           className="button button--ghost finishing__reset"
           disabled={locked || !hasAny}
-          onClick={() => update({})}
+          onClick={() => {
+            setCurveKey(null);
+            setDraft(null);
+            update({});
+          }}
         >
           {t('inspector.keyframeClearAll')}
         </button>
@@ -159,7 +340,11 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                     className="button button--ghost finishing__reset"
                     disabled={locked}
                     aria-label={`${t('inspector.keyframeClear')}: ${label}`}
-                    onClick={() => update(withTrack(clip.keyframes, property, []))}
+                    onClick={() => {
+                      if (curveKey?.property === property) setCurveKey(null);
+                      setDraft(null);
+                      update(withTrack(clip.keyframes, property, []));
+                    }}
                   >
                     {t('inspector.keyframeClear')}
                   </button>
@@ -204,16 +389,32 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                     <select
                       className="field__input keyframes__ease"
                       aria-label={`${label}: ${t('inspector.keyframeEase')}`}
-                      value={key.ease}
+                      value={key.bezier ? 'custom' : key.ease}
                       disabled={locked || index === 0}
-                      onChange={(event) => setKey(property, index, { ease: event.target.value as Ease })}
+                      onChange={(event) => {
+                        const ease = event.target.value as Ease;
+                        setDraft(null);
+                        setKey(property, index, { ease, bezier: undefined });
+                      }}
                     >
+                      {key.bezier ? <option value="custom">{t('inspector.easeCustom')}</option> : null}
                       {eases.map((ease) => (
                         <option key={ease} value={ease}>
                           {t(EASE_KEYS[ease])}
                         </option>
                       ))}
                     </select>
+                    <button
+                      type="button"
+                      className={`button button--ghost finishing__reset keyframes__curve${curveKey?.property === property && curveKey.index === index ? ' is-active' : ''}`}
+                      disabled={locked || index === 0 || property === 'speed' || key.ease === 'hold'}
+                      aria-label={`${t('inspector.keyframeCurve')}: ${label} ${index + 1}`}
+                      aria-pressed={curveKey?.property === property && curveKey.index === index}
+                      title={t('inspector.keyframeCurveHint')}
+                      onClick={() => toggleCurve(property, index)}
+                    >
+                      {t('inspector.keyframeCurve')}
+                    </button>
                     <button
                       type="button"
                       className="button button--ghost finishing__reset keyframes__remove"
@@ -227,6 +428,95 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                 ))}
               </div>
             )}
+            {keys.length > 0 &&
+            graphVisible &&
+            curveKey !== null &&
+            curveKey.property === property &&
+            selectedKey !== undefined &&
+            selectedBezier !== null ? (
+              <div className="bezier" data-property={property} data-key-index={curveKey.index}>
+                <div className="bezier__head">
+                  <span className="bezier__title">
+                    {t('inspector.keyframeCurve')} · {label} {curveKey.index + 1}
+                  </span>
+                  <button
+                    type="button"
+                    className="button button--ghost finishing__reset bezier__reset"
+                    disabled={locked || selectedKey.bezier === undefined}
+                    aria-label={`${t('inspector.keyframeCurveReset')}: ${label} ${curveKey.index + 1}`}
+                    onClick={() => {
+                      setDraft(null);
+                      setKey(property, curveKey.index, { bezier: undefined });
+                    }}
+                  >
+                    {t('inspector.keyframeCurveReset')}
+                  </button>
+                </div>
+                <svg
+                  ref={graphRef}
+                  className="bezier__graph"
+                  viewBox={`0 0 ${GRAPH_W} ${GRAPH_H}`}
+                  aria-label={`${t('inspector.keyframeCurve')}: ${label} ${curveKey.index + 1}`}
+                >
+                  <rect className="bezier__plot" x={PAD_X} y={PAD_Y} width={PLOT_W} height={PLOT_H} rx={3} />
+                  <line className="bezier__guide" x1={PAD_X} y1={graphY(0)} x2={PAD_X + PLOT_W} y2={graphY(0)} />
+                  <line className="bezier__guide" x1={PAD_X} y1={graphY(1)} x2={PAD_X + PLOT_W} y2={graphY(1)} />
+                  <line className="bezier__guide" x1={graphX(0)} y1={PAD_Y} x2={graphX(0)} y2={PAD_Y + PLOT_H} />
+                  <line className="bezier__guide" x1={graphX(1)} y1={PAD_Y} x2={graphX(1)} y2={PAD_Y + PLOT_H} />
+                  <line
+                    className="bezier__arm"
+                    x1={graphX(0)}
+                    y1={graphY(0)}
+                    x2={graphX(selectedBezier[0])}
+                    y2={graphY(selectedBezier[1])}
+                  />
+                  <line
+                    className="bezier__arm"
+                    x1={graphX(1)}
+                    y1={graphY(1)}
+                    x2={graphX(selectedBezier[2])}
+                    y2={graphY(selectedBezier[3])}
+                  />
+                  <path className="bezier__path" d={curvePath} />
+                  <circle
+                    className="bezier__handle"
+                    data-handle="1"
+                    cx={graphX(selectedBezier[0])}
+                    cy={graphY(selectedBezier[1])}
+                    r={6}
+                    tabIndex={0}
+                    aria-label={`${t('inspector.keyframeCurveHandle')} 1`}
+                    aria-valuetext={`${selectedBezier[0]}, ${selectedBezier[1]}`}
+                    onKeyDown={(event) => nudgeHandle(event, 0)}
+                    onPointerDown={(event) => startHandle(event, 0)}
+                    onPointerMove={moveHandle}
+                    onPointerUp={(event) => endHandle(event, true)}
+                    onPointerCancel={(event) => endHandle(event, false)}
+                  />
+                  <circle
+                    className="bezier__handle"
+                    data-handle="2"
+                    cx={graphX(selectedBezier[2])}
+                    cy={graphY(selectedBezier[3])}
+                    r={6}
+                    tabIndex={0}
+                    aria-label={`${t('inspector.keyframeCurveHandle')} 2`}
+                    aria-valuetext={`${selectedBezier[2]}, ${selectedBezier[3]}`}
+                    onKeyDown={(event) => nudgeHandle(event, 1)}
+                    onPointerDown={(event) => startHandle(event, 1)}
+                    onPointerMove={moveHandle}
+                    onPointerUp={(event) => endHandle(event, true)}
+                    onPointerCancel={(event) => endHandle(event, false)}
+                  />
+                </svg>
+                <div className="bezier__foot">
+                  <output className="bezier__values">
+                    [{selectedBezier.map((value) => Number(value.toFixed(3))).join(', ')}]
+                  </output>
+                  <span className="bezier__hint">{t('inspector.keyframeCurveHint')}</span>
+                </div>
+              </div>
+            ) : null}
           </div>
         );
       })}
