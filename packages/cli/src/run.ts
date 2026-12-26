@@ -28,6 +28,7 @@ import { fontCommand } from './commands/font.js';
 import { lutCommand } from './commands/lut.js';
 import { applyCommand, clearCommand } from './commands/timeline.js';
 import { importCommand } from './commands/import.js';
+import { compCommand } from './commands/comp.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -55,9 +56,15 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30]', ops: [] },
   status: { summary: 'Show a project', usage: 'status <dir> [--json]', ops: [] },
   add: {
-    summary: 'Import an asset and place it',
-    usage: 'add <dir> --asset <file> [--track <id>] [--at 0] [--duration <s>]',
+    summary: 'Import an asset and place it, or place a composition',
+    usage:
+      'add <dir> --asset <file> [--track <id>] [--at 0] [--duration <s>] | add <dir> --comp <id> [--track <id>] [--at 0] [--in 0] [--duration <s>]',
     ops: ['clip.add', 'track.add'],
+  },
+  comp: {
+    summary: 'Create, list, rename or remove compositions',
+    usage: 'comp <dir> add <name> | comp <dir> list | comp <dir> rename <id> <name> | comp <dir> rm <id> [--force]',
+    ops: ['comp.add', 'comp.update', 'comp.remove'],
   },
   text: {
     summary: 'Add a caption, or change one with --clip',
@@ -76,13 +83,13 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   rm: { summary: 'Remove a clip', usage: 'rm <dir> --clip <id>', ops: ['clip.remove'] },
   track: {
     summary: 'Add or remove a track',
-    usage: 'track <dir> add <video|audio|caption> [--name <name>] | track <dir> rm <id> [--force]',
+    usage: 'track <dir> add <video|audio|caption> [--name <name>] [--comp <id>] | track <dir> rm <id> [--force]',
     ops: ['track.add', 'track.remove'],
   },
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--above-text|--no-above-text] [--adjustment|--no-adjustment] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -230,6 +237,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return removeClip(context);
     case 'track':
       return trackCommand(context);
+    case 'comp':
+      return compCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
