@@ -107,7 +107,7 @@ export const clipUpdateArgs = z
     keyframes: ClipKeyframesSchema.nullable()
       .optional()
       .describe(
-        "Replace the clip's keyframes: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?}]}. at is seconds from the clip start; ease is linear, ease-in, ease-out, ease-in-out or hold. Volume keys ride the sound level 0..4. Send the complete object; {} or null clears every keyframe.",
+        "Replace the clip's keyframes: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?, bezier?}]}. at is seconds from the clip start; ease is linear, ease-in, ease-out, ease-in-out or hold; bezier [x1, y1, x2, y2] on a key replaces its ease with a cubic-bezier curve for the segment arriving at that key (x clamped 0..1, y may overshoot 0..1; not on speed keys). Volume keys ride the sound level 0..4. Send the complete object; {} or null clears every keyframe.",
       ),
   })
   .strict()
