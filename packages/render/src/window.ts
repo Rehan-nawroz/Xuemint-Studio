@@ -146,6 +146,13 @@ export function windowProject(project: Project, start: number, duration: number,
         clips.push(attachWindowInfo(shifted, { head: 0, originalDuration: clip.duration }));
         continue;
       }
+      if (clip.adjustment) {
+        /* An adjustment layer has no source media: its head slice only shortens its window and
+           keeps its look; the window info keeps the VFX stack's phase on the clip's own clock. */
+        const slicedAdjustment: Clip = { ...clip, start: 0, duration: clip.duration - head };
+        clips.push(attachWindowInfo(slicedAdjustment, { head, originalDuration: clip.duration }));
+        continue;
+      }
       const kind = clip.assetId === null ? undefined : kinds.get(clip.assetId);
       const consumed = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, head);
       const sourceIn = kind === 'image' ? clip.in : clip.in + consumed;
