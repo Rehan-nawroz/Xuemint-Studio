@@ -64,7 +64,7 @@ function cornerDiffCount(a: Buffer, b: Buffer): number {
 
 function makeProject(motion: Motion, motionStrength: number, width = 320, height = 180): Project {
   return ProjectSchema.parse({
-    schemaVersion: 3,
+    schemaVersion: 4,
     id: 'prj_motion_test',
     name: 'Motion Test',
     revision: 1,
@@ -190,7 +190,7 @@ describe('motion renderer (A16, real ffmpeg)', () => {
       ]);
       const out = join(dir, 'out.mp4');
       const project = ProjectSchema.parse({
-        schemaVersion: 3,
+        schemaVersion: 4,
         id: 'prj_motion_cover_test',
         name: 'Motion Cover Test',
         revision: 1,
@@ -280,7 +280,7 @@ describe('motion renderer (A16, real ffmpeg)', () => {
     ]);
     const out = join(dir, 'out.mp4');
     const project = ProjectSchema.parse({
-      schemaVersion: 3,
+      schemaVersion: 4,
       id: 'prj_motion_mono_test',
       name: 'Motion Mono Test',
       revision: 1,
