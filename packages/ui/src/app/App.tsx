@@ -39,7 +39,8 @@ import type { Menu } from './menu.js';
 import { StudioTitleBar } from './StudioTitleBar.js';
 import { useTheme } from './theme.js';
 import { usePlural, useT } from '../i18n/index.js';
-import { clipFor, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
+import { clipFor, trackOfClip, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
+import { CompsPanel } from '../comps/CompsPanel.js';
 import { closeGapOps, pasteClipArgs, rippleDeleteOps } from './edit-actions.js';
 import { readRecentProjects, rememberRecentProject, type RecentProject } from './recent.js';
 import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
@@ -56,7 +57,7 @@ export { parseHash } from './useHashRoute.js';
 const ZOOM_PRESETS = [10, 25, 50, 75, 100, 200, 400, 800];
 
 function trackOf(project: Project, clipId: string) {
-  return project.tracks.find((track) => track.clips.some((clip) => clip.id === clipId));
+  return trackOfClip(project, clipId);
 }
 
 /** Paste keeps the source track when it is free, otherwise it takes the first unlocked track of the right kind. */
@@ -93,6 +94,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const playing = useStore(store, (state) => state.playing);
   const zoom = useStore(store, (state) => state.zoom);
   const notice = useStore(store, (state) => state.notice);
+  const editingComp = useStore(store, (state) => state.editingComp);
   const [sideTab, setSideTab] = useState<SideTab>('inspector');
   const t = useT();
   const plural = usePlural();
@@ -105,6 +107,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const dockResize = useRef<{ startX: number; width: number; chat: boolean } | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
+  const [compsOpen, setCompsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
@@ -142,12 +145,12 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     return () => document.removeEventListener('fullscreenchange', change);
   }, []);
 
-  const clip = project === null ? undefined : clipFor(project, selection, playhead);
+  const clip = project === null ? undefined : clipFor(project, selection, playhead, editingComp);
   const clipTrack = project !== null && clip !== undefined ? trackOf(project, clip.id) : undefined;
   const selectedTextId =
     project === null || selection === null
       ? null
-      : project.tracks
+      : [...project.tracks, ...(project.compositions ?? []).flatMap((comp) => comp.tracks)]
           .find((track) => track.id === selection.trackId)
           ?.clips.find((candidate) => candidate.id === selection.clipId && candidate.text !== null)?.id ?? null;
   useEffect(() => {
@@ -159,12 +162,12 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const canPaste = project !== null && clipboard !== null && pasteTrackFor(project, clipboard.trackId, clipboard.clip) !== undefined;
   const canCloseGap = project !== null && clip !== undefined && !locked && closeGapOps(project, clip.id).length > 0;
   const clips = project?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
-  const overlayOpen = dialog !== null || help !== null || pendingMedia !== null;
+  const overlayOpen = dialog !== null || help !== null || pendingMedia !== null || compsOpen;
 
   function currentSelection(): { clip: Clip; trackId: string } | null {
     const state = store.getState();
     if (state.project === null) return null;
-    const found = clipFor(state.project, state.selection, state.playhead);
+    const found = clipFor(state.project, state.selection, state.playhead, state.editingComp);
     if (found === undefined) return null;
     const track = trackOf(state.project, found.id);
     return track === undefined ? null : { clip: found, trackId: track.id };
@@ -205,6 +208,18 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     });
   }
 
+  function addComp(): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    const id = newId('cmp');
+    const name = t('comps.namePlaceholder', { n: (state.project.compositions ?? []).length + 1 });
+    void state.apply([{ op: 'comp.add', args: { id, name } }]).then((saved) => {
+      if (!saved) return;
+      state.setEditingComp(id);
+      setSideTab('inspector');
+    });
+  }
+
   function play(): void {
     const current = store.getState();
     if (current.project !== null && !current.playing && current.playhead >= durationOf(current.project)) current.seek(0);
@@ -223,7 +238,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     const state = store.getState();
     const current = state.project;
     if (current === null) return;
-    const plan = buildMediaInsert(current, asset, target, state.playhead, match);
+    const plan = buildMediaInsert(current, asset, target, state.playhead, match, state.editingComp);
     if (plan === null) {
       state.notify('error', t('toast.trackCannotAccept'));
       return;
@@ -238,7 +253,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   function requestMedia(asset: Asset, target: MediaTarget): void {
     const state = store.getState();
     if (state.project === null) return;
-    if (skipMediaFit || !mediaSettingsMismatch(state.project, asset)) {
+    if (state.editingComp !== null || skipMediaFit || !mediaSettingsMismatch(state.project, asset)) {
       placeMedia(asset, target, false);
       return;
     }
@@ -249,7 +264,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     const state = store.getState();
     const current = state.project;
     if (current === null || assets.length === 0) return;
-    const plan = buildMediaBatchInsert(current, assets, {}, state.playhead);
+    const plan = buildMediaBatchInsert(current, assets, {}, state.playhead, state.editingComp);
     if (plan === null) {
       state.notify('error', t('toast.assetsCannotShareTarget'));
       return;
@@ -694,6 +709,10 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Icon name="sliders" />
           <span className="toolbar__label">{t('editor.adjustment')}</span>
         </button>
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => setCompsOpen(true)} title={t('editor.compsTitle')}>
+          <Icon name="film" />
+          <span className="toolbar__label">{t('editor.comps')}</span>
+        </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title={t('editor.addAudioTitle')}>
           <Icon name="music" />
           <span className="toolbar__label">{t('editor.audio')}</span>
@@ -824,6 +843,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     onRedo={() => void store.getState().redo()}
                     onAddTitle={addTitle}
                     onAddAdjustment={addAdjustment}
+                    onAddComp={addComp}
                     onImportMedia={importMedia}
                     onAssetDrop={(asset, trackId, start) => requestMedia(asset, { trackId, start })}
                   />
@@ -854,6 +874,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <Toast notice={notice} onDismiss={() => store.setState({ notice: null })} />
       ) : null}
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
+      {compsOpen && project !== null ? <CompsPanel store={store} onClose={() => setCompsOpen(false)} /> : null}
       {pendingMedia !== null && project !== null ? (
         <MediaMismatchDialog
           asset={pendingMedia.asset}
