@@ -17,6 +17,8 @@ export type EditorState = {
   zoom: number;
   /** When on, dragging and trimming clips snap to the timeline's markers and beats. */
   snapMarkers: boolean;
+  /** The composition the timeline is editing, or null for the root film. */
+  editingComp: string | null;
   notice: EditorNotice | null;
   load(dir: string): Promise<void>;
   apply(ops: Op[], options?: { quiet?: boolean }): Promise<boolean>;
@@ -31,6 +33,7 @@ export type EditorState = {
   stop(): void;
   setZoom(zoom: number): void;
   toggleSnapMarkers(): void;
+  setEditingComp(compId: string | null): void;
   notify(kind: 'info' | 'error', message: string): void;
 };
 
@@ -54,16 +57,20 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
     async function refresh(): Promise<void> {
       const selection = get().selection;
       const payload = await client.get<ProjectPayload>(path());
+      const tracks = [...payload.project.tracks, ...(payload.project.compositions ?? []).flatMap((comp) => comp.tracks)];
       const exists =
         selection !== null &&
-        payload.project.tracks.some(
+        tracks.some(
           (track) => track.id === selection.trackId && track.clips.some((clip) => clip.id === selection.clipId),
         );
+      const editing = get().editingComp;
+      const editingExists = editing !== null && (payload.project.compositions ?? []).some((comp) => comp.id === editing);
       set({
         project: payload.project,
         history: payload.history,
         status: 'ready',
         selection: exists ? selection : null,
+        editingComp: editingExists ? editing : null,
       });
     }
 
@@ -77,6 +84,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       playing: false,
       zoom: 1,
       snapMarkers: false,
+      editingComp: null,
       notice: null,
 
       async load(nextDir) {
@@ -91,6 +99,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
             selection: null,
             playhead: 0,
             playing: false,
+            editingComp: null,
           });
         } catch (error) {
           set({ status: 'error', notice: { kind: 'error', message: describeError(error) } });
@@ -181,6 +190,10 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
 
       toggleSnapMarkers() {
         set({ snapMarkers: !get().snapMarkers });
+      },
+
+      setEditingComp(compId) {
+        set({ editingComp: compId, selection: null, playhead: 0 });
       },
 
       notify(kind, message) {
