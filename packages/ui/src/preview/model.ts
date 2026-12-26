@@ -1,9 +1,13 @@
 import {
+  MAX_COMP_DEPTH,
   blendToCss,
+  compDuration,
   evaluateKeyframes,
   evaluateMotion,
+  findComp,
   glitchCutOffset,
   isNeutralAdvancedGrade,
+  isNeutralBars,
   isNeutralEffects,
   isNeutralRoto,
   MIN_TRANSITION_DURATION,
@@ -77,6 +81,14 @@ export type StageAdjustment = {
   aboveText: boolean;
 };
 
+/** How a layer that came from inside a composition maps film time to its own source time. */
+export type CompTiming = {
+  innerClipId: string;
+  entrance: number;
+  timeAt: (at: number) => number;
+  rateAt: (at: number) => number;
+};
+
 export type StageLayer = {
   clipId: string;
   assetId: string;
@@ -120,6 +132,10 @@ export type StageLayer = {
   frozen: boolean;
   /* A49 motion edge fill plate around the picture box, when the clip asks for one. */
   edgeFill: StageEdgeFill | null;
+  /* Set when this layer comes from inside a composition: the comp clip on the timeline it belongs to. */
+  compClipId?: string;
+  /* Set when this layer comes from inside a composition: its source timing through the comp. */
+  comp?: CompTiming;
 };
 
 export type StageAudio = {
@@ -155,34 +171,105 @@ export type CaptionCue = {
   filter: string | null;
 };
 
-export type StageModel = { layers: StageLayer[]; captions: CaptionCue[]; adjustments: StageAdjustment[] };
+/** Captions drawn inside a composition, positioned over the comp clip's box on the stage. */
+export type CompCaptionGroup = {
+  compClipId: string;
+  box: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    rotation: number;
+    opacity: number;
+    clipPath?: string;
+  };
+  cues: CaptionCue[];
+};
+
+export type StageModel = {
+  layers: StageLayer[];
+  captions: CaptionCue[];
+  adjustments: StageAdjustment[];
+  compCaptions: CompCaptionGroup[];
+};
+
+export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
 }
 
+/**
+ * Every picture element the stage keeps mounted for the film, including the clips inside
+ * compositions (their ids are `<compClipId>/<innerClipId>` so they never collide with the film).
+ */
+export function stageVisuals(project: Project): StageVisualEntry[] {
+  const list: StageVisualEntry[] = [];
+  const visit = (tracks: Track[], prefix: string, depth: number, aboveText: boolean): void => {
+    for (const track of tracks) {
+      if (track.kind !== 'video' || track.hidden) continue;
+      for (const clip of [...track.clips].sort((a, b) => a.start - b.start)) {
+        if (clip.text !== null) continue;
+        if (clip.compId != null) {
+          if (depth >= MAX_COMP_DEPTH) continue;
+          const comp = findComp(project, clip.compId);
+          if (comp !== undefined) visit(comp.tracks, `${prefix}${clip.id}/`, depth + 1, aboveText || clip.aboveText);
+          continue;
+        }
+        const asset = assetOf(project, clip.assetId);
+        if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) continue;
+        list.push({ clipId: `${prefix}${clip.id}`, assetId: asset.id, kind: asset.kind, aboveText: aboveText || clip.aboveText });
+      }
+    }
+  };
+  visit(project.tracks, '', 0, false);
+  return list;
+}
+
 export function stageAudio(project: Project): StageAudio[] {
   const clips: StageAudio[] = [];
-  for (const track of project.tracks) {
-    if (track.hidden || track.muted) continue;
-    for (const clip of track.clips) {
-      const asset = assetOf(project, clip.assetId);
-      if (asset?.kind !== 'audio') continue;
-      const speedKeys = clip.keyframes.speed;
-      const volumeKeys = clip.keyframes.volume;
-      clips.push({
-        clipId: clip.id,
-        assetId: asset.id,
-        start: clip.start,
-        duration: clip.duration,
-        in: clip.in,
-        speed: clip.speed,
-        volume: clip.volume,
-        ...(speedKeys !== undefined && speedKeys.length > 0 ? { speedKeys } : {}),
-        ...(volumeKeys !== undefined && volumeKeys.length > 0 ? { volumeKeys } : {}),
-      });
+  type Offset = { start: number; in: number; speed: number; volume: number };
+  const visit = (tracks: Track[], offset: Offset | null, depth: number, prefix: string): void => {
+    for (const track of tracks) {
+      if (track.hidden || track.muted) continue;
+      for (const clip of track.clips) {
+        if (clip.compId != null) {
+          if (depth >= MAX_COMP_DEPTH) continue;
+          const comp = findComp(project, clip.compId);
+          if (comp === undefined) continue;
+          const speed = (offset?.speed ?? 1) * clip.speed;
+          const start = offset === null ? clip.start : offset.start + (clip.start - offset.in) / offset.speed;
+          visit(
+            comp.tracks,
+            { start, in: clip.in, speed, volume: (offset?.volume ?? 1) * clip.volume },
+            depth + 1,
+            `${prefix}${clip.id}/`,
+          );
+          continue;
+        }
+        const asset = assetOf(project, clip.assetId);
+        if (asset?.kind !== 'audio') continue;
+        const speedKeys = clip.keyframes.speed;
+        const volumeKeys = clip.keyframes.volume;
+        const start = offset === null ? clip.start : offset.start + (clip.start - offset.in) / offset.speed;
+        const duration = offset === null ? clip.duration : clip.duration / offset.speed;
+        const speed = offset === null ? clip.speed : clip.speed * offset.speed;
+        const volume = offset === null ? clip.volume : clip.volume * offset.volume;
+        clips.push({
+          clipId: `${prefix}${clip.id}`,
+          assetId: asset.id,
+          start,
+          duration,
+          in: clip.in,
+          speed,
+          volume,
+          ...(offset === null && speedKeys !== undefined && speedKeys.length > 0 ? { speedKeys } : {}),
+          ...(offset === null && volumeKeys !== undefined && volumeKeys.length > 0 ? { volumeKeys } : {}),
+        });
+      }
     }
-  }
+  };
+  visit(project.tracks, null, 0, '');
   return clips;
 }
 
@@ -334,7 +421,9 @@ function transitionAt(
   previous: Clip | null,
   at: number,
 ): { kind: TransitionKind; progress: number; duration: number; previous: Clip } | null {
-  if (!clip.transition || previous === null || previous.text !== null || previous.assetId === null) return null;
+  if (!clip.transition || previous === null || previous.text !== null || (previous.assetId === null && previous.compId == null)) {
+    return null;
+  }
   if (Math.abs(previous.start + previous.duration - clip.start) > 0.001) return null;
   const duration = Math.min(clip.transition.duration, clip.duration, previous.duration);
   if (duration < MIN_TRANSITION_DURATION) return null;
@@ -353,16 +442,33 @@ export function motionAt(clip: Clip, at: number): { zoom: number; dx: number; dy
   return evaluateMotion(clip.motion, clip.motionStrength, progress, at);
 }
 
-function makeLayer(
+type LayerBox = {
+  motion: { zoom: number; dx: number; dy: number; rotateDeg: number };
+  local: number;
+  scale: number;
+  x: number;
+  y: number;
+  rotation: number;
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  opacity: number;
+  edgeFill: StageEdgeFill | null;
+  baseFilter: string | null;
+  vfx: VfxCssPreview | null;
+  tint: { color: string | null; opacity: number };
+};
+
+/** The clip's box on the stage: placement, keyframes, camera motion, fades and edge fill. */
+function layerBox(
   project: Project,
   canvas: StageCanvas,
   fit: number,
   clip: Clip,
   at: number,
   frozen: boolean,
-): StageLayer | null {
-  const asset = assetOf(project, clip.assetId);
-  if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
+): LayerBox {
   const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
   /* Keyframed fields ride on the clip's own clock; absent tracks fall back to the base field. */
   const local = at - clip.start;
@@ -393,33 +499,63 @@ function makeLayer(
       ? { mode: edgeMode, padX: edgePad.x / clip.scale, padY: edgePad.y / clip.scale }
       : null;
   return {
-    clipId: clip.id,
-    assetId: asset.id,
-    kind: asset.kind,
+    motion,
+    local,
+    scale,
+    x,
+    y,
+    rotation,
+    width,
+    height,
     /* The renderer centres the box on x/y of the canvas; the stage does the same. */
     left: canvas.width * x - width / 2 + motion.dx * canvas.width,
     top: canvas.height * y - height / 2 + motion.dy * canvas.height,
-    width,
-    height,
-    rotation,
     opacity: opacityAt(clip, at),
+    edgeFill,
+    baseFilter,
+    vfx,
+    tint,
+  };
+}
+
+function makeLayer(
+  project: Project,
+  canvas: StageCanvas,
+  fit: number,
+  clip: Clip,
+  at: number,
+  frozen: boolean,
+): StageLayer | null {
+  const asset = assetOf(project, clip.assetId);
+  if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
+  const box = layerBox(project, canvas, fit, clip, at, frozen);
+  return {
+    clipId: clip.id,
+    assetId: asset.id,
+    kind: asset.kind,
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+    rotation: box.rotation,
+    opacity: box.opacity,
     blend: clip.blend,
     blendCss: blendToCss(clip.blend),
-    volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, local)),
+    volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local)),
     src: `media/${asset.id}`,
-    filter: baseFilter,
+    filter: box.baseFilter,
     canvasFilter: null,
     adjustments: [],
-    vfx,
+    vfx: box.vfx,
     selective: clip.selective,
     invert: clip.invert,
     grade: clip.grade,
     mask: clip.mask,
-    local,
+    local: box.local,
     needsCanvas: needsCanvas(clip),
-    tint: tint.color,
-    tintOpacity: tint.opacity,
-    visual: visualFor(clip, width, height),
+    tint: box.tint.color,
+    tintOpacity: box.tint.opacity,
+    visual: visualFor(clip, box.width, box.height),
     crop: clip.crop,
     bars: clip.bars,
     masks: clip.masks,
@@ -428,8 +564,167 @@ function makeLayer(
     flipV: clip.flipV,
     transition: null,
     frozen,
-    edgeFill,
+    edgeFill: box.edgeFill,
   };
+}
+
+/* Comp-local seconds a comp clip plays at film time `at`. */
+function compLocalAt(clip: Clip, at: number): number {
+  const local = Math.min(clip.duration, Math.max(0, at - clip.start));
+  return clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, local);
+}
+
+/* Source seconds an inner clip shows at a given comp-local time. */
+function innerSourceAt(clip: Clip, compTime: number): number {
+  const local = Math.min(clip.duration, Math.max(0, compTime - clip.start));
+  return Math.max(0, clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, local));
+}
+
+function innerRateAt(clip: Clip, compTime: number): number {
+  const local = Math.min(clip.duration, Math.max(0, compTime - clip.start));
+  return evaluateKeyframes(clip.keyframes.speed, clip.speed, local);
+}
+
+function findInnerClip(comp: { tracks: Track[] }, clipId: string): Clip | undefined {
+  for (const track of comp.tracks) {
+    const clip = track.clips.find((candidate) => candidate.id === clipId);
+    if (clip !== undefined) return clip;
+  }
+  return undefined;
+}
+
+type ClipLayers = { layers: StageLayer[]; captions: CaptionCue[]; compCaptions: CompCaptionGroup[] };
+
+/**
+ * Expand a composition clip into the stage layers and captions of the comp at this moment,
+ * mapped into the comp clip's box on the stage. Nested comps recurse up to MAX_COMP_DEPTH.
+ */
+function compLayers(
+  project: Project,
+  canvas: StageCanvas,
+  fit: number,
+  clip: Clip,
+  at: number,
+  frozen: boolean,
+  depth: number,
+): ClipLayers {
+  const empty: ClipLayers = { layers: [], captions: [], compCaptions: [] };
+  if (depth >= MAX_COMP_DEPTH || clip.compId == null) return empty;
+  const comp = findComp(project, clip.compId);
+  if (comp === undefined) return empty;
+  const box = layerBox(project, canvas, fit, clip, at, frozen);
+  const compTime = frozen ? Math.max(0, clip.in + sourceSpan(clip) - 0.001) : compLocalAt(clip, at);
+  if (compTime >= compDuration(comp) + 1e-9) return empty;
+  const innerProject: Project = { ...project, tracks: comp.tracks, markers: [] };
+  const inner = stageModel(innerProject, compTime, canvas, depth + 1);
+  const outerVisual = visualFor(clip, box.width, box.height);
+  const sx = outerVisual.width / canvas.width;
+  const sy = outerVisual.height / canvas.height;
+  const originLeft = box.left + outerVisual.left;
+  const originTop = box.top + outerVisual.top;
+  const outerNeedsCanvas = needsCanvas(clip);
+  const outerGrade = !isNeutralAdvancedGrade(clip.grade) ? clip.grade : null;
+  const outerMask = !isNeutralRoto(clip.mask) ? clip.mask : null;
+  const outerMasks = clip.masks.length > 0 ? clip.masks : null;
+  const outerBars = !isNeutralBars(clip.bars) ? clip.bars : null;
+  const outerCrop =
+    clip.crop.left !== 0 || clip.crop.top !== 0 || clip.crop.right !== 0 || clip.crop.bottom !== 0 ? clip.crop : null;
+  const outerVolume = Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local));
+
+  const layers: StageLayer[] = [];
+  for (const innerLayer of inner.layers) {
+    let timing: CompTiming;
+    if (innerLayer.comp !== undefined) {
+      const nested = innerLayer.comp;
+      timing = {
+        innerClipId: nested.innerClipId,
+        entrance: nested.entrance,
+        timeAt: (t) => nested.timeAt(compLocalAt(clip, t)),
+        rateAt: (t) => nested.rateAt(compLocalAt(clip, t)),
+      };
+    } else {
+      const innerClip = findInnerClip(comp, innerLayer.clipId);
+      if (innerClip === undefined) continue;
+      timing = {
+        innerClipId: innerClip.id,
+        entrance: innerClip.in,
+        timeAt: (t) => innerSourceAt(innerClip, compLocalAt(clip, t)),
+        rateAt: (t) => innerRateAt(innerClip, compLocalAt(clip, t)),
+      };
+    }
+    const blend = clip.blend !== 'normal' ? clip.blend : innerLayer.blend;
+    layers.push({
+      ...innerLayer,
+      clipId: `${clip.id}/${innerLayer.clipId}`,
+      compClipId: clip.id,
+      comp: timing,
+      left: originLeft + innerLayer.left * sx,
+      top: originTop + innerLayer.top * sy,
+      width: innerLayer.width * sx,
+      height: innerLayer.height * sy,
+      rotation: innerLayer.rotation + box.rotation,
+      opacity: innerLayer.opacity * box.opacity,
+      blend,
+      blendCss: blendToCss(blend),
+      volume: innerLayer.volume * outerVolume,
+      filter: joinFilters(innerLayer.filter, box.baseFilter),
+      canvasFilter: innerLayer.canvasFilter === null ? null : joinFilters(innerLayer.canvasFilter, box.baseFilter),
+      vfx: box.vfx ?? innerLayer.vfx,
+      selective: clip.selective ?? innerLayer.selective,
+      invert: clip.invert !== 0 ? clip.invert : innerLayer.invert,
+      grade: outerGrade ?? innerLayer.grade,
+      mask: outerMask ?? innerLayer.mask,
+      needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas,
+      tint: box.tint.color ?? innerLayer.tint,
+      tintOpacity: box.tint.color !== null ? box.tint.opacity : innerLayer.tintOpacity,
+      visual: {
+        left: innerLayer.visual.left * sx,
+        top: innerLayer.visual.top * sy,
+        width: innerLayer.visual.width * sx,
+        height: innerLayer.visual.height * sy,
+      },
+      crop: outerCrop ?? innerLayer.crop,
+      bars: outerBars ?? innerLayer.bars,
+      masks: outerMasks ?? innerLayer.masks,
+      aboveText: clip.aboveText || innerLayer.aboveText,
+      flipH: innerLayer.flipH !== clip.flipH,
+      flipV: innerLayer.flipV !== clip.flipV,
+      frozen: frozen || innerLayer.frozen,
+      edgeFill: box.edgeFill ?? innerLayer.edgeFill,
+    });
+  }
+
+  const compCaptions: CompCaptionGroup[] = [];
+  if (inner.captions.length > 0) {
+    compCaptions.push({
+      compClipId: clip.id,
+      box: {
+        left: originLeft,
+        top: originTop,
+        width: outerVisual.width,
+        height: outerVisual.height,
+        rotation: box.rotation,
+        opacity: box.opacity,
+      },
+      cues: inner.captions,
+    });
+  }
+  for (const group of inner.compCaptions) {
+    compCaptions.push({
+      compClipId: clip.id,
+      box: {
+        left: originLeft + group.box.left * sx,
+        top: originTop + group.box.top * sy,
+        width: group.box.width * sx,
+        height: group.box.height * sy,
+        rotation: group.box.rotation + box.rotation,
+        opacity: group.box.opacity * box.opacity,
+        ...(group.box.clipPath === undefined ? {} : { clipPath: group.box.clipPath }),
+      },
+      cues: group.cues,
+    });
+  }
+  return { layers, captions: [], compCaptions };
 }
 
 type StageEntry =
@@ -462,15 +757,101 @@ function chainLayer(layer: StageLayer, chain: StageAdjustment[]): StageLayer {
   };
 }
 
+/* Apply the incoming clip's transition to one layer, matching the renderer's cut behaviour. */
+function applyTransition(
+  layer: StageLayer,
+  incoming: { kind: TransitionKind; progress: number },
+  canvas: StageCanvas,
+): void {
+  const p = incoming.progress;
+  const k = incoming.kind;
+  const q = 1 - p;
+  const spanW = canvas.width - layer.left + 24;
+  const spanH = canvas.height - layer.top + 24;
+  const tr: StageTransition = { kind: k, progress: p, slide: 0 };
+  if (k === 'slide' || k === 'slide-left' || k === 'smooth-left' || k === 'cover-left') {
+    tr.slide = spanW * q;
+  } else if (k === 'slide-right' || k === 'smooth-right' || k === 'cover-right') {
+    tr.slide = -spanW * q;
+  } else if (k === 'slide-up' || k === 'smooth-up') {
+    tr.slideY = spanH * q;
+  } else if (k === 'slide-down' || k === 'smooth-down') {
+    tr.slideY = -spanH * q;
+  } else if (k === 'reveal-left') {
+    tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
+  } else if (k === 'reveal-right') {
+    tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
+  } else if (k === 'wipe-left' || k === 'slice-hl') {
+    tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
+  } else if (k === 'wipe-right' || k === 'slice-hr' || k === 'wind-hr') {
+    tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
+  } else if (k === 'wipe-up' || k === 'slice-vu') {
+    tr.clipPath = `inset(${q * 100}% 0 0 0)`;
+  } else if (k === 'wipe-down' || k === 'slice-vd') {
+    tr.clipPath = `inset(0 0 ${q * 100}% 0)`;
+  } else if (k === 'wipe-tl' || k === 'diag-tl') {
+    tr.clipPath = `inset(0 ${q * 100}% ${q * 100}% 0)`;
+  } else if (k === 'wipe-tr' || k === 'diag-tr') {
+    tr.clipPath = `inset(0 0 ${q * 100}% ${q * 100}%)`;
+  } else if (k === 'wipe-bl') {
+    tr.clipPath = `inset(${q * 100}% ${q * 100}% 0 0)`;
+  } else if (k === 'wipe-br') {
+    tr.clipPath = `inset(${q * 100}% 0 0 ${q * 100}%)`;
+  } else if (k === 'circle-open' || k === 'radial') {
+    tr.clipPath = `circle(${Math.max(0.5, p * 75)}% at 50% 50%)`;
+  } else if (k === 'circle-close') {
+    tr.clipPath = `circle(${Math.max(0.5, (0.35 + p * 0.65) * 75)}% at 50% 50%)`;
+  } else if (k === 'rect-crop') {
+    const inset = (q * 50).toFixed(2);
+    tr.clipPath = `inset(${inset}% ${inset}% ${inset}% ${inset}%)`;
+  } else if (k === 'horz-open') {
+    tr.clipPath = `inset(0 ${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}%)`;
+  } else if (k === 'vert-open') {
+    tr.clipPath = `inset(${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}% 0)`;
+  } else if (k === 'zoom-in') {
+    tr.scaleX = 0.72 + 0.28 * p;
+    tr.scaleY = 0.72 + 0.28 * p;
+    layer.opacity *= Math.min(1, p * 1.4);
+  } else if (k === 'squeeze-h') {
+    tr.scaleX = Math.max(0.08, p);
+  } else if (k === 'squeeze-v') {
+    tr.scaleY = Math.max(0.08, p);
+  } else if (k === 'flash') {
+    layer.tint = '#FFFFFF';
+    layer.tintOpacity = q;
+  } else if (k === 'flash-black') {
+    layer.tint = '#000000';
+    layer.tintOpacity = q;
+  } else if (k === 'strobe') {
+    layer.tint = '#FFFFFF';
+    layer.tintOpacity = strobeFlashAmount(p);
+  } else if (k === 'glitch-cut') {
+    tr.slide = glitchCutOffset(p) * canvas.width;
+    layer.tint = 'linear-gradient(90deg, rgba(255,30,90,0.5), transparent 50%, rgba(0,220,255,0.5))';
+    layer.tintOpacity = q * 0.7;
+  } else if (k === 'fade-white') {
+    layer.tint = '#FFFFFF';
+    layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
+  } else if (k === 'fade-black') {
+    layer.tint = '#000000';
+    layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
+  } else {
+    layer.opacity *= p;
+  }
+  layer.transition = tr;
+  layer.volume *= p;
+}
+
 /**
  * Pure geometry for one frame. `fit` is the largest scale that puts the whole canvas inside the
  * stage, and `x`/`y` are the clip centre as a fraction of the canvas, exactly like the renderer.
  */
-export function stageModel(project: Project, at: number, canvas: StageCanvas): StageModel {
+export function stageModel(project: Project, at: number, canvas: StageCanvas, depth = 0): StageModel {
   const fit = Math.min(canvas.width / project.width, canvas.height / project.height);
   const under: StageEntry[] = [];
   const over: StageEntry[] = [];
   const captions: CaptionCue[] = [];
+  const compCaptions: CompCaptionGroup[] = [];
   const builtLayers = new Set<string>();
 
   for (const track of project.tracks) {
@@ -478,7 +859,10 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
     const ordered = [...track.clips].sort((a, b) => a.start - b.start);
     /* Clips may overlap on one track, so a transition's left side is found by the cut point. */
     const pictures = ordered.filter(
-      (candidate) => candidate.text === null && !candidate.adjustment && candidate.assetId !== null,
+      (candidate) =>
+        candidate.text === null &&
+        !candidate.adjustment &&
+        (candidate.assetId !== null || candidate.compId != null),
     );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
@@ -509,6 +893,36 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
         continue;
       }
       const incoming = transitionAt(clip, touchingBefore(pictures, clip), at);
+      if (clip.compId != null) {
+        if (
+          incoming !== null &&
+          transitionHoldsPrevious(incoming.kind) &&
+          incoming.progress < 1 &&
+          !builtLayers.has(incoming.previous.id)
+        ) {
+          const held = compLayers(
+            project,
+            canvas,
+            fit,
+            incoming.previous,
+            incoming.previous.start + incoming.previous.duration - 0.001,
+            true,
+            depth,
+          );
+          for (const layer of held.layers) {
+            builtLayers.add(layer.clipId);
+            (incoming.previous.aboveText ? over : under).push({ kind: 'layer', layer });
+          }
+        }
+        const expanded = compLayers(project, canvas, fit, clip, at, false, depth);
+        for (const layer of expanded.layers) {
+          builtLayers.add(layer.clipId);
+          if (incoming !== null) applyTransition(layer, incoming, canvas);
+          pass.push({ kind: 'layer', layer });
+        }
+        for (const group of expanded.compCaptions) compCaptions.push(group);
+        continue;
+      }
       if (
         incoming !== null &&
         transitionHoldsPrevious(incoming.kind) &&
@@ -531,85 +945,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
       const layer = makeLayer(project, canvas, fit, clip, at, false);
       if (layer === null) continue;
       builtLayers.add(layer.clipId);
-      if (incoming !== null) {
-        const p = incoming.progress;
-        const k = incoming.kind;
-        const q = 1 - p;
-        const spanW = canvas.width - layer.left + 24;
-        const spanH = canvas.height - layer.top + 24;
-        const tr: StageTransition = { kind: k, progress: p, slide: 0 };
-        if (k === 'slide' || k === 'slide-left' || k === 'smooth-left' || k === 'cover-left') {
-          tr.slide = spanW * q;
-        } else if (k === 'slide-right' || k === 'smooth-right' || k === 'cover-right') {
-          tr.slide = -spanW * q;
-        } else if (k === 'slide-up' || k === 'smooth-up') {
-          tr.slideY = spanH * q;
-        } else if (k === 'slide-down' || k === 'smooth-down') {
-          tr.slideY = -spanH * q;
-        } else if (k === 'reveal-left') {
-          tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
-        } else if (k === 'reveal-right') {
-          tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
-        } else if (k === 'wipe-left' || k === 'slice-hl') {
-          tr.clipPath = `inset(0 0 0 ${q * 100}%)`;
-        } else if (k === 'wipe-right' || k === 'slice-hr' || k === 'wind-hr') {
-          tr.clipPath = `inset(0 ${q * 100}% 0 0)`;
-        } else if (k === 'wipe-up' || k === 'slice-vu') {
-          tr.clipPath = `inset(${q * 100}% 0 0 0)`;
-        } else if (k === 'wipe-down' || k === 'slice-vd') {
-          tr.clipPath = `inset(0 0 ${q * 100}% 0)`;
-        } else if (k === 'wipe-tl' || k === 'diag-tl') {
-          tr.clipPath = `inset(0 ${q * 100}% ${q * 100}% 0)`;
-        } else if (k === 'wipe-tr' || k === 'diag-tr') {
-          tr.clipPath = `inset(0 0 ${q * 100}% ${q * 100}%)`;
-        } else if (k === 'wipe-bl') {
-          tr.clipPath = `inset(${q * 100}% ${q * 100}% 0 0)`;
-        } else if (k === 'wipe-br') {
-          tr.clipPath = `inset(${q * 100}% 0 0 ${q * 100}%)`;
-        } else if (k === 'circle-open' || k === 'radial') {
-          tr.clipPath = `circle(${Math.max(0.5, p * 75)}% at 50% 50%)`;
-        } else if (k === 'circle-close') {
-          tr.clipPath = `circle(${Math.max(0.5, (0.35 + p * 0.65) * 75)}% at 50% 50%)`;
-        } else if (k === 'rect-crop') {
-          const inset = (q * 50).toFixed(2);
-          tr.clipPath = `inset(${inset}% ${inset}% ${inset}% ${inset}%)`;
-        } else if (k === 'horz-open') {
-          tr.clipPath = `inset(0 ${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}%)`;
-        } else if (k === 'vert-open') {
-          tr.clipPath = `inset(${(q * 50).toFixed(2)}% 0 ${(q * 50).toFixed(2)}% 0)`;
-        } else if (k === 'zoom-in') {
-          tr.scaleX = 0.72 + 0.28 * p;
-          tr.scaleY = 0.72 + 0.28 * p;
-          layer.opacity *= Math.min(1, p * 1.4);
-        } else if (k === 'squeeze-h') {
-          tr.scaleX = Math.max(0.08, p);
-        } else if (k === 'squeeze-v') {
-          tr.scaleY = Math.max(0.08, p);
-        } else if (k === 'flash') {
-          layer.tint = '#FFFFFF';
-          layer.tintOpacity = q;
-        } else if (k === 'flash-black') {
-          layer.tint = '#000000';
-          layer.tintOpacity = q;
-        } else if (k === 'strobe') {
-          layer.tint = '#FFFFFF';
-          layer.tintOpacity = strobeFlashAmount(p);
-        } else if (k === 'glitch-cut') {
-          tr.slide = glitchCutOffset(p) * canvas.width;
-          layer.tint = 'linear-gradient(90deg, rgba(255,30,90,0.5), transparent 50%, rgba(0,220,255,0.5))';
-          layer.tintOpacity = q * 0.7;
-        } else if (k === 'fade-white') {
-          layer.tint = '#FFFFFF';
-          layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
-        } else if (k === 'fade-black') {
-          layer.tint = '#000000';
-          layer.tintOpacity = p < 0.5 ? p * 2 : (1 - p) * 2;
-        } else {
-          layer.opacity *= p;
-        }
-        layer.transition = tr;
-        layer.volume *= p;
-      }
+      if (incoming !== null) applyTransition(layer, incoming, canvas);
       pass.push({ kind: 'layer', layer });
     }
   }
@@ -643,5 +979,6 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas): S
     layers: [...underLayers, ...overLayers],
     captions: filteredCaptions,
     adjustments: [...underAdjustments, ...overAdjustments],
+    compCaptions,
   };
 }
