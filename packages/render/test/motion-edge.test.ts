@@ -41,7 +41,7 @@ function corners(buf: Buffer, width: number, height: number): number[] {
 
 function makeProject(motion: Motion, strength: number, edge: MotionEdge, width = 160, height = 90): Project {
   return ProjectSchema.parse({
-    schemaVersion: 3,
+    schemaVersion: 4,
     id: 'prj_edge_fill',
     name: 'Edge Fill',
     revision: 1,
