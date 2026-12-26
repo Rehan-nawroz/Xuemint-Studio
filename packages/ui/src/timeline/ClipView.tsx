@@ -4,6 +4,7 @@ import type { EditorState } from '../store/editor.js';
 import type { ClipBox } from './model.js';
 import type { DragState, useClipDrag } from './useClipDrag.js';
 import { Icon } from '../components/Icon.js';
+import { useT } from '../i18n/index.js';
 import { usePeaks, waveBars } from './usePeaks.js';
 
 /** How wide one filmstrip frame aims to be; the count follows the clip width. */
@@ -59,6 +60,8 @@ export function ClipView({
   move: ReturnType<typeof useClipDrag>['move'];
   up: ReturnType<typeof useClipDrag>['up'];
 }) {
+  const t = useT();
+  const label = box.adjustment ? t('timeline.adjustmentLabel') : box.label;
   const own = drag?.clipId === box.clipId ? drag : null;
   const moving = own?.mode === 'move';
   const flavor = track.kind === 'audio' ? 'audio' : track.kind === 'caption' ? 'caption' : 'video';
@@ -80,12 +83,13 @@ export function ClipView({
   const marks = keyframeTimes(clip);
   return (
     <div
-      className={`clip clip--${flavor}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
+      className={`clip clip--${flavor}${clip.adjustment ? ' clip--adjustment' : ''}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
       data-testid={`clip-${box.clipId}`}
       data-lane={box.lane}
+      data-adjustment={clip.adjustment ? 'true' : undefined}
       role="group"
       tabIndex={0}
-      aria-label={`${box.label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
+      aria-label={`${label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
       style={{ left, top: box.top, height: box.height, width, transform }}
       onPointerDown={(event) => down(event, clip, track)}
       onPointerMove={move}
@@ -123,7 +127,7 @@ export function ClipView({
       <button
         type="button"
         className="clip__handle clip__handle--left"
-        aria-label={`Trim start of ${box.label}`}
+        aria-label={`Trim start of ${label}`}
         disabled={track.locked}
         onPointerDown={(event) => down(event, clip, track, 'start')}
       />
@@ -133,12 +137,13 @@ export function ClipView({
         </span>
       ) : null}
       {flavor === 'caption' ? <span className="clip__badge" aria-hidden="true">Tr</span> : null}
+      {clip.adjustment ? <span className="clip__badge clip__badge--adjustment" aria-hidden="true">Ad</span> : null}
       {flavor === 'audio' ? (
         <span className="clip__badge clip__badge--glyph" aria-hidden="true">
           <Icon name="music" size={9} />
         </span>
       ) : null}
-      <span className="clip__label">{box.label}</span>
+      <span className="clip__label">{label}</span>
       {flavor !== 'video' && box.width >= 96 ? <span className="clip__time" aria-hidden="true">{shortDuration(clip.duration)}</span> : null}
       {track.locked ? <span className="clip__lock" aria-hidden="true"><Icon name="lock" size={9} /></span> : null}
       {marks.length === 0 ? null : (
@@ -156,7 +161,7 @@ export function ClipView({
       <button
         type="button"
         className="clip__handle clip__handle--right"
-        aria-label={`Trim end of ${box.label}`}
+        aria-label={`Trim end of ${label}`}
         disabled={track.locked}
         onPointerDown={(event) => down(event, clip, track, 'end')}
       />
