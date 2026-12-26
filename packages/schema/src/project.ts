@@ -9,6 +9,7 @@ import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './
 import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
 import { MotionSchema, type Motion } from './motion.js';
+import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
 import { TransitionKindSchema, TransitionSchema, type Transition, type TransitionKind } from './transitions.js';
 import { SelectiveSchema } from './selective.js';
@@ -22,10 +23,12 @@ import {
   TextEasingSchema,
   TextExitSchema,
   TextFrameSchema,
+  TextPathSchema,
   TextRunSchema,
   TextTextureSchema,
   runsProblem,
   type Reveal,
+  type TextPath,
 } from './text.js';
 
 /* The document version this build reads and writes. A bump is a new file format, not an edit. */
@@ -155,6 +158,13 @@ const TextStyleBase = z.object({
   highlightColor: z.string().regex(COLOR).default(DEFAULT_HIGHLIGHT_COLOR),
   /** Arc angle in degrees: 0 is a straight line, positive arches upward, negative dips into a smile. */
   curve: z.number().finite().min(-180).max(180).default(0),
+  /**
+   * Arbitrary baseline the text follows: 2..64 anchors in normalized 0..1 canvas space, each with
+   * optional cubic `in`/`out` handles (plain points make a polyline). Glyphs are centred by arc
+   * length and rotated to the tangent; when set it replaces `curve` and the x/y anchor (scale and
+   * rotation still apply). Null clears it and restores `curve`.
+   */
+  path: TextPathSchema.nullable().optional(),
   /** Soft neon halo around the letters: radius in px, colour, and strength 0..1. */
   glow: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.glow),
   glowColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.glowColor),
@@ -241,6 +251,7 @@ export { TransitionKindSchema, TransitionSchema, type TransitionKind, type Trans
  * Text layers move through their own animation instead, so what the stage shows is what renders.
  */
 export { MotionSchema, type Motion };
+export { MotionEdgeSchema, type MotionEdge };
 
 /**
  * How a picture clip mixes with the layers under it. `normal` covers the picture as usual;
@@ -291,6 +302,12 @@ export const ClipSchema = z
     motion: MotionSchema.default('none'),
     /** How far the motion moves the picture; 1 is the built-in travel. */
     motionStrength: z.number().finite().min(0).max(2).default(1),
+    /**
+     * What fills the canvas edge a camera move uncovers: none leaves the background showing,
+     * mirror reflects the picture back into the gap, tile repeats it and stretch smears the
+     * edge pixels out. Built from the clip's own picture before the move is applied.
+     */
+    motionEdge: MotionEdgeSchema.default('none'),
     /** Ordered stack of per-clip visual effects (glitch, glow, blur, stylize, distort, film). */
     effects: ClipEffectsSchema,
     look: LookSchema.default('none'),
@@ -610,6 +627,7 @@ export type ResolvedTextStyle = CaptionStyle & {
   x: number | null;
   y: number | null;
   animation: TextAnimation;
+  path: TextPath | null;
 };
 
 /**
@@ -657,7 +675,7 @@ export function resolveTextStyle(
 ): ResolvedTextStyle {
   const base = baseStyleFor(track);
   const text = clip.text;
-  if (text === null) return { ...base, x: null, y: null, animation: 'none' };
+  if (text === null) return { ...base, x: null, y: null, animation: 'none', path: base.path ?? null };
   return {
     ...base,
     fontFamily: text.fontFamily ?? base.fontFamily,
@@ -686,6 +704,8 @@ export function resolveTextStyle(
     revealInterval: text.revealInterval ?? base.revealInterval,
     highlightColor: text.highlightColor ?? base.highlightColor,
     curve: text.curve ?? base.curve,
+    /* A null clip path actively clears a track-level path; undefined inherits the track base. */
+    path: text.path !== undefined ? text.path : base.path ?? null,
     glow: text.glow ?? base.glow,
     glowColor: text.glowColor ?? base.glowColor,
     glowStrength: text.glowStrength ?? base.glowStrength,
