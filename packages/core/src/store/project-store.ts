@@ -96,6 +96,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       assets: [],
       fonts: [],
       luts: [],
+      markers: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
