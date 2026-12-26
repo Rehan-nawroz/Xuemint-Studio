@@ -10,6 +10,7 @@ export type XuemintErrorCode =
   | 'EMPTY_BATCH'
   | 'TRACK_NOT_FOUND'
   | 'CLIP_NOT_FOUND'
+  | 'MARKER_NOT_FOUND'
   | 'ASSET_NOT_FOUND'
   | 'INVALID_DURATION'
   | 'OVERLAP'
