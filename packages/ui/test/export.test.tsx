@@ -126,6 +126,24 @@ describe('ExportPanel', () => {
     });
   });
 
+  it('offers ProRes, DNxHR, H.265 and PNG delivery formats and sends the chosen one', async () => {
+    const fake = renderExport();
+    const select = screen.getByLabelText('Format');
+    expect(select).toHaveValue('h264');
+    expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['h264', 'h265', 'prores', 'dnxhr', 'png']);
+    expect(screen.getByRole('option', { name: 'ProRes 422 HQ' })).toHaveValue('prores');
+    expect(screen.getByRole('option', { name: 'DNxHR HQ' })).toHaveValue('dnxhr');
+    expect(screen.getByRole('option', { name: 'PNG sequence' })).toHaveValue('png');
+    fireEvent.change(select, { target: { value: 'prores' } });
+    expect(document.querySelector('.export__head span')).toHaveTextContent('ProRes 422 HQ');
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { format: 'prores' },
+    });
+  });
+
   it('cancels the running job', async () => {
     const fake = renderExport();
     const user = userEvent.setup();
