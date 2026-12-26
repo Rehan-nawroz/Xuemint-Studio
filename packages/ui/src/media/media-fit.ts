@@ -110,8 +110,13 @@ export function nextFreeStart(track: Track, desired: number, duration: number): 
   return Math.round(start * 1000) / 1000;
 }
 
-function firstTrack(project: Project, kind: 'video' | 'audio'): Track | undefined {
-  return project.tracks.find((track) => track.kind === kind && !track.locked);
+function tracksFor(project: Project, compId: string | null): Track[] {
+  if (compId === null) return project.tracks;
+  return (project.compositions ?? []).find((comp) => comp.id === compId)?.tracks ?? [];
+}
+
+function firstTrack(project: Project, kind: 'video' | 'audio', compId: string | null = null): Track | undefined {
+  return tracksFor(project, compId).find((track) => track.kind === kind && !track.locked);
 }
 
 /**
@@ -124,14 +129,15 @@ export function buildMediaInsert(
   target: MediaTarget,
   playhead: number,
   match: boolean,
+  compId: string | null = null,
 ): MediaInsert | null {
   const kind = trackKindForAsset(asset);
   let track = target.trackId === undefined
-    ? firstTrack(project, kind)
-    : project.tracks.find((candidate) => candidate.id === target.trackId);
+    ? firstTrack(project, kind, compId)
+    : tracksFor(project, compId).find((candidate) => candidate.id === target.trackId);
   if (track !== undefined && (track.kind !== kind || track.locked)) return null;
 
-  const ops: Op[] = match ? matchProjectOps(project, asset) : [];
+  const ops: Op[] = match && compId === null ? matchProjectOps(project, asset) : [];
   if (track === undefined) {
     track = {
       id: newId('trk'),
@@ -143,7 +149,7 @@ export function buildMediaInsert(
       muted: false,
       caption: null,
     };
-    ops.push({ op: 'track.add', args: { id: track.id, kind } });
+    ops.push({ op: 'track.add', args: { id: track.id, kind, ...(compId === null ? {} : { comp: compId }) } });
   }
 
   const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
@@ -163,11 +169,12 @@ export function buildMediaBatchInsert(
   assets: readonly Asset[],
   target: MediaTarget,
   playhead: number,
+  compId: string | null = null,
 ): MediaBatchInsert | null {
   if (assets.length === 0) return null;
   const targetTrack = target.trackId === undefined
     ? undefined
-    : project.tracks.find((candidate) => candidate.id === target.trackId);
+    : tracksFor(project, compId).find((candidate) => candidate.id === target.trackId);
   if (target.trackId !== undefined && targetTrack === undefined) return null;
 
   const ops: Op[] = [];
@@ -178,7 +185,7 @@ export function buildMediaBatchInsert(
   for (const asset of assets) {
     const kind = trackKindForAsset(asset);
     if (targetTrack !== undefined && targetTrack.kind !== kind) return null;
-    let track = targetTrack ?? tracks.get(kind) ?? firstTrack(project, kind);
+    let track = targetTrack ?? tracks.get(kind) ?? firstTrack(project, kind, compId);
     if (targetTrack !== undefined && targetTrack.locked) return null;
     if (track !== undefined && track.locked) return null;
     if (track === undefined) {
@@ -192,7 +199,7 @@ export function buildMediaBatchInsert(
         muted: false,
         caption: null,
       };
-      ops.push({ op: 'track.add', args: { id: track.id, kind } });
+      ops.push({ op: 'track.add', args: { id: track.id, kind, ...(compId === null ? {} : { comp: compId }) } });
     }
     tracks.set(kind, track);
     const duration = asset.duration !== null && asset.duration > 0
