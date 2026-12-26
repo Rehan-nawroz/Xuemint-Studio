@@ -16,9 +16,9 @@ const v1 = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-it('reads a version-1 document as version 3 with every new field at its default', () => {
+it('reads a version-1 document as version 4 with every new field at its default', () => {
   const project = parseProject(v1);
-  expect(project.schemaVersion).toBe(3);
+  expect(project.schemaVersion).toBe(4);
   expect(project.revision).toBe(4);
   expect(project.tracks[0]!.clips[0]).toMatchObject({
     x: 0.5,
@@ -31,12 +31,12 @@ it('reads a version-1 document as version 3 with every new field at its default'
   });
   expect(project.tracks[0]).toMatchObject({ name: '', locked: false, hidden: false, muted: false, caption: null });
   expect(project.assets[0]!.hasAudio).toBe(false);
-  expect(serializeProject(project)).toContain('"schemaVersion": 3');
+  expect(serializeProject(project)).toContain('"schemaVersion": 4');
 });
 
-it('reads a version-2 document as version 3 without changing its data', () => {
+it('reads a version-2 document as version 4 without changing its data', () => {
   const project = parseProject({ ...v1, schemaVersion: 2 });
-  expect(project.schemaVersion).toBe(3);
+  expect(project.schemaVersion).toBe(4);
   expect(project.tracks[0]!.clips[0]!.duration).toBe(2);
   expect(project.assets[0]).not.toHaveProperty('origin');
 });
@@ -61,9 +61,9 @@ it('carries optional asset provenance through a round trip', () => {
 });
 
 it('keeps refusing a version it does not know', () => {
-  expect(() => parseProject({ ...v1, schemaVersion: 4 })).toThrow(/version 4/);
+  expect(() => parseProject({ ...v1, schemaVersion: 5 })).toThrow(/version 5/);
   try {
-    parseProject({ ...v1, schemaVersion: 4 });
+    parseProject({ ...v1, schemaVersion: 5 });
   } catch (error) {
     expect((error as XuemintError).code).toBe('UNSUPPORTED_SCHEMA');
   }
