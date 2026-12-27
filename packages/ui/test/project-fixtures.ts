@@ -44,6 +44,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     duck: null,
     text: null,
     shape: null,
+    model: null,
     x: 0.5,
     y: 0.5,
     scale: 1,
