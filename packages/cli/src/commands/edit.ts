@@ -113,6 +113,14 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
   if (value(parsed, 'reveal-interval') !== undefined) args.revealInterval = number(parsed, 'reveal-interval');
   const animation = value(parsed, 'animation');
   if (animation !== undefined) args.animation = animation;
+  const animators = value(parsed, 'animators');
+  if (animators !== undefined) {
+    try {
+      args.animators = JSON.parse(animators) as unknown;
+    } catch {
+      throw new UsageError(`--animators must be JSON, for example '[{"property":"opacity","from":0,"to":1,"selector":{"type":"words","start":0,"end":50}}]'`);
+    }
+  }
   const highlight = value(parsed, 'highlight-color');
   if (highlight !== undefined) args.highlightColor = highlight;
   if (value(parsed, 'curve') !== undefined) args.curve = number(parsed, 'curve');
