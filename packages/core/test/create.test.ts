@@ -70,6 +70,14 @@ describe('createProjectAt', () => {
     expect(parseProject(clear).transparentBackground).toBe(true);
   });
 
+  it('starts a proxy project when asked and defaults proxies to false', async () => {
+    const plain = await createProjectAt(join(root, 'plain-proxies'));
+    expect(plain.proxies).toBe(false);
+    const proxied = await createProjectAt(join(root, 'proxy-project'), { proxies: true });
+    expect(proxied.proxies).toBe(true);
+    expect(parseProject(proxied).proxies).toBe(true);
+  });
+
   it('starts a managed-colour project when asked and defaults to the neutral sRGB pipeline', async () => {
     const plain = await createProjectAt(join(root, 'plain-colour'));
     expect(plain.color).toMatchObject({ workingSpace: 'srgb', output: 'srgb', float: false });
