@@ -140,6 +140,9 @@ export type CompileOptions = {
   compFiles?: Record<string, CompFile>;
   /* Rasterised shape layers keyed by clip id; `shape` clips read them like media. */
   shapeFiles?: Record<string, ShapeFile>;
+  /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
+     the project's own `fonts` folder. */
+  fontsDir?: string;
 };
 
 /**
@@ -2409,8 +2412,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
     const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
     if (hasCaptions) {
-      /* libass reads bundled fonts from the project's `fonts` folder, so text can name a family not installed here. */
-      const fontDir = project.fonts.length > 0 ? `:fontsdir='${ffPath(onDisk(join(opts.projectDir, 'fonts')))}'` : '';
+      /* libass reads bundled fonts from the fonts directory, so text can name a family not installed here. */
+      const fontsDir = opts.fontsDir ?? (project.fonts.length > 0 ? join(opts.projectDir, 'fonts') : null);
+      const fontDir = fontsDir === null ? '' : `:fontsdir='${ffPath(onDisk(fontsDir))}'`;
       if (captionBlends.has('normal') || blendDocs.length === 0) {
         segments.push(`${base}subtitles='${ffPath(onDisk(assPath))}'${fontDir}[vsub]`);
         base = '[vsub]';
