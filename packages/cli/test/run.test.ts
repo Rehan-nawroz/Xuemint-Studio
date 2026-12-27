@@ -1422,6 +1422,59 @@ describe('run', () => {
     expect(text).toContain('Beat times:');
     expect(text).toContain('Onsets:');
 
+    /* --asset reads the project asset, and --store saves the analysis and energy envelope on the project. */
+    expect(await run(['import', dir, beatFile], makeIo({ out: [], err: [] }))).toBe(0);
+    const imported = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { revision: number; assets: Array<{ id: string; kind: string }> };
+    const assetId = imported.assets[0]!.id;
+    const stored: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--asset', assetId, '--store', '--json'], makeIo(stored))).toBe(0);
+    const storedReport = JSON.parse(stored.out.at(-1)!) as {
+      ok: boolean;
+      asset: string;
+      stored: boolean;
+      revision: number;
+      bpm: number | null;
+      beats: number[];
+      energy: { start: number; hop: number; values: number[] };
+    };
+    expect(storedReport).toMatchObject({ ok: true, asset: assetId, stored: true, revision: imported.revision + 1 });
+    expect(storedReport.bpm!).toBeGreaterThan(117.5);
+    expect(storedReport.energy.start).toBe(0);
+    expect(storedReport.energy.hop).toBe(0.05);
+    expect(storedReport.energy.values).toHaveLength(160);
+    expect(Math.max(...storedReport.energy.values)).toBe(1);
+    const saved = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      audio: Array<{ assetId: string; bpm: number | null; beats: number[]; onsets: number[]; energy: { values: number[] } | null }>;
+    };
+    expect(saved.audio).toHaveLength(1);
+    expect(saved.audio[0]!.assetId).toBe(assetId);
+    expect(saved.audio[0]!.beats).toEqual(storedReport.beats);
+    expect(saved.audio[0]!.energy!.values).toHaveLength(160);
+    const storedText: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--asset', assetId, '--store'], makeIo(storedText))).toBe(0);
+    expect(storedText.out.join('\n')).toContain(`Stored on ${assetId}: energy 160@0.05s`);
+    const plainAsset: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--asset', assetId, '--json'], makeIo(plainAsset))).toBe(0);
+    const plainBody = JSON.parse(plainAsset.out.at(-1)!) as Record<string, unknown>;
+    expect(plainBody).toMatchObject({ ok: true, asset: assetId, file: `assets/${assetId}.wav` });
+    expect(plainBody).not.toHaveProperty('stored');
+    expect(plainBody).not.toHaveProperty('energy');
+    expect(await run(['import', dir, fixture], makeIo({ out: [], err: [] }))).toBe(0);
+    const withVideo = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { assets: Array<{ id: string; kind: string }> };
+    const videoId = withVideo.assets.find((asset) => asset.kind === 'video')!.id;
+    const silentAsset: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--asset', videoId], makeIo(silentAsset))).toBe(1);
+    expect(silentAsset.err.join('\n')).toContain('has no sound to analyse');
+    const missingAsset: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--asset', 'ast_missing'], makeIo(missingAsset))).toBe(1);
+    expect(missingAsset.err.join('\n')).toContain('ASSET_NOT_FOUND');
+    const storeWithoutAsset: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile, '--store'], makeIo(storeWithoutAsset))).toBe(2);
+    expect(storeWithoutAsset.err.join('\n')).toContain('--asset');
+    const bothFlags: Lines = { out: [], err: [] };
+    expect(await run(['beats', dir, '--file', beatFile, '--asset', assetId], makeIo(bothFlags))).toBe(2);
+    expect(bothFlags.err.join('\n')).toContain('not both');
+
     const missingFlag: Lines = { out: [], err: [] };
     expect(await run(['beats', dir], makeIo(missingFlag))).toBe(2);
     expect(missingFlag.err.join('\n')).toContain('--file');
@@ -1434,7 +1487,8 @@ describe('run', () => {
     expect(await run(['beats', dir, '--file', beatFile, '--start', '3', '--end', '2'], makeIo(badRange))).toBe(1);
     expect(badRange.err.join('\n')).toContain('INVALID_ARGS');
     expect(CLI_VERBS.beats?.usage).toContain('--file');
-    expect((await statusJson()).project.revision).toBe(before.project.revision);
+    expect(CLI_VERBS.beats?.usage).toContain('--store');
+    expect((await statusJson()).project.revision).toBe(before.project.revision + 4);
   });
 
   it('imports a source trimmed and reframed without placing it', async () => {
