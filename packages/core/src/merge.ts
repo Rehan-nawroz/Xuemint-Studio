@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -339,6 +339,21 @@ function mergeGroup(base: LayerGroup, ours: LayerGroup, theirs: LayerGroup, path
   };
 }
 
+function mergeAudio(base: AudioAnalysis, ours: AudioAnalysis, theirs: AudioAnalysis, path: string, conflicts: Conflict[]): AudioAnalysis {
+  return {
+    assetId: ours.assetId,
+    bpm: mergeScalar(base.bpm, ours.bpm, theirs.bpm, `${path}/bpm`, conflicts),
+    beatInterval: mergeScalar(base.beatInterval, ours.beatInterval, theirs.beatInterval, `${path}/beatInterval`, conflicts),
+    beats: mergeScalar(base.beats, ours.beats, theirs.beats, `${path}/beats`, conflicts),
+    onsets: mergeScalar(base.onsets, ours.onsets, theirs.onsets, `${path}/onsets`, conflicts),
+    energy: mergeScalar(base.energy, ours.energy, theirs.energy, `${path}/energy`, conflicts),
+  };
+}
+
+type KeyedAudio = AudioAnalysis & { id: string };
+const keyedAudio = (list: AudioAnalysis[]): KeyedAudio[] => list.map((entry) => ({ ...entry, id: entry.assetId }));
+const unkeyAudio = (list: KeyedAudio[]): AudioAnalysis[] => list.map(({ id: _id, ...rest }) => rest);
+
 function mergeLink(base: Link, ours: Link, theirs: Link, path: string, conflicts: Conflict[]): Link {
   return {
     id: ours.id,
@@ -414,6 +429,12 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
     groups: mergeKeyed(base.groups, ours.groups, theirs.groups, 'groups', mergeGroup, conflicts),
     links: mergeKeyed(base.links, ours.links, theirs.links, 'links', mergeLink, conflicts),
+    audio: unkeyAudio(
+      mergeKeyed(keyedAudio(base.audio), keyedAudio(ours.audio), keyedAudio(theirs.audio), 'audio', (b, o, t, path, conflicts) => ({
+        ...mergeAudio(b, o, t, path, conflicts),
+        id: o.assetId,
+      }), conflicts),
+    ),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
