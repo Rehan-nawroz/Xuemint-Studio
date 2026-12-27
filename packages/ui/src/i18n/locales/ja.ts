@@ -1876,5 +1876,21 @@ export const ja: Messages = {
   'inspector.linkTrack': 'トラック',
   'inspector.linkTrackProperty': 'トラックのプロパティ',
   'inspector.linkTrackNone': 'モーショントラックがありません。先にトラッキングセクションでクリップを追跡してください。',
+  'inspector.stabilize': "手ぶれ補正",
+  'inspector.stabilizeHint': "このクリップのカメラの揺れを測定し、動きを滑らかにして端を隠すために少しズームします。",
+  'inspector.stabilizeSmoothness': "滑らかさ",
+  'inspector.stabilizeCrop': "クロップズーム",
+  'inspector.stabilizeMethod': "方式",
+  'inspector.stabilizeMethod_position': "位置",
+  'inspector.stabilizeMethod_similarity': "相似",
+  'inspector.stabilizeRollingShutter': "ローリングシャッター",
+  'inspector.stabilizeClip': "手ぶれ補正",
+  'inspector.stabilizeBusy': "補正中…",
+  'inspector.stabilizeDone': "{count} 個のサンプルを補正しました。",
+  'inspector.stabilizeRemove': "手ぶれ補正を削除",
+  'inspector.stabilizeNone': "未補正",
+  'inspector.stabilizeStatus': "{method} · 滑らかさ {smoothness} · クロップ {crop} · {count} サンプル",
+
 };
+
 
