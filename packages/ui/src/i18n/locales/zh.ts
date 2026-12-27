@@ -1890,6 +1890,25 @@ export const zh: Messages = {
   'inspector.stabilizeNone': "未稳定",
   'inspector.stabilizeStatus': "{method} · 平滑 {smoothness} · 裁剪 {crop} · {count} 采样",
 
+  'inspector.subject': "主体",
+  'inspector.subjectHint': "在整个片段中将主体从背景中分离；抠像可驱动遮罩和主体揭示转场。",
+  'inspector.subjectSeedX': "种子 X",
+  'inspector.subjectSeedY': "种子 Y",
+  'inspector.subjectTolerance': "容差",
+  'inspector.subjectFeather': "羽化",
+  'inspector.subjectEdgeSnap': "边缘吸附",
+  'inspector.subjectPoints': "轮廓点数",
+  'inspector.subjectMode': "模式",
+  'inspector.subjectModeShow': "保留主体",
+  'inspector.subjectModeHide': "移除主体",
+  'inspector.subjectIsolate': "分离主体",
+  'inspector.subjectBusy': "分离中…",
+  'inspector.subjectDone': "已分离 {count} 个采样。",
+  'inspector.subjectRemove': "移除分离",
+  'inspector.subjectNone': "未分离",
+  'inspector.subjectStatus': "{mode} · {count} 采样 · {coverage}% 面积 · {points} 点",
+
 };
+
 
 
