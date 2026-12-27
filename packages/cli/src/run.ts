@@ -37,6 +37,7 @@ import { shapeCommand } from './commands/shape.js';
 import { cameraCommand } from './commands/camera.js';
 import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
+import { stabilizeCommand } from './commands/stabilize.js';
 import { trackingCommand } from './commands/tracking.js';
 
 export type CliIo = {
@@ -132,6 +133,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'tracking <dir> add <clipId> [--kind point|planar|face|camera] [--region x,y,w,h] [--start s] [--end s] [--fps 10] [--name <name>] [--apply position|x|y|scale|rotation] [--no-store] | tracking <dir> list | tracking <dir> show <trackId> | tracking <dir> rm <trackId> | tracking <dir> apply <trackId> <clipId> [--property position|x|y|scale|rotation] [--tolerance 0.002]',
     ops: ['motionTrack.add', 'motionTrack.update', 'motionTrack.remove', 'motionTrack.apply'],
+  },
+  stabilize: {
+    summary: 'Warp-stabilise a clip, show its stabilisation or remove it',
+    usage:
+      'stabilize <dir> apply <clipId> [--smoothness 0.5] [--crop 0.05] [--method position|similarity] [--rolling-shutter 0] [--no-store] | stabilize <dir> show <clipId> | stabilize <dir> rm <clipId>',
+    ops: ['stabilize.set', 'stabilize.remove'],
   },
   null: {
     summary: 'Place a null object controller whose transform drives its children',
@@ -318,6 +325,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return particlesCommand(context);
     case 'tracking':
       return trackingCommand(context);
+    case 'stabilize':
+      return stabilizeCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
