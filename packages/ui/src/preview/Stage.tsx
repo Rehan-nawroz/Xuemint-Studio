@@ -6,6 +6,7 @@ import {
   applyGradeSpatialRgba,
   applyInvertRgba,
   applyRotoRgba,
+  applyWarpRgba,
   applySelectiveRgba,
   buildGradeLut,
   durationOf,
@@ -14,6 +15,7 @@ import {
   isNeutralBars,
   isNeutralMasks,
   isNeutralRoto,
+  isNeutralWarp,
   maskEffectPx,
   matteValue,
   MAX_ROTO_POINTS,
@@ -285,6 +287,17 @@ function paintKeyed(
   ctx.filter = 'none';
   ctx.restore();
   const frame = ctx.getImageData(0, 0, outWidth, outHeight);
+  if (layer.warp !== null && !isNeutralWarp(layer.warp)) {
+    /* The canvas holds the kept picture: tell the warp maths where that sub-rect sits in the layer box. */
+    const layerWidth = layer.width > 0 ? layer.width : 1;
+    const layerHeight = layer.height > 0 ? layer.height : 1;
+    applyWarpRgba(frame.data, outWidth, outHeight, layer.warp, layer.local, {
+      x: layer.visual.left / layerWidth,
+      y: layer.visual.top / layerHeight,
+      width: layer.visual.width / layerWidth,
+      height: layer.visual.height / layerHeight,
+    });
+  }
   if (!isNeutralAdvancedGrade(layer.grade)) {
     const cube = layer.grade.lut === null ? null : cubeFor(project, layer.grade.lut.id);
     applyGradeLutRgba(frame.data, builtGradeLut(layer.grade, cube));
@@ -590,7 +603,7 @@ function GradeCanvas({
         current.matte?.source != null ? mediaForRef.current?.(current.matte.source.clipId) : undefined;
       const matteTime = matteMedia instanceof HTMLVideoElement ? matteMedia.currentTime : 0;
       const busy = (video !== null && (!video.paused || video.seeking)) || (matteMedia instanceof HTMLVideoElement && (!matteMedia.paused || matteMedia.seeking));
-      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.subjectMask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}|${JSON.stringify(current.matte)}|${matteTime}|${stageCanvasRef.current?.width ?? 0}x${stageCanvasRef.current?.height ?? 0}`;
+      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.subjectMask)}|${JSON.stringify(current.warp)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}|${JSON.stringify(current.matte)}|${matteTime}|${stageCanvasRef.current?.width ?? 0}x${stageCanvasRef.current?.height ?? 0}`;
       /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
