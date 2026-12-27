@@ -23,6 +23,7 @@ import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import type { InpaintFile } from './inpaint.js';
+import type { WarpFile } from './warp.js';
 import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import { filterComplexArgs } from './filter-script.js';
@@ -55,6 +56,8 @@ export type PrepareCompositionsOptions = {
   stabilizeFiles?: Record<string, StabilizeFile>;
   /** Content-aware filled picture sequences keyed by clip id (comps may hold inpainted clips too). */
   inpaintFiles?: Record<string, InpaintFile>;
+  /** Control-point warped picture sequences keyed by clip id (comps may hold warped clips too). */
+  warpFiles?: Record<string, WarpFile>;
   /** Subject mask sequences keyed by clip id (comps may hold isolated clips too). */
   subjectFiles?: Record<string, SubjectFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
@@ -253,6 +256,7 @@ async function renderComp(
   sceneFiles?: Record<string, SceneFile>,
   stabilizeFiles?: Record<string, StabilizeFile>,
   inpaintFiles?: Record<string, InpaintFile>,
+  warpFiles?: Record<string, WarpFile>,
   subjectFiles?: Record<string, SubjectFile>,
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
@@ -267,6 +271,7 @@ async function renderComp(
     ...(sceneFiles === undefined ? {} : { sceneFiles }),
     ...(stabilizeFiles === undefined ? {} : { stabilizeFiles }),
     ...(inpaintFiles === undefined ? {} : { inpaintFiles }),
+    ...(warpFiles === undefined ? {} : { warpFiles }),
     ...(subjectFiles === undefined ? {} : { subjectFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
@@ -431,6 +436,7 @@ export async function prepareCompositions(
       opts.sceneFiles,
       opts.stabilizeFiles,
       opts.inpaintFiles,
+      opts.warpFiles,
       opts.subjectFiles,
       opts.modelFiles,
       opts.particleFiles,
