@@ -527,6 +527,32 @@ export const ar: Messages = {
   'inspector.compEdit': 'تحرير التركيب',
   'inspector.compHint': 'القص والسرعة والتدرج اللوني والتأثيرات والإطارات المفتاحية والانتقالات تعمل على مقطع التركيب كما تعمل على الوسائط.',
   'inspector.compMissing': 'التركيب {id} مفقود.',
+
+  'inspector.matte': 'قناع المسار',
+
+  'inspector.matteLayer': 'طبقة القناع',
+
+  'inspector.matteNone': 'بلا',
+
+  'inspector.matteMode': 'وضع القناع',
+
+  'inspector.matteAlpha': 'ألفا',
+
+  'inspector.matteAlphaInverted': 'ألفا معكوس',
+
+  'inspector.matteLuma': 'الإضاءة',
+
+  'inspector.matteLumaInverted': 'الإضاءة معكوسة',
+
+  'inspector.matteHint': 'تُخفى طبقة القناع عن الصورة وتقنع هذا المقطع بألفا أو إضاءة الطبقة. أضف قناع شكل بوضع «إظهار» على طبقة القناع لقصّ عنصر.',
+
+  'inspector.matteEdit': 'تعديل طبقة القناع',
+
+  'inspector.matteClear': 'إزالة القناع',
+
+  'inspector.matteSourceNote': 'تُستخدم كطبقة قناع لـ {count} مقطع؛ مخفية عن الصورة.',
+
+  'inspector.matteMissing': 'طبقة القناع {id} مفقودة.',
   'inspector.start': 'البداية',
   'inspector.x': 'س',
   'inspector.y': 'ص',
