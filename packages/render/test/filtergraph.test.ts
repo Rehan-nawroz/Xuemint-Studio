@@ -234,7 +234,7 @@ describe('compile', () => {
     };
     expect(rotated(0)).not.toContain('rotate=');
     expect(rotated(45)).toContain('rotate=0.785398');
-    expect(rotated(45)).toContain('c=none');
+    expect(rotated(45)).toContain('c=black@0');
     /* A plain static rotation is a deliberate composition; it is not auto-covered. */
     expect(rotated(45)).not.toContain('scale=eval=frame');
   });
@@ -553,7 +553,7 @@ describe('keyframes and speed ramps', () => {
     expect(graph).toMatch(/rotate=angle='\(if\(lt\(min\(max\(t-1,0\),2\)/);
     expect(graph).toContain("ow='rotw(0.785398)'");
     expect(graph).toContain("oh='roth(0.785398)'");
-    expect(graph).toContain('c=none');
+    expect(graph).toContain('c=black@0');
     /* No static rotate remains for the same clip. */
     expect(graph).not.toContain('rotate=0.785398:');
     /* A keyframed angle alone is not a rotation motion, so it stays un-covered. */
