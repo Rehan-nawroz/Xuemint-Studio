@@ -489,6 +489,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     fps: mergeScalar(base.fps, ours.fps, theirs.fps, 'fps', conflicts),
     background: mergeScalar(base.background, ours.background, theirs.background, 'background', conflicts),
     transparentBackground: mergeScalar(base.transparentBackground, ours.transparentBackground, theirs.transparentBackground, 'transparentBackground', conflicts),
+    proxies: mergeScalar(base.proxies, ours.proxies, theirs.proxies, 'proxies', conflicts),
     color: mergeColor(base.color, ours.color, theirs.color, conflicts),
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, 'tracks', mergeTrack, conflicts),
     assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
