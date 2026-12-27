@@ -543,6 +543,32 @@ export const hi: Messages = {
   'inspector.compEdit': 'कॉम्पोज़िशन संपादित करें',
   'inspector.compHint': 'ट्रिम, गति, ग्रेड, इफ़ेक्ट, कीफ़्रेम और ट्रांज़िशन कॉम्पोज़िशन क्लिप पर मीडिया की तरह ही काम करते हैं।',
   'inspector.compMissing': 'कॉम्पोज़िशन {id} गुम है।',
+
+  'inspector.matte': 'ट्रैक मैट',
+
+  'inspector.matteLayer': 'मैट परत',
+
+  'inspector.matteNone': 'कोई नहीं',
+
+  'inspector.matteMode': 'मैट मोड',
+
+  'inspector.matteAlpha': 'अल्फा',
+
+  'inspector.matteAlphaInverted': 'अल्फा उलटा',
+
+  'inspector.matteLuma': 'ल्यूमा',
+
+  'inspector.matteLumaInverted': 'ल्यूमा उलटा',
+
+  'inspector.matteHint': 'मैट परत चित्र से छिपी रहती है और इस क्लिप को अपने अल्फा या ल्यूमा से मास्क करती है। किसी विषय को काटने के लिए मैट परत पर शो मोड में रोटो मास्क लगाएँ।',
+
+  'inspector.matteEdit': 'मैट परत संपादित करें',
+
+  'inspector.matteClear': 'मैट हटाएँ',
+
+  'inspector.matteSourceNote': '{count} क्लिप द्वारा मैट परत के रूप में उपयोग; चित्र से छिपी।',
+
+  'inspector.matteMissing': 'मैट परत {id} गायब है।',
   'inspector.start': 'आरंभ',
   'inspector.x': 'X',
   'inspector.y': 'Y',
