@@ -76,6 +76,20 @@ describe('mergeProjects', () => {
     expect(project.name).toBe('Renamed');
   });
 
+  it('merges the transparent background flag as a scalar', () => {
+    const theirs = { ...makeDoc(), transparentBackground: true };
+    const one = mergeProjects(makeDoc(), makeDoc(), theirs);
+    expect(one.conflicts).toEqual([]);
+    expect(one.project.transparentBackground).toBe(true);
+    const ours = { ...makeDoc(), transparentBackground: true };
+    const both = mergeProjects(makeDoc(), ours, { ...makeDoc(), transparentBackground: false });
+    expect(both.conflicts).toEqual([]);
+    expect(both.project.transparentBackground).toBe(true);
+    const cleared = mergeProjects({ ...makeDoc(), transparentBackground: true }, { ...makeDoc(), transparentBackground: false }, { ...makeDoc(), transparentBackground: true });
+    expect(cleared.conflicts).toEqual([]);
+    expect(cleared.project.transparentBackground).toBe(false);
+  });
+
   it('keeps a clip the agent deleted while the person edited it, and says so', () => {
     const base = parseProject({ ...makeDoc(), tracks: [{ id: 'trk_v1', kind: 'video', clips: [makeDoc().tracks[0]!.clips[0]!] }] });
     const ours = { ...base, tracks: [{ ...base.tracks[0]!, clips: [{ ...base.tracks[0]!.clips[0]!, volume: 0.5 }] }] };
