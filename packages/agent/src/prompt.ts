@@ -1,4 +1,4 @@
-import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeColor, describeLink, describePluginVfx, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralColor, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeColor, describeLink, describePluginVfx, describeTemplate, describeTemplateClip, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralColor, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Template, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -36,25 +36,26 @@ const PLAYBOOK = [
   '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks by another (hidden); null clears; subject-reveal.',
   '- Shapes: clip.add shape {shapes:[{kind rect|ellipse|polygon|path, center/size|points, fill, stroke, operators [trim,repeater,round,offset,wiggle,merge], keys}]} <=16; clip.setShape replaces.',
   '- Models: asset_import .obj/.gltf/.glb; clip.add {assetId, model:{yaw,pitch,roll,spin,size,color,ambient,wireframe,keys}}; clip.setModel replaces.',
-  '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd, count, seed, emitter, direction, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
-  '- Tracking: track {clipId, kind point|planar|face|camera, region?, apply?} stores; link source {kind:"track", trackId, property}; motionTrack.apply bakes.',
-  '- Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter} stores; stabilize.remove clears.',
-  '- Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide} isolates; subject.remove clears.',
+  '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd, count, seed, emitter, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
+  '- Tracking: track {clipId, kind point|planar|face|camera, region?} stores; link source {kind:"track", trackId, property}.',
+  '- Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter}; stabilize.remove clears.',
+  '- Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide}; subject.remove clears.',
   '- Warp: warp {clipId, pins [{x,y,keyframes [{at,x,y}]}], mesh {cols,rows,points,keyframes}, liquify [{mode push|pinch|bulge|twirl,x,y,radius,strength,dx,dy}]}; warp.remove clears.',
   '- Above text: clip.update aboveText true.',
   '- Comps: comp.add {name}; build via track.add {comp}+clip ops; place clip.add {compId, start, duration, in?}; comp.update/remove.',
+  '- Templates: template.add {name, comp, properties [{id, label, target {clipId, property}}]}; clip.add/update templateValues.',
   '- Adjustment layer: clip.add adjustment true applies grade/effects/selective/invert to every layer below; adjustment false bypasses.',
   '- Parenting: clip.add nullObject true invisible; clip.update parentId <clipId>|null inherits x/y/scale/rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds}; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId.',
   '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data"|"track", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/remove.',
   '- Words: clip.add text/clip.setText (value, anim: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe,typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; fontVariations [{axis,value}] <=8; easing; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; fontVariations [{axis,value}] <=8; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles inside film; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition: clip.update transition {kind (53: dissolve, fade, slide*, wipe*...), duration>=0.03}.',
   '- Motion: clip.update motion (52: zoom, pan, whip, shake...) + motionStrength.',
   '- VFX: clip.update effects [{id,strength 0..2}] (<=6); [] clears. Plugins: vfx_list, pluginEffects. blend: 16 modes.',
-  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at s from start; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp: picture+sound retime.',
+  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at s; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp: picture+sound retime.',
   '- 3D: camera.set {enabled, x, y, z, rotateX/Y/Z, fov, focus, aperture, keys}; clip.update z/rotateX/Y; light.add {x, y, z, color, intensity, radius} <=4.',
   '- Sound extras: pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}. vol 0..4.',
   '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*.',
@@ -62,7 +63,7 @@ const PLAYBOOK = [
   '- Beats: audio_beats {asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets; store:true (needs asset) saves analysis+energy; marker.fromBeats; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear, then one project_apply with track.add/clip.add.',
   '- Every write returns clip lines; read them.',
-  '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Fade first+last only.',
+  '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. First+last only.',
   '- Change only clips asked about; never delete/reorder unnamed footage.',
   '- preset_apply template-* dresses every picture clip.',
   '- Mastering: loudness (LUFS -70..0), truePeak (dBTP -9..6), masterGain (dB -40..24); sampleRate 44.1/48/96k.',
@@ -94,7 +95,7 @@ function at(value: number): string {
 }
 
 /** One line per clip: where it sits, how long it runs, where its source starts, what is keyed. */
-function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
+function clipLine(clip: Clip, linkNotes?: Map<string, string>, templates?: Map<string, Template>): string {
   const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 20)}"`;
   const keyed = (['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume'] as const)
     .filter((property) => (clip.keyframes[property]?.length ?? 0) > 0)
@@ -118,6 +119,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
   const matte = clip.matte === null ? '' : ` matte→${clip.matte.clipId} ${clip.matte.mode}`;
   const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
   const pluginVfx = clip.pluginEffects.length === 0 ? '' : ` plugin ${clip.pluginEffects.map(describePluginVfx).join('+')}`;
+  const templateNote = clip.compId === null || templates?.get(clip.compId) === undefined ? '' : ` ${describeTemplateClip(clip, templates.get(clip.compId)!)}`;
   const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
   const link = linkNotes?.get(`clip:${clip.id}`);
   const above = `${clip.aboveText ? ' above text' : ''}${clip.adjustment ? ' adjustment' : ''}${clip.nullObject ? ' null object' : ''}${clip.parentId === null ? '' : ` parent→${clip.parentId}`}${clip.groupId === null ? '' : ` group ${clip.groupId}`}${link === undefined ? '' : ` ${link}`}`;
@@ -133,7 +135,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
   const fx = clip.text === null ? '' : textEffectNotes(clip.text);
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${stabilizeNote}${subjectNote}${warpNote}${matte}${vfx}${pluginVfx}${blend}${above}${depth}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${stabilizeNote}${subjectNote}${warpNote}${matte}${vfx}${pluginVfx}${templateNote}${blend}${above}${depth}${graded}`;
 }
 
 /** A19 effect extras ride the cut line only when they differ from the neutral defaults. */
@@ -180,11 +182,11 @@ function groupLine(project: Project, group: LayerGroup, linkNotes?: Map<string, 
   return notes.join(' ');
 }
 
-function trackLine(track: Track, linkNotes?: Map<string, string>): string {
+function trackLine(track: Track, linkNotes?: Map<string, string>, templates?: Map<string, Template>): string {
   const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : ''].filter((flag) => flag !== '');
   const head = `- ${track.id} ${track.kind}${track.name === '' ? '' : ` "${track.name}"`}${flags.length === 0 ? '' : ` [${flags.join(', ')}]`}`;
   if (track.clips.length === 0) return `${head}: (empty)`;
-  return `${head}:\n  ${track.clips.map((clip) => clipLine(clip, linkNotes)).join('\n  ')}`;
+  return `${head}:\n  ${track.clips.map((clip) => clipLine(clip, linkNotes, templates)).join('\n  ')}`;
 }
 
 /** Links are briefed up to this many characters; the rest stay one project_read away. */
@@ -271,13 +273,15 @@ export function systemPrompt(input: PromptInput): string {
     ...(cameraLine(project) === null ? [] : [cameraLine(project)!]),
     ...(colorLine(project) === null ? [] : [colorLine(project)!]),
     ...(project.proxies ? ['Proxies: on'] : []),
+    ...(project.templates.length === 0 ? [] : [`Templates: ${project.templates.map((template) => describeTemplate(template)).join(' · ')}`]),
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
     '',
     'The cut:',
   ].join('\n');
-  const timeline = project.tracks.map((track) => trackLine(track, linkNotes));
+  const templates = new Map(project.templates.map((template) => [template.compId, template]));
+  const timeline = project.tracks.map((track) => trackLine(track, linkNotes, templates));
   const allAssets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
   const hiddenAssets = project.assets.length - allAssets.length;
   const tailOf = (lines: string[]): string => {
