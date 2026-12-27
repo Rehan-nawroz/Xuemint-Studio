@@ -7,6 +7,7 @@ import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { lookupStill, stillCacheKey, storeStill } from './cache.js';
 import { prepareProxies } from './proxy.js';
+import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
@@ -31,6 +32,8 @@ export type StillOptions = {
   proxies?: boolean;
   /** Reuse and fill the still cache under `.xuemint/cache/stills/` (A44); off by default in the library. */
   cache?: boolean;
+  /** Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
+  vfxPlugins?: VfxPluginRegistry;
 };
 
 function run(bin: string, args: string[]): Promise<void> {
@@ -63,6 +66,11 @@ function run(bin: string, args: string[]): Promise<void> {
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string; cached?: boolean }> {
   const cubes = await readImportedCubes(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  const vfxPlugins = opts.vfxPlugins ?? {};
+  assertPluginVfx(project, vfxPlugins);
+  const kernels = hasKernelVfx(project, vfxPlugins)
+    ? await prepareVfxKernels(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg, vfxPlugins })
+    : null;
   const useProxies = project.proxies || opts.proxies === true;
   const proxies = useProxies ? await prepareProxies(project, { projectDir: opts.projectDir, ffmpeg }) : null;
   const cacheKey = opts.cache === true
@@ -70,6 +78,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
         at: opts.at,
         ...(opts.width === undefined ? {} : { width: opts.width }),
         proxies: useProxies,
+        vfx: vfxPlugins,
       })
     : null;
   if (cacheKey !== null) {
@@ -102,6 +111,8 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+    vfxPlugins,
+    ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
   });
   const sceneComps = await prepareScene3d(project, {
     projectDir: opts.projectDir,
@@ -133,6 +144,8 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+    vfxPlugins,
+    ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
     ...(project.transparentBackground ? { alpha: true } : {}),
     ...(color === null ? {} : { color, pixFmt }),
     window: { start: at, duration: 1 / fps },
@@ -197,5 +210,6 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await models.cleanup();
     await particles.cleanup();
     await fonts.cleanup();
+    await kernels?.cleanup();
   }
 }
