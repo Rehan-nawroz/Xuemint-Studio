@@ -38,7 +38,7 @@ import { thumbnail } from './media/thumbs.js';
 import { replaceCaptions } from './routes/subtitles.js';
 import { RenderQueue } from './jobs.js';
 import { TaskQueue } from './tasks.js';
-import { addRender, addStill, jobSnapshot, sendJobEvents } from './routes/renders.js';
+import { addRender, addStill, buildProxies, cacheStats, clearCache, jobSnapshot, listJobs, proxiesClear, proxiesList, sendJobEvents } from './routes/renders.js';
 import { importFromUrl } from './routes/import-url.js';
 import { importLibraryItem, readLibrary, serveLibraryItem } from './library.js';
 import { filmCachePath, filmCompare, filmContactSheet, filmOverview, filmStill } from './routes/film.js';
@@ -419,6 +419,9 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const jobId = addRender(renders, store, projectDirPath(root, params.dir!), params.dir!, await body());
     sendJson(res, 202, { jobId });
   });
+  router.add('GET', '/api/jobs', async ({ res }) => {
+    sendJson(res, 200, { jobs: listJobs(renders) });
+  });
   router.add('GET', '/api/jobs/:jobId/events', async ({ req, res, params }) => {
     sendJobEvents(renders, params.jobId!, req, res);
   });
@@ -443,6 +446,23 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     const store = await openStore(params.dir!);
     const path = await addStill(projectDirPath(root, params.dir!), store, await body());
     sendJson(res, 201, { path });
+  });
+  router.add('GET', '/api/projects/:dir/cache', async ({ res, params }) => {
+    sendJson(res, 200, await cacheStats(projectDirPath(root, params.dir!)));
+  });
+  router.add('DELETE', '/api/projects/:dir/cache', async ({ res, params }) => {
+    sendJson(res, 200, await clearCache(projectDirPath(root, params.dir!)));
+  });
+  router.add('GET', '/api/projects/:dir/proxies', async ({ res, params }) => {
+    sendJson(res, 200, { proxies: await proxiesList(projectDirPath(root, params.dir!)) });
+  });
+  router.add('POST', '/api/projects/:dir/proxies', async ({ res, params }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 201, await buildProxies(projectDirPath(root, params.dir!), store));
+  });
+  router.add('DELETE', '/api/projects/:dir/proxies', async ({ res, params }) => {
+    await proxiesClear(projectDirPath(root, params.dir!));
+    sendJson(res, 200, { ok: true });
   });
   router.add('GET', '/api/projects/:dir/board', async ({ res, params }) => {
     const store = await openStore(params.dir!);
