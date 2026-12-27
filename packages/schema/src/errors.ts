@@ -11,6 +11,7 @@ export type XuemintErrorCode =
   | 'TRACK_NOT_FOUND'
   | 'CLIP_NOT_FOUND'
   | 'COMP_NOT_FOUND'
+  | 'GROUP_NOT_FOUND'
   | 'COMP_IN_USE'
   | 'MARKER_NOT_FOUND'
   | 'ASSET_NOT_FOUND'
