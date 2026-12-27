@@ -26,7 +26,8 @@ import { LinkSchema, linkTableProblem } from './links.js';
 import { MotionTrackSchema, trackTableProblem } from './tracking.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
-import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
+import { BlendSchema, ClipEffectsSchema, MAX_CLIP_EFFECTS, isNeutralEffects, type Blend } from './effects.js';
+import { PluginVfxRefSchema } from './vfx-plugin.js';
 import { TransitionKindSchema, TransitionSchema, type Transition, type TransitionKind } from './transitions.js';
 import { SelectiveSchema } from './selective.js';
 import {
@@ -357,6 +358,8 @@ export const ClipSchema = z
     motionEdge: MotionEdgeSchema.default('none'),
     /** Ordered stack of per-clip visual effects (glitch, glow, blur, stylize, distort, film). */
     effects: ClipEffectsSchema,
+    /** Ordered stack of third-party VFX plug-in effects (A45): [{plugin, effect, strength 0..2, params}], applied after the built-in effects stack. */
+    pluginEffects: z.array(PluginVfxRefSchema).max(MAX_CLIP_EFFECTS).default([]),
     look: LookSchema.default('none'),
     lookStrength: z.number().finite().min(0).max(1).default(1),
     brightness: z.number().finite().min(-1).max(1).default(0),
