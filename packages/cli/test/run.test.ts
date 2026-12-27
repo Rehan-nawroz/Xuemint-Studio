@@ -687,6 +687,44 @@ describe('run', () => {
     expect(off.tracks[0]!.clips[0]!.aboveText).toBe(false);
   });
 
+  it('places a null object, parents clips to it, clears the parent and refuses cycles', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(CLI_VERBS.null?.ops).toEqual(['clip.add', 'track.add']);
+    expect(CLI_VERBS.null?.usage).toContain('--rotation');
+    type Doc = {
+      tracks: Array<{
+        id: string;
+        kind: string;
+        clips: Array<{ id: string; nullObject: boolean; assetId: string | null; parentId: string | null; x: number; rotation: number }>;
+      }>;
+    };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const placed: Lines = { out: [], err: [] };
+    expect(await run(['null', dir, '--at', '0', '--duration', '2', '--x', '0.3', '--rotation', '15', '--json'], makeIo(placed))).toBe(0);
+    const doc = await read();
+    const controller = doc.tracks[0]!.clips.find((clip) => clip.nullObject)!;
+    expect(controller).toBeTruthy();
+    expect(controller).toMatchObject({ assetId: null, x: 0.3, rotation: 15 });
+    const nullId = controller.id;
+
+    expect(await run(['set', dir, 'clip', clipId, '--parent', nullId, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.parentId).toBe(nullId);
+
+    const cycle: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', nullId, '--parent', clipId], makeIo(cycle))).toBe(1);
+    expect(cycle.err.join('\n')).toContain('cycle');
+
+    expect(await run(['set', dir, 'clip', clipId, '--parent', 'none'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.parentId).toBeNull();
+
+    expect(await run(['set', dir, 'clip', nullId, '--no-null'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === nullId)!.nullObject).toBe(false);
+    expect(await run(['set', dir, 'clip', nullId, '--null'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === nullId)!.nullObject).toBe(true);
+  });
+
   it('places an adjustment layer, grades it, bypasses it and refuses bad targets', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
