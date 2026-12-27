@@ -100,6 +100,7 @@ function mergeOptional<T extends object>(
 
 const TEXT_OPTIONAL = [
   'fontFamily',
+  'fontVariations',
   'bold',
   'italic',
   'underline',
@@ -192,6 +193,7 @@ function mergeCaption(
     position: mergeScalar(base.position, ours.position, theirs.position, `${path}/position`, conflicts),
     margin: mergeScalar(base.margin, ours.margin, theirs.margin, `${path}/margin`, conflicts),
     animators: mergeScalar(base.animators, ours.animators, theirs.animators, `${path}/animators`, conflicts),
+    fontVariations: mergeScalar(base.fontVariations, ours.fontVariations, theirs.fontVariations, `${path}/fontVariations`, conflicts),
     box: mergeScalar(base.box, ours.box, theirs.box, `${path}/box`, conflicts),
     boxColor: mergeScalar(base.boxColor, ours.boxColor, theirs.boxColor, `${path}/boxColor`, conflicts),
     bold: mergeScalar(base.bold, ours.bold, theirs.bold, `${path}/bold`, conflicts),
@@ -400,6 +402,7 @@ function mergeFont(base: Font, ours: Font, theirs: Font, path: string, conflicts
     family: mergeScalar(base.family, ours.family, theirs.family, `${path}/family`, conflicts),
     path: mergeScalar(base.path, ours.path, theirs.path, `${path}/path`, conflicts),
     sha256: mergeScalar(base.sha256, ours.sha256, theirs.sha256, `${path}/sha256`, conflicts),
+    axes: mergeScalar(base.axes, ours.axes, theirs.axes, `${path}/axes`, conflicts),
   };
 }
 
