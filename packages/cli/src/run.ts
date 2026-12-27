@@ -36,6 +36,7 @@ import { dataCommand } from './commands/data.js';
 import { shapeCommand } from './commands/shape.js';
 import { cameraCommand } from './commands/camera.js';
 import { modelCommand } from './commands/model.js';
+import { particlesCommand } from './commands/particles.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -118,6 +119,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       "shape <dir> add [--kind rect|ellipse|polygon|path] [--track <id>] [--at 0] [--duration 3] | shape <dir> set <clipId> --shape '<shape layer JSON>' | --file <layer.json> | shape <dir> show <clipId>",
     ops: ['clip.add', 'clip.setShape', 'track.add'],
+  },
+  particles: {
+    summary: 'Add a particle layer, edit its settings, or show them',
+    usage:
+      'particles <dir> add [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--track <id>] [--at 0] [--duration 4] | particles <dir> set <clipId> [--preset ...] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop] | particles <dir> show <clipId>',
+    ops: ['clip.add', 'clip.setParticles', 'track.add'],
   },
   null: {
     summary: 'Place a null object controller whose transform drives its children',
@@ -300,6 +307,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return cameraCommand(context);
     case 'model':
       return modelCommand(context);
+    case 'particles':
+      return particlesCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
