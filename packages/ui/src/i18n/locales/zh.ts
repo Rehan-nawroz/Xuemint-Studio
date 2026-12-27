@@ -843,6 +843,8 @@ export const zh: Messages = {
   'inspector.rotoOpacity': '不透明度',
   'inspector.rotoColor': '绘制颜色',
   'inspector.rotoBlurRadius': '模糊半径',
+  'inspector.rotoModeInpaint': "内容识别填充",
+  'inspector.rotoInpaintRadius': "填充半径",
   'inspector.rotoKey': '在此打关键帧',
   'inspector.rotoTrack': '向后跟踪 1 秒',
   'inspector.rotoClearKeys': '清除关键帧',
