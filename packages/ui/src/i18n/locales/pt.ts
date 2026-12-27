@@ -545,6 +545,32 @@ export const pt: Messages = {
   'inspector.compEdit': 'Editar composição',
   'inspector.compHint': 'Corte, velocidade, cor, efeitos, quadros-chave e transições funcionam em um clipe de composição como em uma mídia.',
   'inspector.compMissing': 'A composição {id} está ausente.',
+
+  'inspector.matte': 'Máscara de trilha',
+
+  'inspector.matteLayer': 'Camada de máscara',
+
+  'inspector.matteNone': 'Nenhuma',
+
+  'inspector.matteMode': 'Modo da máscara',
+
+  'inspector.matteAlpha': 'Alfa',
+
+  'inspector.matteAlphaInverted': 'Alfa invertido',
+
+  'inspector.matteLuma': 'Luminância',
+
+  'inspector.matteLumaInverted': 'Luminância invertida',
+
+  'inspector.matteHint': 'A camada de máscara fica oculta da imagem e recorta este clipe pelo alfa ou luminância. Adicione uma máscara de roto no modo Mostrar à camada de máscara para recortar um sujeito.',
+
+  'inspector.matteEdit': 'Editar camada de máscara',
+
+  'inspector.matteClear': 'Limpar máscara',
+
+  'inspector.matteSourceNote': 'Usada como camada de máscara por {count} clipe(s); oculta da imagem.',
+
+  'inspector.matteMissing': 'A camada de máscara {id} está ausente.',
   'inspector.start': 'Início',
   'inspector.x': 'X',
   'inspector.y': 'Y',
