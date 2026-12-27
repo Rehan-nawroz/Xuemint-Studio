@@ -201,6 +201,14 @@ export const hi: Messages = {
   'projectSettings.errFps': 'फ़्रेम दर 1 से 240 के बीच होनी चाहिए।',
   'projectSettings.errBg': 'पृष्ठभूमि छह अंकों का हेक्स रंग होना चाहिए।',
   'projectSettings.errUpdate': 'प्रोजेक्ट अपडेट नहीं हो सका। सर्वर के कारण के लिए सूचना देखें।',
+  'projectSettings.color': 'रंग प्रबंधन',
+  'projectSettings.workingSpace': 'कार्य स्थान',
+  'projectSettings.outputSpace': 'आउटपुट स्थान',
+  'projectSettings.float': '32-बिट फ़्लोट प्रोसेसिंग',
+  'projectSettings.hdrMaxCll': 'MaxCLL (निट)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (निट)',
+  'projectSettings.masteringDisplay': 'मास्टरिंग डिस्प्ले',
+  'projectSettings.errColor': 'HDR मान 0 से 10000 तक पूर्णांक होने चाहिए और मास्टरिंग डिस्प्ले G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min) जैसा होना चाहिए।',
 
   // Settings page
   'settings.skip': 'सेटिंग्स पर जाएँ',
