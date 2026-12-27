@@ -72,6 +72,11 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     blend: 'normal',
     aboveText: false,
     adjustment: false,
+    nullObject: false,
+    parentId: null,
+    compId: null,
+    matte: null,
+    mask: [],
     keyframes: {},
     ...overrides,
   };
