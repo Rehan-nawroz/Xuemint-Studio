@@ -25,6 +25,7 @@ export type XuemintErrorCode =
   | 'NOT_TEXT_CLIP'
   | 'NOT_SHAPE_CLIP'
   | 'NOT_MODEL_CLIP'
+  | 'NOT_PARTICLE_CLIP'
   | 'MODEL_UNREADABLE'
   | 'TRACK_NOT_EMPTY'
   | 'TRACK_LOCKED'
