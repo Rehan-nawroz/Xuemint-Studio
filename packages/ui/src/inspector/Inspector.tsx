@@ -15,6 +15,7 @@ import { LinkSection } from './LinkSection.js';
 import { RotoSection } from './RotoSection.js';
 import { CameraSection, Scene3dSection } from './Scene3dSection.js';
 import { ShapeSection } from './ShapeSection.js';
+import { StabilizeSection } from './StabilizeSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -85,10 +86,13 @@ export function Inspector({
           {selectedClip.assetId === null ? null : (
             <TrackingSection clip={selectedClip} track={selectedTrack} project={project} store={store} dir={dir} />
           )}
+          {selectedClip.assetId === null ? null : (
+            <StabilizeSection key={`stabilize-${selectedClip.id}`} clip={selectedClip} track={selectedTrack} project={project} store={store} dir={dir} />
+          )}
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.text === null && !selectedClip.adjustment ? (
-            <LinkSection key={selectedClip.id} target={{ kind: 'clip', clipId: selectedClip.id }} project={project} store={store} dir={dir} />
+            <LinkSection key={`link-${selectedClip.id}`} target={{ kind: 'clip', clipId: selectedClip.id }} project={project} store={store} dir={dir} />
           ) : null}
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
