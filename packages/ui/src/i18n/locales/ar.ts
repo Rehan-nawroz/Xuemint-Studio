@@ -1866,6 +1866,25 @@ export const ar: Messages = {
   'inspector.stabilizeNone': "غير مثبّت",
   'inspector.stabilizeStatus': "{method} · نعومة {smoothness} · اقتصاص {crop} · {count} عينة",
 
+  'inspector.subject': "الموضوع",
+  'inspector.subjectHint': "اعزل الموضوع عن الخلفية عبر المقطع؛ يمكن للقص أن يقود الأقنعة وانتقال كشف الموضوع.",
+  'inspector.subjectSeedX': "نقطة البذرة X",
+  'inspector.subjectSeedY': "نقطة البذرة Y",
+  'inspector.subjectTolerance': "التسامح",
+  'inspector.subjectFeather': "التنعيم",
+  'inspector.subjectEdgeSnap': "محاذاة الحافة",
+  'inspector.subjectPoints': "نقاط الحدود",
+  'inspector.subjectMode': "الوضع",
+  'inspector.subjectModeShow': "الإبقاء على الموضوع",
+  'inspector.subjectModeHide': "إزالة الموضوع",
+  'inspector.subjectIsolate': "اعزل الموضوع",
+  'inspector.subjectBusy': "جارٍ العزل…",
+  'inspector.subjectDone': "تم عزل {count} عينات.",
+  'inspector.subjectRemove': "إزالة العزل",
+  'inspector.subjectNone': "غير معزول",
+  'inspector.subjectStatus': "{mode} · {count} عينات · {coverage}% مساحة · {points} نقاط",
+
 };
+
 
 
