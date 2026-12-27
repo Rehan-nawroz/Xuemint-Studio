@@ -62,6 +62,8 @@ export type PrepareCompositionsOptions = {
   subjectFiles?: Record<string, SubjectFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
   fontsDir?: string;
+  /** Proxy media keyed by video asset id (A44): comp clips read proxies too. */
+  proxyFiles?: Record<string, string>;
 };
 
 /* Bump when the mezzanine encoding or graph changes so stale cache files are never reused. */
@@ -260,6 +262,7 @@ async function renderComp(
   subjectFiles?: Record<string, SubjectFile>,
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
+  proxyFiles?: Record<string, string>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -275,6 +278,7 @@ async function renderComp(
     ...(subjectFiles === undefined ? {} : { subjectFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
+    ...(proxyFiles === undefined ? {} : { proxyFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
@@ -440,6 +444,7 @@ export async function prepareCompositions(
       opts.subjectFiles,
       opts.modelFiles,
       opts.particleFiles,
+      opts.proxyFiles,
     );
     files[comp.id] = rendered;
     created.push(target);
