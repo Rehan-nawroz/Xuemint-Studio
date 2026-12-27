@@ -41,12 +41,13 @@ import {
   stageModel,
   stageVisuals,
   type StageAdjustment,
+  type StageController,
   type StageLayer,
 } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
 type Canvas = { width: number; height: number };
-type Drag = { layer: StageLayer; startX: number; startY: number; dx: number; dy: number };
+type Drag = { clipId: string; left: number; top: number; width: number; height: number; startX: number; startY: number; dx: number; dy: number };
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
@@ -1148,7 +1149,7 @@ export function Stage({
   const model = useMemo(
     () =>
       project === null
-        ? { layers: [], captions: [], adjustments: [], compCaptions: [], matteLayers: [] }
+        ? { layers: [], captions: [], adjustments: [], compCaptions: [], matteLayers: [], controllers: [] }
         : stageModel(project, at, canvas),
     [project, at, canvas.width, canvas.height],
   );
@@ -1302,7 +1303,35 @@ export function Stage({
     }
     const track = trackOfClip(layer.clipId);
     if (track !== undefined) select(track.id, layer.clipId);
-    setDrag({ layer, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
+    setDrag({
+      clipId: layer.clipId,
+      left: layer.left,
+      top: layer.top,
+      width: layer.width,
+      height: layer.height,
+      startX: event.clientX,
+      startY: event.clientY,
+      dx: 0,
+      dy: 0,
+    });
+  }
+
+  /* Null object controllers drag like layers: the box is centred on the null's world centre. */
+  function downController(event: PointerEvent<HTMLDivElement>, controller: StageController): void {
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const track = trackOfClip(controller.clipId);
+    if (track !== undefined) select(track.id, controller.clipId);
+    setDrag({
+      clipId: controller.clipId,
+      left: controller.left,
+      top: controller.top,
+      width: controller.width,
+      height: controller.height,
+      startX: event.clientX,
+      startY: event.clientY,
+      dx: 0,
+      dy: 0,
+    });
   }
 
   function move(event: PointerEvent<HTMLDivElement>): void {
@@ -1323,26 +1352,25 @@ export function Stage({
 
   function up(event: PointerEvent<HTMLDivElement>): void {
     if (drag === null) return;
-    const layer = drag.layer;
     if (Math.abs(drag.dx) < 4 && Math.abs(drag.dy) < 4) {
       setDrag(null);
       return;
     }
     /* x/y place the clip's centre on the canvas, so the drop point is where the centre lands. */
-    let x = clamp((layer.left + layer.width / 2 + drag.dx) / canvas.width, 0, 1);
-    let y = clamp((layer.top + layer.height / 2 + drag.dy) / canvas.height, 0, 1);
+    let x = clamp((drag.left + drag.width / 2 + drag.dx) / canvas.width, 0, 1);
+    let y = clamp((drag.top + drag.height / 2 + drag.dy) / canvas.height, 0, 1);
     if (!event.altKey) {
       if (Math.abs(x - 0.5) * canvas.width < 8) x = 0.5;
       if (Math.abs(y - 0.5) * canvas.height < 8) y = 0.5;
     }
     setDrag(null);
-    void apply([{ op: 'clip.update', args: { clipId: layer.clipId, x, y } }]);
+    void apply([{ op: 'clip.update', args: { clipId: drag.clipId, x, y } }]);
   }
 
   function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean }) {
           const shown = model.layers.find((candidate) => candidate.clipId === clipId);
           const layer = shown ?? lastLayer.current.get(clipId);
-          const offset = drag?.layer.clipId === clipId ? drag : null;
+          const offset = drag?.clipId === clipId ? drag : null;
           const hidden = shown === undefined ? { visibility: 'hidden' as const } : null;
           return (
             <div
@@ -1673,6 +1701,30 @@ export function Stage({
         />
         {orderedVisuals.filter((visual) => visual.aboveText).map(renderVisual)}
         {model.adjustments.filter((adjustment) => adjustment.aboveText).map(renderAdjustment)}
+        {model.controllers.map((controller) => {
+          const offset = drag?.clipId === controller.clipId ? drag : null;
+          return (
+            <div
+              key={`controller-${controller.clipId}`}
+              className={`stage__controller${selection?.clipId === controller.clipId ? ' stage__controller--selected' : ''}`}
+              data-testid="stage-controller"
+              data-clip-id={controller.clipId}
+              style={{
+                left: controller.left + (offset?.dx ?? 0),
+                top: controller.top + (offset?.dy ?? 0),
+                width: controller.width,
+                height: controller.height,
+                transform: `rotate(${controller.rotation}deg)`,
+              }}
+              onPointerDown={(event) => downController(event, controller)}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={() => setDrag(null)}
+            >
+              <span className="stage__controller-cross" aria-hidden="true" />
+            </div>
+          );
+        })}
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
             <span className="stage__safe--action" />
