@@ -775,5 +775,28 @@ describe('systemPrompt', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
     expect(prompt).not.toContain('Skill:');
+  
+  });
+
+  it('briefs the 2.5D camera, lights and depth and notes them in the cut list', () => {
+    const film = parseProject({
+      ...project,
+      camera: { enabled: true, x: 0.4, aperture: 0.5, keys: [{ at: 0, x: 0.2 }, { at: 2, x: 0.8 }] },
+      lights: [{ id: 'key', x: 0.5, y: 0.5, z: 1, color: '#FFD0A0', intensity: 1.5, radius: 3 }],
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_3d', assetId: 'ast_a', start: 0, duration: 2, z: 0.5, rotateY: 20 }],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('camera.set {enabled');
+    expect(prompt).toContain('light.add {x, y, z, color, intensity, radius} <=4');
+    expect(prompt).toContain('Camera: on at 0.4,0.5 focus 1 aperture 0.5 keys 2; lights key 0.5,0.5,1 #FFD0A0 i1.5 r3');
+    expect(prompt).toContain('clp_3d 0.00→2.00 in 0.00 z 0.5 tilt 0/20');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 });
