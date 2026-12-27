@@ -484,6 +484,28 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_b 2.00→4.00 in 0.00');
   });
 
+  it('briefs mattes and subject-reveal and notes a clip matte in the timeline', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_src', assetId: 'ast_a', start: 0, duration: 2 },
+            { id: 'clp_tgt', assetId: 'ast_a', start: 0, duration: 2, matte: { clipId: 'clp_src', mode: 'luma' } },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Mattes: clip.update matte');
+    expect(prompt).toContain('subject-reveal');
+    expect(prompt).toContain('matte→clp_src luma');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
