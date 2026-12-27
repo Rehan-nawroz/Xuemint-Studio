@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { compGraphProblem } from './compositions.js';
+import { FontAxisSchema, FontVariationsSchema } from './font.js';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
 import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
@@ -210,6 +211,8 @@ const TextStyleBase = z.object({
   exitDuration: z.number().finite().min(0).max(2).default(TEXT_EFFECT_DEFAULTS.exitDuration),
   /** Composable per-character animators with range selectors (A29); [] clears them. */
   animators: TextAnimatorsSchema.default([]),
+  /** Variable-font axis values (A32), e.g. [{ axis: 'wght', value: 700 }]; [] keeps the default instance. */
+  fontVariations: FontVariationsSchema.default([]),
 });
 
 /** The optional part of a text block; the edit operation validates it against the same shape. */
@@ -228,6 +231,8 @@ export const ClipTextSchema = TextStyleBase.partial()
     runs: z.array(TextRunSchema).default([]),
     /** Omitted inherits the track style's animators; [] clears them. */
     animators: TextAnimatorsSchema.optional(),
+    /** Omitted inherits the track style's axis values; [] clears them. */
+    fontVariations: FontVariationsSchema.optional(),
   })
   .strict();
 
@@ -805,6 +810,8 @@ export const FontSchema = z
     family: FONT_FAMILY,
     path: z.string().min(1),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    /** Variation axes read from the font's `fvar` table (A32); empty for a static font. */
+    axes: z.array(FontAxisSchema).default([]),
   })
   .strict();
 
@@ -1042,6 +1049,7 @@ export function resolveTextStyle(
     exitAnimation: text.exitAnimation ?? base.exitAnimation,
     exitDuration: text.exitDuration ?? base.exitDuration,
     animators: text.animators ?? base.animators,
+    fontVariations: text.fontVariations ?? base.fontVariations,
   };
 }
 
