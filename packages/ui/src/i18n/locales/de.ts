@@ -545,6 +545,32 @@ export const de: Messages = {
   'inspector.compEdit': 'Komposition bearbeiten',
   'inspector.compHint': 'Trimmen, Tempo, Grading, Effekte, Keyframes und Übergänge funktionieren bei einem Kompositionsclip wie bei Medien.',
   'inspector.compMissing': 'Komposition {id} fehlt.',
+
+  'inspector.matte': 'Spurmaske',
+
+  'inspector.matteLayer': 'Maskenebene',
+
+  'inspector.matteNone': 'Keine',
+
+  'inspector.matteMode': 'Maskenmodus',
+
+  'inspector.matteAlpha': 'Alpha',
+
+  'inspector.matteAlphaInverted': 'Alpha invertiert',
+
+  'inspector.matteLuma': 'Luminanz',
+
+  'inspector.matteLumaInverted': 'Luminanz invertiert',
+
+  'inspector.matteHint': 'Die Maskenebene wird aus dem Bild ausgeblendet und maskiert diesen Clip über ihr Alpha oder ihre Luminanz. Lege eine Roto-Maske im Modus „Zeigen“ auf die Maskenebene, um ein Motiv freizustellen.',
+
+  'inspector.matteEdit': 'Maskenebene bearbeiten',
+
+  'inspector.matteClear': 'Maske entfernen',
+
+  'inspector.matteSourceNote': 'Wird von {count} Clip(s) als Maskenebene verwendet; aus dem Bild ausgeblendet.',
+
+  'inspector.matteMissing': 'Maskenebene {id} fehlt.',
   'inspector.start': 'Start',
   'inspector.x': 'X',
   'inspector.y': 'Y',
