@@ -29,6 +29,6 @@ export const timelineClear = defineOp<TimelineClearArgs>({
       args.keepTracks === true
         ? project.tracks.map((track) => ({ ...track, clips: [] }))
         : [];
-    return { ...project, tracks, groups: [] };
+    return { ...project, tracks, groups: [], links: [] };
   },
 });
