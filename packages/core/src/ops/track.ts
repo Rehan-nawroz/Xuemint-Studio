@@ -1,6 +1,6 @@
 import { CaptionStyleSchema, XuemintError, compOfTrack, findComp, newId, type Track } from '@xuemint/schema';
 import { z } from 'zod';
-import { allTracks, assertTrackEditable, findTrack } from './lookup.js';
+import { allTracks, assertTrackEditable, clearLinkReferences, findTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const trackAddArgs = z
@@ -189,10 +189,13 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
               }
             : candidate,
         );
-    return {
-      ...project,
-      tracks: clean(project.tracks),
-      compositions: project.compositions.map((comp) => ({ ...comp, tracks: clean(comp.tracks) })),
-    };
+    return clearLinkReferences(
+      {
+        ...project,
+        tracks: clean(project.tracks),
+        compositions: project.compositions.map((comp) => ({ ...comp, tracks: clean(comp.tracks) })),
+      },
+      removedClips,
+    );
   },
 });
