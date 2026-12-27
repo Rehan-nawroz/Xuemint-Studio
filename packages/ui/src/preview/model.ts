@@ -1,6 +1,15 @@
 import {
   MAX_COMP_DEPTH,
   blendToCss,
+  cameraAt,
+  cameraMoved,
+  clipHasOwn3d,
+  dofBlurPx,
+  layerHomography,
+  mat3Apply,
+  mat3Invert,
+  mat3Multiply,
+  projectWorld,
   compDuration,
   evaluateKeyframes,
   evaluateMotion,
@@ -37,6 +46,7 @@ import {
   type Keyframe,
   type LayerGroup,
   type LayerTransform,
+  type Mat3,
   type MatteMode,
   type MotionEdge,
   type Project,
@@ -110,6 +120,16 @@ export type StageMatte = {
   source: StageLayer | null;
 };
 
+/** A 2.5D projection as the stage previews it: box-to-canvas homography, blur and light glows. */
+export type StageScene3d = {
+  /* 3×3 homography from the layer element's local pixels to stage pixels. */
+  matrix: Mat3;
+  /* Depth-of-field blur radius in stage pixels. */
+  blur: number;
+  /* Point lights as screen-blended radial glows in box fractions. */
+  lights: { x: number; y: number; radius: number; color: string; strength: number }[];
+};
+
 export type StageLayer = {
   clipId: string;
   assetId: string;
@@ -161,6 +181,8 @@ export type StageLayer = {
   comp?: CompTiming;
   /* Track matte on this layer: the matte layer's alpha or luma masks it on the pixel canvas. */
   matte: StageMatte | null;
+  /* 2.5D projection when the camera projects this layer; null keeps the flat 2D placement. */
+  scene3d: StageScene3d | null;
 };
 
 export type StageAudio = {
@@ -631,6 +653,52 @@ function layerBox(
   };
 }
 
+function scaleMat(k: number): Mat3 {
+  return [k, 0, 0, 0, k, 0, 0, 0, 1];
+}
+
+/**
+ * The 2.5D projection of one layer at clip-local time `local`, matching the renderer's warp: the
+ * layer's own placement (no parent, motion or links) projected through the camera, with depth of
+ * field and lights. Returns the stage-pixel placement too, so the element sits where the warp puts it.
+ */
+function scene3dFor(
+  project: Project,
+  clip: Clip,
+  local: number,
+  fit: number,
+  canvas: StageCanvas,
+): { scene: StageScene3d; left: number; top: number; width: number; height: number; rotation: number } | null {
+  if (!project.camera.enabled) return null;
+  if (clip.compId != null && !clipHasOwn3d(clip)) return null;
+  if (!clipHasOwn3d(clip) && project.lights.length === 0 && !cameraMoved(project.camera)) return null;
+  const camera = cameraAt(project.camera, clip.start + local);
+  const aspect = project.width / project.height;
+  const h = layerHomography(clip, local, camera, aspect, project.width, project.height);
+  if (h === null) return null;
+  const world = h.world;
+  const width = project.width * world.scale * fit;
+  const height = project.height * world.scale * fit;
+  const left = canvas.width * world.x - width / 2;
+  const top = canvas.height * world.y - height / 2;
+  const stageH = mat3Multiply(scaleMat(fit), mat3Multiply(h.matrix, scaleMat(1 / fit)));
+  const matrix = mat3Multiply([1, 0, -left, 0, 1, -top, 0, 0, 1], stageH);
+  const blur = dofBlurPx(h.depth, camera, project.height) * fit;
+  const inv = mat3Invert(h.matrix);
+  const lights = project.lights.map((light) => {
+    const p = projectWorld({ x: (light.x - 0.5) * aspect, y: light.y - 0.5, z: light.z }, camera, aspect);
+    const boxPt = inv === null ? { x: h.boxW / 2, y: h.boxH / 2 } : mat3Apply(inv, p.x * project.width, p.y * project.height);
+    return {
+      x: boxPt.x / h.boxW,
+      y: boxPt.y / h.boxH,
+      radius: Math.max(0.05, light.radius / (aspect * world.scale)),
+      color: light.color,
+      strength: light.intensity,
+    };
+  });
+  return { scene: { matrix, blur, lights }, left, top, width, height, rotation: world.rotation };
+}
+
 function makeLayer(
   project: Project,
   canvas: StageCanvas,
@@ -644,6 +712,7 @@ function makeLayer(
   const mediaKind = asset !== undefined && (asset.kind === 'video' || asset.kind === 'image') ? asset.kind : null;
   if (shape === null && mediaKind === null) return null;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
+  const projected = scene3dFor(project, clip, box.local, fit, canvas);
   const group = groupOf(project, clip.groupId);
   const groupGrade = group !== undefined && !isNeutralAdvancedGrade(group.grade) ? group.grade : null;
   const groupNeedsCanvas =
@@ -653,11 +722,11 @@ function makeLayer(
     assetId: shape !== null ? '' : asset!.id,
     kind: shape !== null ? 'shape' : mediaKind!,
     shape,
-    left: box.left,
-    top: box.top,
-    width: box.width,
-    height: box.height,
-    rotation: box.rotation,
+    left: projected === null ? box.left : projected.left,
+    top: projected === null ? box.top : projected.top,
+    width: projected === null ? box.width : projected.width,
+    height: projected === null ? box.height : projected.height,
+    rotation: projected === null ? box.rotation : projected.rotation,
     opacity: box.opacity,
     blend: clip.blend,
     blendCss: blendToCss(clip.blend),
@@ -690,6 +759,7 @@ function makeLayer(
     frozen,
     edgeFill: box.edgeFill,
     matte: null,
+    scene3d: projected === null ? null : projected.scene,
   };
 }
 
@@ -825,6 +895,14 @@ function compLayers(
         height: source.visual.height * sy,
       },
       frozen: frozen || source.frozen,
+      scene3d:
+        source.scene3d === null
+          ? null
+          : {
+              matrix: mat3Multiply([1, 0, originLeft, 0, 1, originTop, 0, 0, 1], mat3Multiply([sx, 0, 0, 0, sy, 0, 0, 0, 1], source.scene3d.matrix)),
+              blur: source.scene3d.blur * ((sx + sy) / 2),
+              lights: source.scene3d.lights,
+            },
     });
     const innerMatte: StageMatte | null =
       innerLayer.matte === null
