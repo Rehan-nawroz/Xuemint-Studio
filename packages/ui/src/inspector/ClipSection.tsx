@@ -52,6 +52,19 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
           <p className="inspector__meta">{t('inspector.adjustmentHint')}</p>
           {locked ? null : <p className="inspector__meta">{t('inspector.adjustmentSpanHint')}</p>}
         </>
+      ) : clip.nullObject ? (
+        <>
+          <p className="inspector__meta">{t('inspector.nullHint')}</p>
+          <div className="field-row">
+            <Field label={t('inspector.x')} type="number" min={0} max={1} step={0.01} value={clip.x} disabled={locked} onCommit={(x) => update({ x })} />
+            <Field label={t('inspector.y')} type="number" min={0} max={1} step={0.01} value={clip.y} disabled={locked} onCommit={(y) => update({ y })} />
+          </div>
+          <div className="field-row">
+            <Field label={t('inspector.scale')} type="number" min={0.05} max={10} step={0.01} value={clip.scale} disabled={locked} onCommit={(scale) => update({ scale })} />
+            <Field label={t('inspector.rotation')} type="number" min={-360} max={360} step={0.1} value={clip.rotation} disabled={locked} onCommit={(rotation) => update({ rotation })} />
+          </div>
+          <Field label={t('inspector.opacity')} type="number" min={0} max={1} step={0.01} value={clip.opacity} disabled={locked} onCommit={(opacity) => update({ opacity })} />
+        </>
       ) : (
         <>
       <p className="inspector__meta">{t('inspector.sourceRange', { inSec: clip.in.toFixed(2), outSec: (clip.in + clip.duration * speed).toFixed(2) })}</p>
