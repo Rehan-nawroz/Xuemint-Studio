@@ -15,6 +15,7 @@ import {
   fontExtension,
   parseBoard,
   parseCube,
+  parseFontAxes,
   parseFontFamily,
   parseProject,
   serializeBoard,
@@ -430,7 +431,7 @@ export class ProjectStore {
       } catch (error) {
         throw ioFailure('copy', file, error);
       }
-      const parsed = FontSchema.safeParse({ id, family, path: relative, sha256 });
+      const parsed = FontSchema.safeParse({ id, family, path: relative, sha256, axes: parseFontAxes(buffer) });
       if (!parsed.success) {
         throw new XuemintError('INVALID_ARGS', `Invalid font record: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
           issues: parsed.error.issues,
