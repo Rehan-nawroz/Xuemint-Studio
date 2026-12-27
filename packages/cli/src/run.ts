@@ -65,7 +65,7 @@ export type CliVerb = { summary: string; usage: string; ops: string[] };
 
 /** The verb table is the CLI's whole surface, and every name here is a registry operation. */
 export const CLI_VERBS: Record<string, CliVerb> = {
-  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30]', ops: [] },
+  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30] [--transparent]', ops: [] },
   status: { summary: 'Show a project', usage: 'status <dir> [--json]', ops: [] },
   add: {
     summary: 'Import an asset and place it, or place a composition',
@@ -197,7 +197,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|frames-dir> [--format h264|h265|prores|dnxhr|png] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000]',
     ops: [],
   },
   compare: {
