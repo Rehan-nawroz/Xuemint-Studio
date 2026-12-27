@@ -3,8 +3,10 @@ import { basename, join } from 'node:path';
 import type { ProjectStore } from '@xuemint/core';
 import {
   XuemintError,
+  alphaProblem,
   exportFormatProblem,
   masteringProblem,
+  resolveExportFormat,
   sampleRateProblem,
   type ExportFormat,
   type FilmRange,
@@ -28,6 +30,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
   const body = (input ?? {}) as {
     preset?: unknown;
     format?: unknown;
+    alpha?: unknown;
     loudness?: unknown;
     truePeak?: unknown;
     masterGain?: unknown;
@@ -41,6 +44,8 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
   }
   const formatError = exportFormatProblem(body.format);
   if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: body.format });
+  const alphaError = alphaProblem(resolveExportFormat(body.format as ExportFormat | undefined), body.alpha);
+  if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format: body.format, alpha: body.alpha });
   const masteringFields = [
     ['loudness', 'Loudness must be a number in LUFS.'],
     ['truePeak', 'True peak must be a number in dBTP.'],
@@ -92,6 +97,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     name: requested === '' ? name : requested,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
     ...(body.format === undefined ? {} : { format: body.format as ExportFormat }),
+    ...(body.alpha === undefined ? {} : { alpha: body.alpha as boolean }),
     ...mastering,
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(range === undefined ? {} : { range }),
