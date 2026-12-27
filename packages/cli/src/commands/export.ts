@@ -14,8 +14,9 @@ export async function stillCommand(context: CommandContext): Promise<CommandResu
     at,
     outPath,
     ...(width === undefined ? {} : { width }),
+    cache: !parsed.switches.has('no-cache'),
   });
-  return { project, note: `Wrote the still at ${at}s to ${still.outPath}.` };
+  return { project, note: `Wrote the still at ${at}s to ${still.outPath}${still.cached === true ? ' (cached)' : ''}.` };
 }
 
 /** Without `-o` the subtitle text is the command's whole output, so it can be piped. */
