@@ -18,6 +18,7 @@ import {
   isNeutralRoto,
   isNeutralSelective,
   maskEffectPx,
+  matteSourceIds,
   LUMA_B,
   LUMA_G,
   LUMA_R,
@@ -426,6 +427,12 @@ function rotoFeatherExpr(mask: RotoMask, clip: Clip): string | null {
  * Signed distance in box pixels as a `geq` expression, mirroring `rotoSignedDistance`: rect is the
  * larger axis-aligned gap, ellipse scales the unit-circle distance by the smaller radius, polygon
  * is the nearest edge segment with the even-odd crossing rule for the inside sign.
+ *
+ * A polygon with keyframed points would otherwise repeat every point's time curve in every edge
+ * term (dozens of copies per edge, hundreds of kilobytes of expression). Storing each point once
+ * in a geq register and reading it with ld() keeps the expression small and the per-pixel cost
+ * low; ffmpeg's parser allows at most 99 sequence items, so very long polygons keep the inline
+ * form.
  */
 function rotoDistanceExpr(
   shape: RotoShape,
@@ -433,22 +440,62 @@ function rotoDistanceExpr(
   ys: readonly string[],
   px: string,
   py: string,
-): string {
+): { pre: string; expr: string } {
   if (shape === 'rect') {
     const x0 = `min(${xs[0]!},${xs[1]!})`;
     const x1 = `max(${xs[0]!},${xs[1]!})`;
     const y0 = `min(${ys[0]!},${ys[1]!})`;
     const y1 = `max(${ys[0]!},${ys[1]!})`;
-    return `max(max((${x0})-(${px}),(${px})-(${x1})),max((${y0})-(${py}),(${py})-(${y1})))`;
+    return {
+      pre: '',
+      expr: `max(max((${x0})-(${px}),(${px})-(${x1})),max((${y0})-(${py}),(${py})-(${y1})))`,
+    };
   }
   if (shape === 'ellipse') {
     const cx = `((${xs[0]!})+(${xs[1]!}))*0.5`;
     const cy = `((${ys[0]!})+(${ys[1]!}))*0.5`;
     const rx = `max(abs((${xs[1]!})-(${xs[0]!}))*0.5,0.001)`;
     const ry = `max(abs((${ys[1]!})-(${ys[0]!}))*0.5,0.001)`;
-    return `(hypot(((${px})-(${cx}))/(${rx}),(((${py})-(${cy}))/(${ry})))-1)*min(${rx},${ry})`;
+    return {
+      pre: '',
+      expr: `(hypot(((${px})-(${cx}))/(${rx}),(((${py})-(${cy}))/(${ry})))-1)*min(${rx},${ry})`,
+    };
   }
   const n = xs.length;
+  if (n <= 16) {
+    /* ffmpeg's geq has ten registers (0..9). Keep the running crossing sum in 0, the nearest
+       edge distance in 1, the current edge's endpoints in 2..5, the first point in 6..7 and the
+       clipped coverage in 8, so each point's time curve is written once instead of once per use. */
+    const ax = 'ld(2)';
+    const ay = 'ld(3)';
+    const bx = 'ld(4)';
+    const by = 'ld(5)';
+    const edgeCross = `(((gt(${ay},${py})*lte(${by},${py}))+(lte(${ay},${py})*gt(${by},${py})))*lt(${px},(${ax}+((${py})-(${ay}))*((${bx})-(${ax}))/((${by})-(${ay})+0.000000001))))`;
+    const vx = `((${bx})-(${ax}))`;
+    const vy = `((${by})-(${ay}))`;
+    const len2 = `(${vx}*(${vx})+${vy}*(${vy}))`;
+    const t = `if(gt(${len2},0),clip((((${px})-(${ax}))*(${vx})+((${py})-(${ay}))*(${vy}))/(${len2}),0,1),0)`;
+    const edgeDist = `hypot(((${px})-(${ax})-(${t})*(${vx})),((${py})-(${ay})-(${t})*(${vy})))`;
+    const stmts: string[] = [
+      `st(6,${xs[0]!})`,
+      `st(7,${ys[0]!})`,
+      'st(2,ld(6))',
+      'st(3,ld(7))',
+      `st(4,${xs[1 % n]!})`,
+      `st(5,${ys[1 % n]!})`,
+      `st(0,${edgeCross})`,
+      `st(1,${edgeDist})`,
+    ];
+    for (let i = 1; i < n; i += 1) {
+      const j = (i + 1) % n;
+      stmts.push('st(2,ld(4))', 'st(3,ld(5))');
+      if (j === 0) stmts.push('st(4,ld(6))', 'st(5,ld(7))');
+      else stmts.push(`st(4,${xs[j]!})`, `st(5,${ys[j]!})`);
+      stmts.push(`st(0,ld(0)+${edgeCross})`, `st(1,min(ld(1),${edgeDist}))`);
+    }
+    return { pre: stmts.join(';'), expr: 'if(gte(mod(ld(0),2),0.5),-(ld(1)),ld(1))' };
+  }
+
   const crossings: string[] = [];
   const distances: string[] = [];
   for (let i = 0; i < n; i += 1) {
@@ -462,7 +509,7 @@ function rotoDistanceExpr(
     crossings.push(`(${straddle}*lt(${px},${xint}))`);
     const vx = `((${bx})-(${ax}))`;
     const vy = `((${by})-(${ay}))`;
-    const len2 = `(${vx}*(${vx})+(${vy})*(${vy}))`;
+    const len2 = `(${vx}*(${vx})+${vy}*(${vy}))`;
     const t = `if(gt(${len2},0),clip((((${px})-(${ax}))*(${vx})+((${py})-(${ay}))*(${vy}))/(${len2}),0,1),0)`;
     const dx = `((${px})-(${ax})-(${t})*(${vx}))`;
     const dy = `((${py})-(${ay})-(${t})*(${vy}))`;
@@ -470,16 +517,15 @@ function rotoDistanceExpr(
   }
   const inside = `gte(mod(${sumExpr(crossings)},2),0.5)`;
   const best = minExpr(distances);
-  return `if(${inside},-(${best}),${best})`;
+  return { pre: '', expr: `if(${inside},-(${best}),${best})` };
 }
 
 type RotoGegSetup = { setup: string; cov: string };
 
 /**
  * Feathered coverage of a shape as `geq` expressions over the frame (`X`/`Y` pixels mapped onto the
- * clip box's `boxW` x `boxH` pixels). Each `geq` plane evaluates its own copy (`setup` stores the
- * clipped coverage in register 0 and `cov` is its smoothstep), because ffmpeg's `st`/`ld` registers
- * do not carry across planes.
+ * clip box's `boxW` x `boxH` pixels). `setup` stores the clipped coverage in register 0 and
+ * `cov` is its smoothstep; the point registers a polygon uses are written before it.
  */
 function rotoCoverageExpr(mask: RotoMask, clip: Clip, boxW: number, boxH: number): RotoGegSetup {
   const px = `(X*${num(boxW)}/W)`;
@@ -490,17 +536,18 @@ function rotoCoverageExpr(mask: RotoMask, clip: Clip, boxW: number, boxH: number
     xs.push(rotoCoordExpr(mask, point, 'x', clip, boxW, boxH));
     ys.push(rotoCoordExpr(mask, point, 'y', clip, boxW, boxH));
   }
-  const sd = rotoDistanceExpr(mask.shape, xs, ys, px, py);
+  const { pre, expr } = rotoDistanceExpr(mask.shape, xs, ys, px, py);
   const minSide = Math.min(boxW, boxH);
   const featherKeys = rotoFeatherExpr(mask, clip);
   const fp =
     featherKeys === null
       ? num(Math.max(mask.feather * minSide, 1e-4))
       : `max((${featherKeys})*${num(minSide)},0.0001)`;
-  const s = `clip(0.5-(${sd})/(${fp}),0,1)`;
+  const s = `clip(0.5-(${expr})/(${fp}),0,1)`;
   const signed = mask.invert ? `(1-${s})` : s;
-  return { setup: `st(0,${signed})`, cov: '(ld(0)*ld(0)*(3-2*ld(0)))' };
+  return { setup: `${pre === '' ? '' : `${pre};`}st(8,${signed})`, cov: '(ld(8)*ld(8)*(3-2*ld(8)))' };
 }
+
 
 /**
  * The selective colour key as one `geq`: each channel blends the original with the
@@ -726,6 +773,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   }
 
   const cuts = cutMap(project);
+  const matteSources = matteSourceIds(project.tracks);
+  const matteIndex = new Map<string, number>();
+  const subjectCutouts = new Map<string, { label: string; x: string; y: string }>();
   const visual: VisualClip[] = [];
   const audio: { clip: Clip; trackId: string }[] = [];
   let hasCaptions = false;
@@ -861,14 +911,19 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   /**
    * Draw the clip's roto shape masks over a picture already in RGBA, stacking them bottom to top.
-   * hide/show/paint are one `geq` pass each; blur splits the picture into sharp, blurred, alpha and
-   * coverage branches, blends the blurred copy over the sharp one under the feathered mask and
-   * restores the original alpha. Coordinates follow the clip box (`boxW` x `boxH` pixels).
+   * The coverage mask is evaluated with `geq` at a capped resolution (a keyframed polygon is the
+   * expensive part of a roto) and scaled back to the picture's size, then applied: hide/show
+   * multiply the picture's alpha, paint blends a solid colour through the mask, and blur blends a
+   * blurred copy over the sharp one under the mask and restores the original alpha. Coordinates
+   * follow the clip box (`boxW` x `boxH` pixels).
    */
   function emitRotoSegments(input: string, tag: string, clip: Clip, boxW: number, boxH: number): string {
     let label = `[rt${tag}0]`;
     let emitted = 0;
     segments.push(`${input}format=rgba${label}`);
+    const maskW = Math.max(2, Math.min(boxW, 320));
+    const maskH = Math.max(2, Math.round((maskW * boxH) / boxW));
+    const lowRes = maskW < boxW;
     clip.mask.forEach((mask, i) => {
       if (mask.opacity <= 0) return;
       emitted += 1;
@@ -876,6 +931,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const { setup, cov } = rotoCoverageExpr(mask, clip, boxW, boxH);
       const op = num(mask.opacity);
       const k = `${cov}*${op}`;
+      const maskGeq = (value: string): string => `${setup};255*(${value})`;
       if (mask.mode === 'blur') {
         const sigma = Math.max(0.2, maskEffectPx(mask.blurRadius, boxW) / 2);
         const sharp = `[rts${tag}${i}]`;
@@ -889,30 +945,80 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         segments.push(`${label}format=gbrap,split=4${sharp}${bl}${aa}${ma}`);
         segments.push(`${bl}gblur=sigma=${num(sigma)}:steps=2:planes=7${blur}`);
         segments.push(`${aa}alphaextract${alpha}`);
-        segments.push(`${ma}format=gray,geq=lum='${setup};255*${k}'${mk}`);
-        segments.push(`${sharp}${blur}${mk}maskedmerge,format=gbrap${merged}`);
+        segments.push(`${ma}scale=${maskW}:${maskH}:flags=bilinear,format=gray,geq=lum='${maskGeq(k)}'${mk}`);
+        let maskLabel = mk;
+        let sharpLabel = sharp;
+        if (lowRes) {
+          const up = `[rtu${tag}${i}]`;
+          const upg = `[rtug${tag}${i}]`;
+          const sref = `[rtr${tag}${i}]`;
+          segments.push(`${mk}${sharp}scale2ref=w=rw:h=rh:flags=bicubic${up}${sref}`);
+          segments.push(`${up}format=gray${upg}`);
+          maskLabel = upg;
+          sharpLabel = sref;
+        }
+        segments.push(`${sharpLabel}${blur}${maskLabel}maskedmerge,format=gbrap${merged}`);
         segments.push(`${merged}${alpha}alphamerge,format=rgba${next}`);
       } else if (mask.mode === 'paint') {
         const [r, g, b] = parseHex(mask.color);
-        const mix = (channel: string, target: number): string =>
-          `'${setup};clip(${channel}+(${num(target)}-${channel})*${k},0,255)'`;
-        segments.push(
-          `${label}format=rgba,geq=r=${mix('r(X,Y)', r)}:g=${mix('g(X,Y)', g)}:b=${mix('b(X,Y)', b)}:a=${mix(
-            'alpha(X,Y)',
-            255,
-          )}${next}`,
-        );
+        const base = `[rtp${tag}${i}]`;
+        const maskIn = `[rtm${tag}${i}]`;
+        const mk = `[rtk${tag}${i}]`;
+        segments.push(`${label}format=rgba,split${base}${maskIn}`);
+        segments.push(`${maskIn}scale=${maskW}:${maskH}:flags=bilinear,format=gray,geq=lum='${maskGeq(k)}'${mk}`);
+        let maskLabel = mk;
+        let baseLabel = base;
+        if (lowRes) {
+          const up = `[rtu${tag}${i}]`;
+          const upg = `[rtug${tag}${i}]`;
+          const bref = `[rtr${tag}${i}]`;
+          segments.push(`${mk}${base}scale2ref=w=rw:h=rh:flags=bicubic${up}${bref}`);
+          segments.push(`${up}format=gray${upg}`);
+          maskLabel = upg;
+          baseLabel = bref;
+        }
+        const b1 = `[rta${tag}${i}]`;
+        const b2 = `[rtb${tag}${i}]`;
+        const b1p = `[rtap${tag}${i}]`;
+        const solid = `[rtc${tag}${i}]`;
+        const solidp = `[rtcp${tag}${i}]`;
+        segments.push(`${baseLabel}format=rgba,split${b1}${b2}`);
+        segments.push(`${b2}lutrgb=r=${r}:g=${g}:b=${b}${solid}`);
+        segments.push(`${b1}format=gbrap${b1p}`);
+        segments.push(`${solid}format=gbrap${solidp}`);
+        segments.push(`${b1p}${solidp}${maskLabel}maskedmerge,format=rgba${next}`);
       } else {
-        const a =
-          mask.mode === 'hide'
-            ? `'${setup};alpha(X,Y)*(1-${k})'`
-            : `'${setup};alpha(X,Y)*(1-${op}*(1-${cov}))'`;
-        segments.push(`${label}format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a=${a}${next}`);
+        const pic = `[rtp${tag}${i}]`;
+        const maskIn = `[rtm${tag}${i}]`;
+        const mk = `[rtk${tag}${i}]`;
+        const factor = mask.mode === 'hide' ? `1-${k}` : `1-${op}*(1-${cov})`;
+        segments.push(`${label}format=rgba,split${pic}${maskIn}`);
+        segments.push(`${maskIn}scale=${maskW}:${maskH}:flags=bilinear,format=gray,geq=lum='${maskGeq(factor)}'${mk}`);
+        let maskLabel = mk;
+        let picLabel = pic;
+        if (lowRes) {
+          const up = `[rtu${tag}${i}]`;
+          const upg = `[rtug${tag}${i}]`;
+          const pref = `[rtr${tag}${i}]`;
+          segments.push(`${mk}${pic}scale2ref=w=rw:h=rh:flags=bicubic${up}${pref}`);
+          segments.push(`${up}format=gray${upg}`);
+          maskLabel = upg;
+          picLabel = pref;
+        }
+        const pa = `[rta${tag}${i}]`;
+        const pb = `[rtb${tag}${i}]`;
+        const paa = `[rtaa${tag}${i}]`;
+        const pa2 = `[rta2${tag}${i}]`;
+        segments.push(`${picLabel}format=rgba,split${pa}${pb}`);
+        segments.push(`${pa}alphaextract${paa}`);
+        segments.push(`${paa}${maskLabel}blend=all_expr='A*B/255'${pa2}`);
+        segments.push(`${pb}${pa2}alphamerge${next}`);
       }
       label = next;
     });
     return label;
   }
+
 
   /**
    * Emit one picture clip's filter graph from `source` to `outLabel`. Without glow it is a single
@@ -1009,12 +1115,138 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
     finish(vfxOut);
   }
+  /**
+   * Build one matte layer as a full-canvas transparent RGBA stream on the film clock: the clip's
+   * picture (trim/speed, fit, crop, rotation, grade, effects, masks, roto, selective, invert,
+   * bars, opacity, fades, keyframes and motion) overlaid at its x/y on a transparent canvas.
+   * Matte layers are hidden from the normal picture pass; their sound still mixes.
+   */
+  function emitMatteSource(clip: Clip, mi: number): void {
+    const frameEps = 0.25 / fps;
+    const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
+    const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
+    const radians = (clip.rotation * Math.PI) / 180;
+    const keys = clip.keyframes;
+    const scaleKeys = activeKeys(keys.scale);
+    const xKeys = activeKeys(keys.x);
+    const yKeys = activeKeys(keys.y);
+    const rotationKeys = activeKeys(keys.rotation);
+    const opacityKeys = activeKeys(keys.opacity);
+    const speedKeys = activeKeys(keys.speed);
+    const span = speedKeys ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration) : clip.duration * clip.speed;
+    const { index: input, seeked } = clipInput(clip, span);
+    const firstTrim = seeked
+      ? `trim=start=0:duration=${num(span)}`
+      : `trim=start=${num(clip.in)}:duration=${num(span)}`;
+    const slice = clipWindowInfo(clip);
+    const head = slice?.head ?? 0;
+    const fullDuration = slice?.originalDuration ?? clip.duration;
+    const motion = motionExpressions(
+      clip.motion,
+      clip.motionStrength,
+      clip.start - head + graphStart,
+      Math.max(fullDuration * clip.speed, 0.01),
+      graphStart,
+    );
+    const zoom = motion.zoom;
+    const fit = [
+      `scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`,
+      `pad=${boxW}:${boxH}:(ow-iw)/2:(oh-ih)/2:color=black@0`,
+      'setsar=1',
+    ];
+    const crop = cropChain(clip);
+    const motionRad = (motionMaxAngle(clip.motion, clip.motionStrength) * Math.PI) / 180;
+    const keyMaxRad = rotationKeys
+      ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
+      : 0;
+    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null;
+    const maxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    let rotateAngleExpr: string | null = null;
+    if (rotationKeys && motion.rotateDeg !== null) {
+      rotateAngleExpr = `(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})+(${motion.rotateDeg})`;
+    } else if (rotationKeys) {
+      rotateAngleExpr = curveExpr(rotationKeys, clip.start, clip.duration, 't');
+    } else if (motion.rotateDeg !== null) {
+      rotateAngleExpr = clip.rotation !== 0 ? `${num(clip.rotation)}+(${motion.rotateDeg})` : motion.rotateDeg;
+    }
+    const scaleCurve = scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})` : null;
+    const coverZoom = zoom !== null ? `(1+${zoom})` : '1';
+    const coverScale = scaleCurve ?? num(clip.scale);
+    const autoCover =
+      clip.motionStrength > 0 && motion.rotateDeg !== null && rotateAngleExpr !== null
+        ? rotationCoverZoomExpr(rotateAngleExpr, width, height, coverZoom, coverScale, motion.dx, motion.dy)
+        : null;
+    let scaleFilter: string | null = null;
+    if (scaleCurve !== null) {
+      const multiplier = `${scaleCurve}/${num(clip.scale)}`;
+      const base = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
+      const full = autoCover !== null ? `(${base})*${autoCover}` : base;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
+    } else if (zoom !== null || autoCover !== null) {
+      const base = zoom !== null ? `(1+${zoom})` : '1';
+      const full = autoCover !== null ? `(${base})*${autoCover}` : base;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
+    }
+    const opacityFilter = opacityKeys
+      ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(opacityKeys, clip.start, clip.duration, 'T')})'`
+      : clip.opacity !== 1
+        ? `colorchannelmixer=aa=${num(clip.opacity)}`
+        : null;
+    const chainPrefix = [
+      firstTrim,
+      'format=rgba',
+      clip.flipH ? 'hflip' : null,
+      clip.flipV ? 'vflip' : null,
+      ...fit,
+      crop,
+      ...(crop === null ? [] : fit),
+      clip.rotation !== 0 && !hasDynRotate
+        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
+        : null,
+      ...(speedKeys
+        ? ['setpts=PTS-STARTPTS', `setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`]
+        : [
+            clip.speed === 1
+              ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
+              : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
+          ]),
+      rotateAngleExpr !== null
+        ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
+        : null,
+      gradeChain(clip),
+    ];
+    const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
+    const chainSuffix = [
+      barsChain(clip),
+      opacityFilter,
+      clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
+      clip.fadeOut > 0
+        ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
+        : null,
+    ];
+    emitVisual(`[${input}:v]`, `mt${mi}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ovm${mi}]`, scaleFilter, boxW, boxH);
+    let xExpr = xKeys
+      ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
+      : `main_w*${num(clip.x)}-overlay_w/2`;
+    let yExpr = yKeys
+      ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
+      : `main_h*${num(clip.y)}-overlay_h/2`;
+    if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
+    if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
+    segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[mtb${mi}]`);
+    segments.push(
+      `[mtb${mi}][ovm${mi}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration + frameEps)})':eof_action=pass,format=rgba[mt${mi}]`,
+    );
+  }
+
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
   function drawVisuals(list: VisualClip[], startIndex: number): void {
   list.forEach((item, position) => {
     const index = startIndex + position;
     const { clip } = item;
+    /* A matte layer is consumed as a matte, never drawn as a picture of its own. */
+    if (matteSources.has(clip.id)) return;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
@@ -1336,6 +1568,52 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       }
       xExpr += `+if(lt(t-${num(clip.start)},${num(d)}),main_w*(${jExpr}),0)`;
     }
+    /* Track matte: the target is laid out on a transparent full canvas at its own x/y, then its
+       alpha is multiplied by the matte layer's alpha or luma (inverted variants included) in
+       canvas space, and the masked full-canvas picture is what the overlay/transition draws. */
+    let layerLabel = `[ov${index}]`;
+    let layerX = xExpr;
+    let layerY = yExpr;
+    const matte = clip.matte;
+    const matteIdx = matte !== null ? matteIndex.get(matte.clipId) : undefined;
+    if (matte !== null && matteIdx !== undefined) {
+      const mt = `[mt${matteIdx}]`;
+      segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[tb${index}]`);
+      segments.push(
+        `[tb${index}][ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
+      );
+      const mk = `[mk${index}]`;
+      if (matte.mode === 'alpha') {
+        segments.push(`${mt}format=rgba,alphaextract${mk}`);
+      } else if (matte.mode === 'alpha-inverted') {
+        segments.push(`${mt}format=rgba,alphaextract,negate${mk}`);
+      } else {
+        segments.push(`${mt}format=rgba,split[ml${index}a][ml${index}b]`);
+        segments.push(`[ml${index}a]alphaextract[ml${index}a2]`);
+        segments.push(`[ml${index}b]format=gray[ml${index}g]`);
+        segments.push(
+          `[ml${index}g][ml${index}a2]blend=all_expr='A*B/255'${matte.mode === 'luma-inverted' ? `,negate${mk}` : mk}`,
+        );
+      }
+      segments.push(`[tf${index}]format=rgba,split[ta${index}][tb2${index}]`);
+      segments.push(`[ta${index}]alphaextract[taa${index}]`);
+      segments.push(`[taa${index}]${mk}blend=all_expr='A*B/255'[ta2${index}]`);
+      segments.push(`[tb2${index}][ta2${index}]alphamerge[tm${index}]`);
+      layerLabel = `[tm${index}]`;
+      layerX = '0';
+      layerY = '0';
+    }
+    /* Subject reveal: the outgoing clip's cutout (its own alpha: roto show masks / matte) holds
+       at full strength for the first 60% of the window, then fades out over the incoming clip. */
+    const subjectReveal = outgoing !== null && outgoing.kind === 'subject-reveal' ? outgoing : null;
+    if (subjectReveal !== null) {
+      const d = subjectReveal.duration;
+      const fadeStart = clip.start + clip.duration + d * 0.6;
+      segments.push(`${layerLabel}split[srk${index}][src${index}]`);
+      segments.push(`[src${index}]fade=t=out:st=${num(fadeStart)}:d=${num(d * 0.4)}:alpha=1[sr${index}]`);
+      subjectCutouts.set(clip.id, { label: `[sr${index}]`, x: layerX, y: layerY });
+      layerLabel = `[srk${index}]`;
+    }
     if (incoming !== null && xfName !== null) {
       const d = incoming.duration;
       const cutEnd = Math.min(clip.start + d, end);
@@ -1349,7 +1627,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       segments.push(
         `[xbgb${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xprev${index}]`,
       );
-      segments.push(`[ov${index}]split[xova${index}][xovb${index}]`);
+      segments.push(`${layerLabel}split[xova${index}][xovb${index}]`);
       segments.push(
         `[xova${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xnext${index}]`,
       );
@@ -1360,14 +1638,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(clip.start - frameEps)})*lt(t,${num(cutEnd + frameEps)})':eof_action=pass[xmid${index}]`,
       );
       segments.push(
-        `[xmid${index}][xovb${index}]overlay=x='${xExpr}':y='${yExpr}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `[xmid${index}][xovb${index}]overlay=x='${layerX}':y='${layerY}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     } else {
-      let ovRef = `[ov${index}]`;
+      let ovRef = layerLabel;
       if ((dipWhite || dipBlack) && incoming !== null) {
         const d = incoming.duration;
         const hi = dipWhite ? 255 : 0;
-        segments.push(`[ov${index}]split[dipa${index}][dipb${index}]`);
+        segments.push(`${layerLabel}split[dipa${index}][dipb${index}]`);
         segments.push(
           `[dipb${index}]lutrgb=r=${hi}:g=${hi}:b=${hi},fade=t=in:st=${num(clip.start)}:d=${num(d / 2)}:alpha=1,fade=t=out:st=${num(clip.start + d / 2)}:d=${num(d / 2)}:alpha=1[dipw${index}]`,
         );
@@ -1377,10 +1655,20 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ovRef = `[dip${index}]`;
       }
       segments.push(
-        `${base}${ovRef}overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `${base}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     }
     base = `[b${index}]`;
+    if (incoming?.kind === 'subject-reveal' && cut?.previous) {
+      const cutout = subjectCutouts.get(cut.previous.id);
+      if (cutout) {
+        const d = incoming.duration;
+        segments.push(
+          `${base}${cutout.label}overlay=x='${cutout.x}':y='${cutout.y}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[bsr${index}]`,
+        );
+        base = `[bsr${index}]`;
+      }
+    }
   });
   }
 
@@ -1404,6 +1692,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   if (!audioOnly) {
     const under = visual.filter((item) => !item.clip.aboveText);
     const over = visual.filter((item) => item.clip.aboveText);
+    const matteClips = visual.filter((item) => matteSources.has(item.clip.id));
+    matteClips.forEach((item, mi) => {
+      matteIndex.set(item.clip.id, mi);
+      emitMatteSource(item.clip, mi);
+    });
     drawVisuals(under, 0);
 
     /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
