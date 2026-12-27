@@ -6,7 +6,7 @@ import { XuemintError } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
-const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png' };
+const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj' };
 
 /**
  * `import` copies a source file into the project without placing it. Optional trim and reframe
@@ -56,7 +56,10 @@ export async function importCommand(context: CommandContext): Promise<CommandRes
       : ` (${[prepared.trimmed ? 'trimmed' : null, prepared.reframed ? 'reframed' : null].filter(Boolean).join(', ')})`;
     return {
       project: store.read(),
-      note: `Imported ${basename(given)} as ${asset.id}${applied}: ${asset.kind} ${asset.width ?? 0}x${asset.height ?? 0} ${asset.duration ?? 0}s.`,
+      note:
+        asset.kind === 'model'
+          ? `Imported ${basename(given)} as ${asset.id}: model.`
+          : `Imported ${basename(given)} as ${asset.id}${applied}: ${asset.kind} ${asset.width ?? 0}x${asset.height ?? 0} ${asset.duration ?? 0}s.`,
     };
   } finally {
     if (workDir !== undefined) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
