@@ -1238,6 +1238,8 @@ export const fr: Messages = {
   'text.projectFonts': 'Polices du projet',
   'text.addFont': 'Ajouter une police',
   'text.removeFont': 'Retirer {family}',
+  'text.variableAxes': 'Axes variables',
+  'text.variableAxesReset': 'Réinitialiser les axes',
   'text.fontError': 'La police n’a pas pu être ajoutée.',
   'text.fillStyle': 'Style de remplissage',
   'text.fillSolid': 'Uni',
