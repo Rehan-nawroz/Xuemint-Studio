@@ -66,6 +66,7 @@
 .stage__controller-cross::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-0.5px); }
 /* The fitted frame is clipped to the kept area, so the preview crops exactly what the film crops. */
 .stage__visual { position: absolute; overflow: hidden; }
+.stage__lights { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; }
 .stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: center center; }
 /* A keyed clip draws its frame on a canvas over the hidden media element. */
 .stage__keyed { position: absolute; inset: 0; display: block; object-fit: fill; }
