@@ -1671,6 +1671,14 @@ export const en = {
   'text.animatorUnit.chars': 'No spaces',
   'text.animatorUnit.words': 'Words',
   'text.animatorUnit.lines': 'Lines',
+  'inspector.linkSourceCounter': 'Counter',
+  'inspector.linkSourceData': 'Data',
+  'inspector.linkStep': 'Step',
+  'inspector.linkEase': 'Ease',
+  'inspector.linkDataSeries': 'Data series',
+  'inspector.linkDataHold': 'Hold (s)',
+  'inspector.linkDataLoop': 'Loop',
+  'inspector.linkDataNone': 'No data series yet.',
 } as const;
 
 export type MessageKey = keyof typeof en;
