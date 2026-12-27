@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { XuemintError } from '@xuemint/schema';
+import { AUDIO_ENERGY_HOP, AUDIO_ENERGY_MAX, XuemintError } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 
 /**
@@ -40,8 +40,15 @@ export type BeatsOptions = {
   threshold?: number;
   /** Minimum spacing between reported onsets in seconds (0.03..1). Defaults to 0.12. */
   minGap?: number;
+  /** Also compute the normalised RMS energy envelope (0..1) for audio-driven links. Default false. */
+  energy?: boolean;
+  /** Energy window length in seconds (0.01..5). Defaults to 0.05. */
+  energyHop?: number;
   ffmpegPath?: string;
 };
+
+/** Normalised loudness envelope on the source clock: values[i] is the RMS of the window at start + i * hop, divided by the loudest window. */
+export type AudioEnergyReport = { start: number; hop: number; values: number[] };
 
 export type BeatsReport = {
   /** Window start on the source clock, in seconds. */
@@ -58,6 +65,8 @@ export type BeatsReport = {
   beats: number[];
   /** Detected onsets (drum hits, note attacks) on the source clock, in seconds. */
   onsets: number[];
+  /** Normalised RMS envelope, present when `energy: true` was asked for. */
+  energy?: AudioEnergyReport;
 };
 
 function round(value: number, digits = 3): number {
@@ -361,6 +370,30 @@ export function estimateTempo(flux: ArrayLike<number>, options: TempoOptions = {
   return { bpm: round(bpm, 1), periodFrames, confidence: round(confidence, 3), phaseFrames: bestPhase };
 }
 
+function rmsEnvelope(samples: Float32Array, hop: number): number[] {
+  const window = Math.max(1, Math.round(hop * BEATS_SAMPLE_RATE));
+  const count = Math.max(1, Math.ceil(samples.length / window));
+  const rms = new Array<number>(count);
+  let peak = 0;
+  for (let index = 0; index < count; index += 1) {
+    const from = index * window;
+    const to = Math.min(samples.length, from + window);
+    let sum = 0;
+    for (let i = from; i < to; i += 1) sum += samples[i]! * samples[i]!;
+    const value = to > from ? Math.sqrt(sum / (to - from)) : 0;
+    rms[index] = value;
+    if (value > peak) peak = value;
+  }
+  return peak > 0 ? rms.map((value) => Math.round((value / peak) * 10000) / 10000) : rms.map(() => 0);
+}
+
+/** RMS envelope normalised to the loudest window; long audio widens the hop so the sample count stays bounded. */
+function energyReport(samples: Float32Array, start: number, hop: number): AudioEnergyReport {
+  const duration = samples.length / BEATS_SAMPLE_RATE;
+  const useHop = duration / hop > AUDIO_ENERGY_MAX ? Math.ceil((duration / AUDIO_ENERGY_MAX) * 1000) / 1000 : hop;
+  return { start: round(start, 3), hop: round(useHop, 4), values: rmsEnvelope(samples, useHop) };
+}
+
 function validateRange(start: number, end: number | undefined): void {
   if (!Number.isFinite(start) || start < 0) {
     throw new XuemintError('INVALID_ARGS', 'Start must be a non-negative number of seconds.', { start });
@@ -390,11 +423,25 @@ export async function detectBeats(options: BeatsOptions): Promise<BeatsReport> {
   if (!Number.isFinite(minGap) || minGap < 0.03 || minGap > 1) {
     throw new XuemintError('INVALID_ARGS', 'minGap must be between 0.03 and 1 seconds.', { minGap });
   }
+  const energyHop = options.energyHop ?? AUDIO_ENERGY_HOP;
+  if (!Number.isFinite(energyHop) || energyHop < 0.01 || energyHop > 5) {
+    throw new XuemintError('INVALID_ARGS', 'energyHop must be between 0.01 and 5 seconds.', { energyHop });
+  }
   const span = options.end === undefined ? null : options.end - start;
   const bin = options.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
   const samples = await decodePcm(bin, options.file, start, span);
+  const energy = options.energy === true ? energyReport(samples, start, energyHop) : undefined;
   if (samples.length < WINDOW) {
-    return { start: round(start), end: round(options.end ?? start), duration: round(options.end === undefined ? 0 : options.end - start), bpm: null, beatInterval: null, beats: [], onsets: [] };
+    return {
+      start: round(start),
+      end: round(options.end ?? start),
+      duration: round(options.end === undefined ? 0 : options.end - start),
+      bpm: null,
+      beatInterval: null,
+      beats: [],
+      onsets: [],
+      ...(energy === undefined ? {} : { energy }),
+    };
   }
   const duration = samples.length / BEATS_SAMPLE_RATE;
   const end = options.end ?? start + duration;
@@ -433,5 +480,6 @@ export async function detectBeats(options: BeatsOptions): Promise<BeatsReport> {
     beatInterval: bpm === null ? null : round(60 / bpm, 4),
     beats,
     onsets,
+    ...(energy === undefined ? {} : { energy }),
   };
 }
