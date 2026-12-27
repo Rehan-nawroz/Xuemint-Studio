@@ -30,6 +30,7 @@ export * from './sample-rate.js';
 export * from './scene3d.js';
 export * from './selective.js';
 export * from './skills.js';
+export * from './stabilize.js';
 export * from './text.js';
 export * from './time.js';
 export * from './tracking.js';
