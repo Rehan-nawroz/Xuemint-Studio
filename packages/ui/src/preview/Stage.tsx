@@ -1974,10 +1974,10 @@ export function Stage({
     <div className="stage" role="region" aria-label={t('stage.aria')}>
       <div
         ref={setBox}
-        className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}`}
+        className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}${project.transparentBackground ? ' stage__canvas--transparent' : ''}`}
         style={{
           aspectRatio: `${project.width} / ${project.height}`,
-          background: project.background,
+          ...(project.transparentBackground ? {} : { background: project.background }),
           '--stage-w': project.width,
           '--stage-h': project.height,
         } as React.CSSProperties}
