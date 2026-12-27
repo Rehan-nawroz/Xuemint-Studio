@@ -17,6 +17,7 @@ import './project.js';
 import './scene3d.js';
 import './timeline.js';
 import './track.js';
+import './tracking.js';
 
 export * from './asset.js';
 export * from './audio.js';
@@ -37,4 +38,5 @@ export * from './scene3d.js';
 export * from './registry.js';
 export * from './timeline.js';
 export * from './track.js';
+export * from './tracking.js';
 export * from './types.js';
