@@ -26,6 +26,7 @@ import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
 import { vfxCommand } from './commands/vfx.js';
+import { templateCommand } from './commands/template.js';
 import { fontCommand } from './commands/font.js';
 import { lutCommand } from './commands/lut.js';
 import { applyCommand, clearCommand } from './commands/timeline.js';
@@ -181,7 +182,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--z 0] [--rotate-x 0] [--rotate-y 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--plugin-effects \'[{"plugin":"acme.fx","effect":"red-gain","params":{"gain":2}}]\' | --plugin-effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--z 0] [--rotate-x 0] [--rotate-y 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--plugin-effects \'[{"plugin":"acme.fx","effect":"red-gain","params":{"gain":2}}]\' | --plugin-effects-file <file.json>] [--template-values \'{"title":"Hello"}\'] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -201,6 +202,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'List the visual-effect plug-in contributions of the installed plugins',
     usage: 'vfx <dir> list [--root <workspace>]',
     ops: [],
+  },
+  template: {
+    summary: 'Expose a composition as a reusable template and set its exposed values',
+    usage: 'template <dir> list | template <dir> add <comp> --name <name> --properties <json> | template <dir> update <template> [--name <name>] [--properties <json>] | template <dir> rm <template> [--force] | template <dir> set <clipId> --values <json>',
+    ops: ['template.add', 'template.update', 'template.remove'],
   },
   proxy: {
     summary: 'Build, list or clear low-resolution proxy media for the video assets',
@@ -366,6 +372,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return cacheCommand(context);
     case 'vfx':
       return vfxCommand(context);
+    case 'template':
+      return templateCommand(context);
     case 'model':
       return modelCommand(context);
     case 'particles':
