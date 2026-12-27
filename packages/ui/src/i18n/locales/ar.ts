@@ -1851,5 +1851,21 @@ export const ar: Messages = {
   'inspector.linkTrack': 'المسار',
   'inspector.linkTrackProperty': 'خاصية المسار',
   'inspector.linkTrackNone': 'لا توجد مسارات حركة بعد؛ تتبّع مقطعًا في قسم التتبع أولًا.',
+  'inspector.stabilize': "تثبيت",
+  'inspector.stabilizeHint': "قِس اهتزاز الكاميرا في هذا المقطع ونعّم الحركة وقرّب الصورة قليلًا لتغطية الحواف.",
+  'inspector.stabilizeSmoothness': "النعومة",
+  'inspector.stabilizeCrop': "تكبير الاقتصاص",
+  'inspector.stabilizeMethod': "الطريقة",
+  'inspector.stabilizeMethod_position': "الموضع",
+  'inspector.stabilizeMethod_similarity': "التشابه",
+  'inspector.stabilizeRollingShutter': "المصراع الدوّار",
+  'inspector.stabilizeClip': "ثبّت",
+  'inspector.stabilizeBusy': "جارٍ التثبيت…",
+  'inspector.stabilizeDone': "تم تثبيت {count} عينة.",
+  'inspector.stabilizeRemove': "إزالة التثبيت",
+  'inspector.stabilizeNone': "غير مثبّت",
+  'inspector.stabilizeStatus': "{method} · نعومة {smoothness} · اقتصاص {crop} · {count} عينة",
+
 };
+
 
