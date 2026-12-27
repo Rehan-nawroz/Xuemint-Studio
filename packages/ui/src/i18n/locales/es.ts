@@ -1673,4 +1673,12 @@ export const es: Messages = {
   'text.animatorUnit.chars': 'Sin espacios',
   'text.animatorUnit.words': 'Palabras',
   'text.animatorUnit.lines': 'Líneas',
+  'inspector.linkSourceCounter': 'Contador',
+  'inspector.linkSourceData': 'Datos',
+  'inspector.linkStep': 'Paso',
+  'inspector.linkEase': 'Suavizado',
+  'inspector.linkDataSeries': 'Serie de datos',
+  'inspector.linkDataHold': 'Retención (s)',
+  'inspector.linkDataLoop': 'Bucle',
+  'inspector.linkDataNone': 'Aún no hay series de datos.',
 };
