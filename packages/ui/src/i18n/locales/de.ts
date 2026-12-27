@@ -1891,6 +1891,25 @@ export const de: Messages = {
   'inspector.stabilizeNone': "Nicht stabilisiert",
   'inspector.stabilizeStatus': "{method} · Glättung {smoothness} · Zuschnitt {crop} · {count} Proben",
 
+  'inspector.subject': "Motiv",
+  'inspector.subjectHint': "Löse das Motiv über den Clip hinweg vom Hintergrund; der Ausschnitt kann Matten und den Motiv-Reveal-Übergang steuern.",
+  'inspector.subjectSeedX': "Saatpunkt X",
+  'inspector.subjectSeedY': "Saatpunkt Y",
+  'inspector.subjectTolerance': "Toleranz",
+  'inspector.subjectFeather': "Weichzeichnung",
+  'inspector.subjectEdgeSnap': "Kantenschnapp",
+  'inspector.subjectPoints': "Umrisspunkte",
+  'inspector.subjectMode': "Modus",
+  'inspector.subjectModeShow': "Motiv behalten",
+  'inspector.subjectModeHide': "Motiv entfernen",
+  'inspector.subjectIsolate': "Motiv isolieren",
+  'inspector.subjectBusy': "Isoliere…",
+  'inspector.subjectDone': "{count} Proben isoliert.",
+  'inspector.subjectRemove': "Isolierung entfernen",
+  'inspector.subjectNone': "Nicht isoliert",
+  'inspector.subjectStatus': "{mode} · {count} Proben · {coverage}% Fläche · {points} Punkte",
+
 };
+
 
 
