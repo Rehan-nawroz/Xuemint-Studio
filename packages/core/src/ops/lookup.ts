@@ -279,7 +279,7 @@ export function clearLinkReferences(
   const links = project.links.filter((link) => {
     const targetGone = link.target.kind === 'clip' ? removedClipIds.has(link.target.clipId) : removedGroupIds.has(link.target.groupId);
     const sourceGone =
-      link.source.kind === 'clip'
+      link.source.kind === 'clip' || link.source.kind === 'audio'
         ? removedClipIds.has(link.source.clipId)
         : link.source.kind === 'group'
           ? removedGroupIds.has(link.source.groupId)
