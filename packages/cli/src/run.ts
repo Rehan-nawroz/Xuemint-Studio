@@ -38,6 +38,7 @@ import { cameraCommand } from './commands/camera.js';
 import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
 import { stabilizeCommand } from './commands/stabilize.js';
+import { subjectCommand } from './commands/subject.js';
 import { trackingCommand } from './commands/tracking.js';
 
 export type CliIo = {
@@ -139,6 +140,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'stabilize <dir> apply <clipId> [--smoothness 0.5] [--crop 0.05] [--method position|similarity] [--rolling-shutter 0] [--no-store] | stabilize <dir> show <clipId> | stabilize <dir> rm <clipId>',
     ops: ['stabilize.set', 'stabilize.remove'],
+  },
+  subject: {
+    summary: "Isolate a clip's subject automatically, show the isolation or remove it",
+    usage:
+      'subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--no-store] | subject <dir> show <clipId> | subject <dir> rm <clipId>',
+    ops: ['subject.set', 'subject.remove'],
   },
   null: {
     summary: 'Place a null object controller whose transform drives its children',
@@ -327,6 +334,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return trackingCommand(context);
     case 'stabilize':
       return stabilizeCommand(context);
+    case 'subject':
+      return subjectCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
