@@ -1876,5 +1876,21 @@ export const de: Messages = {
   'inspector.linkTrack': 'Spur',
   'inspector.linkTrackProperty': 'Spureigenschaft',
   'inspector.linkTrackNone': 'Noch keine Bewegungsspuren; verfolge zuerst einen Clip im Bereich Tracking.',
+  'inspector.stabilize': "Stabilisieren",
+  'inspector.stabilizeHint': "Miss das Kamerawackeln dieses Clips, glätte die Bewegung und zoome leicht hinein, um die Ränder zu verdecken.",
+  'inspector.stabilizeSmoothness': "Glättung",
+  'inspector.stabilizeCrop': "Zuschnitt-Zoom",
+  'inspector.stabilizeMethod': "Methode",
+  'inspector.stabilizeMethod_position': "Position",
+  'inspector.stabilizeMethod_similarity': "Ähnlichkeit",
+  'inspector.stabilizeRollingShutter': "Rolling Shutter",
+  'inspector.stabilizeClip': "Stabilisieren",
+  'inspector.stabilizeBusy': "Stabilisiere…",
+  'inspector.stabilizeDone': "{count} Proben stabilisiert.",
+  'inspector.stabilizeRemove': "Stabilisierung entfernen",
+  'inspector.stabilizeNone': "Nicht stabilisiert",
+  'inspector.stabilizeStatus': "{method} · Glättung {smoothness} · Zuschnitt {crop} · {count} Proben",
+
 };
+
 
