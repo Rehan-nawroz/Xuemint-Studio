@@ -36,6 +36,8 @@ import { dataCommand } from './commands/data.js';
 import { shapeCommand } from './commands/shape.js';
 import { cameraCommand } from './commands/camera.js';
 import { colorCommand } from './commands/color.js';
+import { proxyCommand } from './commands/proxy.js';
+import { cacheCommand } from './commands/cache.js';
 import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
 import { stabilizeCommand } from './commands/stabilize.js';
@@ -66,7 +68,7 @@ export type CliVerb = { summary: string; usage: string; ops: string[] };
 
 /** The verb table is the CLI's whole surface, and every name here is a registry operation. */
 export const CLI_VERBS: Record<string, CliVerb> = {
-  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30] [--transparent] [--color-working srgb|rec709|rec2020|p3|acescg] [--color-output srgb|rec709|rec2020|p3|hdr10|hlg] [--float]', ops: [] },
+  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30] [--transparent] [--proxies] [--color-working srgb|rec709|rec2020|p3|acescg] [--color-output srgb|rec709|rec2020|p3|hdr10|hlg] [--float]', ops: [] },
   status: { summary: 'Show a project', usage: 'status <dir> [--json]', ops: [] },
   add: {
     summary: 'Import an asset and place it, or place a composition',
@@ -193,7 +195,17 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'lut <dir> add <file.cube> | lut <dir> list | lut <dir> rm <lutId>',
     ops: ['lut.remove'],
   },
-  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>]', ops: [] },
+  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--no-cache]', ops: [] },
+  proxy: {
+    summary: 'Build, list or clear low-resolution proxy media for the video assets',
+    usage: 'proxy <dir> build | proxy <dir> show | proxy <dir> clear',
+    ops: [],
+  },
+  cache: {
+    summary: 'Show or clear the render cache (cached stills and rendered outputs)',
+    usage: 'cache <dir> show | cache <dir> clear',
+    ops: [],
+  },
   subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
   import: {
     summary: 'Import an asset without placing it, optionally trimmed or reframed',
@@ -204,7 +216,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies]',
     ops: [],
   },
   compare: {
@@ -342,6 +354,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return cameraCommand(context);
     case 'color':
       return colorCommand(context);
+    case 'proxy':
+      return proxyCommand(context);
+    case 'cache':
+      return cacheCommand(context);
     case 'model':
       return modelCommand(context);
     case 'particles':
