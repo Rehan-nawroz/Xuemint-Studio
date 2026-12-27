@@ -108,6 +108,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     fps: 30,
     background: '#0F1F1B',
     transparentBackground: false,
+    proxies: false,
     color: { ...COLOR_DEFAULTS, hdr: { ...COLOR_DEFAULTS.hdr } },
     tracks: [makeTrack()],
     compositions: [],
