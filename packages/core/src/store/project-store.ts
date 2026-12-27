@@ -101,6 +101,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       groups: [],
       links: [],
       audio: [],
+      data: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
