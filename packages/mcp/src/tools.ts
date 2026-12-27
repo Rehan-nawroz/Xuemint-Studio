@@ -38,6 +38,7 @@ import {
   TRUE_PEAK_RANGE,
   XuemintError,
   compDuration,
+  describeLink,
   durationOf,
   findComp,
   gradeSummary,
@@ -148,6 +149,17 @@ export function timelineOf(project: Project): string {
         .join(' · ')}`,
     );
   }
+  /* Property links travel with their ids and targets so a step can be checked or removed. */
+  const linkTargets = new Map<string, string[]>();
+  for (const link of project.links) {
+    const key = link.target.kind === 'clip' ? `clip:${link.target.clipId}` : `group:${link.target.groupId}`;
+    const list = linkTargets.get(key) ?? [];
+    list.push(link.target.property);
+    linkTargets.set(key, list);
+  }
+  if (project.links.length > 0) {
+    lines.push(`links: ${project.links.map((link) => `${link.id} ${describeLink(link)}`).join(' · ')}`);
+  }
   /* Layer groups travel with their transform, effect and member count so a step can be checked. */
   if (project.groups.length > 0) {
     lines.push(
@@ -175,6 +187,8 @@ export function timelineOf(project: Project): string {
           if (grade !== '') notes.push(`grade ${grade}`);
           const keys = Object.entries(group.keyframes).filter(([, list]) => (list?.length ?? 0) > 0).map(([name, list]) => `${name}(${list!.length})`);
           if (keys.length > 0) notes.push(`keys ${keys.join(',')}`);
+          const groupLinks = linkTargets.get(`group:${group.id}`);
+          if (groupLinks !== undefined) notes.push(`link ${groupLinks.join(',')}`);
           return notes.join(' ');
         })
         .join(' · ')}`,
@@ -220,6 +234,8 @@ export function timelineOf(project: Project): string {
       if (clip.nullObject) notes.push('null object');
       if (clip.parentId !== null) notes.push(`parent→${clip.parentId}`);
       if (clip.groupId !== null) notes.push(`group ${clip.groupId}`);
+      const clipLinks = linkTargets.get(`clip:${clip.id}`);
+      if (clipLinks !== undefined) notes.push(`link ${clipLinks.join(',')}`);
       if (parentSources.has(clip.id)) notes.push(`parent of ${childCounts.get(clip.id) ?? 0}`);
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
