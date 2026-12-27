@@ -251,6 +251,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     volume: mergeScalar(base.volume, ours.volume, theirs.volume, `${path}/volume`, conflicts),
     text: mergeText(base.text, ours.text, theirs.text, `${path}/text`, conflicts),
     shape: mergeScalar(base.shape, ours.shape, theirs.shape, `${path}/shape`, conflicts),
+    model: mergeScalar(base.model, ours.model, theirs.model, `${path}/model`, conflicts),
     x: mergeScalar(base.x, ours.x, theirs.x, `${path}/x`, conflicts),
     y: mergeScalar(base.y, ours.y, theirs.y, `${path}/y`, conflicts),
     scale: mergeScalar(base.scale, ours.scale, theirs.scale, `${path}/scale`, conflicts),
