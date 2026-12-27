@@ -18,7 +18,14 @@ export async function createProject(dir: string, parsed: ParsedArgs): Promise<Pr
   const width = Number(match[1]);
   const height = Number(match[2]);
   const fps = number(parsed, 'fps', 30);
-  return createProjectAt(dir, { name, width, height, fps });
+  const transparentBackground = parsed.switches.has('transparent') ? true : undefined;
+  return createProjectAt(dir, {
+    name,
+    width,
+    height,
+    fps,
+    ...(transparentBackground === undefined ? {} : { transparentBackground }),
+  });
 }
 
 export async function status(context: CommandContext): Promise<CommandResult> {
