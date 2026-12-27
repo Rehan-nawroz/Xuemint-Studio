@@ -2122,4 +2122,72 @@ describe('run', () => {
     const noAction: Lines = { out: [], err: [] };
     expect(await run(['subject', dir], makeIo(noAction))).toBe(2);
   });
+
+  it('warps a clip with pins, a mesh and liquify strokes, shows and removes the warp', async () => {
+    await newProject();
+    expect(CLI_VERBS.warp?.ops).toEqual(['warp.set', 'warp.remove']);
+    expect(CLI_VERBS.warp?.usage).toContain('--pins JSON');
+    const warpFile = join(root, 'warp.mp4');
+    const { ffmpeg } = await resolveFfmpeg();
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'lavfi', '-i', 'color=c=0x202020:s=64x36:r=5:d=2',
+          '-f', 'lavfi', '-i', 'color=c=red:s=16x16:r=5:d=2',
+          '-filter_complex', '[0:v][1:v]overlay=x=24:y=10:shortest=1',
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', warpFile,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--asset', warpFile, '--at', '0', '--duration', '2', '--json'], makeIo(added))).toBe(0);
+    const doc0 = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: Array<{ id: string }> }> };
+    const clipId = doc0.tracks[0]!.clips[0]!.id;
+    const pins = JSON.stringify([{ x: 0.25, y: 0.5, keyframes: [] }, { x: 0.5, y: 0.5, keyframes: [{ at: 0, x: 0.65, y: 0.5 }] }]);
+    const mesh = JSON.stringify({ cols: 3, rows: 3 });
+    const liquify = JSON.stringify([{ mode: 'push', x: 0.5, y: 0.5, radius: 0.3, strength: 0.8, dx: 0.1, dy: 0 }]);
+    const applied: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'apply', clipId, '--pins', pins, '--mesh', mesh, '--liquify', liquify, '--json'], makeIo(applied))).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; warp: { pins: Array<{ x: number; keyframes: Array<{ at: number; x: number }> }>; mesh: { cols: number; rows: number; points: Array<{ x: number; y: number }>; keyframes: unknown[] } | null; liquify: Array<{ mode: string; radius: number }> } | null }> }>;
+    };
+    const clip = doc.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!;
+    expect(clip.warp).not.toBeNull();
+    expect(clip.warp!.pins).toHaveLength(2);
+    expect(clip.warp!.pins[1]!.keyframes[0]!.x).toBe(0.65);
+    expect(clip.warp!.mesh!.cols).toBe(3);
+    expect(clip.warp!.mesh!.points).toHaveLength(9);
+    expect(clip.warp!.liquify[0]!.mode).toBe('push');
+    expect(clip.warp!.liquify[0]!.radius).toBe(0.3);
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'show', clipId], makeIo(shown))).toBe(0);
+    const printed = JSON.parse(shown.out.join('\n')) as { pins: unknown[]; mesh: { cols: number } };
+    expect(printed.pins).toHaveLength(2);
+    expect(printed.mesh.cols).toBe(3);
+    const dry: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'apply', clipId, '--liquify', JSON.stringify([{ mode: 'twirl', x: 0.5, y: 0.5, strength: 0.5 }]), '--no-store', '--json'], makeIo(dry))).toBe(0);
+    const dryPrinted = JSON.parse(dry.out.join('\n')) as { liquify: Array<{ mode: string }>; pins: unknown[] };
+    expect(dryPrinted.liquify[0]!.mode).toBe('twirl');
+    expect(dryPrinted.pins).toEqual([]);
+    const afterDry = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof doc;
+    expect(afterDry.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!.warp!.pins).toHaveLength(2);
+    expect(await run(['warp', dir, 'rm', clipId], makeIo({ out: [], err: [] }))).toBe(0);
+    const removed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof doc;
+    expect(removed.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!.warp).toBeNull();
+    const noWarp: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'show', clipId], makeIo(noWarp))).toBe(0);
+    expect(noWarp.out.join('\n')).toContain('has no warp');
+    const badMesh: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'apply', clipId, '--mesh', '{"cols":9,"rows":3}'], makeIo(badMesh))).toBe(1);
+    const badJson: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'apply', clipId, '--pins', 'not json'], makeIo(badJson))).toBe(2);
+    const noClip: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir, 'apply', 'clp_none', '--pins', pins], makeIo(noClip))).toBe(1);
+    expect(noClip.err.join('\n')).toContain('CLIP_NOT_FOUND');
+    const noAction: Lines = { out: [], err: [] };
+    expect(await run(['warp', dir], makeIo(noAction))).toBe(2);
+  });
 });
