@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   DEFAULT_TEXT_PATH,
+  TEXT_ANIMATORS_MAX,
+  TEXT_ANIMATOR_PROPERTIES,
+  TEXT_ANIMATOR_RANGES,
   TEXT_MAX,
+  TEXT_SELECTOR_TYPES,
   formatTextPathData,
   hasRunStyle,
   hasTextPath,
@@ -10,7 +14,10 @@ import {
   type Clip,
   type ClipText,
   type TextAnimation,
+  type TextAnimator,
+  type TextAnimatorProperty,
   type TextRun,
+  type TextSelectorType,
   type Track,
 } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
@@ -480,6 +487,34 @@ export function TextPanel({
       { op: 'clip.setText', args: { clipId: clip.id, value: current, resetStyle: true } },
       { op: 'clip.update', args: { clipId: clip.id, scale: 1, rotation: 0, opacity: 1, fadeIn: 0, fadeOut: 0 } },
     ]);
+  }
+
+  function updateAnimator(index: number, patch: Partial<TextAnimator>): void {
+    const next = style.animators.map((animator, i) => {
+      if (i !== index) return animator;
+      const merged = { ...animator, ...patch };
+      const range = TEXT_ANIMATOR_RANGES[merged.property];
+      return {
+        ...merged,
+        from: Math.max(range.min, Math.min(range.max, merged.from)),
+        to: Math.max(range.min, Math.min(range.max, merged.to)),
+      };
+    });
+    commit({ animators: next });
+  }
+
+  function addAnimator(): void {
+    if (style.animators.length >= TEXT_ANIMATORS_MAX) return;
+    commit({
+      animators: [
+        ...style.animators,
+        { property: 'opacity', from: 0, to: 1, selector: { type: 'range', start: 0, end: 100, offset: 0, advanced: false } },
+      ],
+    });
+  }
+
+  function removeAnimator(index: number): void {
+    commit({ animators: style.animators.filter((_, i) => i !== index) });
   }
 
   const defaultY = style.position === 'top' ? 0.08 : style.position === 'center' ? 0.5 : 0.92;
@@ -1057,6 +1092,122 @@ export function TextPanel({
                 onCommit={(value) => commit({ curve: Number(value) })}
               />
             </div>
+            <Disclosure title={t('text.animators')} defaultOpen>
+              <div className="text-panel__stack" data-testid="text-animators">
+                {style.animators.length === 0 ? <p className="text-panel__hint">{t('text.animatorsNone')}</p> : null}
+                {style.animators.map((animator, index) => (
+                  <div key={index} className="text-animator" data-testid={`text-animator-${index}`}>
+                    <div className="text-panel__grid">
+                      <label className="field">
+                        <span className="field__label">{t('text.animatorProperty')}</span>
+                        <select
+                          className="field__input"
+                          aria-label={`${t('text.animatorProperty')} ${index + 1}`}
+                          value={animator.property}
+                          onChange={(event) => updateAnimator(index, { property: event.target.value as TextAnimatorProperty })}
+                        >
+                          {TEXT_ANIMATOR_PROPERTIES.map((property) => (
+                            <option key={property} value={property}>
+                              {property}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Field
+                        label={`${t('text.animatorFrom')} ${index + 1}`}
+                        type="number"
+                        value={animator.from}
+                        step={0.01}
+                        onCommit={(value) => updateAnimator(index, { from: Number(value) })}
+                      />
+                      <Field
+                        label={`${t('text.animatorTo')} ${index + 1}`}
+                        type="number"
+                        value={animator.to}
+                        step={0.01}
+                        onCommit={(value) => updateAnimator(index, { to: Number(value) })}
+                      />
+                    </div>
+                    <div className="text-panel__grid">
+                      <label className="field">
+                        <span className="field__label">{t('text.animatorSelector')}</span>
+                        <select
+                          className="field__input"
+                          aria-label={`${t('text.animatorSelector')} ${index + 1}`}
+                          value={animator.selector.type}
+                          onChange={(event) =>
+                            updateAnimator(index, { selector: { ...animator.selector, type: event.target.value as TextSelectorType } })
+                          }
+                        >
+                          {TEXT_SELECTOR_TYPES.map((type) => (
+                            <option key={type} value={type}>
+                              {t(`text.animatorUnit.${type}` as MessageKey)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Field
+                        label={`${t('text.animatorStart')} ${index + 1}`}
+                        type="number"
+                        value={animator.selector.start}
+                        min={0}
+                        max={100}
+                        step={1}
+                        onCommit={(value) => updateAnimator(index, { selector: { ...animator.selector, start: Number(value) } })}
+                      />
+                      <Field
+                        label={`${t('text.animatorEnd')} ${index + 1}`}
+                        type="number"
+                        value={animator.selector.end}
+                        min={0}
+                        max={100}
+                        step={1}
+                        onCommit={(value) => updateAnimator(index, { selector: { ...animator.selector, end: Number(value) } })}
+                      />
+                      <Field
+                        label={`${t('text.animatorOffset')} ${index + 1}`}
+                        type="number"
+                        value={animator.selector.offset}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        onCommit={(value) => updateAnimator(index, { selector: { ...animator.selector, offset: Number(value) } })}
+                      />
+                    </div>
+                    <div className="text-panel__grid">
+                      <label className="field text-panel__check">
+                        <input
+                          type="checkbox"
+                          aria-label={`${t('text.animatorAdvanced')} ${index + 1}`}
+                          checked={animator.selector.advanced}
+                          onChange={(event) =>
+                            updateAnimator(index, { selector: { ...animator.selector, advanced: event.target.checked } })
+                          }
+                        />
+                        <span>{t('text.animatorAdvanced')}</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="text-panel__tool text-panel__tool--label"
+                        aria-label={`${t('text.animatorRemove')} ${index + 1}`}
+                        onClick={() => removeAnimator(index)}
+                      >
+                        {t('text.animatorRemove')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="text-panel__tool text-panel__tool--label"
+                  data-testid="text-animator-add"
+                  disabled={style.animators.length >= TEXT_ANIMATORS_MAX}
+                  onClick={addAnimator}
+                >
+                  {t('text.animatorAdd')}
+                </button>
+              </div>
+            </Disclosure>
             <div className="text-panel__stack" role="group" aria-label={t('text.path')}>
               <div className="text-panel__grid">
                 <button
