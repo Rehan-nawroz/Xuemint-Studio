@@ -19,6 +19,7 @@ import {
   isNeutralSelective,
   maskEffectPx,
   matteSourceIds,
+  parentChain,
   LUMA_B,
   LUMA_G,
   LUMA_R,
@@ -682,6 +683,9 @@ const DUCK_FORMAT = 'aformat=sample_rates=48000:channel_layouts=stereo';
  */
 export function compile(project: Project, opts: CompileOptions): CompiledRender {
   const fps = opts.fps ?? project.fps;
+  /* Parenting resolves against the full container before windowing slices or drops clips. */
+  const sourceClips = new Map<string, Clip>();
+  for (const track of project.tracks) for (const clip of track.clips) sourceClips.set(clip.id, clip);
   let duration: number;
   let graphStart = 0;
   if (opts.window !== undefined) {
@@ -1038,6 +1042,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     scaleFilter: string | null = null,
     boxW: number = width,
     boxH: number = height,
+    rotateFilter: string | null = null,
   ): void {
     const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
     const colour = gradeColourFilter(clip);
@@ -1056,10 +1061,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
        frame, so the zoom is the final step of the clip chain. The leading `format=rgba` pins the
        zoom's input format so the overlay gets RGBA. */
     const zoom = scaleFilter === null ? [] : ['format=rgba', scaleFilter];
-    /* Finish a staged picture: run the pre-mask filters, the masks, then the post-mask filters and zoom. */
+    /* Rotation runs after the masks and roto (so shapes stay in the clip box) and before the zoom. */
+    const turn = rotateFilter === null ? [] : [rotateFilter];
+    /* Finish a staged picture: run the pre-mask filters, the masks, then the post-mask filters, rotation and zoom. */
     const finish = (input: string): void => {
       if (!masked) {
-        const tail = clean([...preMasks, ...postMasks, ...zoom]);
+        const tail = clean([...preMasks, ...postMasks, ...turn, ...zoom]);
         segments.push(`${input}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
         return;
       }
@@ -1069,13 +1076,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       let picture = prop;
       if (hasMasks) picture = emitMaskSegments(prop, tag, clip);
       if (hasRoto) picture = emitRotoSegments(picture, tag, clip, boxW, boxH);
-      const tail = clean([...postMasks, ...zoom]);
+      const tail = clean([...postMasks, ...turn, ...zoom]);
       segments.push(`${picture}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
     };
     if (glow <= 0 && !hasVfx) {
       if (!masked) {
         segments.push(
-          `${source}${clean([...prefix, colour, ...effects, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`,
+          `${source}${clean([...prefix, colour, ...effects, ...preMasks, ...postMasks, ...turn, ...zoom]).join(',')}${outLabel}`,
         );
         return;
       }
@@ -1098,7 +1105,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         stage = `[p${tag}g]`;
         segments.push(`[p${tag}m]${postGlow.join(',')}${stage}`);
       } else if (!masked) {
-        segments.push(`[p${tag}m]${clean([...postGlow, ...preMasks, ...postMasks, ...zoom]).join(',')}${outLabel}`);
+        segments.push(`[p${tag}m]${clean([...postGlow, ...preMasks, ...postMasks, ...turn, ...zoom]).join(',')}${outLabel}`);
         return;
       } else {
         const label = `[pg${tag}]`;
@@ -1115,6 +1122,121 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
     finish(vfxOut);
   }
+/** A clip's own transform at film time as ffmpeg expressions in graph time `t` (used for parents). */
+  function ancestorTransform(clip: Clip): { x: string; y: string; scale: string; rotation: string; maxRotDeg: number } {
+    const T = graphStart === 0 ? 't' : `(t+${num(graphStart)})`;
+    const keys = clip.keyframes;
+    const xKeys = activeKeys(keys.x);
+    const yKeys = activeKeys(keys.y);
+    const scaleKeys = activeKeys(keys.scale);
+    const rotationKeys = activeKeys(keys.rotation);
+    const motion = motionExpressions(
+      clip.motion,
+      clip.motionStrength,
+      clip.start,
+      Math.max(clip.duration * clip.speed, 0.01),
+      graphStart,
+    );
+    const xBase = xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, T)})` : num(clip.x);
+    const yBase = yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, T)})` : num(clip.y);
+    const x = motion.dx !== '0' ? `(${xBase}+(${motion.dx}))` : xBase;
+    const y = motion.dy !== '0' ? `(${yBase}+(${motion.dy}))` : yBase;
+    const scaleBase = scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, T)})` : num(clip.scale);
+    const scale = motion.zoom !== null ? `(${scaleBase}*(1+(${motion.zoom})))` : scaleBase;
+    const rotBase = rotationKeys ? `(${curveExpr(rotationKeys, clip.start, clip.duration, T)})` : num(clip.rotation);
+    const rotation = motion.rotateDeg !== null ? `(${rotBase}+(${motion.rotateDeg}))` : rotBase;
+    const maxRotDeg =
+      (rotationKeys ? Math.max(...rotationKeys.map((key) => Math.abs(key.value))) : Math.abs(clip.rotation)) +
+      motionMaxAngle(clip.motion, clip.motionStrength);
+    return { x, y, scale, rotation, maxRotDeg };
+  }
+
+  type ParentCompose = {
+    hasParents: boolean;
+    parentRot: string | null;
+    parentScale: string | null;
+    maxRotDeg: number;
+    rotation: (own: string) => string;
+    scale: (own: string) => string;
+    center: (ownX: string, ownY: string) => { x: string; y: string };
+  };
+
+  /**
+   * The parent chain of a clip as composed ffmpeg expressions: the world centre is the closed
+   * form of the chain's similarity transforms in pixel space (each parent's centre is its pivot),
+   * rotation sums and scale multiplies down the chain. Parents are read from the full container
+   * before windowing, so a parent outside the rendered window still drives its children.
+   */
+  function parentCompose(clip: Clip): ParentCompose {
+    const ancestors = parentChain(sourceClips, clip);
+    if (ancestors.length === 0) {
+      return {
+        hasParents: false,
+        parentRot: null,
+        parentScale: null,
+        maxRotDeg: 0,
+        rotation: (own) => own,
+        scale: (own) => own,
+        center: (ownX, ownY) => ({ x: ownX, y: ownY }),
+      };
+    }
+    const parents = ancestors.map((parent) => ancestorTransform(parent));
+    const rotations = parents.map((parent) => parent.rotation);
+    const scales = parents.map((parent) => parent.scale);
+    const rotSum = sumExpr(rotations);
+    const parentRot = rotSum === '0' ? null : rotSum;
+    const scaleProduct = scales.reduce((a, b) => `(${a}*${b})`);
+    const parentScale = scaleProduct === '1' ? null : scaleProduct;
+    const maxRotDeg = parents.reduce((sum, parent) => sum + parent.maxRotDeg, 0);
+    const W = num(width);
+    const H = num(height);
+    const px = parents.map((parent) => `(${W}*(${parent.x}))`);
+    const py = parents.map((parent) => `(${H}*(${parent.y}))`);
+    const cosr = parents.map((parent) => `cos(((${parent.rotation})*PI/180))`);
+    const sinr = parents.map((parent) => `sin(((${parent.rotation})*PI/180))`);
+    /* The parent's anchor is the canvas centre: T(q) = p + A (q - anchor), so b = p - A anchor. */
+    const anchorX = num(width / 2);
+    const anchorY = num(height / 2);
+    const bx = parents.map(
+      (_, k) => `(${px[k]}-(${parents[k]!.scale})*(${cosr[k]}*${anchorX}-${sinr[k]}*${anchorY}))`,
+    );
+    const by = parents.map(
+      (_, k) => `(${py[k]}-(${parents[k]!.scale})*(${sinr[k]}*${anchorX}+${cosr[k]}*${anchorY}))`,
+    );
+    const sAll = scaleProduct;
+    const rAll = rotSum;
+    const cosAll = `cos(((${rAll})*PI/180))`;
+    const sinAll = `sin(((${rAll})*PI/180))`;
+    const tx: string[] = [];
+    const ty: string[] = [];
+    for (let k = 0; k < parents.length; k += 1) {
+      const above = parents.slice(k + 1);
+      const sGt = above.length === 0 ? '1' : above.map((parent) => parent.scale).reduce((a, b) => `(${a}*${b})`);
+      const rGt = above.length === 0 ? '0' : sumExpr(above.map((parent) => parent.rotation));
+      const cosGt = `cos(((${rGt})*PI/180))`;
+      const sinGt = `sin(((${rGt})*PI/180))`;
+      tx.push(`(${sGt})*(${cosGt}*${bx[k]}-${sinGt}*${by[k]})`);
+      ty.push(`(${sGt})*(${sinGt}*${bx[k]}+${cosGt}*${by[k]})`);
+    }
+    const txSum = sumExpr(tx);
+    const tySum = sumExpr(ty);
+    return {
+      hasParents: true,
+      parentRot,
+      parentScale,
+      maxRotDeg,
+      rotation: (own) => sumExpr([own, ...rotations]),
+      scale: (own) => `(${own}*${scaleProduct})`,
+      center: (ownX, ownY) => {
+        const cx = `(${W}*(${ownX}))`;
+        const cy = `(${H}*(${ownY}))`;
+        const worldPx = `((${sAll})*(${cosAll}*${cx}-${sinAll}*${cy})+${txSum})`;
+        const worldPy = `((${sAll})*(${sinAll}*${cx}+${cosAll}*${cy})+${tySum})`;
+        return { x: `(${worldPx}/${W})`, y: `(${worldPy}/${H})` };
+      },
+    };
+  }
+
   /**
    * Build one matte layer as a full-canvas transparent RGBA stream on the film clock: the clip's
    * picture (trim/speed, fit, crop, rotation, grade, effects, masks, roto, selective, invert,
@@ -1155,12 +1277,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       'setsar=1',
     ];
     const crop = cropChain(clip);
+    const pc = parentCompose(clip);
     const motionRad = (motionMaxAngle(clip.motion, clip.motionStrength) * Math.PI) / 180;
     const keyMaxRad = rotationKeys
       ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
       : 0;
-    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null;
-    const maxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    const ownMaxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    const maxRad = ownMaxRad + (pc.maxRotDeg * Math.PI) / 180;
     let rotateAngleExpr: string | null = null;
     if (rotationKeys && motion.rotateDeg !== null) {
       rotateAngleExpr = `(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})+(${motion.rotateDeg})`;
@@ -1169,6 +1292,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     } else if (motion.rotateDeg !== null) {
       rotateAngleExpr = clip.rotation !== 0 ? `${num(clip.rotation)}+(${motion.rotateDeg})` : motion.rotateDeg;
     }
+    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null || pc.parentRot !== null;
+    const rotateExpr = pc.parentRot !== null ? pc.rotation(rotateAngleExpr ?? num(clip.rotation)) : rotateAngleExpr;
+    const rotateFilter = hasDynRotate
+      ? `rotate=angle='(${rotateExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
+      : clip.rotation !== 0
+        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
+        : null;
     const scaleCurve = scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})` : null;
     const coverZoom = zoom !== null ? `(1+${zoom})` : '1';
     const coverScale = scaleCurve ?? num(clip.scale);
@@ -1181,11 +1311,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const multiplier = `${scaleCurve}/${num(clip.scale)}`;
       const base = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
       const full = autoCover !== null ? `(${base})*${autoCover}` : base;
-      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
-    } else if (zoom !== null || autoCover !== null) {
+      const withParent = pc.parentScale !== null ? `(${full})*${pc.parentScale}` : full;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${withParent})':h='floor(ih*${withParent})'`;
+    } else if (zoom !== null || autoCover !== null || pc.parentScale !== null) {
       const base = zoom !== null ? `(1+${zoom})` : '1';
       const full = autoCover !== null ? `(${base})*${autoCover}` : base;
-      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
+      const withParent = pc.parentScale !== null ? `((${full})*${pc.parentScale})` : full;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${withParent})':h='floor(ih*${withParent})'`;
     }
     const opacityFilter = opacityKeys
       ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(opacityKeys, clip.start, clip.duration, 'T')})'`
@@ -1200,9 +1332,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ...fit,
       crop,
       ...(crop === null ? [] : fit),
-      clip.rotation !== 0 && !hasDynRotate
-        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
-        : null,
       ...(speedKeys
         ? ['setpts=PTS-STARTPTS', `setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`]
         : [
@@ -1210,9 +1339,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
           ]),
-      rotateAngleExpr !== null
-        ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
-        : null,
       gradeChain(clip),
     ];
     const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
@@ -1224,20 +1350,33 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
         : null,
     ];
-    emitVisual(`[${input}:v]`, `mt${mi}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ovm${mi}]`, scaleFilter, boxW, boxH);
-    let xExpr = xKeys
-      ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
-      : `main_w*${num(clip.x)}-overlay_w/2`;
-    let yExpr = yKeys
-      ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
-      : `main_h*${num(clip.y)}-overlay_h/2`;
-    if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
-    if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
+    emitVisual(`[${input}:v]`, `mt${mi}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ovm${mi}]`, scaleFilter, boxW, boxH, rotateFilter);
+    const ownXExpr = xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, 't')})` : num(clip.x);
+    const ownYExpr = yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, 't')})` : num(clip.y);
+    const ownXWithMotion = motion.dx !== '0' ? `(${ownXExpr}+(${motion.dx}))` : ownXExpr;
+    const ownYWithMotion = motion.dy !== '0' ? `(${ownYExpr}+(${motion.dy}))` : ownYExpr;
+    let xExpr: string;
+    let yExpr: string;
+    if (pc.hasParents) {
+      const world = pc.center(ownXWithMotion, ownYWithMotion);
+      xExpr = `main_w*(${world.x})-overlay_w/2`;
+      yExpr = `main_h*(${world.y})-overlay_h/2`;
+    } else {
+      xExpr = xKeys
+        ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
+        : `main_w*${num(clip.x)}-overlay_w/2`;
+      yExpr = yKeys
+        ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
+        : `main_h*${num(clip.y)}-overlay_h/2`;
+      if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
+      if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
+    }
     segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[mtb${mi}]`);
     segments.push(
       `[mtb${mi}][ovm${mi}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration + frameEps)})':eof_action=pass,format=rgba[mt${mi}]`,
     );
   }
+
 
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
@@ -1380,12 +1519,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       base = `[b${index}]`;
       return;
     }
+    const pc = parentCompose(clip);
     const motionRad = (motionMaxAngle(clip.motion, clip.motionStrength) * Math.PI) / 180;
     const keyMaxRad = rotationKeys
       ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
       : 0;
-    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null;
-    const maxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    const ownMaxRad = (rotationKeys ? keyMaxRad : Math.abs(radians)) + motionRad;
+    const maxRad = ownMaxRad + (pc.maxRotDeg * Math.PI) / 180;
     let rotateAngleExpr: string | null = null;
     if (rotationKeys && motion.rotateDeg !== null) {
       rotateAngleExpr = `(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})+(${motion.rotateDeg})`;
@@ -1395,6 +1535,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       rotateAngleExpr =
         clip.rotation !== 0 ? `${num(clip.rotation)}+(${motion.rotateDeg})` : motion.rotateDeg;
     }
+    const hasDynRotate = rotationKeys !== null || motion.rotateDeg !== null || pc.parentRot !== null;
+    const rotateExpr = pc.parentRot !== null ? pc.rotation(rotateAngleExpr ?? num(clip.rotation)) : rotateAngleExpr;
+    const rotateFilter = hasDynRotate
+      ? `rotate=angle='(${rotateExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
+      : clip.rotation !== 0
+        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
+        : null;
     /* Rotation motions auto-cover: a rotating frame pulls away from its corners, so the
        motion zoom gets an extra factor from the live total angle and the canvas aspect. A
        clip scaled at or above the canvas only grows when rotation + zoom would leave a corner
@@ -1420,11 +1567,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const multiplier = `${scaleCurve}/${num(clip.scale)}`;
       const base = zoom !== null ? `${multiplier}*(1+${zoom})` : multiplier;
       const full = autoCover !== null ? `(${base})*${autoCover}` : base;
-      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
-    } else if (zoom !== null || autoCover !== null) {
+      const withParent = pc.parentScale !== null ? `(${full})*${pc.parentScale}` : full;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${withParent})':h='floor(ih*${withParent})'`;
+    } else if (zoom !== null || autoCover !== null || pc.parentScale !== null) {
       const base = zoom !== null ? `(1+${zoom})` : '1';
       const full = autoCover !== null ? `(${base})*${autoCover}` : base;
-      scaleFilter = `scale=eval=frame:w='floor(iw*${full})':h='floor(ih*${full})'`;
+      const withParent = pc.parentScale !== null ? `((${full})*${pc.parentScale})` : full;
+      scaleFilter = `scale=eval=frame:w='floor(iw*${withParent})':h='floor(ih*${withParent})'`;
     }
     /* colorchannelmixer takes constants only; a keyframed opacity goes through geq's alpha. */
     const opacityFilter = opacityKeys
@@ -1441,10 +1590,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ...fit,
       crop,
       ...(crop === null ? [] : fit),
-      /* `c=none` keeps the corners a rotation uncovers transparent instead of black. */
-      clip.rotation !== 0 && !hasDynRotate
-        ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=none`
-        : null,
       freeze > 0 ? `tpad=stop_mode=clone:stop_duration=${num(freeze)}` : null,
       ...(speedKeys
         ? [
@@ -1456,9 +1601,6 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
           ]),
-      rotateAngleExpr !== null
-        ? `rotate=angle='(${rotateAngleExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=none`
-        : null,
       gradeChain(clip),
     ];
     /* Dip to white / black: the stage paints the incoming clip with a tint that ramps to full at
@@ -1535,12 +1677,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       edgePlate !== null ? null : scaleFilter,
       boxW,
       boxH,
+      edgePlate !== null ? null : rotateFilter,
     );
-    /* The plate is built at a fixed size (it is what grows the picture), so the per-frame zoom
-       is applied after it, exactly as it is applied last inside the clip chain otherwise. */
+    /* The plate is built at a fixed size (it is what grows the picture), so rotation and the
+       per-frame zoom are applied after it, exactly as they are applied last inside the clip chain otherwise. */
     if (edgePlate !== null) {
       segments.push(`[ovr${index}]format=rgba[pl${index}a]`);
-      const grown = emitMotionEdgePlate(edgePlate, `[pl${index}a]`, `pl${index}`, segments);
+      let grown = emitMotionEdgePlate(edgePlate, `[pl${index}a]`, `pl${index}`, segments);
+      if (rotateFilter !== null) {
+        segments.push(`${grown}${rotateFilter}[pl${index}r]`);
+        grown = `[pl${index}r]`;
+      }
       if (scaleFilter !== null) {
         segments.push(`${grown}format=rgba,${scaleFilter}[pl${index}z]`);
         segments.push(`[pl${index}z]null[ov${index}]`);
@@ -1549,14 +1696,26 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       }
     }
     const end = Math.min(clip.start + clip.duration + freeze, duration);
-    let xExpr = xKeys
-      ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
-      : `main_w*${num(clip.x)}-overlay_w/2`;
-    let yExpr = yKeys
-      ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
-      : `main_h*${num(clip.y)}-overlay_h/2`;
-    if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
-    if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
+    const ownXExpr = xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, 't')})` : num(clip.x);
+    const ownYExpr = yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, 't')})` : num(clip.y);
+    const ownXWithMotion = motion.dx !== '0' ? `(${ownXExpr}+(${motion.dx}))` : ownXExpr;
+    const ownYWithMotion = motion.dy !== '0' ? `(${ownYExpr}+(${motion.dy}))` : ownYExpr;
+    let xExpr: string;
+    let yExpr: string;
+    if (pc.hasParents) {
+      const world = pc.center(ownXWithMotion, ownYWithMotion);
+      xExpr = `main_w*(${world.x})-overlay_w/2`;
+      yExpr = `main_h*(${world.y})-overlay_h/2`;
+    } else {
+      xExpr = xKeys
+        ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
+        : `main_w*${num(clip.x)}-overlay_w/2`;
+      yExpr = yKeys
+        ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
+        : `main_h*${num(clip.y)}-overlay_h/2`;
+      if (motion.dx !== '0') xExpr += `+main_w*(${motion.dx})`;
+      if (motion.dy !== '0') yExpr += `+main_h*(${motion.dy})`;
+    }
     if (incoming?.kind === 'slide') {
       xExpr += `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`;
     } else if (incoming?.kind === 'glitch-cut') {
