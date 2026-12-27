@@ -11,13 +11,16 @@ import {
   lightShade,
   mat3Apply,
   mat3Invert,
+  rasterizeModelLayer,
   scene3dActive,
   speedSourceSpan,
   type CameraState,
   type Clip,
   type Light,
+  type ModelGeometry,
   type Project,
 } from '@xuemint/schema';
+import { readModelGeometry } from './model-art.js';
 import { encodePng } from './sticker-art.js';
 
 /**
@@ -254,6 +257,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
   const height = project.height;
   const fps = opts.fps;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
+  const modelGeometries = new Map<string, ModelGeometry>();
   const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
   const compPass = opts.compFiles !== undefined;
   for (const track of tracks) {
@@ -281,6 +285,20 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         ].filter((part): part is string => part !== null);
         args.push('-vf', vf.join(','), '-frames:v', String(frames), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
         raw = await runDecode(opts.ffmpeg, args);
+      } else if (clip.model !== null) {
+        /* A model layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
+        const asset = assets.get(clip.assetId!);
+        if (asset === undefined) continue;
+        let geometry = modelGeometries.get(asset.id);
+        if (geometry === undefined) {
+          geometry = await readModelGeometry(opts.projectDir, asset);
+          modelGeometries.set(asset.id, geometry);
+        }
+        raw = Buffer.alloc(frames * width * height * 4);
+        for (let frame = 0; frame < frames; frame += 1) {
+          const raster = rasterizeModelLayer(clip.model, geometry, frame / fps, width, height);
+          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, frame * width * height * 4);
+        }
       } else {
         const asset = assets.get(clip.assetId!);
         if (asset === undefined || asset.kind === 'audio') continue;
