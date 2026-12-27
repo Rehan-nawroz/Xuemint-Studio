@@ -206,6 +206,16 @@ const ICONS = {
       <path d="M2.4 4.9 8 8l5.6-3.1M8 8v6.2" />
     </>
   ),
+  particles: (
+    <>
+      <circle cx="4" cy="4.5" r="1.1" />
+      <circle cx="9.5" cy="3" r="0.9" />
+      <circle cx="12.5" cy="6.5" r="1.2" />
+      <circle cx="7" cy="8.5" r="1.3" />
+      <circle cx="3.5" cy="11.5" r="0.9" />
+      <circle cx="10.5" cy="12" r="1" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
