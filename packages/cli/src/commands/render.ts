@@ -30,6 +30,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     }
     format = formatRaw;
   }
+  const alpha = parsed.switches.has('alpha') ? true : undefined;
   const loudness = value(parsed, 'loudness') === undefined ? undefined : number(parsed, 'loudness');
   const truePeak = value(parsed, 'true-peak') === undefined ? undefined : number(parsed, 'true-peak');
   const masterGain = value(parsed, 'master-gain') === undefined ? undefined : number(parsed, 'master-gain');
@@ -40,6 +41,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     outPath,
     ...(preset === undefined ? {} : { preset }),
     ...(format === undefined ? {} : { format }),
+    ...(alpha === undefined ? {} : { alpha }),
     ...(loudness === undefined ? {} : { loudness }),
     ...(truePeak === undefined ? {} : { truePeak }),
     ...(masterGain === undefined ? {} : { masterGain }),
