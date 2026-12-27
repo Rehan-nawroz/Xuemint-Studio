@@ -61,7 +61,7 @@ export function ClipView({
   up: ReturnType<typeof useClipDrag>['up'];
 }) {
   const t = useT();
-  const label = box.adjustment ? t('timeline.adjustmentLabel') : box.label;
+  const label = box.adjustment ? t('timeline.adjustmentLabel') : box.nullObject ? t('timeline.nullLabel') : box.label;
   const own = drag?.clipId === box.clipId ? drag : null;
   const moving = own?.mode === 'move';
   const flavor = track.kind === 'audio' ? 'audio' : track.kind === 'caption' ? 'caption' : 'video';
@@ -83,13 +83,16 @@ export function ClipView({
   const marks = keyframeTimes(clip);
   return (
     <div
-      className={`clip clip--${flavor}${clip.adjustment ? ' clip--adjustment' : ''}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
+      className={`clip clip--${flavor}${clip.adjustment ? ' clip--adjustment' : ''}${clip.nullObject ? ' clip--null' : ''}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
       data-testid={`clip-${box.clipId}`}
       data-lane={box.lane}
       data-adjustment={clip.adjustment ? 'true' : undefined}
       data-comp={clip.compId != null ? 'true' : undefined}
       data-matte={clip.matte != null ? 'true' : undefined}
       data-matte-source={box.matteSource ? 'true' : undefined}
+      data-null={clip.nullObject ? 'true' : undefined}
+      data-parent={clip.parentId != null ? 'true' : undefined}
+      data-parent-source={box.parentSource ? 'true' : undefined}
       role="group"
       tabIndex={0}
       aria-label={`${label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
@@ -144,6 +147,9 @@ export function ClipView({
       {clip.compId != null ? <span className="clip__badge clip__badge--comp" aria-hidden="true">C</span> : null}
       {clip.matte != null ? <span className="clip__badge clip__badge--matte" aria-hidden="true">M</span> : null}
       {box.matteSource ? <span className="clip__badge clip__badge--matte-source" aria-hidden="true">M</span> : null}
+      {clip.nullObject ? <span className="clip__badge clip__badge--null" aria-hidden="true">N</span> : null}
+      {clip.parentId != null ? <span className="clip__badge clip__badge--parent" aria-hidden="true">↳</span> : null}
+      {box.parentSource && !clip.nullObject ? <span className="clip__badge clip__badge--parent-source" aria-hidden="true">P</span> : null}
       {flavor === 'audio' ? (
         <span className="clip__badge clip__badge--glyph" aria-hidden="true">
           <Icon name="music" size={9} />
