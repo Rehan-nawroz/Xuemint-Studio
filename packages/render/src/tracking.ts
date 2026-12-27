@@ -315,10 +315,14 @@ export function trackRegion(frames: GrayFrames, region: TrackRegion, options: Tr
       let refined = { sad: Infinity, cx: baseX, cy: baseY, scale, rotation, dist: Infinity };
       for (const candidateScale of scales) {
         for (const candidateRotation of rotations) {
+          /* Ties prefer the candidate nearest the previous scale and rotation, so a flat frame
+             keeps its scale and rotation instead of drifting to the first search corner. */
+          const scaleDev = (candidateScale - scale) / 0.03;
+          const rotationDev = (candidateRotation - rotation) / 2;
           for (let dy = -2; dy <= 2; dy += 1) {
             for (let dx = -2; dx <= 2; dx += 1) {
               const sad = matchSad(frame, W, H, samples, baseX + dx, baseY + dy, candidateScale, candidateRotation);
-              const dist = dx * dx + dy * dy;
+              const dist = dx * dx + dy * dy + scaleDev * scaleDev + rotationDev * rotationDev;
               if (sad < refined.sad - 1e-6 || (Math.abs(sad - refined.sad) <= 1e-6 && dist < refined.dist)) {
                 refined = { sad, cx: baseX + dx, cy: baseY + dy, scale: candidateScale, rotation: candidateRotation, dist };
               }
