@@ -39,6 +39,7 @@ const SWITCHES = new Set([
   'confirm',
   'keep-tracks',
   'store',
+  'reset',
 ]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
