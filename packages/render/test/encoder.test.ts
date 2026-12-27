@@ -46,12 +46,16 @@ describe('selectEncoder', () => {
     expect(argsForEncoder('libx264')).toEqual(['-crf', '18']);
   });
 
-  it('picks per-format encoder args: H.265 CRF or bitrate, ProRes HQ, DNxHR HQ, PNG none', () => {
+  it('picks per-format encoder args: H.265 CRF or bitrate, ProRes HQ, ProRes 4444, DNxHR HQ, WebM VP9, PNG none', () => {
     expect(argsForEncoder('libx265', 'h265')).toEqual(['-crf', '20']);
     expect(argsForEncoder('hevc_nvenc', 'h265')).toEqual(['-b:v', '12M']);
     expect(argsForEncoder('prores_ks', 'prores')).toEqual(['-profile:v', '3', '-vendor', 'apl0']);
     expect(argsForEncoder('prores', 'prores')).toEqual(['-profile:v', '3']);
+    expect(argsForEncoder('prores_ks', 'prores4444')).toEqual(['-profile:v', '4', '-vendor', 'apl0']);
+    expect(argsForEncoder('prores_ks', 'prores4444', true)).toEqual(['-profile:v', '4', '-vendor', 'apl0']);
     expect(argsForEncoder('dnxhd', 'dnxhr')).toEqual(['-profile:v', 'dnxhr_hq']);
+    expect(argsForEncoder('libvpx-vp9', 'webm')).toEqual(['-crf', '32', '-b:v', '0']);
+    expect(argsForEncoder('libvpx-vp9', 'webm', true)).toEqual(['-auto-alt-ref', '0', '-crf', '32', '-b:v', '0']);
     expect(argsForEncoder('png', 'png')).toEqual([]);
   });
 
@@ -62,6 +66,8 @@ describe('selectEncoder', () => {
     expect(selectEncoder({ platform: 'win32', available: ['prores_aw', 'prores'], format: 'prores' }, {}).encoder).toBe('prores_aw');
     expect(selectEncoder({ platform: 'win32', available: ['dnxhd'], format: 'dnxhr' }, {}).encoder).toBe('dnxhd');
     expect(selectEncoder({ platform: 'linux', available: ['libx264', 'png'], format: 'png' }, {}).encoder).toBe('png');
+    expect(selectEncoder({ platform: 'win32', available: ['prores_ks', 'libvpx-vp9'], format: 'prores4444' }, {}).encoder).toBe('prores_ks');
+    expect(selectEncoder({ platform: 'win32', available: ['prores_ks', 'libvpx-vp9'], format: 'webm', alpha: true }, {}).args).toEqual(['-auto-alt-ref', '0', '-crf', '32', '-b:v', '0']);
   });
 
   it('names the format and candidates when no encoder for it is available', () => {
@@ -132,14 +138,26 @@ describe('probeEncoder / resolveEncoder', () => {
       throw new Error('should not probe an encoder already resolved');
     }, 'png');
     expect(again).toEqual(png);
+    /* Alpha is part of the cache key: an alpha probe is asked again and gets the alpha args. */
+    const alphaCalls: Array<{ encoder: string; format?: string; alpha?: boolean }> = [];
+    const alphaProbe = async (_bin: string, encoder: string, format?: string, alpha?: boolean): Promise<{ ok: boolean; error: string }> => {
+      alphaCalls.push({ encoder, ...(format === undefined ? {} : { format }), ...(alpha === undefined ? {} : { alpha }) });
+      return { ok: true, error: '' };
+    };
+    const webm = await resolveEncoder('ffmpeg', alphaProbe, 'webm', true);
+    expect(webm).toEqual({ encoder: 'libvpx-vp9', args: ['-auto-alt-ref', '0', '-crf', '32', '-b:v', '0'] });
+    expect(alphaCalls[0]).toEqual({ encoder: 'libvpx-vp9', format: 'webm', alpha: true });
+    const opaque = await resolveEncoder('ffmpeg', alphaProbe, 'webm', false);
+    expect(opaque).toEqual({ encoder: 'libvpx-vp9', args: ['-crf', '32', '-b:v', '0'] });
+    expect(alphaCalls[1]).toEqual({ encoder: 'libvpx-vp9', format: 'webm', alpha: false });
     resetEncoderCache();
   });
 
-  it('opens a real test encode for ProRes, DNxHR and PNG with this ffmpeg', async () => {
+  it('opens a real test encode for ProRes, ProRes 4444, DNxHR, WebM and PNG with this ffmpeg', async () => {
     const available = await availableEncoders('ffmpeg');
-    for (const [format, encoder] of [['prores', 'prores_ks'], ['dnxhr', 'dnxhd'], ['png', 'png']] as const) {
+    for (const [format, encoder, alpha] of [['prores', 'prores_ks', false], ['prores4444', 'prores_ks', true], ['dnxhr', 'dnxhd', false], ['webm', 'libvpx-vp9', true], ['png', 'png', true]] as const) {
       if (!available.includes(encoder)) continue;
-      expect((await probeEncoder('ffmpeg', encoder, format)).ok).toBe(true);
+      expect((await probeEncoder('ffmpeg', encoder, format, alpha)).ok).toBe(true);
     }
   });
 
