@@ -1590,3 +1590,18 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .comps-panel__actions .icon-button { width: 24px; height: 24px; }
 .comps-panel__actions.dialog__actions { flex-wrap: wrap; align-items: center; }
 .comps-panel__new { flex: 1 1 140px; min-width: 100px; height: 28px; padding: 0 8px; font-size: 12px; }
+
+/* Layer groups: the chip strip above the film timeline and the group badge on member clips. */
+.group-bar { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 5px 10px; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--surface-sunken); }
+.group-chip { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.group-chip--selected { border-color: var(--accent); background: var(--accent-soft); }
+.group-chip--collapsed .group-chip__label { opacity: 0.7; }
+.group-chip__name { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-soft); font-size: 11px; white-space: nowrap; }
+.group-chip__name:hover { color: var(--text); }
+.group-chip__badge { display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 2px; border: 1px solid var(--accent); border-radius: 3px; color: var(--accent); font: 8px/1 var(--font-mono); }
+.group-chip__label { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.group-chip__count, .group-chip__span { color: var(--faint); font: 9.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.group-chip__toggle, .group-chip__remove { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font-size: 11px; }
+.group-chip__toggle:hover, .group-chip__remove:hover { background: var(--surface-raised); color: var(--text); }
+.clip__badge--group { border-color: var(--accent); color: var(--accent); }
+.clip__badge--comp + .clip__badge--group, .clip__badge--matte + .clip__badge--group, .clip__badge--matte-source + .clip__badge--group, .clip__badge--null + .clip__badge--group, .clip__badge--parent + .clip__badge--group, .clip__badge--parent-source + .clip__badge--group { left: 22px; }
