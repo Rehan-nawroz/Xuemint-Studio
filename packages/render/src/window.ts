@@ -58,7 +58,7 @@ function rawGraphStart(project: Project, start: number, end: number, fps: number
   for (const track of project.tracks) {
     if (track.hidden) continue;
     const pictures = track.clips.filter(
-      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null),
+      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null || clip.shape !== null),
     );
     for (const clip of track.clips) {
       if (clip.text !== null) {
@@ -67,7 +67,7 @@ function rawGraphStart(project: Project, start: number, end: number, fps: number
         }
         continue;
       }
-      if (clip.assetId === null && clip.compId === null) continue;
+      if (clip.assetId === null && clip.compId === null && clip.shape === null) continue;
       const clipEnd = clip.start + clip.duration;
       const previous = touchingBefore(pictures, clip);
       if (previous !== null && clip.transition !== null) {
@@ -115,7 +115,7 @@ export function windowProject(project: Project, start: number, duration: number,
   for (const track of project.tracks) {
     if (track.hidden) continue;
     const pictures = track.clips.filter(
-      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null),
+      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null || clip.shape !== null),
     );
     for (const clip of track.clips) {
       if (clip.text !== null || clip.transition === null || clip.start >= windowEnd - eps) continue;
