@@ -545,6 +545,32 @@ export const es: Messages = {
   'inspector.compEdit': 'Editar composición',
   'inspector.compHint': 'Recorte, velocidad, color, efectos, fotogramas clave y transiciones funcionan en un clip de composición igual que en un medio.',
   'inspector.compMissing': 'Falta la composición {id}.',
+
+  'inspector.matte': 'Máscara de pista',
+
+  'inspector.matteLayer': 'Capa de máscara',
+
+  'inspector.matteNone': 'Ninguna',
+
+  'inspector.matteMode': 'Modo de máscara',
+
+  'inspector.matteAlpha': 'Alfa',
+
+  'inspector.matteAlphaInverted': 'Alfa invertida',
+
+  'inspector.matteLuma': 'Luminancia',
+
+  'inspector.matteLumaInverted': 'Luminancia invertida',
+
+  'inspector.matteHint': 'La capa de máscara se oculta de la imagen y recorta este clip según su alfa o luminancia. Añade una máscara de trazo en modo Mostrar a la capa de máscara para recortar un sujeto.',
+
+  'inspector.matteEdit': 'Editar capa de máscara',
+
+  'inspector.matteClear': 'Quitar máscara',
+
+  'inspector.matteSourceNote': 'Se usa como capa de máscara en {count} clip(s); oculta de la imagen.',
+
+  'inspector.matteMissing': 'Falta la capa de máscara {id}.',
   'inspector.start': 'Inicio',
   'inspector.x': 'X',
   'inspector.y': 'Y',
