@@ -13,6 +13,7 @@ export * from './prep.js';
 export * from './presets.js';
 export * from './reference.js';
 export * from './render.js';
+export * from './scene3d.js';
 export * from './score.js';
 export * from './sticker-art.js';
 export * from './still.js';
