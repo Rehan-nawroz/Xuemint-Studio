@@ -56,6 +56,7 @@ it('takes shape masks on clip.add and normalises defaults', () => {
       mode: 'paint',
       color: '#ffaa00',
       blurRadius: 12,
+      inpaintRadius: 0.1,
       keyframes: [],
     },
   ]);
@@ -66,7 +67,7 @@ it('adds, replaces and clears shape masks through clip.update', () => {
     author: A,
     ops: [{ op: 'clip.update', args: { clipId: 'clp_a', mask: [RECT] } }],
   }).project;
-  expect(once.tracks[0]!.clips[0]!.mask).toEqual([{ ...RECT, feather: 0.04, invert: false, opacity: 1, color: '#000000', blurRadius: 12, keyframes: [] }]);
+  expect(once.tracks[0]!.clips[0]!.mask).toEqual([{ ...RECT, feather: 0.04, invert: false, opacity: 1, color: '#000000', blurRadius: 12, inpaintRadius: 0.1, keyframes: [] }]);
 
   const replaced = applyBatch(once, {
     author: A,
