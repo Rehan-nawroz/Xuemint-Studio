@@ -319,7 +319,7 @@ export type ClipSetTextArgs = z.infer<typeof clipSetTextArgs>;
 export const clipSetText = defineOp<ClipSetTextArgs>({
   name: 'clip.setText',
   description:
-    'Rewrite the words of a text clip and change its look, placement, animation (34 entrance motions incl. directional slides, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave, and mask reveals iris/diagonal/blinds/clock/split/curtain), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor), curved arc text (curve, degrees -180..180) or an arbitrary text path (path: 2..64 normalized 0..1 anchors {x,y,in?,out?} with optional cubic handles; null clears it) and text effects: glow/glowColor/glowStrength, outline2Width/outline2Color (double outline), frame solid|dashed|double + frameColor/frameWidth/framePadding, 3D extrude/extrudeAngle/extrudeColor, stage rgbSplit/rgbAngle, grain texture/textureStrength, motionBlur/motionBlurAngle, textBlend (screen, multiply, overlay, soft-light, hard-light, difference, exclusion, lighten, darken, color-dodge), shadowLayers/shadowBlur, entrance easing (linear|ease-in|ease-out|ease-in-out|back), exitAnimation/exitDuration (fade, blur, drop, rise, zoom-out, slide-left, slide-right, glitch, flicker, spin) and composable animators (animators: [{property opacity|scale|rotation|x|y|blur|tracking, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}], up to 16; [] clears them). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
+    'Rewrite the words of a text clip and change its look, placement, animation (34 entrance motions incl. directional slides, flip, spin, bounce, glitch, wipe, typewriter, karaoke, wave, and mask reveals iris/diagonal/blinds/clock/split/curtain), inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour (highlightColor), curved arc text (curve, degrees -180..180) or an arbitrary text path (path: 2..64 normalized 0..1 anchors {x,y,in?,out?} with optional cubic handles; null clears it) and text effects: glow/glowColor/glowStrength, outline2Width/outline2Color (double outline), frame solid|dashed|double + frameColor/frameWidth/framePadding, 3D extrude/extrudeAngle/extrudeColor, stage rgbSplit/rgbAngle, grain texture/textureStrength, motionBlur/motionBlurAngle, textBlend (screen, multiply, overlay, soft-light, hard-light, difference, exclusion, lighten, darken, color-dodge), shadowLayers/shadowBlur, entrance easing (linear|ease-in|ease-out|ease-in-out|back), exitAnimation/exitDuration (fade, blur, drop, rise, zoom-out, slide-left, slide-right, glitch, flicker, spin) and composable animators (animators: [{property opacity|scale|rotation|x|y|blur|tracking, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}], up to 16; [] clears them), and variable-font axis values (fontVariations: [{axis, value}], up to 8, one per axis tag; [] clears them). x and y are the ASS anchor point, not the box corner: align left/center/right anchors the left edge/middle/right edge at x (\\an4/5/6) and y puts the vertical middle of the line there.',
   schema: clipSetTextArgs,
   readOnly: false,
   destructive: false,
@@ -334,7 +334,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
 
     let merged: ClipText;
     if (args.resetStyle === true) {
-      merged = { value: args.value, align: 'center', fontSize: 48, color: '#FFFFFF', runs: args.runs ?? [], animators: [] };
+      merged = { value: args.value, align: 'center', fontSize: 48, color: '#FFFFFF', runs: args.runs ?? [], animators: [], fontVariations: [] };
     } else {
       merged = { ...clip.text, value: args.value };
       if (args.runs !== undefined) merged.runs = args.runs;
@@ -389,6 +389,7 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
       if (args.exitAnimation !== undefined) merged.exitAnimation = args.exitAnimation;
       if (args.exitDuration !== undefined) merged.exitDuration = args.exitDuration;
       if (args.animators !== undefined) merged.animators = args.animators;
+      if (args.fontVariations !== undefined) merged.fontVariations = args.fontVariations;
       if (args.x === null) delete merged.x;
       else if (args.x !== undefined) merged.x = args.x;
       if (args.y === null) delete merged.y;
