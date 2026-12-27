@@ -8,6 +8,7 @@ import { ClipMasksSchema, isNeutralMasks } from './masks.js';
 import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { ShapeLayerSchema, shapeItemProblem } from './shape.js';
 import { ModelLayerSchema, modelKeyProblem } from './model.js';
+import { ParticleLayerSchema } from './particles.js';
 import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, audioTableProblem, isNeutralEq } from './audio.js';
 import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
@@ -308,6 +309,8 @@ export const ClipSchema = z
     shape: ShapeLayerSchema.nullable().default(null),
     /** A 3D model layer: a picture clip drawn from an imported .obj/.gltf/.glb asset (assetId). */
     model: ModelLayerSchema.nullable().default(null),
+    /** A particle layer: a procedural picture drawn from a seeded particle system (dust, sparks, snow, confetti, smoke, trail, crowd). */
+    particles: ParticleLayerSchema.nullable().default(null),
     x: z.number().finite().min(0).max(1).default(0.5),
     y: z.number().finite().min(0).max(1).default(0.5),
     scale: z.number().finite().min(0.05).max(10).default(1),
@@ -384,6 +387,7 @@ export const ClipSchema = z
       if (clip.text !== null) refuse('text', 'An adjustment layer has no text; it applies its look to the picture beneath it.');
       if (clip.shape !== null) refuse('shape', 'An adjustment layer has no shape; it applies its look to the picture beneath it.');
       if (clip.model !== null) refuse('model', 'An adjustment layer has no model; it applies its look to the picture beneath it.');
+      if (clip.particles !== null) refuse('particles', 'An adjustment layer has no particles; it applies its look to the picture beneath it.');
       if (clip.assetId !== null) refuse('assetId', 'An adjustment layer has no media; it applies its look to the layers beneath it.');
       if (clip.compId !== null) refuse('compId', 'An adjustment layer has no composition; it applies its look to the layers beneath it.');
       if (clip.transition !== null) refuse('transition', 'An adjustment layer has no cut; transitions attach to picture clips.');
@@ -425,6 +429,7 @@ export const ClipSchema = z
       if (clip.text !== null) refuse('text', 'A null object has no text; it is an invisible controller layer.');
       if (clip.shape !== null) refuse('shape', 'A null object has no shape; it is an invisible controller layer.');
       if (clip.model !== null) refuse('model', 'A null object has no model; it is an invisible controller layer.');
+      if (clip.particles !== null) refuse('particles', 'A null object has no particles; it is an invisible controller layer.');
       if (clip.transition !== null) refuse('transition', 'A null object has no cut; transitions attach to picture clips.');
       if (clip.blend !== 'normal') refuse('blend', 'A null object has no picture; blend modes are for picture clips.');
       if (clip.aboveText) refuse('aboveText', 'A null object has no picture; aboveText is for picture clips.');
@@ -520,6 +525,13 @@ export const ClipSchema = z
           message: 'A composition clip has no model layer; model layers are their own picture clips.',
         });
       }
+      if (clip.particles !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['particles'],
+          message: 'A composition clip has no particle layer; particle layers are their own picture clips.',
+        });
+      }
     }
     if (clip.shape !== null) {
       const refuse = (path: string, message: string): void => {
@@ -527,6 +539,7 @@ export const ClipSchema = z
       };
       if (clip.assetId !== null) refuse('assetId', 'A shape layer draws its own paths; it has no media asset.');
       if (clip.text !== null) refuse('text', 'A clip is either a text layer or a shape layer, not both.');
+      if (clip.particles !== null) refuse('particles', 'A clip is either a shape layer or a particle layer, not both.');
       if (clip.in !== 0) refuse('in', 'A shape layer has no source media; in stays 0.');
       if (clip.speed !== 1) refuse('speed', 'A shape layer has no source media; speed stays 1.');
       if (clip.volume !== 1) refuse('volume', 'A shape layer has no sound; sound controls are for media clips.');
@@ -549,6 +562,7 @@ export const ClipSchema = z
       if (clip.assetId === null) refuse('assetId', 'A model layer plays a model asset; set assetId to the imported .obj/.gltf/.glb asset.');
       if (clip.text !== null) refuse('text', 'A clip is either a text layer or a model layer, not both.');
       if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a model layer, not both.');
+      if (clip.particles !== null) refuse('particles', 'A clip is either a model layer or a particle layer, not both.');
       if (clip.in !== 0) refuse('in', 'A model layer has no source media; in stays 0.');
       if (clip.speed !== 1) refuse('speed', 'A model layer has no source media; speed stays 1.');
       if (clip.volume !== 1) refuse('volume', 'A model layer has no sound; sound controls are for media clips.');
@@ -559,6 +573,24 @@ export const ClipSchema = z
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A model layer has no sound; sound fades are for media clips.');
       const problem = modelKeyProblem(clip.model, clip.duration);
       if (problem !== null) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['model', 'keys'], message: problem });
+    }
+    if (clip.particles !== null) {
+      const refuse = (path: string, message: string): void => {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      };
+      if (clip.assetId !== null) refuse('assetId', 'A particle layer draws its own particles; it has no media asset.');
+      if (clip.compId !== null) refuse('compId', 'A particle layer draws its own particles; it has no composition.');
+      if (clip.text !== null) refuse('text', 'A clip is either a text layer or a particle layer, not both.');
+      if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a particle layer, not both.');
+      if (clip.model !== null) refuse('model', 'A clip is either a model layer or a particle layer, not both.');
+      if (clip.in !== 0) refuse('in', 'A particle layer has no source media; in stays 0.');
+      if (clip.speed !== 1) refuse('speed', 'A particle layer has no source media; speed stays 1.');
+      if (clip.volume !== 1) refuse('volume', 'A particle layer has no sound; sound controls are for media clips.');
+      if (!isNeutralEq(clip.eq)) refuse('eq', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.pitch !== 0) refuse('pitch', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.duck !== null) refuse('duck', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A particle layer has no sound; sound fades are for media clips.');
+      if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A particle layer has no sound; sound fades are for media clips.');
     }
     if (clip.text !== null) {
       const problem = runsProblem(clip.text.value, clip.text.runs);
@@ -807,6 +839,13 @@ export const TrackSchema = z
           code: z.ZodIssueCode.custom,
           path: ['clips', index, 'model'],
           message: `Clip ${clip.id} is a model layer and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
+      if (clip.particles !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'particles'],
+          message: `Clip ${clip.id} is a particle layer and can only sit on a video track, not a ${track.kind} track.`,
         });
       }
     });
