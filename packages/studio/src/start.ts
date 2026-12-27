@@ -60,7 +60,7 @@ import { CLOUD_PROVIDERS } from './cloud/providers.js';
 import type { CloudProvider } from './cloud/types.js';
 import { addCloudRoutes } from './routes/cloud.js';
 import { createMcpHandler, type McpHttpHandler } from '@xuemint/mcp';
-import { GithubClient, PluginCatalogService, PluginHost } from '@xuemint/plugins';
+import { GithubClient, PluginCatalogService, PluginHost, vfxRegistry } from '@xuemint/plugins';
 import { addPluginCatalogRoutes } from './routes/plugin-catalog.js';
 
 export type StartOptions = {
@@ -416,7 +416,8 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('POST', '/api/projects/:dir/renders', async ({ res, params, body }) => {
     const store = await openStore(params.dir!);
-    const jobId = addRender(renders, store, projectDirPath(root, params.dir!), params.dir!, await body());
+    const vfxPlugins = vfxRegistry(await plugins.vfx());
+    const jobId = addRender(renders, store, projectDirPath(root, params.dir!), params.dir!, await body(), vfxPlugins);
     sendJson(res, 202, { jobId });
   });
   router.add('GET', '/api/jobs', async ({ res }) => {
@@ -444,7 +445,8 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   });
   router.add('POST', '/api/projects/:dir/stills', async ({ res, params, body }) => {
     const store = await openStore(params.dir!);
-    const path = await addStill(projectDirPath(root, params.dir!), store, await body());
+    const vfxPlugins = vfxRegistry(await plugins.vfx());
+    const path = await addStill(projectDirPath(root, params.dir!), store, await body(), vfxPlugins);
     sendJson(res, 201, { path });
   });
   router.add('GET', '/api/projects/:dir/cache', async ({ res, params }) => {
