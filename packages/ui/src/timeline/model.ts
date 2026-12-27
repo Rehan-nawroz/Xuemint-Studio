@@ -36,7 +36,10 @@ export type ClipBox = {
   parent: boolean;
   /** The clip is used as a parent by another clip. */
   parentSource: boolean;
+  /** The layer group the clip belongs to, or null when it stands alone. */
+  group: string | null;
   compName?: string;
+  groupName?: string;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
   lane: number;
   top: number;
@@ -115,15 +118,23 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   const duration = comp === undefined ? durationOf(project) : compDuration(comp);
   const matteSources = matteSourceIds(tracks);
   const parentSources = parentIdsOf(tracks);
+  const groups = comp === undefined ? (project.groups ?? []) : [];
+  const collapsedGroups = new Set(groups.filter((group) => group.collapsed).map((group) => group.id));
+  const groupNames = new Map(groups.map((group) => [group.id, group.name] as const));
   const rows: TrackRow[] = tracks.map((track, index) => {
-    const lanes = assignLanes(track.clips);
+    /* A collapsed group hides its member clips in the timeline; the film is unchanged. */
+    const visibleClips =
+      collapsedGroups.size === 0
+        ? track.clips
+        : track.clips.filter((clip) => clip.groupId === null || !collapsedGroups.has(clip.groupId));
+    const lanes = assignLanes(visibleClips);
     const count = lanes.size === 0 ? 1 : Math.max(...lanes.values()) + 1;
     return {
       trackId: track.id,
       top: index * view.rowHeight,
       height: view.rowHeight,
       lanes: count,
-      clips: track.clips.map((clip) => {
+      clips: visibleClips.map((clip) => {
         const lane = lanes.get(clip.id) ?? 0;
         const box = laneBox(lane, count, view.rowHeight);
         return {
@@ -140,7 +151,9 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           nullObject: clip.nullObject,
           parent: clip.parentId != null,
           parentSource: parentSources.has(clip.id),
+          group: clip.groupId,
           ...(clip.compId == null ? {} : { compName: findComp(project, clip.compId)?.name ?? clip.compId }),
+          ...(clip.groupId === null ? {} : { groupName: groupNames.get(clip.groupId) ?? clip.groupId }),
           lane,
           top: box.top,
           height: box.height,
