@@ -1237,6 +1237,8 @@ export const zh: Messages = {
   'text.projectFonts': '项目字体',
   'text.addFont': '添加字体',
   'text.removeFont': '移除 {family}',
+  'text.variableAxes': '可变字体轴',
+  'text.variableAxesReset': '重置轴',
   'text.fontError': '无法添加该字体。',
   'text.fillStyle': '填充样式',
   'text.fillSolid': '纯色',
