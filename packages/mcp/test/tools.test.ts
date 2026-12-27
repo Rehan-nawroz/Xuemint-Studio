@@ -993,11 +993,13 @@ describe('the MCP surface', () => {
   it('advertises the delivery formats on project_render and defaults to the format-specific out path', async () => {
     const listed = (await harness.client.listTools()).tools;
     const tool = listed.find((candidate) => candidate.name === 'project_render');
-    const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; out?: { description?: string } } };
-    expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'prores', 'dnxhr', 'png']);
+    const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; alpha?: { type?: string }; out?: { description?: string } } };
+    expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png']);
+    expect(schema.properties?.alpha?.type).toBe('boolean');
     expect(schema.properties?.out?.description).toContain('frame-000001.png');
     expect(tool?.description).toContain('prores');
     expect(tool?.description).toContain('PNG');
+    expect(tool?.description).toContain('alpha');
   });
 
   it('passes a preset and mastering controls to the renderer', async () => {
@@ -1034,6 +1036,12 @@ describe('the MCP surface', () => {
       expect(prores.isError).toBeFalsy();
       const png = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'png' } });
       expect(png.isError).toBeFalsy();
+      const prores4444 = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'prores4444', alpha: true } });
+      expect(prores4444.isError).toBeFalsy();
+      const webm = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'webm', alpha: true } });
+      expect(webm.isError).toBeFalsy();
+      const badAlpha = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'h264', alpha: true } });
+      expect(badAlpha.isError).toBeTruthy();
       const badFormat = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'av1' } });
       expect(badFormat.isError).toBeTruthy();
     } finally {
@@ -1046,7 +1054,11 @@ describe('the MCP surface', () => {
     expect(String(calls[3]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/deliver\.mov$/);
     expect(calls[4]).toMatchObject({ format: 'png' });
     expect(String(calls[4]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film-frames$/);
-    expect(calls).toHaveLength(5);
+    expect(calls[5]).toMatchObject({ format: 'prores4444', alpha: true });
+    expect(String(calls[5]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.mov$/);
+    expect(calls[6]).toMatchObject({ format: 'webm', alpha: true });
+    expect(String(calls[6]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.webm$/);
+    expect(calls).toHaveLength(7);
   });
 
   it('lists the new editing operations', async () => {
@@ -1902,7 +1914,7 @@ describe('the MCP surface', () => {
     const target = join(root, 'brand-new');
     const created = await harness.client.callTool({
       name: 'project_create',
-      arguments: { project: target, name: 'Brand new', width: 1920, height: 1080, fps: 30, background: '#101010' },
+      arguments: { project: target, name: 'Brand new', width: 1920, height: 1080, fps: 30, background: '#101010', transparentBackground: true },
     });
     expect(created.isError).toBeFalsy();
     const body = JSON.parse(text(created)) as {
@@ -1916,6 +1928,7 @@ describe('the MCP surface', () => {
           height: number;
           fps: number;
           background: string;
+          transparentBackground: boolean;
           tracks: Array<{ kind: string; clips: unknown[] }>;
         };
         timeline: string;
@@ -1923,7 +1936,7 @@ describe('the MCP surface', () => {
     };
     expect(body.ok).toBe(true);
     expect(body.revision).toBe(0);
-    expect(body.data.project).toMatchObject({ name: 'Brand new', revision: 0, width: 1920, height: 1080, fps: 30, background: '#101010' });
+    expect(body.data.project).toMatchObject({ name: 'Brand new', revision: 0, width: 1920, height: 1080, fps: 30, background: '#101010', transparentBackground: true });
     expect(body.data.project.tracks.map((track) => track.kind)).toEqual(['video', 'audio']);
     expect(body.data.project.tracks.every((track) => track.clips.length === 0)).toBe(true);
     expect(body.data.timeline).toContain('revision 0');
@@ -1939,9 +1952,9 @@ describe('the MCP surface', () => {
     const created = await harness.client.callTool({ name: 'project_create', arguments: { project: target } });
     expect(created.isError).toBeFalsy();
     const body = JSON.parse(text(created)) as {
-      data: { project: { name: string; width: number; height: number; fps: number; background: string } };
+      data: { project: { name: string; width: number; height: number; fps: number; background: string; transparentBackground: boolean } };
     };
-    expect(body.data.project).toMatchObject({ name: 'default-name', width: 1920, height: 1080, fps: 30, background: '#0F1F1B' });
+    expect(body.data.project).toMatchObject({ name: 'default-name', width: 1920, height: 1080, fps: 30, background: '#0F1F1B', transparentBackground: false });
 
     const guarded = await connect({
       storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
