@@ -30,6 +30,8 @@ import {
   EXPORT_FORMATS,
   KEYFRAME_PROPERTIES,
   TEXT_EFFECT_DEFAULTS,
+  TRACK_KINDS,
+  TrackRegionSchema,
   DEFAULT_SAMPLE_RATE,
   defaultOutForFormat,
   LOUDNESS_RANGE,
@@ -65,6 +67,7 @@ import {
   prepMedia,
   probeMedia,
   stickerPng,
+  trackClip,
   type PreparedMedia,
   type PresetName,
   type renderProject,
@@ -174,14 +177,22 @@ export function timelineOf(project: Project): string {
   }
   /* Property links travel with their ids and targets so a step can be checked or removed. */
   const linkTargets = new Map<string, string[]>();
+  const trackLinks = new Map<string, string[]>();
   for (const link of project.links) {
     const key = link.target.kind === 'clip' ? `clip:${link.target.clipId}` : `group:${link.target.groupId}`;
     const list = linkTargets.get(key) ?? [];
     list.push(link.target.property);
     linkTargets.set(key, list);
+    const source = link.source;
+    if (source.kind === 'track') {
+      const name = project.motionTracks.find((track) => track.id === source.trackId)?.name ?? source.trackId;
+      const tracked = trackLinks.get(key) ?? [];
+      tracked.push(`${link.target.property}←${name}.${source.property}`);
+      trackLinks.set(key, tracked);
+    }
   }
   if (project.links.length > 0) {
-    lines.push(`links: ${project.links.map((link) => `${link.id} ${describeLink(link)}`).join(' · ')}`);
+    lines.push(`links: ${project.links.map((link) => `${link.id} ${describeLink(link, project)}`).join(' · ')}`);
   }
   /* Stored audio analyses travel with their asset, tempo and envelope size so audio links can be checked. */
   if (project.audio.length > 0) {
@@ -192,6 +203,14 @@ export function timelineOf(project: Project): string {
           if (entry.energy !== null) parts.push(`energy ${entry.energy.values.length}@${entry.energy.hop}s`);
           return parts.join(' ');
         })
+        .join(' · ')}`,
+    );
+  }
+  /* Motion tracks travel with their kind, span and sample count so links and apply can be checked. */
+  if (project.motionTracks.length > 0) {
+    lines.push(
+      `motionTracks: ${project.motionTracks
+        .map((track) => `${track.id} "${track.name}" ${track.kind} ${track.samples.length} samples ${seconds(track.start)}→${seconds(track.start + track.duration)}`)
         .join(' · ')}`,
     );
   }
@@ -236,6 +255,8 @@ export function timelineOf(project: Project): string {
           if (keys.length > 0) notes.push(`keys ${keys.join(',')}`);
           const groupLinks = linkTargets.get(`group:${group.id}`);
           if (groupLinks !== undefined) notes.push(`link ${groupLinks.join(',')}`);
+          const groupTracks = trackLinks.get(`group:${group.id}`);
+          if (groupTracks !== undefined) notes.push(`track ${groupTracks.join(',')}`);
           return notes.join(' ');
         })
         .join(' · ')}`,
@@ -302,6 +323,8 @@ export function timelineOf(project: Project): string {
       if (clip.groupId !== null) notes.push(`group ${clip.groupId}`);
       const clipLinks = linkTargets.get(`clip:${clip.id}`);
       if (clipLinks !== undefined) notes.push(`link ${clipLinks.join(',')}`);
+      const clipTracks = trackLinks.get(`clip:${clip.id}`);
+      if (clipTracks !== undefined) notes.push(`track ${clipTracks.join(',')}`);
       if (parentSources.has(clip.id)) notes.push(`parent of ${childCounts.get(clip.id) ?? 0}`);
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
@@ -896,6 +919,113 @@ function beatsTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const TRACK = z
+  .object({
+    project: PROJECT,
+    baseRevision: BASE_REVISION,
+    clipId: z.string().min(1).max(120).describe('The picture clip whose media to track (a video or image asset).'),
+    kind: z
+      .enum(TRACK_KINDS)
+      .default('point')
+      .describe('Tracking kind: point (translation only), planar (translation, scale and rotation), face (skin-tone box, then planar) or camera (whole frame, relative shift).'),
+    region: TrackRegionSchema.optional().describe(
+      'Region to track in canvas fractions {x, y, width, height}. Defaults to the centre box for point/planar, the detected face for face and the whole frame for camera.',
+    ),
+    start: z.number().finite().nonnegative().optional().describe('Source-clock window start in seconds. Defaults to the clip in point.'),
+    end: z.number().finite().positive().optional().describe('Source-clock window end in seconds. Defaults to the clip out point.'),
+    fps: z.number().finite().min(1).max(60).optional().describe('Analysis frame rate (default 10).'),
+    name: z.string().min(1).max(80).optional().describe('Display name for the stored track.'),
+    store: z
+      .boolean()
+      .default(true)
+      .describe('Save the track on the project (motionTrack.add) so track links and motionTrack.apply can read it; false only returns the samples.'),
+    apply: z
+      .enum(['position', 'x', 'y', 'scale', 'rotation'])
+      .nullable()
+      .optional()
+      .describe('Also bake the track into the clip keyframes with motionTrack.apply (needs store: true).'),
+  })
+  .strict();
+
+function trackTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'track',
+    title: 'track',
+    description:
+      'Track a picture clip\'s media into a motion track: kind point (translation), planar (translation, scale and rotation), face (skin-tone box detected on a colour frame, then planar) or camera (whole frame, x/y relative to the first sample). Pass region {x, y, width, height} in canvas fractions to choose what to follow; point/planar default to the centre box, face detects the largest skin blob and camera uses the whole frame. start/end limit the source-clock window (default the clip\'s in..out). With store: true (default) the track is saved on the project (motionTrack.add) and a track link source can drive any clip or group property from its x, y, scale or rotation; apply also bakes it into the clip keyframes (motionTrack.apply). Returns the samples, the stored track, the project and the timeline.',
+    inputSchema: TRACK,
+    annotations: { title: 'track', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = TRACK.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        if (!parsed.store && parsed.apply !== undefined && parsed.apply !== null) {
+          throw new XuemintError('INVALID_ARGS', 'apply needs store: true so the track exists to apply.', {});
+        }
+        const root = resolve(store.dir);
+        const project = store.read();
+        const result = await trackClip(project, root, {
+          clipId: parsed.clipId,
+          kind: parsed.kind,
+          ...(parsed.region === undefined ? {} : { region: parsed.region }),
+          ...(parsed.start === undefined ? {} : { start: parsed.start }),
+          ...(parsed.end === undefined ? {} : { end: parsed.end }),
+          ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
+        });
+        const base = {
+          clipId: parsed.clipId,
+          kind: result.kind,
+          assetId: result.assetId,
+          start: result.start,
+          duration: result.duration,
+          region: result.region,
+          sampleCount: result.samples.length,
+          samples: result.samples,
+        };
+        if (!parsed.store) {
+          return { ok: true, revision: project.revision, data: { ...base, stored: false, track: null, applied: null } };
+        }
+        const id = newId('mtr');
+        const ops: { op: string; args: Record<string, unknown> }[] = [
+          {
+            op: 'motionTrack.add',
+            args: {
+              id,
+              ...(parsed.name === undefined ? {} : { name: parsed.name }),
+              kind: result.kind,
+              assetId: result.assetId,
+              start: result.start,
+              duration: result.duration,
+              region: result.region,
+              samples: result.samples,
+            },
+          },
+        ];
+        if (parsed.apply !== undefined && parsed.apply !== null) {
+          ops.push({ op: 'motionTrack.apply', args: { trackId: id, clipId: parsed.clipId, property: parsed.apply } });
+        }
+        const outcome = await store.apply({
+          ops,
+          baseRevision: parsed.baseRevision,
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        const track = outcome.project.motionTracks.find((candidate) => candidate.id === id) ?? null;
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: {
+            ...base,
+            stored: true,
+            track,
+            applied: parsed.apply ?? null,
+            project: outcome.project,
+            timeline: timelineOf(outcome.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
@@ -1249,6 +1379,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     renderTool(deps),
     stillTool(deps),
     beatsTool(deps),
+    trackTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
