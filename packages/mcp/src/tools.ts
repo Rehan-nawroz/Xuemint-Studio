@@ -41,6 +41,8 @@ import {
   durationOf,
   findComp,
   gradeSummary,
+  groupMembers,
+  groupSpan,
   isNeutralBars,
   isNeutralEq,
   isNeutralMasks,
@@ -146,6 +148,38 @@ export function timelineOf(project: Project): string {
         .join(' · ')}`,
     );
   }
+  /* Layer groups travel with their transform, effect and member count so a step can be checked. */
+  if (project.groups.length > 0) {
+    lines.push(
+      `groups: ${project.groups
+        .map((group) => {
+          const members = groupMembers(project.tracks, group.id).length;
+          const span = groupSpan(project.tracks, group.id);
+          const notes: string[] = [`${group.id} "${group.name}" ${members} clip${members === 1 ? '' : 's'} ${seconds(span.start)}→${seconds(span.end)}`];
+          if (group.collapsed) notes.push('collapsed');
+          if (group.x !== 0.5) notes.push(`x ${group.x}`);
+          if (group.y !== 0.5) notes.push(`y ${group.y}`);
+          if (group.scale !== 1) notes.push(`scale ${group.scale}`);
+          if (group.rotation !== 0) notes.push(`rot ${group.rotation}`);
+          if (group.opacity !== 1) notes.push(`opacity ${group.opacity}`);
+          if (group.motion !== 'none') notes.push(`motion ${group.motion} ${group.motionStrength}`);
+          if (group.look !== 'none') notes.push(`look ${group.look} ${group.lookStrength}`);
+          if (group.brightness !== 0) notes.push(`bright ${group.brightness}`);
+          if (group.contrast !== 0) notes.push(`contrast ${group.contrast}`);
+          if (group.saturation !== 0) notes.push(`sat ${group.saturation}`);
+          if (group.temperature !== 0) notes.push(`temp ${group.temperature}`);
+          if (group.invert !== 0) notes.push(`invert ${group.invert}`);
+          if (group.selective !== null) notes.push(`key ${group.selective.target}`);
+          if (group.effects.length > 0) notes.push(`vfx ${group.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
+          const grade = gradeSummary(group.grade);
+          if (grade !== '') notes.push(`grade ${grade}`);
+          const keys = Object.entries(group.keyframes).filter(([, list]) => (list?.length ?? 0) > 0).map(([name, list]) => `${name}(${list!.length})`);
+          if (keys.length > 0) notes.push(`keys ${keys.join(',')}`);
+          return notes.join(' ');
+        })
+        .join(' · ')}`,
+    );
+  }
   /* Marker ids travel too, so a follow-up marker.update or marker.remove never guesses. */
   if (project.markers.length > 0) {
     const shown = project.markers.slice(0, 24).map((marker) => {
@@ -185,6 +219,7 @@ export function timelineOf(project: Project): string {
       if (matteSources.has(clip.id)) notes.push('matte layer');
       if (clip.nullObject) notes.push('null object');
       if (clip.parentId !== null) notes.push(`parent→${clip.parentId}`);
+      if (clip.groupId !== null) notes.push(`group ${clip.groupId}`);
       if (parentSources.has(clip.id)) notes.push(`parent of ${childCounts.get(clip.id) ?? 0}`);
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
