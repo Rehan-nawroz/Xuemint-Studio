@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { XuemintError } from '@xuemint/schema';
 import type { OpInvocation } from '@xuemint/core';
-import type { Project } from '@xuemint/schema';
+import { vfxKey, type Project, type VfxContribution } from '@xuemint/schema';
 import type {
   PluginActionContext,
   PluginApi,
@@ -41,6 +41,13 @@ export type PluginActionListing = PluginAction & {
   missingPermissions: PluginPermission[];
 };
 
+export type PluginVfxListing = VfxContribution & {
+  pluginId: string;
+  pluginName: string;
+  pluginVersion: string;
+  available: boolean;
+};
+
 export type PluginListing = {
   id: string;
   name: string;
@@ -58,6 +65,7 @@ export type PluginListing = {
   missingPermissions: PluginPermission[];
   networkHosts?: string[];
   actions: PluginActionListing[];
+  vfx: PluginVfxListing[];
   installedAt: string;
   remote?: PluginRemote;
   error?: string;
@@ -150,6 +158,13 @@ function listingFor(manifest: PluginManifest, entry: InstalledPlugin): PluginLis
         missingPermissions: actionMissing,
       };
     }),
+    vfx: manifest.vfx.map((contribution) => ({
+      ...contribution,
+      pluginId: manifest.id,
+      pluginName: manifest.name,
+      pluginVersion: manifest.version,
+      available: status === 'ready',
+    })),
     installedAt: entry.installedAt,
   };
 }
@@ -167,6 +182,7 @@ function brokenListing(entry: InstalledPlugin, error: string): PluginListing {
     granted: entry.granted,
     missingPermissions: [],
     actions: [],
+    vfx: [],
     installedAt: entry.installedAt,
     ...(entry.remote === undefined ? {} : { remote: entry.remote }),
     error,
@@ -214,6 +230,12 @@ export class PluginHost {
       }
     }
     return listings.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Every available VFX contribution from the enabled, fully granted plugins (A45). */
+  async vfx(): Promise<PluginVfxListing[]> {
+    const listings = await this.list();
+    return listings.flatMap((plugin) => plugin.vfx.filter((contribution) => contribution.available));
   }
 
   private assertIdle(id: string): void {
@@ -469,6 +491,24 @@ export class PluginHost {
       else this.active.set(entry.id, remaining);
     }
   }
+}
+
+/** The renderer's registry: available contributions keyed by `pluginId/effectId`. */
+export function vfxRegistry(listings: readonly PluginVfxListing[]): Record<string, VfxContribution> {
+  const registry: Record<string, VfxContribution> = {};
+  for (const listing of listings) {
+    registry[vfxKey(listing.pluginId, listing.id)] = {
+      id: listing.id,
+      title: listing.title,
+      description: listing.description,
+      category: listing.category,
+      kind: listing.kind,
+      params: listing.params,
+      ...(listing.graph === undefined ? {} : { graph: listing.graph }),
+      ...(listing.source === undefined ? {} : { source: listing.source }),
+    };
+  }
+  return registry;
 }
 
 export { PLUGIN_PERMISSIONS };
