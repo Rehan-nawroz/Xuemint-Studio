@@ -16,6 +16,8 @@ export type XuemintErrorCode =
   | 'AUDIO_NOT_FOUND'
   | 'DATA_NOT_FOUND'
   | 'COMP_IN_USE'
+  | 'TEMPLATE_NOT_FOUND'
+  | 'TEMPLATE_IN_USE'
   | 'MARKER_NOT_FOUND'
   | 'LIGHT_NOT_FOUND'
   | 'ASSET_NOT_FOUND'
