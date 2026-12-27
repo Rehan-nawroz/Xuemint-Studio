@@ -91,7 +91,7 @@ export function SidePanel({
             id={`panel-${tab}`}
             aria-label={t(LABEL_KEYS[tab])}
           >
-            {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} /> : null}
+            {tab === 'inspector' ? <Inspector store={store} dir={dir} onSettings={onSettings} client={client} /> : null}
             {tab === 'captions' ? <CaptionsPanel store={store} dir={dir} /> : null}
             {tab === 'history' ? <HistoryPanel store={store} /> : null}
             <div className="side-panel__pane" hidden={tab !== 'film'}>
