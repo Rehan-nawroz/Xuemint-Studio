@@ -38,6 +38,20 @@ describe('ProjectSettingsDialog', () => {
     expect(fake.ops).toEqual([{ op: 'project.update', args: { transparentBackground: true } }]);
   });
 
+  it('saves the proxy media toggle as a project.update op', async () => {
+    const project = makeProject();
+    const fake = fakeClient(project);
+    const store = createEditorStore(fake.client);
+    store.setState({ status: 'ready', project });
+    render(<ProjectSettingsDialog project={project} store={store} onClose={() => {}} />);
+    const toggle = screen.getByLabelText('Use proxy media');
+    expect(toggle).not.toBeChecked();
+    await userEvent.setup().click(toggle);
+    expect(toggle).toBeChecked();
+    await userEvent.setup().click(screen.getByRole('button', { name: /save settings/i }));
+    expect(fake.ops).toEqual([{ op: 'project.update', args: { proxies: true } }]);
+  });
+
   it('leaves the transparent background alone when it did not change', async () => {
     const project = makeProject({ transparentBackground: true });
     const fake = fakeClient(project);
