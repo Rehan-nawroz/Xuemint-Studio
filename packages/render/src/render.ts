@@ -33,6 +33,7 @@ import { prepareCompositions } from './compositions.js';
 import { lookupRender, renderCacheKey, storeRender } from './cache.js';
 import { audioPass, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan } from './mfr.js';
 import { prepareProxies } from './proxy.js';
+import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
@@ -107,6 +108,8 @@ export type RenderOptions = {
   cache?: boolean;
   /** Parallel frame workers, 1..8 (default 1): Multi-Frame Rendering splits the span into chunks and joins them (A44). */
   workers?: number;
+  /** Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
+  vfxPlugins?: VfxPluginRegistry;
 };
 
 /**
@@ -341,6 +344,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  /* VFX plug-in host (A45): every plugin effect a clip references must resolve before any work starts. */
+  const vfxPlugins = opts.vfxPlugins ?? {};
+  assertPluginVfx(project, vfxPlugins);
+  const kernels = hasKernelVfx(project, vfxPlugins)
+    ? await prepareVfxKernels(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg, vfxPlugins })
+    : null;
   const codec = opts.encoder === undefined
     ? await resolveEncoder(ffmpeg, undefined, format, alpha, float)
     : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
@@ -363,6 +372,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
         sampleRate,
         encoder: codec.encoder,
         proxies: useProxies,
+        vfx: vfxPlugins,
       })
     : null;
   if (cacheKey !== null) {
@@ -413,6 +423,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+    vfxPlugins,
+    ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
   /* Composition clips with their own depth or tilt warp from their rendered mezzanines. */
@@ -465,6 +477,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+    vfxPlugins,
+    ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
@@ -531,6 +545,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
           particleFiles: particles.files,
           ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
           ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+          vfxPlugins,
+          ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
           captionsTag: tag,
           window: { start: chunk.start, duration: chunk.duration },
           includeAudio: false,
@@ -708,5 +724,6 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await models.cleanup();
     await particles.cleanup();
     await fonts.cleanup();
+    await kernels?.cleanup();
   }
 }
