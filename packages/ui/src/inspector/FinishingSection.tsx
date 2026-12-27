@@ -37,6 +37,8 @@ import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { Field } from './Field.js';
+import type { StudioApi } from '../api/client.js';
+import type { PluginVfx, PluginVfxParam } from '../plugins/types.js';
 
 export const MOTION_KEYS: Record<Motion, MessageKey> = {
   none: 'inspector.motionStill',
@@ -686,20 +688,43 @@ function AdvancedGradeSection({
   );
 }
 
+function pluginParamDefault(spec: PluginVfxParam): number | string | boolean {
+  if (spec.default !== undefined) return spec.default;
+  if (spec.type === 'boolean') return false;
+  if (spec.type === 'string') return spec.enum?.[0] ?? '';
+  return spec.minimum ?? 0;
+}
+
 export function FinishingSection({
   clip,
   track,
   store,
   dir = '',
   project,
+  client,
 }: {
   clip: Clip;
   track: Track;
   store: StoreApi<EditorState>;
   dir?: string;
   project: Project;
+  client?: StudioApi;
 }) {
   const t = useT();
+  const [pluginVfx, setPluginVfx] = useState<PluginVfx[]>([]);
+  useEffect(() => {
+    if (client === undefined) return;
+    let live = true;
+    client
+      .get<{ vfx: PluginVfx[] }>('api/vfx')
+      .then((data) => {
+        if (live) setPluginVfx(data.vfx);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client]);
   if (track.kind !== 'video' || clip.text !== null) return null;
   const locked = track.locked;
   const adjustment = clip.adjustment;
@@ -781,6 +806,28 @@ export function FinishingSection({
 
   function removeVfx(index: number): void {
     update({ effects: (clip.effects ?? []).filter((_, i) => i !== index) });
+  }
+
+  function addPluginVfx(contribution: PluginVfx): void {
+    const current = clip.pluginEffects ?? [];
+    if (current.length >= MAX_CLIP_EFFECTS) return;
+    const params: Record<string, number | string | boolean> = {};
+    for (const [name, spec] of Object.entries(contribution.params)) params[name] = pluginParamDefault(spec);
+    update({ pluginEffects: [...current, { plugin: contribution.pluginId, effect: contribution.id, strength: 1, params }] });
+  }
+
+  function setPluginVfxStrength(index: number, strength: number): void {
+    update({ pluginEffects: (clip.pluginEffects ?? []).map((item, i) => (i === index ? { ...item, strength } : item)) });
+  }
+
+  function setPluginVfxParam(index: number, name: string, value: number | string | boolean): void {
+    update({
+      pluginEffects: (clip.pluginEffects ?? []).map((item, i) => (i === index ? { ...item, params: { ...item.params, [name]: value } } : item)),
+    });
+  }
+
+  function removePluginVfx(index: number): void {
+    update({ pluginEffects: (clip.pluginEffects ?? []).filter((_, i) => i !== index) });
   }
 
   function addMask(): void {
@@ -1185,6 +1232,134 @@ export function FinishingSection({
             </select>
           </label>
         ) : null}
+        <div className="finishing__plugin-vfx">
+          <div className="finishing__head">
+            <h4>{t('inspector.pluginVfx')}</h4>
+            {(clip.pluginEffects ?? []).length > 0 ? (
+              <button
+                type="button"
+                className="button button--ghost finishing__reset"
+                disabled={locked}
+                onClick={() => update({ pluginEffects: [] })}
+              >
+                {t('inspector.vfxClear')}
+              </button>
+            ) : null}
+          </div>
+          <p className="inspector__meta">{t('inspector.pluginVfxHint')}</p>
+          {(clip.pluginEffects ?? []).map((ref, index) => {
+            const contribution = pluginVfx.find((item) => item.pluginId === ref.plugin && item.id === ref.effect);
+            const title = contribution?.title ?? `${ref.plugin}/${ref.effect}`;
+            const params = contribution?.params ?? {};
+            return (
+              <div key={`${ref.plugin}/${ref.effect}-${index}`} className="finishing__plugin-effect">
+                <div className="field-row">
+                  <Field
+                    label={`${title} ${t('inspector.pluginVfxStrength')}`}
+                    type="number"
+                    min={0}
+                    max={2}
+                    step={0.1}
+                    value={ref.strength}
+                    disabled={locked}
+                    onCommit={(val) => setPluginVfxStrength(index, Number(val))}
+                  />
+                  <button
+                    type="button"
+                    className="button button--ghost finishing__reset"
+                    disabled={locked}
+                    aria-label={`${t('inspector.pluginVfxRemove')} ${title}`}
+                    onClick={() => removePluginVfx(index)}
+                  >
+                    {t('inspector.vfxRemove')}
+                  </button>
+                </div>
+                {Object.entries(params).map(([name, spec]) => {
+                  const value = ref.params[name] ?? pluginParamDefault(spec);
+                  if (spec.type === 'boolean') {
+                    return (
+                      <label key={name} className="field field--check">
+                        <input
+                          type="checkbox"
+                          checked={value === true}
+                          disabled={locked}
+                          onChange={(event) => setPluginVfxParam(index, name, event.target.checked)}
+                        />
+                        <span>{name}</span>
+                      </label>
+                    );
+                  }
+                  if (spec.type === 'string' && spec.enum !== undefined) {
+                    return (
+                      <label key={name} className="field">
+                        <span className="field__label">{name}</span>
+                        <select
+                          className="field__input"
+                          aria-label={`${title} ${name}`}
+                          value={String(value)}
+                          disabled={locked}
+                          onChange={(event) => setPluginVfxParam(index, name, event.target.value)}
+                        >
+                          {spec.enum.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  }
+                  if (spec.type === 'string') {
+                    return (
+                      <Field
+                        key={name}
+                        label={`${title} ${name}`}
+                        value={String(value)}
+                        disabled={locked}
+                        onCommit={(val) => setPluginVfxParam(index, name, String(val))}
+                      />
+                    );
+                  }
+                  return (
+                    <Field
+                      key={name}
+                      label={`${title} ${name}`}
+                      type="number"
+                      min={spec.minimum}
+                      max={spec.maximum}
+                      step={spec.type === 'integer' ? 1 : 0.1}
+                      value={Number(value)}
+                      disabled={locked}
+                      onCommit={(val) => setPluginVfxParam(index, name, spec.type === 'integer' ? Math.round(Number(val)) : Number(val))}
+                    />
+                  );
+                })}
+              </div>
+            );
+          })}
+          {pluginVfx.length > 0 && (clip.pluginEffects ?? []).length < MAX_CLIP_EFFECTS ? (
+            <label className="field">
+              <span className="field__label">{t('inspector.pluginVfxAdd')}</span>
+              <select
+                className="field__input"
+                aria-label={t('inspector.pluginVfxAdd')}
+                value=""
+                disabled={locked}
+                onChange={(event) => {
+                  const found = pluginVfx.find((item) => `${item.pluginId}/${item.id}` === event.target.value);
+                  if (found !== undefined) addPluginVfx(found);
+                }}
+              >
+                <option value="">{t('inspector.pluginVfxChoose')}</option>
+                {pluginVfx.map((item) => (
+                  <option key={`${item.pluginId}/${item.id}`} value={`${item.pluginId}/${item.id}`}>
+                    {`${item.pluginName}: ${item.title}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       </section>
 
       {canTransition ? (
