@@ -20,7 +20,7 @@ import { describeError } from '../api/client.js';
 
 export type LinkSectionTarget = { kind: 'clip'; clipId: string } | { kind: 'group'; groupId: string };
 
-const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'clip', 'group', 'audio'] as const;
+const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'counter', 'data', 'clip', 'group', 'audio'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
 const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
@@ -29,6 +29,8 @@ const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
   oscillate: 'inspector.linkSourceOscillate',
   ramp: 'inspector.linkSourceRamp',
   random: 'inspector.linkSourceRandom',
+  counter: 'inspector.linkSourceCounter',
+  data: 'inspector.linkSourceData',
   clip: 'inspector.linkSourceClip',
   group: 'inspector.linkSourceGroup',
   audio: 'inspector.linkSourceAudio',
@@ -53,12 +55,19 @@ type FormState = {
   start: string;
   end: string;
   hold: string;
+  step: string;
+  ease: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold';
+  dataKey: string;
+  dataHold: string;
+  dataLoop: boolean;
   min: string;
   max: string;
   delay: string;
   mapScale: string;
   mapOffset: string;
 };
+
+type NumericField = { [K in keyof FormState]: FormState[K] extends string ? K : never }[keyof FormState];
 
 function numeric(value: string, fallback: number): number {
   const parsed = Number(value);
@@ -120,19 +129,24 @@ export function LinkSection({
     start: '0',
     end: '2',
     hold: '0',
+    step: '1',
+    ease: 'linear',
+    dataKey: project.data[0]?.key ?? '',
+    dataHold: '0.5',
+    dataLoop: true,
     min: '0',
     max: '1',
     delay: '0',
     mapScale: '1',
     mapOffset: '0',
   }));
-  const set = (key: keyof FormState, value: string): void => setForm((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]): void => setForm((current) => ({ ...current, [key]: value }));
   const targetKey = target.kind === 'clip' ? linkTargetKey({ kind: 'clip', clipId: target.clipId, property: form.targetProperty as ClipLinkTarget }) : linkTargetKey({ kind: 'group', groupId: target.groupId, property: form.targetProperty as GroupLinkTarget });
   const duplicate = project.links.some((link) => linkTargetKey(link.target) === targetKey);
   const audioClip = soundClips.find((clip) => clip.id === form.audioClipId);
   const audioAssetId = audioClip?.assetId ?? undefined;
   const hasAnalysis = audioAssetId !== undefined && project.audio.some((entry) => entry.assetId === audioAssetId);
-  const addDisabled = duplicate || (form.sourceKind === 'audio' && form.audioClipId === '');
+  const addDisabled = duplicate || (form.sourceKind === 'audio' && form.audioClipId === '') || (form.sourceKind === 'data' && form.dataKey === '');
   const analyze = async (): Promise<void> => {
     if (audioAssetId === undefined || dir === '') return;
     setAnalyzing(true);
@@ -159,6 +173,10 @@ export function LinkSection({
           return { kind: 'ramp', from: numeric(form.from, 0), to: numeric(form.to, 1), start: numeric(form.start, 0), end: numeric(form.end, 1), ease: 'linear' };
         case 'random':
           return { kind: 'random', seed: Math.round(numeric(form.seed, 1)), min: numeric(form.min, 0), max: numeric(form.max, 1), hold: numeric(form.hold, 0) };
+        case 'counter':
+          return { kind: 'counter', from: numeric(form.from, 0), to: numeric(form.to, 100), start: numeric(form.start, 0), end: numeric(form.end, 1), step: numeric(form.step, 1), ease: form.ease };
+        case 'data':
+          return { kind: 'data', key: form.dataKey, hold: numeric(form.dataHold, 0.5), loop: form.dataLoop };
         case 'clip':
           return { kind: 'clip', clipId: form.sourceClipId, property: form.sourceProperty as never, delay: numeric(form.delay, 0) };
         case 'group':
@@ -184,7 +202,7 @@ export function LinkSection({
     ]);
   };
 
-  const numberInput = (label: string, key: keyof FormState, step = 0.01, min?: number, max?: number) => (
+  const numberInput = (label: string, key: NumericField, step = 0.01, min?: number, max?: number) => (
     <label className="field link-form__field">
       <span className="field__label">{label}</span>
       <input
@@ -259,7 +277,7 @@ export function LinkSection({
               className="field__input"
               aria-label={t('inspector.linkSource')}
               value={form.sourceKind}
-              onChange={(event) => set('sourceKind', event.target.value)}
+              onChange={(event) => set('sourceKind', event.target.value as SourceKind)}
             >
               {SOURCE_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
@@ -339,6 +357,68 @@ export function LinkSection({
             {numberInput('Max', 'max', 0.01)}
             {numberInput('Hold', 'hold', 0.1, 0, 600)}
           </div>
+        ) : null}
+        {form.sourceKind === 'counter' ? (
+          <>
+            <div className="field-row">
+              {numberInput('From', 'from', 0.01)}
+              {numberInput('To', 'to', 0.01)}
+              {numberInput('Start', 'start', 0.1, 0, 10000)}
+              {numberInput('End', 'end', 0.1, 0, 10000)}
+            </div>
+            <div className="field-row">
+              {numberInput(t('inspector.linkStep'), 'step', 0.1, 0.001, 10000)}
+              <label className="field">
+                <span className="field__label">{t('inspector.linkEase')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkEase')}
+                  value={form.ease}
+                  onChange={(event) => set('ease', event.target.value as FormState['ease'])}
+                >
+                  {(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'hold'] as const).map((ease) => (
+                    <option key={ease} value={ease}>
+                      {ease}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </>
+        ) : null}
+        {form.sourceKind === 'data' ? (
+          <>
+            <div className="field-row">
+              <label className="field">
+                <span className="field__label">{t('inspector.linkDataSeries')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkDataSeries')}
+                  value={form.dataKey}
+                  onChange={(event) => set('dataKey', event.target.value)}
+                >
+                  {project.data.map((series) => (
+                    <option key={series.key} value={series.key}>
+                      {series.key}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {numberInput(t('inspector.linkDataHold'), 'dataHold', 0.05, 0.01, 600)}
+            </div>
+            <div className="field-row">
+              <label className="field link-form__check">
+                <input
+                  type="checkbox"
+                  aria-label={t('inspector.linkDataLoop')}
+                  checked={form.dataLoop}
+                  onChange={(event) => set('dataLoop', event.target.checked)}
+                />
+                <span>{t('inspector.linkDataLoop')}</span>
+              </label>
+            </div>
+            {project.data.length === 0 ? <p className="inspector__hint">{t('inspector.linkDataNone')}</p> : null}
+          </>
         ) : null}
         {form.sourceKind === 'audio' ? (
           <>
