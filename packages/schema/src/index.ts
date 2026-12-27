@@ -34,6 +34,7 @@ export * from './selective.js';
 export * from './skills.js';
 export * from './stabilize.js';
 export * from './subject.js';
+export * from './template.js';
 export * from './warp.js';
 export * from './text.js';
 export * from './time.js';
