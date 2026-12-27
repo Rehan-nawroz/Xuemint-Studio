@@ -14,7 +14,9 @@ import {
   MIN_TRANSITION_DURATION,
   motionEdgePad,
   motionUsesRotate,
+  parentChain,
   resolveGrade,
+  resolveParentTransform,
   resolveTextStyle,
   rotationCoverZoom,
   speedSourceSpan,
@@ -27,6 +29,7 @@ import {
   type ClipText,
   type Grade,
   type Keyframe,
+  type LayerTransform,
   type MatteMode,
   type MotionEdge,
   type Project,
@@ -198,6 +201,16 @@ export type CompCaptionGroup = {
   cues: CaptionCue[];
 };
 
+/** A null object drawn on the stage as a controller box centred on its world position. */
+export type StageController = {
+  clipId: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  rotation: number;
+};
+
 export type StageModel = {
   layers: StageLayer[];
   captions: CaptionCue[];
@@ -205,6 +218,8 @@ export type StageModel = {
   compCaptions: CompCaptionGroup[];
   /* Matte layers the stage keeps mounted and synced (hidden from the picture) for the layers above. */
   matteLayers: StageLayer[];
+  /* Null object controllers: invisible layers drawn as a crosshair box the person can drag. */
+  controllers: StageController[];
 };
 
 export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean };
@@ -474,7 +489,33 @@ type LayerBox = {
   tint: { color: string | null; opacity: number };
 };
 
-/** The clip's box on the stage: placement, keyframes, camera motion, fades and edge fill. */
+/** A clip's own transform at film time: keyframed fields on its clock plus camera motion. */
+function ownTransform(clip: Clip, at: number, frozen: boolean): LayerTransform {
+  const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
+  const local = at - clip.start;
+  return {
+    x: evaluateKeyframes(clip.keyframes.x, clip.x, local) + motion.dx,
+    y: evaluateKeyframes(clip.keyframes.y, clip.y, local) + motion.dy,
+    scale: evaluateKeyframes(clip.keyframes.scale, clip.scale, local) * motion.zoom,
+    rotation: evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg,
+  };
+}
+
+/**
+ * A clip's world transform: its own transform composed with its parent chain (nearest first)
+ * in the same container. Parents are evaluated at the same film time, whether or not they are
+ * active or visible; opacity is not inherited.
+ */
+function worldTransform(project: Project, clip: Clip, at: number, frozen: boolean): LayerTransform {
+  const own = ownTransform(clip, at, frozen);
+  const ancestors = parentChain(project.tracks, clip);
+  if (ancestors.length === 0) return own;
+  const aspect = project.width / project.height;
+  const parents = ancestors.map((parent) => ownTransform(parent, at, false));
+  return resolveParentTransform(own, parents, aspect);
+}
+
+/** The clip's box on the stage: placement, keyframes, camera motion, parent chain, fades and edge fill. */
 function layerBox(
   project: Project,
   canvas: StageCanvas,
@@ -486,18 +527,18 @@ function layerBox(
   const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
   /* Keyframed fields ride on the clip's own clock; absent tracks fall back to the base field. */
   const local = at - clip.start;
-  const scale = evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
-  const x = evaluateKeyframes(clip.keyframes.x, clip.x, local);
-  const y = evaluateKeyframes(clip.keyframes.y, clip.y, local);
-  const rotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
+  const ownScale = evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
+  const ownRotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
   /* Rotation motions auto-cover the same way the renderer's motion zoom does, so the stage
      never shows background corners the export fills (or vice versa). */
   const autoCover =
     !frozen && clip.motionStrength > 0 && motionUsesRotate(clip.motion)
-      ? rotationCoverZoom(rotation, project.width, project.height, motion.zoom, scale, motion.dx, motion.dy)
+      ? rotationCoverZoom(ownRotation, project.width, project.height, motion.zoom, ownScale, motion.dx, motion.dy)
       : 1;
-  const width = project.width * scale * motion.zoom * autoCover * fit;
-  const height = project.height * scale * motion.zoom * autoCover * fit;
+  const world = worldTransform(project, clip, at, frozen);
+  const scale = world.scale * autoCover;
+  const width = project.width * scale * fit;
+  const height = project.height * scale * fit;
   const tint = tintFor(clip);
   const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
   const baseFilter = joinFilters(legacyFilter(clip), vfx?.filter ?? null);
@@ -516,14 +557,14 @@ function layerBox(
     motion,
     local,
     scale,
-    x,
-    y,
-    rotation,
+    x: world.x,
+    y: world.y,
+    rotation: world.rotation,
     width,
     height,
-    /* The renderer centres the box on x/y of the canvas; the stage does the same. */
-    left: canvas.width * x - width / 2 + motion.dx * canvas.width,
-    top: canvas.height * y - height / 2 + motion.dy * canvas.height,
+    /* The renderer centres the box on the world centre of the canvas; the stage does the same. */
+    left: canvas.width * world.x - width / 2,
+    top: canvas.height * world.y - height / 2,
     opacity: opacityAt(clip, at),
     edgeFill,
     baseFilter,
@@ -911,6 +952,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
   const over: StageEntry[] = [];
   const captions: CaptionCue[] = [];
   const compCaptions: CompCaptionGroup[] = [];
+  const controllers: StageController[] = [];
   const builtLayers = new Set<string>();
   const matteSources = matteSourceIds(project.tracks);
 
@@ -929,6 +971,22 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
       if (matteSources.has(clip.id)) continue;
+      if (clip.nullObject) {
+        /* A null object draws no picture: the stage shows a controller box at its world centre. */
+        if (track.kind === 'video') {
+          const box = layerBox(project, canvas, fit, clip, at, false);
+          const size = Math.min(canvas.width, canvas.height) * 0.12 * box.scale;
+          controllers.push({
+            clipId: clip.id,
+            left: canvas.width * box.x - size / 2,
+            top: canvas.height * box.y - size / 2,
+            width: size,
+            height: size,
+            rotation: box.rotation,
+          });
+        }
+        continue;
+      }
       if (clip.text !== null) {
         captions.push({
           clipId: clip.id,
@@ -1091,5 +1149,6 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
     adjustments: [...underAdjustments, ...overAdjustments],
     compCaptions,
     matteLayers,
+    controllers,
   };
 }
