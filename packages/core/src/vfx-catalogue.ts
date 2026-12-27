@@ -32,6 +32,7 @@ export const TRANSITION_CATEGORY_ORDER: readonly TransitionCategory[] = [
   'wipes',
   'zoom',
   'energy',
+  'matte',
 ];
 
 /**
@@ -125,7 +126,7 @@ export const VFX_PRESETS: VfxPreset[] = [
 ];
 
 /**
- * 52 transition presets across 5 categories, covering every single primitive in
+ * 53 transition presets across 6 categories, covering every single primitive in
  * `TRANSITIONS` so users can browse, search, preview and apply them in one click.
  */
 export const TRANSITION_PRESETS: TransitionPreset[] = [
@@ -190,4 +191,7 @@ export const TRANSITION_PRESETS: TransitionPreset[] = [
   { id: 'trans-pixelize', name: 'Pixelize Cut', category: 'energy', kind: 'pixelize', duration: 0.4, tags: ['pixel', 'digital', 'gaming', 'retro'] },
   { id: 'trans-strobe', name: 'Strobe Cut', category: 'energy', kind: 'strobe', duration: 0.25, tags: ['strobe', 'club', 'edm', 'fast'] },
   { id: 'trans-glitch-cut', name: 'Glitch Cut', category: 'energy', kind: 'glitch-cut', duration: 0.25, tags: ['glitch', 'cyber', 'gaming', 'rgb'] },
+
+  // ---- matte (1) ----
+  { id: 'trans-subject-reveal', name: 'Subject Reveal', category: 'matte', kind: 'subject-reveal', duration: 0.8, tags: ['matte', 'cutout', 'subject', 'reveal', 'roto'] },
 ];
