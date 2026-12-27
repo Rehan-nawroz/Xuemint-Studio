@@ -1645,7 +1645,7 @@ export function Stage({
                       transform:
                         layer.scene3d !== null
                           ? `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) ${matrix3dCss(layer.scene3d.matrix)}`
-                          : `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)`,
+                          : `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)${layer.skew === 0 ? '' : ` skewX(${layer.skew.toFixed(3)}deg)`}`,
                       transformOrigin: layer.scene3d !== null ? '0 0' : undefined,
                       filter:
                         layer.scene3d !== null && layer.scene3d.blur >= 0.5
