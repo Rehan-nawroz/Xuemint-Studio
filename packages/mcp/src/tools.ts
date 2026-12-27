@@ -41,6 +41,7 @@ import {
   describeLink,
   durationOf,
   findComp,
+  formatAxisValue,
   gradeSummary,
   groupMembers,
   groupSpan,
@@ -328,6 +329,9 @@ export function timelineOf(project: Project): string {
           notes.push(`exit ${clip.text.exitAnimation} ${clip.text.exitDuration}`);
         }
         if ((clip.text.animators?.length ?? 0) > 0) notes.push(`animators ${clip.text.animators!.length}`);
+        if ((clip.text.fontVariations?.length ?? 0) > 0) {
+          notes.push(`var ${clip.text.fontVariations!.map((entry) => `${entry.axis}${formatAxisValue(entry.value)}`).join(',')}`);
+        }
       }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
@@ -982,7 +986,7 @@ function fontImportTool(deps: ToolDeps): ToolDefinition {
     name: 'font_import',
     title: 'font.import',
     description:
-      'Bundle a .ttf or .otf font file into the project so titles and captions can use its family even where it is not installed. Returns the font record.',
+      'Bundle a .ttf or .otf font file into the project so titles and captions can use its family even where it is not installed. Returns the font record, including the variation axes (fvar) of a variable font; set them on text with fontVariations.',
     inputSchema: FONT_IMPORT,
     annotations: { title: 'font.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
