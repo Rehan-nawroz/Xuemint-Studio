@@ -20,7 +20,7 @@ import {
   type Author,
   type ProjectStore,
 } from '@xuemint/core';
-import type { PluginHost } from '@xuemint/plugins';
+import { vfxRegistry, type PluginHost } from '@xuemint/plugins';
 import {
   AssetOriginSchema,
   CAMERA_DEFAULTS,
@@ -63,7 +63,9 @@ import {
   ColorSettingsUpdateSchema,
   alphaProblem,
   describeColor,
+  describePluginVfx,
   isNeutralColor,
+  vfxKey,
   defaultOutForFormat,
   LOUDNESS_RANGE,
   LRA_RANGE,
@@ -369,6 +371,7 @@ export function timelineOf(project: Project): string {
       if (clip.z !== 0) notes.push(`z ${clip.z}`);
       if (clip.rotateX !== 0 || clip.rotateY !== 0) notes.push(`tilt ${clip.rotateX}/${clip.rotateY}`);
       if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
+      if (clip.pluginEffects.length > 0) notes.push(`plugin ${clip.pluginEffects.map(describePluginVfx).join('+')}`);
       if (clip.blend !== 'normal') notes.push(`blend ${clip.blend}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
       if (clip.matte !== null) notes.push(`matte→${clip.matte.clipId} ${clip.matte.mode}`);
@@ -759,7 +762,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}). Managed colour comes from the project's color block: the grade runs in the working space, the output transform converts to the output space (HDR10/HLG write colour tags and libx265 mastering-display/MaxCLL metadata), and float processing writes 16-bit PNG and 10-bit H.265/WebM. workers (1..8) renders frames in parallel (Multi-Frame Rendering); cache (default true) reuses the content-addressed render cache; a project with proxies on renders from its proxy media.`,
+    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}). Managed colour comes from the project's color block: the grade runs in the working space, the output transform converts to the output space (HDR10/HLG write colour tags and libx265 mastering-display/MaxCLL metadata), and float processing writes 16-bit PNG and 10-bit H.265/WebM. workers (1..8) renders frames in parallel (Multi-Frame Rendering); cache (default true) reuses the content-addressed render cache; a project with proxies on renders from its proxy media. Plugin VFX effects on clips resolve from the installed, enabled plugins (see vfx_list).`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -774,6 +777,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
             : join(store.dir, parsed.out);
         await mkdir(dirname(outPath), { recursive: true });
         const project = store.read();
+        const vfxPlugins = deps.pluginHost === undefined ? undefined : vfxRegistry(await deps.pluginHost.vfx());
         const rendered = await deps.render(project, {
           projectDir: store.dir,
           outPath,
@@ -788,6 +792,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
           ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
           cache: parsed.cache !== false,
+          ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
         });
         return {
           ok: true,
@@ -832,6 +837,38 @@ const STILL = z
   })
   .strict();
 
+function vfxListTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'vfx_list',
+    title: 'vfx.list',
+    description:
+      'List the visual-effect plug-in contributions of the installed, enabled plugins (A45). Each entry has a key (plugin/effect), title, category, kind (ffmpeg fragment or sandboxed JS pixel kernel) and its parameters with defaults and ranges. Apply one with clip_update pluginEffects [{plugin, effect, strength 0..2, params}]; the renderer refuses a missing plugin or invalid parameters with INVALID_ARGS.',
+    inputSchema: z.object({}).strict(),
+    annotations: { title: 'vfx.list', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async () => {
+      const vfx = deps.pluginHost === undefined ? [] : await deps.pluginHost.vfx();
+      return {
+        ok: true,
+        revision: 0,
+        data: {
+          vfx: vfx.map((contribution) => ({
+            key: vfxKey(contribution.pluginId, contribution.id),
+            plugin: contribution.pluginId,
+            pluginName: contribution.pluginName,
+            pluginVersion: contribution.pluginVersion,
+            id: contribution.id,
+            title: contribution.title,
+            description: contribution.description,
+            category: contribution.category,
+            kind: contribution.kind,
+            params: contribution.params,
+          })),
+        },
+      };
+    },
+  };
+}
+
 /** The same containment rule as motion staging: a caller cannot aim the output outside the project. */
 function insideProject(root: string, given: string, label: string): string {
   const target = resolve(root, given);
@@ -863,12 +900,14 @@ function stillTool(deps: ToolDeps): ToolDefinition {
         if (!outPath.toLowerCase().endsWith('.png')) {
           throw new XuemintError('INVALID_ARGS', `The still out "${requested}" must end with .png.`, { out: requested });
         }
+        const vfxPlugins = deps.pluginHost === undefined ? undefined : vfxRegistry(await deps.pluginHost.vfx());
         const still = await exportStill(project, {
           projectDir: store.dir,
           outPath,
           at: parsed.at,
           ...(parsed.width === undefined ? {} : { width: parsed.width }),
           cache: parsed.cache !== false,
+          ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
         });
         const data = await readFile(outPath);
         if (
@@ -1855,6 +1894,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     undoTool(deps),
     renderTool(deps),
     stillTool(deps),
+    vfxListTool(deps),
     beatsTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
