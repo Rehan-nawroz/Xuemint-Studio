@@ -293,6 +293,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     motionStrength: mergeScalar(base.motionStrength, ours.motionStrength, theirs.motionStrength, `${path}/motionStrength`, conflicts),
     motionEdge: mergeScalar(base.motionEdge, ours.motionEdge, theirs.motionEdge, `${path}/motionEdge`, conflicts),
     effects: mergeScalar(base.effects, ours.effects, theirs.effects, `${path}/effects`, conflicts),
+    pluginEffects: mergeScalar(base.pluginEffects, ours.pluginEffects, theirs.pluginEffects, `${path}/pluginEffects`, conflicts),
     look: mergeScalar(base.look, ours.look, theirs.look, `${path}/look`, conflicts),
     lookStrength: mergeScalar(base.lookStrength, ours.lookStrength, theirs.lookStrength, `${path}/lookStrength`, conflicts),
     brightness: mergeScalar(base.brightness, ours.brightness, theirs.brightness, `${path}/brightness`, conflicts),
