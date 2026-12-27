@@ -1236,6 +1236,8 @@ export const en = {
   'text.projectFonts': 'Project fonts',
   'text.addFont': 'Add font',
   'text.removeFont': 'Remove {family}',
+  'text.variableAxes': 'Variable axes',
+  'text.variableAxesReset': 'Reset axes',
   'text.fontError': 'The font could not be added.',
   'text.fillStyle': 'Fill style',
   'text.fillSolid': 'Solid',
