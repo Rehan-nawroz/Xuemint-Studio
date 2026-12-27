@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { XuemintError, type Project } from '@xuemint/schema';
+import { XuemintError, colorFloat, colorGradeSpec, exportPixFmt, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
@@ -91,6 +91,9 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
   const frame = Math.min(Math.max(0, film.frames - 1), Math.max(0, Math.ceil(opts.at * fps - 1e-6)));
   const at = frame / fps;
+  /* Managed colour: stills are RGB PNGs, so the output transform ends in the PNG pixel format (16-bit when float). */
+  const color = colorGradeSpec(project.color, true);
+  const pixFmt = exportPixFmt('png', project.transparentBackground, colorFloat(project.color));
   const graph = compile(project, {
     projectDir: opts.projectDir,
     includeAudio: false,
@@ -106,6 +109,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(project.transparentBackground ? { alpha: true } : {}),
+    ...(color === null ? {} : { color, pixFmt }),
     window: { start: at, duration: 1 / fps },
   });
   const seek = at - graph.windowStart;
