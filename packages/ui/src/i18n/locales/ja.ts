@@ -545,6 +545,32 @@ export const ja: Messages = {
   'inspector.compEdit': 'コンポジションを編集',
   'inspector.compHint': 'トリム、速度、グレード、エフェクト、キーフレーム、トランジションはメディアと同じようにコンポジションクリップに使えます。',
   'inspector.compMissing': 'コンポジション {id} が見つかりません。',
+
+  'inspector.matte': 'トラックマット',
+
+  'inspector.matteLayer': 'マットレイヤー',
+
+  'inspector.matteNone': 'なし',
+
+  'inspector.matteMode': 'マットモード',
+
+  'inspector.matteAlpha': 'アルファ',
+
+  'inspector.matteAlphaInverted': 'アルファ反転',
+
+  'inspector.matteLuma': '輝度',
+
+  'inspector.matteLumaInverted': '輝度反転',
+
+  'inspector.matteHint': 'マットレイヤーは映像には表示されず、アルファまたは輝度でこのクリップをマスクします。被写体を切り抜くには、マットレイヤーに「表示」モードのロトマスクを追加します。',
+
+  'inspector.matteEdit': 'マットレイヤーを編集',
+
+  'inspector.matteClear': 'マットを解除',
+
+  'inspector.matteSourceNote': '{count} 個のクリップのマットレイヤーとして使用中。映像には表示されません。',
+
+  'inspector.matteMissing': 'マットレイヤー {id} が見つかりません。',
   'inspector.start': '開始',
   'inspector.x': 'X',
   'inspector.y': 'Y',
