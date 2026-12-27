@@ -9,10 +9,9 @@ import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
 import { makeProject } from './project-fixtures.js';
 
-function fakeClient() {
+function fakeClient(project = makeProject()) {
   const calls: Array<{ method: string; path: string; body?: unknown }> = [];
   let listener: ((event: JobEvent) => void) | null = null;
-  const project = makeProject();
   const client = {
     get: async () => ({ project, history: [] }),
     post: async (path: string, body?: unknown) => {
@@ -42,10 +41,10 @@ function fakeClient() {
   };
 }
 
-function renderExport() {
-  const fake = fakeClient();
+function renderExport(project = makeProject()) {
+  const fake = fakeClient(project);
   const store = createEditorStore(fake.client);
-  store.setState({ status: 'ready', project: makeProject(), playhead: 1 });
+  store.setState({ status: 'ready', project, playhead: 1 });
   render(<ExportPanel store={store} dir="trip" />);
   return fake;
 }
@@ -126,13 +125,15 @@ describe('ExportPanel', () => {
     });
   });
 
-  it('offers ProRes, DNxHR, H.265 and PNG delivery formats and sends the chosen one', async () => {
+  it('offers ProRes, ProRes 4444, DNxHR, WebM, H.265 and PNG delivery formats and sends the chosen one', async () => {
     const fake = renderExport();
     const select = screen.getByLabelText('Format');
     expect(select).toHaveValue('h264');
-    expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['h264', 'h265', 'prores', 'dnxhr', 'png']);
+    expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png']);
     expect(screen.getByRole('option', { name: 'ProRes 422 HQ' })).toHaveValue('prores');
+    expect(screen.getByRole('option', { name: 'ProRes 4444' })).toHaveValue('prores4444');
     expect(screen.getByRole('option', { name: 'DNxHR HQ' })).toHaveValue('dnxhr');
+    expect(screen.getByRole('option', { name: 'WebM VP9' })).toHaveValue('webm');
     expect(screen.getByRole('option', { name: 'PNG sequence' })).toHaveValue('png');
     fireEvent.change(select, { target: { value: 'prores' } });
     expect(document.querySelector('.export__head span')).toHaveTextContent('ProRes 422 HQ');
@@ -141,6 +142,48 @@ describe('ExportPanel', () => {
       method: 'POST',
       path: 'api/projects/trip/renders',
       body: { format: 'prores' },
+    });
+  });
+
+  it('enables the alpha channel only for alpha-capable formats and sends it', async () => {
+    const fake = renderExport();
+    const select = screen.getByLabelText('Format');
+    const alpha = screen.getByLabelText('Alpha channel');
+    expect(alpha).toBeDisabled();
+    expect(alpha).not.toBeChecked();
+    fireEvent.change(select, { target: { value: 'prores4444' } });
+    expect(alpha).toBeEnabled();
+    expect(alpha).not.toBeChecked();
+    await userEvent.setup().click(alpha);
+    expect(alpha).toBeChecked();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { format: 'prores4444', alpha: true },
+    });
+    fireEvent.change(select, { target: { value: 'webm' } });
+    expect(alpha).toBeEnabled();
+    expect(alpha).toBeChecked();
+    fireEvent.change(select, { target: { value: 'h264' } });
+    expect(alpha).toBeDisabled();
+  });
+
+  it('defaults the alpha channel to the project transparent background and lets it be turned off', async () => {
+    const fake = renderExport(makeProject({ transparentBackground: true }));
+    const select = screen.getByLabelText('Format');
+    const alpha = screen.getByLabelText('Alpha channel');
+    expect(alpha).toBeDisabled();
+    fireEvent.change(select, { target: { value: 'webm' } });
+    expect(alpha).toBeEnabled();
+    expect(alpha).toBeChecked();
+    await userEvent.setup().click(alpha);
+    expect(alpha).not.toBeChecked();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { format: 'webm', alpha: false },
     });
   });
 
