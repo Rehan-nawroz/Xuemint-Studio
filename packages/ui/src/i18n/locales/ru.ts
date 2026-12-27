@@ -1891,6 +1891,25 @@ export const ru: Messages = {
   'inspector.stabilizeNone': "Не стабилизировано",
   'inspector.stabilizeStatus': "{method} · сглаживание {smoothness} · обрезка {crop} · {count} отсчётов",
 
+  'inspector.subject': "Субъект",
+  'inspector.subjectHint': "Выделите субъект из фона по всему клипу; вырезка может управлять маттами и переходом раскрытия субъекта.",
+  'inspector.subjectSeedX': "Точка затравки X",
+  'inspector.subjectSeedY': "Точка затравки Y",
+  'inspector.subjectTolerance': "Допуск",
+  'inspector.subjectFeather': "Смягчение",
+  'inspector.subjectEdgeSnap': "Привязка к краю",
+  'inspector.subjectPoints': "Точки контура",
+  'inspector.subjectMode': "Режим",
+  'inspector.subjectModeShow': "Оставить субъект",
+  'inspector.subjectModeHide': "Убрать субъект",
+  'inspector.subjectIsolate': "Выделить субъект",
+  'inspector.subjectBusy': "Выделение…",
+  'inspector.subjectDone': "Выделено {count} образцов.",
+  'inspector.subjectRemove': "Убрать выделение",
+  'inspector.subjectNone': "Не выделено",
+  'inspector.subjectStatus': "{mode} · {count} образцов · {coverage}% площади · {points} точек",
+
 };
+
 
 
