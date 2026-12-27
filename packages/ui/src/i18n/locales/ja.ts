@@ -201,6 +201,14 @@ export const ja: Messages = {
   'projectSettings.errFps': 'フレームレートは 1 から 240 の間で入力してください。',
   'projectSettings.errBg': '背景色は6桁の16進数カラーで入力してください。',
   'projectSettings.errUpdate': 'プロジェクトを更新できませんでした。サーバーからの理由については通知をご確認ください。',
+  'projectSettings.color': 'カラー管理',
+  'projectSettings.workingSpace': '作業色空間',
+  'projectSettings.outputSpace': '出力色空間',
+  'projectSettings.float': '32ビット浮動小数点処理',
+  'projectSettings.hdrMaxCll': 'MaxCLL（ニット）',
+  'projectSettings.hdrMaxFall': 'MaxFALL（ニット）',
+  'projectSettings.masteringDisplay': 'マスタリングディスプレイ',
+  'projectSettings.errColor': 'HDR 値は 0〜10000 の整数で、マスタリングディスプレイは G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min) の形式にしてください。',
 
   // Settings page
   'settings.skip': '設定へスキップ',
