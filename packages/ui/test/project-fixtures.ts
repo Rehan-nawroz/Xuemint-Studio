@@ -103,6 +103,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     markers: [],
     groups: [],
     links: [],
+    audio: [],
     revision: 3,
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
