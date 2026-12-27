@@ -369,6 +369,35 @@ describe('run', () => {
     expect(await run(['text', dir, '--clip', clip.id, '--text', 'NEON', '--text-blend', 'vivid'], makeIo(badBlend))).toBe(1);
   });
 
+  it('sets and clears composable text animators with --animators', async () => {
+    await newProject();
+    const animators = JSON.stringify([
+      { property: 'opacity', from: 0, to: 1, selector: { type: 'words', start: 0, end: 50 } },
+      { property: 'y', from: 40, to: 0, selector: { type: 'chars', advanced: true } },
+    ]);
+    expect(await run(['text', dir, '--text', 'Hello world', '--animators', animators], makeIo({ out: [], err: [] }))).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; text: Record<string, unknown> | null }> }> };
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clip = before.tracks.flatMap((track) => track.clips).find((candidate) => candidate.text !== null)!;
+    expect(clip.text!.animators).toEqual([
+      { property: 'opacity', from: 0, to: 1, selector: { type: 'words', start: 0, end: 50, offset: 0, advanced: false } },
+      { property: 'y', from: 40, to: 0, selector: { type: 'chars', start: 0, end: 100, offset: 0, advanced: true } },
+    ]);
+
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'Hello world', '--animators', '[]'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(cleared.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)!.text!.animators).toEqual([]);
+
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--text', 'Hi', '--animators', 'not json'], makeIo(bad))).toBe(2);
+    expect(bad.err.join('\n')).toContain('--animators must be JSON');
+    const outOfRange: Lines = { out: [], err: [] };
+    expect(
+      await run(['text', dir, '--text', 'Hi', '--animators', JSON.stringify([{ property: 'opacity', from: 0, to: 5 }])], makeIo(outOfRange)),
+    ).toBe(1);
+    expect(outOfRange.err.join('\n')).toMatch(/opacity|INVALID/i);
+  });
+
   it('refuses malformed runs JSON and passing both --runs and --runs-file', async () => {
     await newProject();
     const malformed: Lines = { out: [], err: [] };
