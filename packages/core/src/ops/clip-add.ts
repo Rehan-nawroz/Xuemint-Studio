@@ -12,6 +12,7 @@ import {
   GradePatchSchema,
   LookSchema,
   MatteSchema,
+  ModelLayerSchema,
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
@@ -70,6 +71,9 @@ export const clipAddArgs = z
       ),
     text: TextBlockArgs.optional().describe(
       'A block of words for a text clip: {value, align, fontFamily, fontSize, color, x, y, animation, runs, fill, reveal, curve, path, ...}. path is 2..64 normalized 0..1 anchors {x,y,in?,out?} (optional cubic handles) that the glyphs follow, replacing curve and x/y placement. x and y are the ASS anchor point (align left/center/right anchors the left edge / middle / right edge at x), not the box corner; omit them to use the caption track margin and position.',
+    ),
+    model: ModelLayerSchema.optional().describe(
+      'A 3D model layer: {yaw, pitch, roll (degrees), spin (degrees per second), size (fit height as a fraction of the canvas height), color (#rrggbb), ambient (0..1), wireframe, keys [{at, yaw?, pitch?, roll?, ease}]}. The clip assetId must be an imported .obj/.gltf/.glb model asset; when assetId names a model asset and model is omitted, a default model layer is attached.',
     ),
     shape: ShapeLayerSchema.optional().describe(
       'A vector shape layer: {shapes: [{kind: "rect"|"ellipse"|"polygon"|"path", center?, size?, roundness?, points?, nodes?, closed?, fill {enabled, color, opacity, gradient?}, stroke {enabled, color, width, opacity, cap}, operators [{kind: "trim"|"repeater"|"round"|"offset"|"wiggle"|"merge", ...}], keys?}]} (1..16 shapes, bottom to top). Geometry is in canvas fractions (x across the width, y down the height); stroke width, round radius, offset distance and wiggle amplitude are fractions of the shorter canvas side. A shape clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
@@ -236,6 +240,15 @@ export const clipAdd = defineOp<ClipAddArgs>({
 
     const start = snapToMarkerTimes(project, args.start, args.snap);
 
+    const asset = args.assetId === undefined || args.assetId === null ? undefined : project.assets.find((candidate) => candidate.id === args.assetId);
+    let model = args.model ?? null;
+    if (model === null && asset?.kind === 'model') model = ModelLayerSchema.parse({});
+    if (model !== null && asset !== undefined && asset.kind !== 'model') {
+      throw new XuemintError('INVALID_ARGS', `Asset ${asset.id} is ${asset.kind}, not a model; model layers play .obj/.gltf/.glb model assets.`, {
+        assetId: asset.id,
+      });
+    }
+
     const parsed = ClipSchema.safeParse({
       id,
       assetId: args.assetId ?? null,
@@ -250,6 +263,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       duck: args.duck ?? null,
       text: args.text ? buildText(args.text) : null,
       shape: args.shape ?? null,
+      model,
       x: args.x,
       y: args.y,
       scale: args.scale,
