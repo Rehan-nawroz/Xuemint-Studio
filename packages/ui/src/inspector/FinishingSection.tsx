@@ -38,7 +38,7 @@ import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { Field } from './Field.js';
 
-const MOTION_KEYS: Record<Motion, MessageKey> = {
+export const MOTION_KEYS: Record<Motion, MessageKey> = {
   none: 'inspector.motionStill',
   'zoom-in': 'inspector.motionZoomIn',
   'zoom-out': 'inspector.motionZoomOut',
@@ -93,7 +93,7 @@ const MOTION_KEYS: Record<Motion, MessageKey> = {
   'swirl-in': 'inspector.motionSwirlIn',
 };
 
-const LOOK_KEYS: Record<Look, MessageKey> = {
+export const LOOK_KEYS: Record<Look, MessageKey> = {
   none: 'common.none',
   warm: 'inspector.lookWarm',
   cool: 'inspector.lookCool',
