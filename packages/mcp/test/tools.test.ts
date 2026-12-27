@@ -289,6 +289,40 @@ describe('the MCP surface', () => {
     expect(tools).toHaveLength(43);
   });
 
+  it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const nullClip = await call('clip_add', { project: dir, id: 'clp_null', trackId: 'trk_v1', nullObject: true, start: 0, duration: 2 });
+    expect(nullClip.isError).toBe(false);
+    const childClip = await call('clip_add', { project: dir, id: 'clp_child', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(childClip.isError).toBe(false);
+    const added = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'group.add', args: { id: 'grp_rig', name: 'Rig', clipIds: ['clp_null'] } },
+        { op: 'group.update', args: { groupId: 'grp_rig', x: 0.3, opacity: 0.5, look: 'warm', collapsed: true } },
+      ],
+    });
+    expect(added.isError).toBe(false);
+    const timeline = (added.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('groups: grp_rig "Rig" 1 clip');
+    expect(timeline).toContain('collapsed');
+    expect(timeline).toContain('x 0.3');
+    expect(timeline).toContain('opacity 0.5');
+    expect(timeline).toContain('look warm');
+    expect(timeline).toContain('group grp_rig');
+    const joined = await call('clip_update', { project: dir, clipId: 'clp_child', groupId: 'grp_rig' });
+    expect(joined.isError).toBe(false);
+    expect((joined.body.data as { timeline: string }).timeline).toContain('groups: grp_rig "Rig" 2 clips');
+    const bad = await call('clip_update', { project: dir, clipId: 'clp_child', groupId: 'grp_nope' });
+    expect(bad.isError).toBe(true);
+    expect(bad.body.code).toBe('INVALID_ARGS');
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+  });
+
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
