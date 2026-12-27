@@ -17,6 +17,7 @@ export type XuemintErrorCode =
   | 'DATA_NOT_FOUND'
   | 'COMP_IN_USE'
   | 'MARKER_NOT_FOUND'
+  | 'LIGHT_NOT_FOUND'
   | 'ASSET_NOT_FOUND'
   | 'INVALID_DURATION'
   | 'OVERLAP'
