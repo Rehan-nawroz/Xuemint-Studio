@@ -1,4 +1,4 @@
-import { compDuration, durationOf, findComp, type Marker, type Project } from '@xuemint/schema';
+import { compDuration, durationOf, findComp, matteSourceIds, type Marker, type Project } from '@xuemint/schema';
 
 export const TIMELINE_HEADER_WIDTH = 176;
 export const TIMELINE_BASE_PPS = 100;
@@ -26,6 +26,10 @@ export type ClipBox = {
   adjustment: boolean;
   /** A composition clip plays a reusable nested timeline. */
   comp: boolean;
+  /** The clip is masked by a track matte layer. */
+  matte: boolean;
+  /** The clip is used as a matte layer by another clip and is hidden from the picture. */
+  matteSource: boolean;
   compName?: string;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
   lane: number;
@@ -103,6 +107,7 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   const comp = view.compId == null ? undefined : (project.compositions ?? []).find((candidate) => candidate.id === view.compId);
   const tracks = comp === undefined ? project.tracks : comp.tracks;
   const duration = comp === undefined ? durationOf(project) : compDuration(comp);
+  const matteSources = matteSourceIds(tracks);
   const rows: TrackRow[] = tracks.map((track, index) => {
     const lanes = assignLanes(track.clips);
     const count = lanes.size === 0 ? 1 : Math.max(...lanes.values()) + 1;
@@ -123,6 +128,8 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           kind: clip.text === null ? 'media' : 'text',
           adjustment: clip.adjustment,
           comp: clip.compId != null,
+          matte: clip.matte != null,
+          matteSource: matteSources.has(clip.id),
           ...(clip.compId == null ? {} : { compName: findComp(project, clip.compId)?.name ?? clip.compId }),
           lane,
           top: box.top,
