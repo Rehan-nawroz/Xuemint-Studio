@@ -11,6 +11,7 @@ export * from './grade.js';
 export * from './groups.js';
 export * from './ids.js';
 export * from './keyframes.js';
+export * from './links.js';
 export * from './looks.js';
 export * from './masks.js';
 export * from './markers.js';
