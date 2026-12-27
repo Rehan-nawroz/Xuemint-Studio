@@ -47,6 +47,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     highlightColor: '#FFD166',
     curve: 0,
     animators: [],
+    fontVariations: [],
   },
   Bold: {
     ...TEXT_EFFECT_DEFAULTS,
@@ -76,6 +77,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     highlightColor: '#FFD166',
     curve: 0,
     animators: [],
+    fontVariations: [],
   },
   Box: {
     ...TEXT_EFFECT_DEFAULTS,
@@ -105,6 +107,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     highlightColor: '#FFD166',
     curve: 0,
     animators: [],
+    fontVariations: [],
   },
   Top: {
     ...TEXT_EFFECT_DEFAULTS,
@@ -134,6 +137,7 @@ const PRESETS: Record<string, CaptionStyle> = {
     highlightColor: '#FFD166',
     curve: 0,
     animators: [],
+    fontVariations: [],
   },
 };
 
