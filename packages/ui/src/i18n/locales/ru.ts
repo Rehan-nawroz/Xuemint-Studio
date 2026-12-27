@@ -844,6 +844,8 @@ export const ru: Messages = {
   'inspector.rotoOpacity': 'Непрозрачность',
   'inspector.rotoColor': 'Цвет заливки',
   'inspector.rotoBlurRadius': 'Радиус размытия',
+  'inspector.rotoModeInpaint': "Заполнение",
+  'inspector.rotoInpaintRadius': "Радиус заполнения",
   'inspector.rotoKey': 'Ключ здесь',
   'inspector.rotoTrack': 'Следить 1 с',
   'inspector.rotoClearKeys': 'Очистить ключи',
