@@ -46,6 +46,7 @@ import {
   XuemintError,
   type Asset,
   type AudioEq,
+  type AudioSource,
   type Clip,
   type CubeLut,
   type ClipLinkSource,
@@ -1264,6 +1265,57 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     return `(${String(source.min)}+${String(source.max - source.min)}*${hashExpr(source.seed, n)})`;
   }
 
+  function maxExpr(terms: readonly string[]): string {
+    if (terms.length === 1) return terms[0]!;
+    if (terms.length === 2) return `max(${terms[0]!},${terms[1]!})`;
+    const mid = Math.ceil(terms.length / 2);
+    return `max(${maxExpr(terms.slice(0, mid))},${maxExpr(terms.slice(mid))})`;
+  }
+
+  /** Audio-driven source (A28): beat/onset impulses or the interpolated energy envelope, mirroring audioSourceValue. */
+  function audioExpr(source: AudioSource, film: string): string {
+    const clip = sourceClips.get(source.clipId);
+    if (clip === undefined || clip.assetId === null) return '0';
+    const analysis = project.audio.find((entry) => entry.assetId === clip.assetId);
+    if (analysis === undefined) return '0';
+    const speed = clip.speed > 0 ? clip.speed : 1;
+    if (source.feature === 'energy') {
+      const energy = analysis.energy;
+      if (energy === null || energy.values.length === 0) return '0';
+      const values = energy.values;
+      if (values.length === 1) return num(values[0]!);
+      const sourceTime = `(${num(clip.in)}+(${film}-${num(source.delay)}-${num(clip.start)})*${num(speed)})`;
+      const u = `((${sourceTime}-${num(energy.start)})/${num(energy.hop)})`;
+      const clamped = `min(max(${u},0),${num(values.length - 1)})`;
+      const slopes: number[] = [];
+      for (let index = 0; index < values.length - 1; index += 1) slopes.push(values[index + 1]! - values[index]!);
+      const terms: string[] = [num(values[0]!), `${num(slopes[0]!)}*${clamped}`];
+      for (let index = 1; index < slopes.length; index += 1) {
+        const delta = slopes[index]! - slopes[index - 1]!;
+        if (Math.abs(delta) < 1e-12) continue;
+        terms.push(`${num(delta)}*max(0,${clamped}-${num(index)})`);
+      }
+      return `if(lt(${u},0),0,${sumExpr(terms)})`;
+    }
+    const events = source.feature === 'beat' ? analysis.beats : analysis.onsets;
+    const sourceStart = clip.in;
+    const sourceEnd = clip.in + clip.duration * speed;
+    const impulses: string[] = [];
+    for (const event of events) {
+      if (event < sourceStart - 1e-6 || event > sourceEnd + 1e-6) continue;
+      const filmAt = clip.start + (event - clip.in) / speed + source.delay;
+      const d = `(${film}-${num(filmAt)})`;
+      if (source.attack > 0) {
+        impulses.push(
+          `if(lt(${d},0),0,if(lt(${d},${num(source.attack)}),${d}/${num(source.attack)},max(0,1-(${d}-${num(source.attack)})/${num(source.decay)})))`,
+        );
+      } else {
+        impulses.push(`if(lt(${d},0),0,max(0,1-${d}/${num(source.decay)}))`);
+      }
+    }
+    return impulses.length === 0 ? '0' : maxExpr(impulses);
+  }
+
   function clipLinkPropExpr(clip: Clip, property: ClipLinkSource, film: string, depth: number): string {
     const linked = CLIP_LINK_TARGET_SET.has(property)
       ? linkTargetExpr({ kind: 'clip', clipId: clip.id, property: property as ClipLinkTarget }, film, depth)
@@ -1385,6 +1437,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         return rampExpr(source, film);
       case 'random':
         return randomExpr(source, film);
+      case 'audio':
+        return audioExpr(source, film);
     }
   }
 
