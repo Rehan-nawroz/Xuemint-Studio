@@ -187,6 +187,13 @@ it('toggles the transparent background through project.update', () => {
   expect(back.project.transparentBackground).toBe(false);
 });
 
+it('toggles proxy media through project.update', () => {
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { proxies: true } }] });
+  expect(out.project.proxies).toBe(true);
+  const back = applyBatch(out.project, { author: A, ops: [{ op: 'project.update', args: { proxies: false } }] });
+  expect(back.project.proxies).toBe(false);
+});
+
 it('updates managed colour through project.update, merging partial fields', () => {
   const out = applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { color: { workingSpace: 'acescg', output: 'hdr10', float: true } } }] });
   expect(out.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
