@@ -245,6 +245,14 @@ export function timelineOf(project: Project): string {
       /* Non-default looks and fades travel with the line, so a step can be checked, not remembered. */
       const notes: string[] = [];
       if (clip.compId !== null) notes.push(`→ comp ${findComp(project, clip.compId)?.name ?? clip.compId}`);
+      if (clip.shape !== null) {
+        const kinds = clip.shape.shapes.map((item) => item.kind);
+        const operators = clip.shape.shapes.flatMap((item) => item.operators.map((op) => op.kind));
+        const shapeKeys = clip.shape.shapes.reduce((total, item) => total + item.keys.length, 0);
+        notes.push(
+          `shape ${kinds.join('+')}${operators.length > 0 ? ` ops ${operators.join(',')}` : ''}${shapeKeys > 0 ? ` keys ${shapeKeys}` : ''}`,
+        );
+      }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
