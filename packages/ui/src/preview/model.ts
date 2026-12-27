@@ -25,6 +25,7 @@ import {
   isNeutralRoto,
   linkValueAt,
   matteSourceIds,
+  modelFormatOf,
   MIN_TRANSITION_DURATION,
   motionEdgePad,
   motionUsesRotate,
@@ -48,6 +49,8 @@ import {
   type LayerTransform,
   type Mat3,
   type MatteMode,
+  type ModelFormat,
+  type ModelLayer,
   type MotionEdge,
   type Project,
   type ResolvedTextStyle,
@@ -133,9 +136,13 @@ export type StageScene3d = {
 export type StageLayer = {
   clipId: string;
   assetId: string;
-  kind: 'video' | 'image' | 'shape';
+  kind: 'video' | 'image' | 'shape' | 'model';
   /* The clip's vector shape layer (A31); null for media clips. */
   shape: ShapeLayer | null;
+  /* The clip's 3D model layer (A34); null for media clips. */
+  model: ModelLayer | null;
+  /* The model file format named by the asset path; null for non-model clips. */
+  modelFormat: ModelFormat | null;
   left: number;
   top: number;
   width: number;
@@ -254,7 +261,7 @@ export type StageModel = {
   controllers: StageController[];
 };
 
-export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape'; aboveText: boolean };
+export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model'; aboveText: boolean };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
@@ -279,6 +286,10 @@ export function stageVisuals(project: Project): StageVisualEntry[] {
         }
         if (clip.shape !== null) {
           list.push({ clipId: `${prefix}${clip.id}`, assetId: '', kind: 'shape', aboveText: aboveText || clip.aboveText });
+          continue;
+        }
+        if (clip.model !== null) {
+          list.push({ clipId: `${prefix}${clip.id}`, assetId: clip.assetId ?? '', kind: 'model', aboveText: aboveText || clip.aboveText });
           continue;
         }
         const asset = assetOf(project, clip.assetId);
@@ -492,7 +503,7 @@ function transitionAt(
     !clip.transition ||
     previous === null ||
     previous.text !== null ||
-    (previous.assetId === null && previous.compId == null && previous.shape === null)
+    (previous.assetId === null && previous.compId == null && previous.shape === null && previous.model === null)
   ) {
     return null;
   }
@@ -708,9 +719,10 @@ function makeLayer(
   frozen: boolean,
 ): StageLayer | null {
   const shape = clip.shape;
+  const model = clip.model;
   const asset = assetOf(project, clip.assetId);
   const mediaKind = asset !== undefined && (asset.kind === 'video' || asset.kind === 'image') ? asset.kind : null;
-  if (shape === null && mediaKind === null) return null;
+  if (shape === null && model === null && mediaKind === null) return null;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
   const projected = scene3dFor(project, clip, box.local, fit, canvas);
   const group = groupOf(project, clip.groupId);
@@ -720,8 +732,10 @@ function makeLayer(
   return {
     clipId: clip.id,
     assetId: shape !== null ? '' : asset!.id,
-    kind: shape !== null ? 'shape' : mediaKind!,
+    kind: shape !== null ? 'shape' : model !== null ? 'model' : mediaKind!,
     shape,
+    model,
+    modelFormat: model !== null && asset !== undefined ? modelFormatOf(asset.path) : null,
     left: projected === null ? box.left : projected.left,
     top: projected === null ? box.top : projected.top,
     width: projected === null ? box.width : projected.width,
@@ -1117,7 +1131,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
         candidate.text === null &&
         !candidate.adjustment &&
         !matteSources.has(candidate.id) &&
-        (candidate.assetId !== null || candidate.compId != null || candidate.shape !== null),
+        (candidate.assetId !== null || candidate.compId != null || candidate.shape !== null || candidate.model !== null),
     );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
