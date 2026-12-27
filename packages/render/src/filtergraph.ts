@@ -48,6 +48,7 @@ import {
   toCube,
   touchingBefore,
   transitionHoldsPrevious,
+  vfxKey,
   xfadeNameFor,
   XuemintError,
   type Asset,
@@ -73,6 +74,7 @@ import {
   type TransitionKind,
 } from '@xuemint/schema';
 import { BLEND_MODE, emitMotionEdgePlate, emitVfxStack, type MotionEdgePlate } from './vfx.js';
+import { activePluginRefs, emitPluginVfxStack, type VfxKernelFile, type VfxPluginRegistry } from './vfx-plugin.js';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -183,6 +185,10 @@ export type CompileOptions = {
   proxyFiles?: Record<string, string>;
   /* Suffix for the caption documents under .xuemint/ (A44): parallel chunks write their own so they never race. */
   captionsTag?: string;
+  /* Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
+  vfxPlugins?: VfxPluginRegistry;
+  /* Kernel-processed picture sequences keyed by clip id (A45); clips with a kernel effect read them like media. */
+  vfxKernelFiles?: Record<string, VfxKernelFile>;
 };
 
 /**
@@ -957,6 +963,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const vfxPlugins = opts.vfxPlugins ?? {};
+  const vfxKernelFiles = opts.vfxKernelFiles ?? {};
+  /* Kernel-processed clips join the asset table under `vfx:<clipId>`: a canvas-sized PNG sequence
+     at the project frame rate, already run through the clip's kernel effects. */
+  for (const [clipId, vfx] of Object.entries(vfxKernelFiles)) {
+    assets.set(`vfx:${clipId}`, {
+      id: `vfx:${clipId}`,
+      kind: 'video',
+      path: vfx.file,
+      duration: vfx.duration,
+      width: vfx.width,
+      height: vfx.height,
+      hasAudio: false,
+    });
+  }
+
   const audioOnly = opts.audioOnly === true;
   const proxyFiles = opts.proxyFiles ?? {};
   const proxyInputs = new Set<number>();
@@ -997,6 +1019,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('warp:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('vfx:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('subject:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('shape:')) {
@@ -1029,7 +1053,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
     const sourceId =
-      warpFiles[clip.id] !== undefined
+      vfxKernelFiles[clip.id] !== undefined
+        ? `vfx:${clip.id}`
+        : warpFiles[clip.id] !== undefined
         ? `warp:${clip.id}`
         : inpaintFiles[clip.id] !== undefined
         ? `inpaint:${clip.id}`
@@ -1054,7 +1080,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       sceneFiles[clip.id] !== undefined ||
       stabilizeFiles[clip.id] !== undefined ||
       inpaintFiles[clip.id] !== undefined ||
-      warpFiles[clip.id] !== undefined
+      warpFiles[clip.id] !== undefined ||
+      vfxKernelFiles[clip.id] !== undefined
     ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
@@ -1383,7 +1410,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const back = color === null ? [] : [...(gradeBack === null ? [] : [gradeBack]), 'format=rgba'];
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
-    const hasVfx = !isNeutralEffects(clip.effects);
+    const pluginRefs = activePluginRefs(clip.pluginEffects);
+    const ffmpegRefs = pluginRefs.filter((ref) => vfxPlugins[vfxKey(ref.plugin, ref.effect)]?.kind === 'ffmpeg');
+    const hasVfx = !isNeutralEffects(clip.effects) || ffmpegRefs.length > 0;
     const hasMasks = !isNeutralMasks(clip.masks);
     const hasRoto = !isNeutralRoto(clip.mask) && clip.mask.some((mask) => mask.mode !== 'inpaint' && mask.opacity > 0);
     const subjectFile = subjectFiles[clip.id];
@@ -1459,7 +1488,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
     const slice = clipWindowInfo(clip);
     const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
-    finish(vfxOut);
+    const pluginOut = emitPluginVfxStack(ffmpegRefs, vfxPlugins, vfxOut, tag, clip.start - (slice?.head ?? 0), segments);
+    finish(pluginOut);
   }
   /* ---------------------------------------------------------------- property links (A26) */
 
@@ -2222,7 +2252,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             motionEdge: 'none',
             keyframes: { ...clip.keyframes, x: undefined, y: undefined, scale: undefined, rotation: undefined, speed: undefined },
           }
-        : stabilizeFiles[clip.id] !== undefined || inpaintFiles[clip.id] !== undefined || warpFiles[clip.id] !== undefined
+        : stabilizeFiles[clip.id] !== undefined || inpaintFiles[clip.id] !== undefined || warpFiles[clip.id] !== undefined || vfxKernelFiles[clip.id] !== undefined
           ? {
               ...clip,
               speed: 1,
