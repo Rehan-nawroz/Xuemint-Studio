@@ -7,6 +7,7 @@ import {
   TOKEN_REVEAL_ANIMATIONS,
   baseStyleFor,
   curveLayout,
+  fontInstanceFamily,
   frameRects,
   gradientDirection,
   hasTextAnimatorOffsets,
@@ -26,6 +27,7 @@ import {
   type CaptionStyle,
   type Clip,
   type ClipText,
+  type FontVariation,
   type Project,
   type ResolvedTextStyle,
   type TextAnimation,
@@ -43,7 +45,19 @@ export type AssOptions = {
   blend?: TextBlend;
   /* Every colour becomes white, so the document can serve as the alpha mask of a blended caption pass. */
   silhouette?: boolean;
+  /* Families of the project's variable fonts; a style naming one with axis values renders as its instance. */
+  variableFamilies?: ReadonlySet<string>;
 };
+
+/** The family libass should look for: the static instance when a variable font has axis values set. */
+function instanceFamily(
+  family: string,
+  variations: readonly FontVariation[],
+  variableFamilies: ReadonlySet<string> | undefined,
+): string {
+  if (variations.length === 0 || variableFamilies === undefined || !variableFamilies.has(family)) return family;
+  return fontInstanceFamily(family, variations);
+}
 
 /* ASS alignment is a 3×3 grid numbered from the bottom left, so the row comes from the track's
    vertical position and the column from the clip's align. */
@@ -144,6 +158,7 @@ type Cue = {
 /* Fields that need a whole style line; size, colour and alignment can be overridden per line. */
 const ADVANCED_STYLE_FIELDS = [
   'fontFamily',
+  'fontVariations',
   'bold',
   'italic',
   'underline',
@@ -348,7 +363,7 @@ function animatorTags(state: TextAnimatorState, animated: ReadonlySet<TextAnimat
   return tags;
 }
 
-function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
+function bodyOf(cue: Cue, baseColor: string, forceFlat = false, variableFamilies?: ReadonlySet<string>): string {
   const text = cue.clip.text;
   const style = cue.resolved;
   const display = (slice: string): string => escapeAssText(style.uppercase ? slice.toUpperCase() : slice);
@@ -378,7 +393,7 @@ function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
       bold: run?.bold === undefined ? undefined : run.bold ? '1' : '0',
       italic: run?.italic === undefined ? undefined : run.italic ? '1' : '0',
       underline: run?.underline === undefined ? undefined : run.underline ? '1' : '0',
-      fontFamily: run?.fontFamily,
+      fontFamily: run?.fontFamily === undefined ? undefined : instanceFamily(run.fontFamily, style.fontVariations, variableFamilies),
       fontSize: run?.fontSize === undefined ? undefined : String(run.fontSize),
       color: forceFlat ? undefined : run?.color,
     };
@@ -714,7 +729,7 @@ function neutralDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): strin
   }
 
   const bodyFor = (colour: string, extra: string[] = []): string =>
-    `{${[...overrides, ...extra].join('')}}${bodyOf(cue, colour)}`;
+    `{${[...overrides, ...extra].join('')}}${bodyOf(cue, colour, false, opts.variableFamilies)}`;
 
   if (animation === 'glitch') {
     /* Each glitch step is a short event at its own offset; the last step settles on the true spot. */
@@ -742,7 +757,7 @@ function neutralDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): strin
         const baseOverrides = overrides.filter((entry) => !entry.startsWith('\\pos(') && !entry.startsWith('\\move(') && !entry.startsWith('\\alpha&') && !entry.startsWith('\\fad('));
         for (const band of bands) {
           const colour = mixHex(resolved.color, resolved.fillColor2, band.t);
-          const marked = `{${[...baseOverrides, position, stepAlpha, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour)}`;
+          const marked = `{${[...baseOverrides, position, stepAlpha, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour, false, opts.variableFamilies)}`;
           events.push(
             `Dialogue: ${layer++},${assTime(start)},${assTime(end)},${name},,0,0,0,,${marked}`,
           );
@@ -750,7 +765,7 @@ function neutralDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): strin
         continue;
       }
       const baseOverrides = overrides.filter((entry) => !entry.startsWith('\\pos(') && !entry.startsWith('\\move(') && !entry.startsWith('\\alpha&') && !entry.startsWith('\\fad('));
-      const body = bodyOf(cue, resolved.color);
+      const body = bodyOf(cue, resolved.color, false, opts.variableFamilies);
       const marked = `{${[...baseOverrides, position, stepAlpha].join('')}}${body}`;
       events.push(`Dialogue: ${layer++},${assTime(start)},${assTime(end)},${name},,0,0,0,,${marked}`);
     }
@@ -768,7 +783,7 @@ function neutralDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): strin
     }
   }
 
-  const body = bodyOf(cue, resolved.color);
+  const body = bodyOf(cue, resolved.color, false, opts.variableFamilies);
   const marked = overrides.length > 0 ? `{${overrides.join('')}}${body}` : body;
   return [line(marked)];
 }
@@ -1342,14 +1357,14 @@ function effectLineEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): stri
         if (bands.length > 0) {
           bands.forEach((band, bandIndex) => {
             const colour = mixHex(resolved.color, resolved.fillColor2, band.t);
-            const marked = `{${[...tags, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour, true)}`;
+            const marked = `{${[...tags, `\\c${assColor(colour)}&`, band.clip].join('')}}${bodyOf(cue, colour, true, opts.variableFamilies)}`;
             push(layerBase + bandIndex, marked);
           });
           return;
         }
       }
       const bodyColour = forcedFill ?? paint(resolved.color, opts);
-      const bodyBody = bodyOf(cue, bodyColour, flat);
+      const bodyBody = bodyOf(cue, bodyColour, flat, opts.variableFamilies);
       const marked = `{${tags.join('')}}${bodyBody}`;
       push(layerBase, marked);
     });
@@ -1580,7 +1595,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           if (run?.bold !== undefined && !opts.silhouette) tags.push(`\\b${run.bold ? '1' : '0'}`);
           if (run?.italic !== undefined && !opts.silhouette) tags.push(`\\i${run.italic ? '1' : '0'}`);
           if (run?.underline !== undefined && !opts.silhouette) tags.push(`\\u${run.underline ? '1' : '0'}`);
-          if (run?.fontFamily !== undefined && !opts.silhouette) tags.push(`\\fn${run.fontFamily}`);
+          if (run?.fontFamily !== undefined && !opts.silhouette) tags.push(`\\fn${instanceFamily(run.fontFamily, resolved.fontVariations, opts.variableFamilies)}`);
           if (run?.fontSize !== undefined && !opts.silhouette) tags.push(`\\fs${run.fontSize}`);
 
           const opacity = clip.opacity * (decor.alphaMul ?? 1) * grainAlpha * animator.opacity;
@@ -1663,8 +1678,10 @@ function effectDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string
  * index; a clip with a deeper look gets its own style so a box or weight can vary per line.
  */
 export function captionsToAss(project: Project, opts: AssOptions): string {
+  const variableFamilies = new Set(project.fonts.filter((font) => font.axes.length > 0).map((font) => font.family));
+  const options: AssOptions = { ...opts, variableFamilies };
   const cues = cuesOf(project).filter(
-    (cue) => opts.blend === undefined || cue.resolved.textBlend === opts.blend,
+    (cue) => options.blend === undefined || cue.resolved.textBlend === options.blend,
   );
   const styles = new Map<string, CaptionStyle>();
   const baseNames = new Set<string>();
@@ -1676,7 +1693,7 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
       cue.name = `T${cue.trackIndex}`;
       if (!baseNames.has(cue.name)) {
         baseNames.add(cue.name);
-        styles.set(cue.name, cue.base);
+        styles.set(cue.name, { ...cue.base, fontFamily: instanceFamily(cue.base.fontFamily, cue.base.fontVariations, variableFamilies) });
       }
       continue;
     }
@@ -1687,7 +1704,7 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
       counters.set(cue.trackIndex, next + 1);
       name = `T${cue.trackIndex}_${next}`;
       advancedNames.set(key, name);
-      styles.set(name, cue.resolved);
+      styles.set(name, { ...cue.resolved, fontFamily: instanceFamily(cue.resolved.fontFamily, cue.resolved.fontVariations, variableFamilies) });
     }
     cue.name = name;
   }
@@ -1695,8 +1712,8 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
   const header = [
     '[Script Info]',
     'ScriptType: v4.00+',
-    `PlayResX: ${opts.width}`,
-    `PlayResY: ${opts.height}`,
+    `PlayResX: ${options.width}`,
+    `PlayResY: ${options.height}`,
     'WrapStyle: 0',
     'ScaledBorderAndShadow: yes',
     '',
@@ -1711,7 +1728,7 @@ export function captionsToAss(project: Project, opts: AssOptions): string {
   return [...header, ...cues.flatMap((cue) => {
       const style = styles.get(cue.name)!;
       return hasTextEffects(cue.resolved)
-        ? effectDialogue(cue, style, opts)
-        : neutralDialogue(cue, style, opts);
+        ? effectDialogue(cue, style, options)
+        : neutralDialogue(cue, style, options);
     }), ''].join('\n');
 }
