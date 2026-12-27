@@ -5,9 +5,11 @@ import {
   bezierSamples,
   blendIdentityColor,
   buildGradeLut,
+  ClipSchema,
   duckRatio,
   GLITCH_CUT_STEPS,
   gradeCubeFor,
+  groupSpan,
   hasGradeColour,
   isNeutralAdvancedGrade,
   isNeutralBars,
@@ -44,6 +46,7 @@ import {
   type Clip,
   type CubeLut,
   type Keyframe,
+  type LayerGroup,
   type Project,
   type RotoMask,
   type RotoShape,
@@ -375,6 +378,34 @@ function gradeChain(clip: Clip): string | null {
   return parts.join(',');
 }
 
+/** A synthetic clip carrying a group's effect fields so the clip grade/effect chain runs on the composite. */
+function groupClip(group: LayerGroup, span: { start: number; duration: number }): Clip {
+  return ClipSchema.parse({
+    id: `grp_${group.id}`,
+    start: span.start,
+    duration: Math.max(span.duration, 0.01),
+    grade: group.grade,
+    effects: group.effects,
+    look: group.look,
+    lookStrength: group.lookStrength,
+    brightness: group.brightness,
+    contrast: group.contrast,
+    saturation: group.saturation,
+    temperature: group.temperature,
+    invert: group.invert,
+    selective: group.selective,
+  });
+}
+
+/** The group's opacity as an ffmpeg filter (keyframed on the group span, else a constant alpha). */
+function groupOpacityFilter(group: LayerGroup, span: { start: number; duration: number }): string | null {
+  const keys = activeKeys(group.keyframes.opacity);
+  if (keys !== null) {
+    return `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(keys, span.start, span.duration, 'T')})'`;
+  }
+  return group.opacity !== 1 ? `colorchannelmixer=aa=${num(group.opacity)}` : null;
+}
+
 /* Smoothstep `s*s*(3-2*s)` on an expression that is already clipped to 0..1. */
 function smoothExpr(value: string): string {
   return `((${value})*(${value})*(3-2*(${value})))`;
@@ -686,6 +717,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   /* Parenting resolves against the full container before windowing slices or drops clips. */
   const sourceClips = new Map<string, Clip>();
   for (const track of project.tracks) for (const clip of track.clips) sourceClips.set(clip.id, clip);
+  /* Layer groups resolve against the full film before windowing, like parents. */
+  const sourceGroups = new Map<string, LayerGroup>(project.groups.map((group) => [group.id, group]));
+  const sourceGroupSpans = new Map<string, { start: number; end: number; duration: number }>(
+    project.groups.map((group) => [group.id, groupSpan(project.tracks, group.id)]),
+  );
+  const groupOrder = new Map<string, number>(project.groups.map((group, index) => [group.id, index]));
   let duration: number;
   let graphStart = 0;
   if (opts.window !== undefined) {
@@ -1151,6 +1188,38 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     return { x, y, scale, rotation, maxRotDeg };
   }
 
+  /** A layer group's transform at film time as ffmpeg expressions (its keyframes ride on the group span). */
+  function groupAncestorTransform(
+    group: LayerGroup,
+    span: { start: number; duration: number },
+  ): { x: string; y: string; scale: string; rotation: string; maxRotDeg: number } {
+    const T = graphStart === 0 ? 't' : `(t+${num(graphStart)})`;
+    const keys = group.keyframes;
+    const xKeys = activeKeys(keys.x);
+    const yKeys = activeKeys(keys.y);
+    const scaleKeys = activeKeys(keys.scale);
+    const rotationKeys = activeKeys(keys.rotation);
+    const motion = motionExpressions(
+      group.motion,
+      group.motionStrength,
+      span.start,
+      Math.max(span.duration, 0.01),
+      graphStart,
+    );
+    const xBase = xKeys ? `(${curveExpr(xKeys, span.start, span.duration, T)})` : num(group.x);
+    const yBase = yKeys ? `(${curveExpr(yKeys, span.start, span.duration, T)})` : num(group.y);
+    const x = motion.dx !== '0' ? `(${xBase}+(${motion.dx}))` : xBase;
+    const y = motion.dy !== '0' ? `(${yBase}+(${motion.dy}))` : yBase;
+    const scaleBase = scaleKeys ? `(${curveExpr(scaleKeys, span.start, span.duration, T)})` : num(group.scale);
+    const scale = motion.zoom !== null ? `(${scaleBase}*(1+(${motion.zoom})))` : scaleBase;
+    const rotBase = rotationKeys ? `(${curveExpr(rotationKeys, span.start, span.duration, T)})` : num(group.rotation);
+    const rotation = motion.rotateDeg !== null ? `(${rotBase}+(${motion.rotateDeg}))` : rotBase;
+    const maxRotDeg =
+      (rotationKeys ? Math.max(...rotationKeys.map((key) => Math.abs(key.value))) : Math.abs(group.rotation)) +
+      motionMaxAngle(group.motion, group.motionStrength);
+    return { x, y, scale, rotation, maxRotDeg };
+  }
+
   type ParentCompose = {
     hasParents: boolean;
     parentRot: string | null;
@@ -1169,7 +1238,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
    */
   function parentCompose(clip: Clip): ParentCompose {
     const ancestors = parentChain(sourceClips, clip);
-    if (ancestors.length === 0) {
+    /* A layer group is the outermost ancestor of every member: world = G o parentChain o own. */
+    const group = clip.groupId !== null ? sourceGroups.get(clip.groupId) : undefined;
+    const groupSpanInfo = group !== undefined ? sourceGroupSpans.get(group.id) : undefined;
+    const groupTransform = group !== undefined && groupSpanInfo !== undefined ? groupAncestorTransform(group, groupSpanInfo) : null;
+    if (ancestors.length === 0 && groupTransform === null) {
       return {
         hasParents: false,
         parentRot: null,
@@ -1180,7 +1253,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         center: (ownX, ownY) => ({ x: ownX, y: ownY }),
       };
     }
-    const parents = ancestors.map((parent) => ancestorTransform(parent));
+    const parents = [
+      ...ancestors.map((parent) => ancestorTransform(parent)),
+      ...(groupTransform !== null ? [groupTransform] : []),
+    ];
     const rotations = parents.map((parent) => parent.rotation);
     const scales = parents.map((parent) => parent.scale);
     const rotSum = sumExpr(rotations);
@@ -1381,11 +1457,33 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   /* Picture layers draw in track order. A layer marked aboveText is composited after the subtitle
      pass, so fire or a light leak can ride over titles and captions while the rest stay under them. */
   function drawVisuals(list: VisualClip[], startIndex: number): void {
+  /* Group members composite into a transparent group canvas first; the group's effect runs once
+     over that composite when its last member in draw order has been laid down. */
+  const groupMembersInPass = new Map<string, number[]>();
+  list.forEach((item, position) => {
+    const gid = item.clip.groupId;
+    if (gid !== null && sourceGroups.has(gid) && !matteSources.has(item.clip.id)) {
+      const positions = groupMembersInPass.get(gid) ?? [];
+      positions.push(position);
+      groupMembersInPass.set(gid, positions);
+    }
+  });
+  const groupCanvas = new Map<string, string>();
   list.forEach((item, position) => {
     const index = startIndex + position;
     const { clip } = item;
     /* A matte layer is consumed as a matte, never drawn as a picture of its own. */
     if (matteSources.has(clip.id)) return;
+    const group = clip.groupId !== null ? sourceGroups.get(clip.groupId) : undefined;
+    const groupPositions = group !== undefined ? groupMembersInPass.get(group.id) : undefined;
+    const inGroup = group !== undefined && groupPositions !== undefined;
+    const groupGi = group !== undefined ? (groupOrder.get(group.id) ?? 0) : 0;
+    if (inGroup && groupPositions[0] === position) {
+      const label = `grp${startIndex}_${groupGi}`;
+      segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[${label}]`);
+      groupCanvas.set(group.id, `[${label}]`);
+    }
+    const target = inGroup ? groupCanvas.get(group.id)! : base;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
@@ -1782,7 +1880,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const xfTrimStart = Math.max(0, clip.start - xfTrimEps);
       const xW = Math.max(2, Math.trunc(width / 2) * 2);
       const xH = Math.max(2, Math.trunc(height / 2) * 2);
-      segments.push(`${base}split[xbga${index}][xbgb${index}]`);
+      segments.push(`${target}split[xbga${index}][xbgb${index}]`);
       segments.push(
         `[xbgb${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xprev${index}]`,
       );
@@ -1814,20 +1912,46 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ovRef = `[dip${index}]`;
       }
       segments.push(
-        `${base}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `${target}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     }
-    base = `[b${index}]`;
+    let result = `[b${index}]`;
     if (incoming?.kind === 'subject-reveal' && cut?.previous) {
       const cutout = subjectCutouts.get(cut.previous.id);
       if (cutout) {
         const d = incoming.duration;
         segments.push(
-          `${base}${cutout.label}overlay=x='${cutout.x}':y='${cutout.y}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[bsr${index}]`,
+          `${result}${cutout.label}overlay=x='${cutout.x}':y='${cutout.y}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[bsr${index}]`,
         );
-        base = `[bsr${index}]`;
+        result = `[bsr${index}]`;
       }
     }
+    if (!inGroup) {
+      base = result;
+      return;
+    }
+    groupCanvas.set(group.id, result);
+    if (groupPositions[groupPositions.length - 1] !== position) return;
+    /* Last member of the group in draw order: run the group-level effect once over the composite
+       and lay the finished group picture onto the film at the topmost member's z-position. */
+    const gSpan = sourceGroupSpans.get(group.id)!;
+    const gclip = groupClip(group, gSpan);
+    const gtag = `ge${startIndex}_${groupGi}`;
+    const gOpacity = groupOpacityFilter(group, gSpan);
+    emitVisual(
+      result,
+      gtag,
+      ['format=rgba', gradeChain(gclip)],
+      gclip,
+      [selectiveChain(gclip), invertChain(gclip)],
+      [gOpacity],
+      `[go${gtag}]`,
+      null,
+      width,
+      height,
+    );
+    segments.push(`${base}[go${gtag}]overlay=x=0:y=0:eof_action=pass[gout${index}]`);
+    base = `[gout${index}]`;
   });
   }
 
