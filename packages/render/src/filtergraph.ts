@@ -77,6 +77,7 @@ import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import type { InpaintFile } from './inpaint.js';
+import type { WarpFile } from './warp.js';
 import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
@@ -159,6 +160,8 @@ export type CompileOptions = {
   stabilizeFiles?: Record<string, StabilizeFile>;
   /* Content-aware filled picture sequences keyed by clip id; inpainted clips read them like media. */
   inpaintFiles?: Record<string, InpaintFile>;
+  /* Control-point warped picture sequences keyed by clip id; warped clips read them like media. */
+  warpFiles?: Record<string, WarpFile>;
   /* Subject mask sequences keyed by clip id; isolated clips multiply their alpha by them. */
   subjectFiles?: Record<string, SubjectFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
@@ -885,6 +888,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const warpFiles = opts.warpFiles ?? {};
+  /* Warped clips join the asset table under `warp:<clipId>`: a canvas-sized PNG sequence at the
+     project frame rate, already deformed through the clip's pins, mesh and liquify strokes. */
+  for (const [clipId, warp] of Object.entries(warpFiles)) {
+    assets.set(`warp:${clipId}`, {
+      id: `warp:${clipId}`,
+      kind: 'video',
+      path: warp.file,
+      duration: warp.duration,
+      width: warp.width,
+      height: warp.height,
+      hasAudio: false,
+    });
+  }
+
   const subjectFiles = opts.subjectFiles ?? {};
   /* Isolated clips carry a mask PNG sequence under `subject:<clipId>` (white = subject) that the
      visual chain multiplies into the clip's alpha. */
@@ -934,6 +952,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('inpaint:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('warp:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('subject:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('shape:')) {
@@ -966,7 +986,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
     const sourceId =
-      inpaintFiles[clip.id] !== undefined
+      warpFiles[clip.id] !== undefined
+        ? `warp:${clip.id}`
+        : inpaintFiles[clip.id] !== undefined
         ? `inpaint:${clip.id}`
         : stabilizeFiles[clip.id] !== undefined
         ? `stabilize:${clip.id}`
@@ -988,7 +1010,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.particles !== null ||
       sceneFiles[clip.id] !== undefined ||
       stabilizeFiles[clip.id] !== undefined ||
-      inpaintFiles[clip.id] !== undefined
+      inpaintFiles[clip.id] !== undefined ||
+      warpFiles[clip.id] !== undefined
     ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
@@ -2149,7 +2172,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             motionEdge: 'none',
             keyframes: { ...clip.keyframes, x: undefined, y: undefined, scale: undefined, rotation: undefined, speed: undefined },
           }
-        : stabilizeFiles[clip.id] !== undefined || inpaintFiles[clip.id] !== undefined
+        : stabilizeFiles[clip.id] !== undefined || inpaintFiles[clip.id] !== undefined || warpFiles[clip.id] !== undefined
           ? {
               ...clip,
               speed: 1,
