@@ -39,6 +39,9 @@ const STEPS: Record<KeyframeProperty, number> = {
   opacity: 0.01,
   speed: 0.01,
   volume: 0.01,
+  z: 0.01,
+  rotateX: 0.1,
+  rotateY: 0.1,
 };
 
 const LABEL_KEYS: Record<KeyframeProperty, MessageKey> = {
@@ -49,6 +52,9 @@ const LABEL_KEYS: Record<KeyframeProperty, MessageKey> = {
   opacity: 'inspector.opacity',
   speed: 'inspector.speed',
   volume: 'inspector.volume',
+  z: 'inspector.depth',
+  rotateX: 'inspector.tiltX',
+  rotateY: 'inspector.tiltY',
 };
 
 function clamp(value: number, low: number, high: number): number {
@@ -158,7 +164,7 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
       ? ['scale', 'x', 'y', 'rotation', 'opacity']
       : blend
         ? ['rotation', 'speed', 'volume']
-        : ['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume']
+        : ['scale', 'x', 'y', 'rotation', 'z', 'rotateX', 'rotateY', 'opacity', 'speed', 'volume']
     : ['speed', 'volume'];
   if (properties.length === 0) return null;
 
