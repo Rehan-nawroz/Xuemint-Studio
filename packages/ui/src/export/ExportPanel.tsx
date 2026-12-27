@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
-import { snapRange } from '@xuemint/schema';
+import { formatHasAlpha, snapRange } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob } from './useJob.js';
@@ -12,7 +12,9 @@ const EXPORT_FORMAT_OPTIONS: ReadonlyArray<{ value: string; labelKey: MessageKey
   { value: 'h264', labelKey: 'export.formatH264' },
   { value: 'h265', labelKey: 'export.formatH265' },
   { value: 'prores', labelKey: 'export.formatProres' },
+  { value: 'prores4444', labelKey: 'export.formatProres4444' },
   { value: 'dnxhr', labelKey: 'export.formatDnxhr' },
+  { value: 'webm', labelKey: 'export.formatWebm' },
   { value: 'png', labelKey: 'export.formatPng' },
 ];
 
@@ -27,6 +29,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const t = useT();
   const [preset, setPreset] = useState('720p');
   const [format, setFormat] = useState('h264');
+  const [alpha, setAlpha] = useState<boolean | null>(null);
   const [loudness, setLoudness] = useState('');
   const [truePeak, setTruePeak] = useState('');
   const [masterGain, setMasterGain] = useState('');
@@ -44,6 +47,8 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   if (project === null) return null;
 
   const duration = Math.max(0, ...project.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.duration)));
+  const alphaCapable = formatHasAlpha(format as Parameters<typeof formatHasAlpha>[0]);
+  const alphaOn = alpha ?? project.transparentBackground;
   const chosenRange = rangeOn ? snapRange({ start: rangeIn, end: rangeOut }, project.fps) : null;
   const span = chosenRange === null ? duration : Math.max(0, chosenRange.end - chosenRange.start);
   const totalFrames = Math.max(1, Math.round(span * project.fps));
@@ -70,6 +75,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     void start({
       preset,
       format,
+      ...(alphaCapable ? { alpha: alphaOn } : {}),
       ...(chosenRange === null ? {} : { range: chosenRange }),
       ...(lufs === undefined ? {} : { loudness: lufs }),
       ...(peak === undefined ? {} : { truePeak: peak }),
@@ -111,6 +117,16 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
             <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
           ))}
         </select>
+      </label>
+      <label className="export__range-toggle">
+        <input
+          type="checkbox"
+          aria-label={t('export.alpha')}
+          checked={alphaCapable && alphaOn}
+          disabled={!alphaCapable}
+          onChange={(changed) => setAlpha(changed.target.checked)}
+        />
+        <span>{t('export.alpha')}</span>
       </label>
       <div className="field-row">
         <label className="field">
