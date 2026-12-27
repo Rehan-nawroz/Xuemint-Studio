@@ -28,37 +28,38 @@ const PLAYBOOK = [
   '- Cut middle: clip.split both ends, clip.remove, clip.move later clips.',
   '- Change look/placement/sound via clip.update (not clip.add).',
   '- New media: asset_import {project, file} copies a file in, returns id (origin/sourceUrl/license/credit?); asset_list lists; clip.add places.',
-  '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"|"1:1"|..., focusX/focusY 0..1, width/height}} on import; retry 403/format unavailable with another format, subtitles on 429; subtitles give dialogue timing.',
-  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, hue, levels, curves, wheels, hsl, split, lut {id,intensity}, effects (vignette, grain, glow, sharpen, blur); null resets; lut_import/lut_remove.',
+  '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"|"1:1"|..., focusX/focusY 0..1, width/height}}; retry 403/format unavailable with another format, subtitles on 429; subtitles give dialogue timing.',
+  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, curves, wheels, hsl, split, lut {id,intensity}, effects (vignette, grain, glow, sharpen, blur); null resets; lut_import/lut_remove.',
   '- Invert/selective colour key (picture): clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
-  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate,color,strength 1..100}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], feather, opacity, invert, mode hide|show|blur|paint, color, blurRadius, keyframes [{at,points,ease?}]}] <=16; [] clears, text refuses.',
+  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate,color,strength 1..100}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], feather, invert, mode hide|show|blur|paint, blurRadius, keyframes [{at,points,ease?}]}] <=16; [] clears, text refuses.',
+  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks a picture clip by another picture clip (hidden, sound mixes; roto show cuts a subject); null clears; transition subject-reveal fades the outgoing cutout over the next clip.',
   '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
-  '- Compositions: comp.add {name} makes a reusable mini-timeline; build with track.add {comp}, clip.add {trackId, compId} and clip ops; place with clip.add {compId, start, duration, in?} (in = comp-local offset, span fits comp length); comp.update/comp.remove; nests <=4, no cycles, no canvas/fps override.',
+  '- Compositions: comp.add {name} makes a mini-timeline; build with track.add {comp} and clip ops; place with clip.add {compId, start, duration, in?} (in = comp-local offset, span fits comp length); comp.update/remove; nests <=4, no cycles, no canvas/fps override.',
   '- Adjustment layer: clip.add adjustment true (video track, no asset) applies grade/effects/selective/invert to every layer below for its span; clip.update adjustment false bypasses. No text, motion, keys, fades or transitions.',
-  '- Words: clip.add text or clip.setText (value, bold, uppercase, box, align, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+textureStrength; motionBlur/Angle; shadowLayers/shadowBlur; textBlend; easing linear|ease-in|ease-out|ease-in-out|back; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+textureStrength; shadowLayers/shadowBlur; easing linear|ease-in|ease-out|ease-in-out|back; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
-  '- Transition (incoming clip): clip.update transition {kind (52: dissolve, fade, slide*, wipe*, iris, zoom, flash, strobe, glitch-cut...), duration>=0.03}.',
+  '- Transition (incoming clip): clip.update transition {kind (53: dissolve, fade, slide*, wipe*, iris, zoom, flash, strobe, glitch-cut...), duration>=0.03}.',
   '- Motion: clip.update motion (52 moves: zooms, snaps, dolly, breathe, pans, whips, shakes, bass/impact/glitch, dutch/roll, sway, orbit/swirl) + motionStrength.',
-  '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48, e.g. rgb-split, glitch-slices, bloom, film-burn, blur); [] clears. blend: 16 modes (screen, add, overlay, ...).',
-  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = seconds from start; ease linear|ease-in|ease-out|ease-in-out|hold); send all, {} clears. A speed track is a speed ramp (linear/hold): picture+sound retime; trim/split keep alignment.',
+  '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48, e.g. rgb-split, glitch-slices, bloom, film-burn, blur); [] clears. blend: 16 modes (screen, add, overlay...).',
+  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = seconds from start; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp (linear/hold): picture+sound retime; trim/split keep alignment.',
   '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24} + lowHz/midHz/highHz; duck {by: trackId, amount dB 0..24, attack, release, threshold}; null clears. Volume 0..4.',
-  '- preset_apply: text-* (212 looks, 21 rails), sticker-*, fx-* (104), vfx-* (72), trans-* (52), filter-*, caption-*, template-*; use first.',
-  '- A bed: clip.add on an audio track with volume, then audioFadeIn/audioFadeOut, under voice. Intense edit: bed first, hard cuts on beats with one flash or dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut + audioFadeOut last.',
+  '- preset_apply: text-* (212 looks, 21 rails), sticker-*, fx-* (104), vfx-* (72), trans-* (53), filter-*, caption-*, template-*; use first.',
+  '- A bed: clip.add on an audio track with volume, then audioFadeIn/audioFadeOut, under voice. Intense edit: bed first, hard cuts on beats with a flash/dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut + audioFadeOut last.',
   '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets (source clock; clip in = film time); marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear (atomic; keepTracks keeps tracks), then one project_apply with every track.add and clip.add.',
   '- Every write returns clip lines with notes; read them.',
   '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Volume 0 still carries its level. Fade first+last clip only unless asked.',
   '- Change only clips asked about; never delete, replace or reorder unnamed footage.',
   '- preset_apply template-* dresses every picture clip at once (grade, motion, arrivals, title, caption look); name it.',
-  '- Mastering on project.render: loudness (LUFS -70..0), truePeak (dBTP -9..6, above 0 clips), loudnessRange (LU 0..30), masterGain (dB -40..24); sampleRate (44100, 48000 default, 96000).',
+  '- Mastering on project.render: loudness (LUFS -70..0), truePeak (dBTP -9..6, above 0 clips), loudnessRange (LU 0..30), masterGain (dB -40..24); sampleRate 44100/48000/96000.',
   '- film_inspect: reference (frame correlation), detectCuts (cut times), matchSource {file, at} (finds a source moment).',
   '- Preview one frame without rendering: project_still {project, at, width?} writes a png (default out/still-<at>s.png).',
   '- One intent per batch, then check. Stop once satisfied — no tidying or re-editing.',
-  '- When a step fails, fix the arguments and try once more; never work around a failed trim by deleting the clip.',
-  '- Plan creative cuts on canvas first: one card per beat (2.5s-5.0s) and per on-screen line, wired in order.',
+  '- When a step fails, fix the arguments and retry once; never work around a failed trim by deleting the clip.',
+  '- Plan cuts on canvas first: one card per beat (2.5s-5.0s) and per on-screen line, in order.',
   '- voice_over makes a voice-over, image_generate an image plate; clip.add places them (track.add audio first if none; plate on top video track). Both spend credit: say so first, report failures last.',
 ].join('\n');
 
@@ -66,10 +67,10 @@ const RULES = [
   'Rules:',
   '- Read the project before changing it.',
   '- Always pass baseRevision; a stale write is refused, never retried with a newer number.',
-  '- Inside project_apply, operation ids are dotted (clip.trim, clip.update); project and baseRevision belong to the batch, never to an operation\'s args.',
+  '- Inside project_apply, op ids are dotted (clip.trim, clip.update); project and baseRevision belong to the batch, not an op\'s args.',
   '- Never invent asset or clip ids.',
-  '- Numbers in replies come only from tool results: source duration from the read, film length/frames from the render; if unreported, do not state it.',
-  '- The canvas board is a separate planning document: read it with canvas_read, change it with canvas_apply, and pass the board revision canvas_read returned.',
+  '- Numbers in replies come only from tool results: source duration from the read, film length/frames from the render; if unreported, omit.',
+  '- The canvas board is a separate planning document: read with canvas_read, change with canvas_apply, pass the board revision canvas_read returned.',
   '- Finish in film terms ("the opening now starts at 2.0 s"), not operation names, and name anything that stayed unchanged after a failure.',
 ].join('\n');
 
@@ -96,6 +97,7 @@ function clipLine(clip: Clip): string {
     : ` bars ${at(clip.bars.top)}/${at(clip.bars.right)}/${at(clip.bars.bottom)}/${at(clip.bars.left)} ${clip.bars.color}`;
   const masks = isNeutralMasks(clip.masks) ? '' : ` masks ${clip.masks.length}`;
   const shapes = isNeutralRoto(clip.mask) ? '' : ` mask ${clip.mask.length}`;
+  const matte = clip.matte === null ? '' : ` matte→${clip.matte.clipId} ${clip.matte.mode}`;
   const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
   const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
   const above = `${clip.aboveText ? ' above text' : ''}${clip.adjustment ? ' adjustment' : ''}`;
@@ -110,7 +112,7 @@ function clipLine(clip: Clip): string {
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
   const fx = clip.text === null ? '' : textEffectNotes(clip.text);
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vfx}${blend}${above}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${matte}${vfx}${blend}${above}${graded}`;
 }
 
 /** A19 effect extras ride the cut line only when they differ from the neutral defaults. */
