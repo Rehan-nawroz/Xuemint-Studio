@@ -1,4 +1,4 @@
-import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -359,6 +359,17 @@ type KeyedAudio = AudioAnalysis & { id: string };
 const keyedAudio = (list: AudioAnalysis[]): KeyedAudio[] => list.map((entry) => ({ ...entry, id: entry.assetId }));
 const unkeyAudio = (list: KeyedAudio[]): AudioAnalysis[] => list.map(({ id: _id, ...rest }) => rest);
 
+function mergeData(base: DataSeries, ours: DataSeries, theirs: DataSeries, path: string, conflicts: Conflict[]): DataSeries {
+  return {
+    key: ours.key,
+    values: mergeScalar(base.values, ours.values, theirs.values, `${path}/values`, conflicts),
+  };
+}
+
+type KeyedData = DataSeries & { id: string };
+const keyedData = (list: DataSeries[]): KeyedData[] => list.map((series) => ({ ...series, id: series.key }));
+const unkeyData = (list: KeyedData[]): DataSeries[] => list.map(({ id: _id, ...rest }) => rest);
+
 function mergeLink(base: Link, ours: Link, theirs: Link, path: string, conflicts: Conflict[]): Link {
   return {
     id: ours.id,
@@ -438,6 +449,12 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
       mergeKeyed(keyedAudio(base.audio), keyedAudio(ours.audio), keyedAudio(theirs.audio), 'audio', (b, o, t, path, conflicts) => ({
         ...mergeAudio(b, o, t, path, conflicts),
         id: o.assetId,
+      }), conflicts),
+    ),
+    data: unkeyData(
+      mergeKeyed(keyedData(base.data), keyedData(ours.data), keyedData(theirs.data), 'data', (b, o, t, path, conflicts) => ({
+        ...mergeData(b, o, t, path, conflicts),
+        id: o.key,
       }), conflicts),
     ),
     revision: ours.revision,
