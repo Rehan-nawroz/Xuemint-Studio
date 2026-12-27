@@ -486,6 +486,16 @@
 .export__done code { color: var(--text-soft); font-family: var(--font-mono); font-size: 11px; }
 .export__note { color: var(--muted); font-size: 12px; }
 .export__error { color: var(--danger); font-size: 12px; }
+.export__queue { display: grid; gap: 5px; padding-top: 4px; }
+.export__queue h4 { margin: 0; color: var(--muted); font: 600 11px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+.export__queue ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.export__job { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); font-size: 12px; }
+.export__job-name { color: var(--text-soft); font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.export__job-status { color: var(--muted); font-size: 11px; }
+.export__job--done .export__job-status { color: var(--success); }
+.export__job--error .export__job-status { color: var(--danger); }
+.export__job-frame { color: var(--muted); font: 11px/1.2 var(--font-mono); }
+.export__cache { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; }
 
 .voice-over { width: min(520px, 100%); }
 .voice-over textarea { min-height: 112px; resize: vertical; font-size: 12px; line-height: 1.55; }
