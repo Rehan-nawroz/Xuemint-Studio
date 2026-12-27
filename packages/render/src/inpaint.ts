@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import {
   applyRotoRgba,
+  isNeutralWarp,
   speedSourceSpan,
   stabilizeAt,
   type Clip,
@@ -70,6 +71,8 @@ export async function prepareInpaint(project: Project, opts: PrepareInpaintOptio
     for (const clip of track.clips) {
       const masks = inpaintMasksOf(clip);
       if (masks.length === 0) continue;
+      /* A warped clip bakes its inpaint fill into the warp sequence instead. */
+      if (clip.warp !== null && !isNeutralWarp(clip.warp)) continue;
       if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) continue;
       if (clip.adjustment || clip.nullObject || clip.compId !== null || clip.assetId === null) continue;
       const asset = assets.get(clip.assetId);
