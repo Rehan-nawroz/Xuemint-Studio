@@ -23,6 +23,7 @@ import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import type { StabilizeFile } from './stabilize.js';
+import type { SubjectFile } from './subject.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -51,6 +52,8 @@ export type PrepareCompositionsOptions = {
   sceneFiles?: Record<string, SceneFile>;
   /** Stabilised picture sequences keyed by clip id (comps may hold stabilised clips too). */
   stabilizeFiles?: Record<string, StabilizeFile>;
+  /** Subject mask sequences keyed by clip id (comps may hold isolated clips too). */
+  subjectFiles?: Record<string, SubjectFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
   fontsDir?: string;
 };
@@ -246,6 +249,7 @@ async function renderComp(
   fontsDir?: string,
   sceneFiles?: Record<string, SceneFile>,
   stabilizeFiles?: Record<string, StabilizeFile>,
+  subjectFiles?: Record<string, SubjectFile>,
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
 ): Promise<CompFile> {
@@ -258,6 +262,7 @@ async function renderComp(
     ...(shapeFiles === undefined ? {} : { shapeFiles }),
     ...(sceneFiles === undefined ? {} : { sceneFiles }),
     ...(stabilizeFiles === undefined ? {} : { stabilizeFiles }),
+    ...(subjectFiles === undefined ? {} : { subjectFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
@@ -420,6 +425,7 @@ export async function prepareCompositions(
       opts.fontsDir,
       opts.sceneFiles,
       opts.stabilizeFiles,
+      opts.subjectFiles,
       opts.modelFiles,
       opts.particleFiles,
     );
