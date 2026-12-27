@@ -174,6 +174,29 @@ it('defaults proxies to false and keeps it when set', () => {
   expect(parseProject({ ...doc, proxies: true }).proxies).toBe(true);
 });
 
+it('defaults clip pluginEffects to an empty stack and keeps plugin effect references', () => {
+  const base = parseProject(doc);
+  const clip = base.tracks[0]!.clips[0]!;
+  expect(clip.pluginEffects).toEqual([]);
+  const withVfx = parseProject({
+    ...doc,
+    tracks: [
+      {
+        ...doc.tracks[0],
+        clips: [
+          {
+            ...doc.tracks[0].clips[0],
+            pluginEffects: [{ plugin: 'acme.fx', effect: 'glow', strength: 0.5, params: { sigma: 8, tint: true } }],
+          },
+        ],
+      },
+    ],
+  });
+  expect(withVfx.tracks[0]!.clips[0]!.pluginEffects).toEqual([
+    { plugin: 'acme.fx', effect: 'glow', strength: 0.5, params: { sigma: 8, tint: true } },
+  ]);
+});
+
 it('defaults color to the neutral sRGB pipeline and keeps managed colour settings', () => {
   expect(parseProject(doc).color).toEqual({
     workingSpace: 'srgb',
