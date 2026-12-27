@@ -97,7 +97,7 @@ function statusFor(code: XuemintErrorCode): number {
   if (code === 'PROVIDER_ERROR') return 502;
   if (code === 'STALE_REVISION' || code === 'TURN_IN_PROGRESS' || code === 'PROJECT_LOCKED') return 409;
   if (code === 'NOTHING_TO_UNDO' || code === 'NOTHING_TO_REDO') return 409;
-  if (code === 'OVERLAP' || code === 'TRACK_LOCKED' || code === 'TRACK_NOT_EMPTY' || code === 'ASSET_IN_USE') return 409;
+  if (code === 'OVERLAP' || code === 'TRACK_LOCKED' || code === 'TRACK_NOT_EMPTY' || code === 'ASSET_IN_USE' || code === 'TEMPLATE_IN_USE') return 409;
   if (code === 'RANGE_NOT_SATISFIABLE') return 416;
   if (code === 'COVER_UNAVAILABLE' || code.endsWith('_NOT_FOUND') || code === 'APPROVAL_NOT_FOUND') return 404;
   if (code === 'ENCODER_MISSING') return 409;
