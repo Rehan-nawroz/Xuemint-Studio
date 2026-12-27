@@ -1265,6 +1265,35 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     return `(${String(source.min)}+${String(source.max - source.min)}*${hashExpr(source.seed, n)})`;
   }
 
+  /** A counter (A30): an eased ramp quantised to `step` toward the travel direction, exact `to` at the end. */
+  function counterExpr(
+    source: { from: number; to: number; start: number; end: number; step: number; ease: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold' },
+    film: string,
+  ): string {
+    if (source.to === source.from) return num(source.from);
+    const ramp = rampExpr(source, film);
+    const direction = source.to > source.from ? 1 : -1;
+    const atEnd = direction > 0 ? `gte(${ramp},${num(source.to)})` : `lte(${ramp},${num(source.to)})`;
+    const atStart = direction > 0 ? `lte(${ramp},${num(source.from)})` : `gte(${ramp},${num(source.from)})`;
+    const stepped = `(${num(source.from)}+${num(direction)}*floor(abs(${ramp}-${num(source.from)})/${num(source.step)}+0.000000001)*${num(source.step)})`;
+    return `if(${atEnd},${num(source.to)},if(${atStart},${num(source.from)},${stepped}))`;
+  }
+
+  /** A data-driven value (A30): step through a named series every `hold` seconds, looping or holding the last value. */
+  function dataExpr(source: { key: string; hold: number; loop: boolean }, film: string): string {
+    const series = project.data.find((entry) => entry.key === source.key);
+    const values = series?.values ?? [];
+    if (values.length === 0) return '0';
+    if (values.length === 1) return num(values[0]!);
+    const raw = `floor(${film}/${num(source.hold)})`;
+    const index = source.loop ? `mod(max(${raw},0),${values.length})` : `min(max(${raw},0),${values.length - 1})`;
+    let expr = num(values[values.length - 1]!);
+    for (let i = values.length - 2; i >= 0; i -= 1) {
+      expr = `if(lt(${index},${i + 1}),${num(values[i]!)},${expr})`;
+    }
+    return expr;
+  }
+
   function maxExpr(terms: readonly string[]): string {
     if (terms.length === 1) return terms[0]!;
     if (terms.length === 2) return `max(${terms[0]!},${terms[1]!})`;
@@ -1437,6 +1466,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         return rampExpr(source, film);
       case 'random':
         return randomExpr(source, film);
+      case 'counter':
+        return counterExpr(source, film);
+      case 'data':
+        return dataExpr(source, film);
       case 'audio':
         return audioExpr(source, film);
     }
