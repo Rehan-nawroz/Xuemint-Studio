@@ -304,11 +304,12 @@ function paintKeyed(
     applySelectiveRgba(frame.data, outWidth, outHeight, adjustment.selective);
     applyInvertRgba(frame.data, adjustment.invert);
   }
-  if (!isNeutralRoto(layer.mask)) {
+  const rotoMasks = layer.subjectMask === null ? layer.mask : [...layer.mask, layer.subjectMask];
+  if (!isNeutralRoto(rotoMasks)) {
     /* The canvas holds the kept picture: tell the mask maths where that sub-rect sits in the layer box. */
     const layerWidth = layer.width > 0 ? layer.width : 1;
     const layerHeight = layer.height > 0 ? layer.height : 1;
-    applyRotoRgba(frame.data, outWidth, outHeight, layer.mask, layer.local, {
+    applyRotoRgba(frame.data, outWidth, outHeight, rotoMasks, layer.local, {
       x: layer.visual.left / layerWidth,
       y: layer.visual.top / layerHeight,
       width: layer.visual.width / layerWidth,
@@ -589,7 +590,7 @@ function GradeCanvas({
         current.matte?.source != null ? mediaForRef.current?.(current.matte.source.clipId) : undefined;
       const matteTime = matteMedia instanceof HTMLVideoElement ? matteMedia.currentTime : 0;
       const busy = (video !== null && (!video.paused || video.seeking)) || (matteMedia instanceof HTMLVideoElement && (!matteMedia.paused || matteMedia.seeking));
-      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}|${JSON.stringify(current.matte)}|${matteTime}|${stageCanvasRef.current?.width ?? 0}x${stageCanvasRef.current?.height ?? 0}`;
+      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.subjectMask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}|${JSON.stringify(current.matte)}|${matteTime}|${stageCanvasRef.current?.width ?? 0}x${stageCanvasRef.current?.height ?? 0}`;
       /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
