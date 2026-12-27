@@ -6,6 +6,10 @@ import {
   evaluateMotion,
   findComp,
   glitchCutOffset,
+  groupOf,
+  groupOpacityAt,
+  groupSpan,
+  groupTransformAt,
   isNeutralAdvancedGrade,
   isNeutralBars,
   isNeutralEffects,
@@ -28,6 +32,7 @@ import {
   type Clip,
   type ClipText,
   type Grade,
+  type GradeSource,
   type Keyframe,
   type LayerTransform,
   type MatteMode,
@@ -379,7 +384,7 @@ export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: C
 }
 
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
-function legacyFilter(clip: Clip): string | null {
+function legacyFilter(clip: GradeSource): string | null {
   const grade = resolveGrade(clip);
   const parts: string[] = [];
   if (grade.brightness !== 0) parts.push(`brightness(${round(1 + grade.brightness)})`);
@@ -416,7 +421,7 @@ function makeAdjustment(clip: Clip): StageAdjustment {
   };
 }
 
-function tintFor(clip: Clip): { color: string | null; opacity: number } {
+function tintFor(clip: GradeSource): { color: string | null; opacity: number } {
   const grade = resolveGrade(clip);
   if (grade.temperature === 0) return { color: null, opacity: 0 };
   return {
@@ -509,9 +514,12 @@ function ownTransform(clip: Clip, at: number, frozen: boolean): LayerTransform {
 function worldTransform(project: Project, clip: Clip, at: number, frozen: boolean): LayerTransform {
   const own = ownTransform(clip, at, frozen);
   const ancestors = parentChain(project.tracks, clip);
-  if (ancestors.length === 0) return own;
   const aspect = project.width / project.height;
   const parents = ancestors.map((parent) => ownTransform(parent, at, false));
+  /* A layer group is the outermost ancestor: its transform wraps the clip and its parent chain. */
+  const group = groupOf(project, clip.groupId);
+  if (group !== undefined) parents.push(groupTransformAt(group, groupSpan(project.tracks, group.id), at));
+  if (parents.length === 0) return own;
   return resolveParentTransform(own, parents, aspect);
 }
 
@@ -539,9 +547,23 @@ function layerBox(
   const scale = world.scale * autoCover;
   const width = project.width * scale * fit;
   const height = project.height * scale * fit;
-  const tint = tintFor(clip);
-  const vfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
-  const baseFilter = joinFilters(legacyFilter(clip), vfx?.filter ?? null);
+  /* A layer group wraps its members: the stage approximates the group's look, sliders,
+     opacity and VFX per member (the renderer applies them once to the composite). */
+  const group = groupOf(project, clip.groupId);
+  const groupSpanInfo = group === undefined ? null : groupSpan(project.tracks, group.id);
+  const groupOpacity = group === undefined || groupSpanInfo === null ? 1 : groupOpacityAt(group, groupSpanInfo, at);
+  const clipTint = tintFor(clip);
+  const groupTint = group === undefined ? { color: null, opacity: 0 } : tintFor(group);
+  const tint = clipTint.color !== null ? clipTint : groupTint;
+  const clipVfx = isNeutralEffects(clip.effects) ? null : vfxPreviewStyle(clip.effects);
+  const groupVfx = group === undefined || isNeutralEffects(group.effects) ? null : vfxPreviewStyle(group.effects);
+  const vfx = clipVfx ?? groupVfx;
+  const baseFilter = joinFilters(
+    legacyFilter(clip),
+    clipVfx?.filter ?? null,
+    group === undefined ? null : legacyFilter(group),
+    groupVfx?.filter ?? null,
+  );
   /* A49: the same measured pad the renderer uses, kept as a fraction of the picture box so the
      preview plate grows by exactly the amount the camera move can uncover. */
   const edgeMode = clip.motionEdge ?? 'none';
@@ -565,7 +587,7 @@ function layerBox(
     /* The renderer centres the box on the world centre of the canvas; the stage does the same. */
     left: canvas.width * world.x - width / 2,
     top: canvas.height * world.y - height / 2,
-    opacity: opacityAt(clip, at),
+    opacity: opacityAt(clip, at) * groupOpacity,
     edgeFill,
     baseFilter,
     vfx,
@@ -584,6 +606,10 @@ function makeLayer(
   const asset = assetOf(project, clip.assetId);
   if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
+  const group = groupOf(project, clip.groupId);
+  const groupGrade = group !== undefined && !isNeutralAdvancedGrade(group.grade) ? group.grade : null;
+  const groupNeedsCanvas =
+    group !== undefined && (group.selective !== null || !isNeutralAdvancedGrade(group.grade) || group.invert !== 0);
   return {
     clipId: clip.id,
     assetId: asset.id,
@@ -602,12 +628,12 @@ function makeLayer(
     canvasFilter: null,
     adjustments: [],
     vfx: box.vfx,
-    selective: clip.selective,
-    invert: clip.invert,
-    grade: clip.grade,
+    selective: clip.selective ?? group?.selective ?? null,
+    invert: clip.invert !== 0 ? clip.invert : (group?.invert ?? 0),
+    grade: !isNeutralAdvancedGrade(clip.grade) ? clip.grade : (groupGrade ?? clip.grade),
     mask: clip.mask,
     local: box.local,
-    needsCanvas: needsCanvas(clip),
+    needsCanvas: needsCanvas(clip) || groupNeedsCanvas,
     tint: box.tint.color,
     tintOpacity: box.tint.opacity,
     visual: visualFor(clip, box.width, box.height),
@@ -700,6 +726,10 @@ function compLayers(
   const sy = outerVisual.height / canvas.height;
   const originLeft = box.left + outerVisual.left;
   const originTop = box.top + outerVisual.top;
+  const group = groupOf(project, clip.groupId);
+  const groupGrade = group !== undefined && !isNeutralAdvancedGrade(group.grade) ? group.grade : null;
+  const groupNeedsCanvas =
+    group !== undefined && (group.selective !== null || !isNeutralAdvancedGrade(group.grade) || group.invert !== 0);
   const outerNeedsCanvas = needsCanvas(clip);
   const outerGrade = !isNeutralAdvancedGrade(clip.grade) ? clip.grade : null;
   const outerMask = !isNeutralRoto(clip.mask) ? clip.mask : null;
@@ -771,11 +801,11 @@ function compLayers(
       filter: joinFilters(innerLayer.filter, box.baseFilter),
       canvasFilter: innerLayer.canvasFilter === null ? null : joinFilters(innerLayer.canvasFilter, box.baseFilter),
       vfx: box.vfx ?? innerLayer.vfx,
-      selective: clip.selective ?? innerLayer.selective,
-      invert: clip.invert !== 0 ? clip.invert : innerLayer.invert,
-      grade: outerGrade ?? innerLayer.grade,
+      selective: clip.selective ?? group?.selective ?? innerLayer.selective,
+      invert: clip.invert !== 0 ? clip.invert : group !== undefined && group.invert !== 0 ? group.invert : innerLayer.invert,
+      grade: outerGrade ?? groupGrade ?? innerLayer.grade,
       mask: outerMask ?? innerLayer.mask,
-      needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas || outerMatte !== null,
+      needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas || outerMatte !== null || groupNeedsCanvas,
       tint: box.tint.color ?? innerLayer.tint,
       tintOpacity: box.tint.color !== null ? box.tint.opacity : innerLayer.tintOpacity,
       crop: outerCrop ?? innerLayer.crop,
