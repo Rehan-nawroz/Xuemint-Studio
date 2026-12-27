@@ -9,6 +9,7 @@ import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
+import { prepareInpaint } from './inpaint.js';
 import { prepareStabilize } from './stabilize.js';
 import { prepareSubject } from './subject.js';
 import { prepareFonts } from './font-art.js';
@@ -61,6 +62,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  const inpaint = await prepareInpaint(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const subject = await prepareSubject(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
@@ -68,6 +70,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     shapeFiles: shapes.files,
     sceneFiles: scene.files,
     stabilizeFiles: stabilize.files,
+    inpaintFiles: inpaint.files,
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
@@ -93,6 +96,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     shapeFiles: shapes.files,
     sceneFiles,
     stabilizeFiles: stabilize.files,
+    inpaintFiles: inpaint.files,
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
@@ -151,6 +155,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await sceneComps.cleanup();
     await scene.cleanup();
     await stabilize.cleanup();
+    await inpaint.cleanup();
     await subject.cleanup();
     await shapes.cleanup();
     await models.cleanup();
