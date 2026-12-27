@@ -46,6 +46,7 @@ describe('shape mask schema', () => {
       mode: 'show',
       color: '#000000',
       blurRadius: 12,
+      inpaintRadius: 0.1,
       keyframes: [],
     });
     expect(parsed({ ...RECT, color: '#AABBCC', mode: 'paint' }).color).toBe('#aabbcc');
@@ -59,6 +60,9 @@ describe('shape mask schema', () => {
     expect(() => RotoMaskSchema.parse({ ...RECT, feather: 0.6 })).toThrow();
     expect(() => RotoMaskSchema.parse({ ...RECT, blurRadius: 0 })).toThrow();
     expect(() => RotoMaskSchema.parse({ ...RECT, blurRadius: 101 })).toThrow();
+    expect(() => RotoMaskSchema.parse({ ...RECT, inpaintRadius: 0.005 })).toThrow();
+    expect(() => RotoMaskSchema.parse({ ...RECT, inpaintRadius: 0.6 })).toThrow();
+    expect(parsed({ ...RECT, mode: 'inpaint' }).mode).toBe('inpaint');
     expect(() => RotoMaskSchema.parse({ ...RECT, extra: 1 })).toThrow();
     expect(() => RotoMaskSchema.parse({ ...RECT, points: [{ x: 0.1, y: 0.1 }] })).toThrow(/at least 2|exactly 2/i);
     expect(() =>
