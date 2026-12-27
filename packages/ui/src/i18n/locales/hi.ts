@@ -1235,6 +1235,8 @@ export const hi: Messages = {
   'text.projectFonts': 'प्रोजेक्ट फ़ॉन्ट',
   'text.addFont': 'फ़ॉन्ट जोड़ें',
   'text.removeFont': '{family} हटाएँ',
+  'text.variableAxes': 'वेरिएबल अक्ष',
+  'text.variableAxesReset': 'अक्ष रीसेट करें',
   'text.fontError': 'फ़ॉन्ट नहीं जोड़ा जा सका।',
   'text.fillStyle': 'भरण शैली',
   'text.fillSolid': 'ठोस',
