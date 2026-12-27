@@ -10,6 +10,7 @@ import { evaluateMotion, type Motion } from './motion.js';
 import { groupOf, groupOpacityAt, groupSpan, groupTransformAt, type LayerGroup } from './groups.js';
 import type { AudioAnalysis } from './audio.js';
 import { dataSeriesFor, type DataSeries } from './data.js';
+import { TRACK_PROPERTIES, trackFor, trackValueAt, type MotionTrack } from './tracking.js';
 
 /** How many links one film may carry. */
 export const MAX_LINKS = 128;
@@ -195,6 +196,16 @@ export const AudioSourceSchema = z
   })
   .strict();
 
+/** A motion-track source (A36): reads x, y, scale or rotation from a stored track on its source clock. */
+export const TrackSourceSchema = z
+  .object({
+    kind: z.literal('track'),
+    trackId: z.string().min(1),
+    property: z.enum(TRACK_PROPERTIES).default('x'),
+    delay: delaySchema,
+  })
+  .strict();
+
 export const LinkSourceSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -220,10 +231,12 @@ export const LinkSourceSchema = z.discriminatedUnion('kind', [
   CounterSourceSchema,
   DataSourceSchema,
   AudioSourceSchema,
+  TrackSourceSchema,
 ]);
 
 export type LinkSource = z.infer<typeof LinkSourceSchema>;
 export type AudioSource = z.infer<typeof AudioSourceSchema>;
+export type TrackSource = z.infer<typeof TrackSourceSchema>;
 export type CounterSource = z.infer<typeof CounterSourceSchema>;
 export type DataSource = z.infer<typeof DataSourceSchema>;
 
@@ -309,6 +322,7 @@ export interface LinkProjectLike {
   assets?: readonly LinkAssetLike[];
   audio?: readonly AudioAnalysis[];
   data?: readonly DataSeries[];
+  motionTracks?: readonly MotionTrack[];
 }
 
 /** Stable key for one linkable property: `clip:<id>:<property>` or `group:<id>:<property>`. */
@@ -388,6 +402,10 @@ export function linkTableProblem(project: LinkProjectLike): string | null {
       }
       if (!(project.audio ?? []).some((candidate) => candidate.assetId === assetId)) {
         return `Asset ${assetId} has no audio analysis yet; run audio_beats with store: true (or CLI beats --store) first.`;
+      }
+    } else if (link.source.kind === 'track') {
+      if (trackFor(project, link.source.trackId) === undefined) {
+        return `Link track source ${link.source.trackId} was not found; add a motion track with track.add first.`;
       }
     }
   }
@@ -648,6 +666,10 @@ function sourceValueAt(project: LinkProjectLike, source: LinkSource, at: number,
       return dataValue(dataSeriesFor(project, source.key)?.values ?? [], source.hold, source.loop, at);
     case 'audio':
       return audioSourceValue(project, source, at);
+    case 'track': {
+      const track = trackFor(project, source.trackId);
+      return track === undefined ? 0 : trackValueAt(track, source.property, at - source.delay);
+    }
   }
 }
 
@@ -676,7 +698,7 @@ export function linkValueAt(project: LinkProjectLike, target: LinkTarget, at: nu
 const compact = (value: number): string => String(Number(value.toFixed(4)));
 
 /** A compact human-readable description of one link, shared by MCP, the agent prompt and the UI. */
-export function describeLink(link: Link): string {
+export function describeLink(link: Link, project?: LinkProjectLike): string {
   const target = link.target.kind === 'clip' ? `${link.target.clipId}.${link.target.property}` : `${link.target.groupId}.${link.target.property}`;
   const source = link.source;
   let text: string;
@@ -711,6 +733,11 @@ export function describeLink(link: Link): string {
     case 'audio':
       text = `audio ${source.clipId} ${source.feature}${source.feature === 'energy' ? '' : `${source.attack > 0 ? ` attack ${compact(source.attack)}s` : ''} decay ${compact(source.decay)}s`}${source.delay === 0 ? '' : ` delay ${compact(source.delay)}s`}`;
       break;
+    case 'track': {
+      const name = project === undefined ? source.trackId : (trackFor(project, source.trackId)?.name ?? source.trackId);
+      text = `track ${name} ${source.property}${source.delay === 0 ? '' : ` delay ${compact(source.delay)}s`}`;
+      break;
+    }
   }
   const map = link.map;
   const mapParts: string[] = [];
