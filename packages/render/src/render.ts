@@ -4,9 +4,12 @@ import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import {
   XuemintError,
+  alphaProblem,
   exportFormatProblem,
   exportFormatSpec,
+  exportPixFmt,
   masteringProblem,
+  resolveAlpha,
   resolveExportFormat,
   resolveMastering,
   resolveSampleRate,
@@ -56,8 +59,15 @@ export type RenderOptions = {
   outPath: string;
   /** Target canvas preset (PRESETS); omitted, the project's own width/height/fps is used. */
   preset?: PresetName;
-  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, DNxHR MOV or a PNG frame sequence. */
+  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, ProRes 4444 MOV, DNxHR MOV, WebM VP9 or a PNG frame sequence. */
   format?: ExportFormat;
+  /**
+   * Write an alpha channel: the base plate turns transparent and the output uses the format's
+   * alpha pixel format (ProRes 4444 yuva444p10le, WebM VP9 yuva420p, PNG rgba). Defaults to the
+   * project's `transparentBackground` when the format can carry alpha; refused on formats without
+   * alpha (h264, h265, prores, dnxhr).
+   */
+  alpha?: boolean;
   /* Integrated loudness target in LUFS, -70..0; values above -5 are mastered by our own stage. */
   loudness?: number;
   /* True-peak ceiling in dBTP, -9..+6; above 0 requests a hard-clipped master, defaults to -1.5 when loudness, loudness range or master gain is set. */
@@ -105,6 +115,7 @@ function buildArgs(
   format: ExportFormat,
   start = 0,
   sampleRate = 48000,
+  alpha = false,
 ): string[] {
   const spec = exportFormatSpec(format);
   const hasAudio = graph.audioLabel !== null && spec.audio !== 'none';
@@ -112,7 +123,9 @@ function buildArgs(
     ? []
     : spec.audio === 'aac'
       ? ['-c:a', 'aac', '-b:a', AUDIO_BITRATE, '-ar', num(sampleRate)]
-      : ['-c:a', 'pcm_s16le', '-ar', num(sampleRate)];
+      : spec.audio === 'opus'
+        ? ['-c:a', 'libopus', '-b:a', '128k', '-ar', '48000']
+        : ['-c:a', 'pcm_s16le', '-ar', num(sampleRate)];
   return [
     '-hide_banner',
     '-loglevel',
@@ -132,11 +145,11 @@ function buildArgs(
     '-c:v',
     codec.encoder,
     '-pix_fmt',
-    spec.pixFmt,
+    exportPixFmt(format, alpha),
     ...codec.args,
     ...(format === 'h265' ? ['-tag:v', 'hvc1'] : []),
     ...audioArgs,
-    ...(spec.sequence ? [] : ['-movflags', '+faststart']),
+    ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
     /* The work file ends in `.part`, so the muxer has to be named. */
     '-f',
     spec.muxer,
@@ -264,6 +277,9 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: opts.format });
   const format = resolveExportFormat(opts.format);
   const spec = exportFormatSpec(format);
+  const alphaError = alphaProblem(format, opts.alpha);
+  if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format, alpha: opts.alpha });
+  const alpha = resolveAlpha(format, opts.alpha, project.transparentBackground);
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -381,6 +397,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
+    ...(alpha ? { alpha: true } : {}),
   });
   /* A windowed graph starts at graph.windowStart (which may include a short preroll), so the
      output seek is the distance from that start to the requested range start. */
@@ -404,8 +421,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   try {
     await writeCubes(graph.cubes);
     const codec = opts.encoder === undefined
-      ? await resolveEncoder(ffmpeg, undefined, format)
-      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format) };
+      ? await resolveEncoder(ffmpeg, undefined, format, alpha)
+      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
     await mkdir(dirname(opts.outPath), { recursive: true });
     if (spec.sequence) await mkdir(partPath, { recursive: true });
     const filter = await filterComplexArgs(
@@ -414,7 +431,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     );
     graphScript = filter.script;
     const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha), { onProgress: opts.onProgress, signal: opts.signal });
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
