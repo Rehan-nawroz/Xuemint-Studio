@@ -1,4 +1,4 @@
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, describeLink, durationOf, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, describeLink, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -42,7 +42,7 @@ const PLAYBOOK = [
   '- Groups: group.add {name, clipIds} makes a layer group; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves.',
   '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
   '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; easing; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; fontVariations [{axis,value}] <=8; easing; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition (incoming clip): clip.update transition {kind (53: dissolve, fade, slide*, wipe*, iris, zoom, flash, strobe...), duration>=0.03}.',
@@ -137,6 +137,9 @@ function textEffectNotes(text: NonNullable<Clip['text']>): string {
   if ((text.easing ?? d.easing) !== d.easing) notes.push(`easing ${text.easing}`);
   if ((text.exitAnimation ?? d.exitAnimation) !== d.exitAnimation) notes.push(`exit ${text.exitAnimation} ${text.exitDuration}`);
   if ((text.animators?.length ?? 0) > 0) notes.push(`animators ${text.animators!.length}`);
+  if ((text.fontVariations?.length ?? 0) > 0) {
+    notes.push(`var ${text.fontVariations!.map((entry) => `${entry.axis}${formatAxisValue(entry.value)}`).join(',')}`);
+  }
   return notes.length === 0 ? '' : ` ${notes.join(' ')}`;
 }
 
