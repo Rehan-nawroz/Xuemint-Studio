@@ -844,6 +844,8 @@ export const pt: Messages = {
   'inspector.rotoOpacity': 'Opacidade',
   'inspector.rotoColor': 'Cor da pintura',
   'inspector.rotoBlurRadius': 'Raio do desfoque',
+  'inspector.rotoModeInpaint': "Preenchimento inteligente",
+  'inspector.rotoInpaintRadius': "Raio do preenchimento",
   'inspector.rotoKey': 'Chave aqui',
   'inspector.rotoTrack': 'Seguir 1 s',
   'inspector.rotoClearKeys': 'Limpar chaves',
