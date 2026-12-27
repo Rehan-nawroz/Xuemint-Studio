@@ -467,6 +467,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     sampleRate,
     cubes: importedCubes,
     compFiles: prepared.files,
+    clipCompFiles: prepared.clipCompFiles,
     shapeFiles: shapes.files,
     sceneFiles,
     stabilizeFiles: stabilize.files,
@@ -535,6 +536,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
           sampleRate,
           cubes: importedCubes,
           compFiles: prepared.files,
+          clipCompFiles: prepared.clipCompFiles,
           shapeFiles: shapes.files,
           sceneFiles,
           stabilizeFiles: stabilize.files,
@@ -624,6 +626,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
             ...(master === undefined ? {} : { master }),
             sampleRate,
             compFiles: prepared.files,
+            clipCompFiles: prepared.clipCompFiles,
             window: { start, duration },
           });
           if (audioGraph.audioLabel !== null) {
