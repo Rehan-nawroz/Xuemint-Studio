@@ -20,6 +20,7 @@ import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { prepareShapes } from './shape-art.js';
+import { prepareScene3d } from './scene3d.js';
 import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
@@ -293,15 +294,26 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
   /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
+  /* 3D-projected clips warp to canvas-sized PNG sequences before the graph reads them. */
+  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Every referenced composition renders to a lossless mezzanine first; the graph then treats
      each comp clip as ordinary media, so grade, masks, motion, speed and transitions all apply. */
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
     ffmpeg,
     shapeFiles: shapes.files,
+    sceneFiles: scene.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
+  /* Composition clips with their own depth or tilt warp from their rendered mezzanines. */
+  const sceneComps = await prepareScene3d(project, {
+    projectDir: opts.projectDir,
+    fps: project.fps,
+    ffmpeg,
+    compFiles: prepared.files,
+  });
+  const sceneFiles = { ...scene.files, ...sceneComps.files };
   /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
      already accounts for inter-sample overshoot and the gain for the limiter's effect. PNG
      sequences carry no audio, so there is nothing to master or measure. */
@@ -335,6 +347,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     cubes: importedCubes,
     compFiles: prepared.files,
     shapeFiles: shapes.files,
+    sceneFiles,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
@@ -384,6 +397,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
     await prepared.cleanup();
+    await sceneComps.cleanup();
+    await scene.cleanup();
     await shapes.cleanup();
     await fonts.cleanup();
   }
