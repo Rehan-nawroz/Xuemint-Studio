@@ -35,6 +35,7 @@ import {
   resolveTextStyle,
   rotationCoverZoom,
   speedSourceSpan,
+  stabilizeAt,
   strobeFlashAmount,
   subjectRevealAmount,
   touchingBefore,
@@ -193,6 +194,8 @@ export type StageLayer = {
   matte: StageMatte | null;
   /* 2.5D projection when the camera projects this layer; null keeps the flat 2D placement. */
   scene3d: StageScene3d | null;
+  /* A37 rolling-shutter shear in degrees (CSS skewX), 0 when the clip is not stabilised. */
+  skew: number;
 };
 
 export type StageAudio = {
@@ -548,6 +551,7 @@ type LayerBox = {
   baseFilter: string | null;
   vfx: VfxCssPreview | null;
   tint: { color: string | null; opacity: number };
+  skew: number;
 };
 
 /** A clip's own transform at film time: a link, else keyframed fields on its clock plus camera motion. */
@@ -617,7 +621,26 @@ function layerBox(
       ? rotationCoverZoom(ownRotation, project.width, project.height, motion.zoom, ownScale, motion.dx, motion.dy)
       : 1;
   const world = worldTransform(project, clip, at, frozen);
-  const scale = world.scale * autoCover;
+  /* A37: a stabilised clip's correction composes with the layer transform: the correction's
+     translation is rotated and scaled by the layer, its rotation and scale add, and its
+     rolling-shutter shear becomes a local skew. */
+  const stabilize = clip.stabilize === null || frozen ? null : stabilizeAt(clip.stabilize, local);
+  const stabilized =
+    stabilize === null
+      ? { x: world.x, y: world.y, scale: world.scale, rotation: world.rotation, skew: 0 }
+      : (() => {
+          const rad = (world.rotation * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          return {
+            x: world.x + world.scale * stabilize.scale * (cos * stabilize.x - sin * stabilize.y),
+            y: world.y + world.scale * stabilize.scale * (sin * stabilize.x + cos * stabilize.y),
+            scale: world.scale * stabilize.scale,
+            rotation: world.rotation + stabilize.rotation,
+            skew: (Math.atan(stabilize.shear) * 180) / Math.PI,
+          };
+        })();
+  const scale = stabilized.scale * autoCover;
   const width = project.width * scale * fit;
   const height = project.height * scale * fit;
   /* A layer group wraps its members: the stage approximates the group's look, sliders,
@@ -655,19 +678,20 @@ function layerBox(
     motion,
     local,
     scale,
-    x: world.x,
-    y: world.y,
-    rotation: world.rotation,
+    x: stabilized.x,
+    y: stabilized.y,
+    rotation: stabilized.rotation,
     width,
     height,
     /* The renderer centres the box on the world centre of the canvas; the stage does the same. */
-    left: canvas.width * world.x - width / 2,
-    top: canvas.height * world.y - height / 2,
+    left: canvas.width * stabilized.x - width / 2,
+    top: canvas.height * stabilized.y - height / 2,
     opacity: opacityAt(project, clip, at) * groupOpacity,
     edgeFill,
     baseFilter,
     vfx,
     tint,
+    skew: stabilized.skew,
   };
 }
 
@@ -783,6 +807,7 @@ function makeLayer(
     edgeFill: box.edgeFill,
     matte: null,
     scene3d: projected === null ? null : projected.scene,
+    skew: box.skew,
   };
 }
 
