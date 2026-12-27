@@ -459,6 +459,28 @@ describe('run', () => {
     expect(locked.tracks[0]).toMatchObject({ name: 'Main', locked: true });
   });
 
+  it('sets, changes and clears a clip matte', async () => {
+    await newProject();
+    const src = await placeFixture('0', '2');
+    await placeFixture('2', '2');
+    const placedDoc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; start: number }> }>;
+    };
+    const tgt = placedDoc.tracks[0]!.clips.find((clip) => clip.start === 2)!.id;
+    expect(await run(['set', dir, 'clip', tgt, '--matte', src, '--matte-mode', 'luma', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; matte: { clipId: string; mode: string } | null }> }> };
+    let doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(doc.tracks[0]!.clips.find((clip) => clip.id === tgt)!.matte).toEqual({ clipId: src, mode: 'luma' });
+    expect(await run(['set', dir, 'clip', tgt, '--matte-mode', 'alpha-inverted', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(doc.tracks[0]!.clips.find((clip) => clip.id === tgt)!.matte).toEqual({ clipId: src, mode: 'alpha-inverted' });
+    expect(await run(['set', dir, 'clip', tgt, '--matte', 'none', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(doc.tracks[0]!.clips.find((clip) => clip.id === tgt)!.matte).toBeNull();
+    expect(await run(['set', dir, 'clip', tgt, '--matte', tgt, '--json'], makeIo({ out: [], err: [] }))).toBe(1);
+    expect(await run(['set', dir, 'clip', tgt, '--matte', src, '--matte-mode', 'bogus', '--json'], makeIo({ out: [], err: [] }))).toBe(2);
+  });
+
   it('sets, replaces and clears keyframes on a clip', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
