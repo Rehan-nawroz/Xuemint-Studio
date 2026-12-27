@@ -35,6 +35,7 @@ import { linkCommand } from './commands/link.js';
 import { dataCommand } from './commands/data.js';
 import { shapeCommand } from './commands/shape.js';
 import { cameraCommand } from './commands/camera.js';
+import { modelCommand } from './commands/model.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -105,6 +106,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'Place an adjustment layer that grades or effects every layer beneath it',
     usage: 'adjust <dir> [--track <id>] [--at 0] [--duration 2] [--above-text]',
     ops: ['clip.add', 'track.add'],
+  },
+  model: {
+    summary: 'Edit a 3D model layer: rotation, spin, size, colour, ambient, wireframe and rotation keys',
+    usage:
+      'model <dir> set <clipId> [--yaw 0] [--pitch 0] [--roll 0] [--spin 0] [--size 0.8] [--color #ffffff] [--ambient 0.35] [--wireframe] | model <dir> show <clipId> | model <dir> key add <clipId> --at 0 [--yaw 0] [--pitch 0] [--roll 0] | model <dir> key rm <clipId> <index>',
+    ops: ['clip.setModel'],
   },
   shape: {
     summary: 'Add a vector shape layer, replace its shapes, or show them',
@@ -291,6 +298,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return dataCommand(context);
     case 'camera':
       return cameraCommand(context);
+    case 'model':
+      return modelCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
