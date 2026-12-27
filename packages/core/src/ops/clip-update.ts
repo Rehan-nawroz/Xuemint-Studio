@@ -22,7 +22,7 @@ import {
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertMatte, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -55,6 +55,20 @@ export const clipUpdateArgs = z
       .optional()
       .describe(
         "Turn this clip into an adjustment layer (true) or bypass it (false). An adjustment layer has no asset and no text, sits on a video track, and filters the composite of every layer beneath it for its duration with its look, advanced grade, visual effects, selective key and invert; false leaves the clip on the track but inert. Only empty clips can become adjustment layers.",
+      ),
+    nullObject: z
+      .boolean()
+      .optional()
+      .describe(
+        "Turn an empty video-track clip into a null object (true) or back into an inert empty clip (false). A null object has no asset, text or sound; its transform, keyframes and motion drive every clip that names it as parent. A clip that is already a parent of other clips cannot stop being a picture, composition or null object clip.",
+      ),
+    parentId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Parent clip on the same timeline (the film root tracks or the same composition): a picture, composition or null object clip on a video track whose transform (position, scale, rotation — not opacity) this clip inherits, through the whole chain. No self, cycles or chains deeper than 8. Send null to clear the parent.",
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
@@ -143,7 +157,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -173,6 +187,8 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.blend !== undefined) merged.blend = args.blend;
     if (args.aboveText !== undefined) merged.aboveText = args.aboveText;
     if (args.adjustment !== undefined) merged.adjustment = args.adjustment;
+    if (args.nullObject !== undefined) merged.nullObject = args.nullObject;
+    if (args.parentId !== undefined) merged.parentId = args.parentId;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;
@@ -214,8 +230,11 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
         issues: parsed.error.issues,
       });
     }
-    if (args.adjustment !== undefined || args.compId !== undefined) assertClipFitsTrack(project, track, parsed.data);
+    if (args.adjustment !== undefined || args.compId !== undefined || args.nullObject !== undefined) {
+      assertClipFitsTrack(project, track, parsed.data);
+    }
     assertMatte(project, track, parsed.data);
+    assertParent(project, track, parsed.data);
     assertFades(parsed.data);
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
