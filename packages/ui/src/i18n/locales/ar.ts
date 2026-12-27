@@ -826,6 +826,8 @@ export const ar: Messages = {
   'inspector.rotoOpacity': 'العتامة',
   'inspector.rotoColor': 'لون الطلاء',
   'inspector.rotoBlurRadius': 'نصف قطر التمويه',
+  'inspector.rotoModeInpaint': "تعبئة ذكية",
+  'inspector.rotoInpaintRadius': "نصف قطر التعبئة",
   'inspector.rotoKey': 'مفتاح هنا',
   'inspector.rotoTrack': 'تتبع 1 ث',
   'inspector.rotoClearKeys': 'مسح المفاتيح',
