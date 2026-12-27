@@ -40,6 +40,8 @@ export function AssetCard({
     >
       {asset.kind === 'audio' ? (
         <div className="asset-card__icon" aria-hidden="true"><Icon name="volume" size={18} /></div>
+      ) : asset.kind === 'model' ? (
+        <div className="asset-card__icon" aria-hidden="true"><Icon name="cube" size={18} /></div>
       ) : (
         <img
           className="asset-card__thumb"
