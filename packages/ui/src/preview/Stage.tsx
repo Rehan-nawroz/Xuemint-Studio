@@ -15,6 +15,7 @@ import {
   isNeutralMasks,
   isNeutralRoto,
   maskEffectPx,
+  matteValue,
   MAX_ROTO_POINTS,
   parseCube,
   ROTO_POINT_MIN_SIZE,
@@ -120,12 +121,104 @@ function builtGradeLut(grade: Grade, cube: CubeLut | null): CubeLut {
  * as pixel maths from @xuemint/schema — the same numbers the renderer's chain computes, so what
  * the stage shows is what the export writes.
  */
+/**
+ * Apply a track matte to a keyed frame: paint the matte layer (its own picture, grade, effects,
+ * roto masks, opacity and transform) into a full stage canvas, sample it in the target canvas's
+ * box coordinates, and multiply the target's alpha by the matte's alpha or luma value.
+ */
+function applyMatteToFrame(
+  frame: ImageData,
+  outWidth: number,
+  outHeight: number,
+  layer: StageLayer,
+  project: Project | null,
+  mediaFor: ((clipId: string) => Picture | undefined) | undefined,
+  stageCanvas: Canvas | undefined,
+): void {
+  const matte = layer.matte;
+  if (matte === null) return;
+  const source = matte.source;
+  const media = source === null || mediaFor === undefined ? undefined : mediaFor(source.clipId);
+  if (source === null || media === undefined || stageCanvas === undefined) {
+    frame.data.fill(0);
+    return;
+  }
+  const matteCanvas = document.createElement('canvas');
+  matteCanvas.width = Math.max(2, Math.round(stageCanvas.width));
+  matteCanvas.height = Math.max(2, Math.round(stageCanvas.height));
+  const mctx = matteCanvas.getContext('2d', { willReadFrequently: true });
+  const sourceCanvas = document.createElement('canvas');
+  const sctx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+  if (mctx === null || sctx === null) {
+    frame.data.fill(0);
+    return;
+  }
+  paintKeyed(sctx, sourceCanvas, media, source, project, mediaFor, stageCanvas);
+  const sourceCx = source.left + source.width / 2;
+  const sourceCy = source.top + source.height / 2;
+  mctx.save();
+  mctx.globalAlpha = Math.min(1, Math.max(0, source.opacity));
+  mctx.translate(sourceCx, sourceCy);
+  mctx.rotate((source.rotation * Math.PI) / 180);
+  mctx.drawImage(
+    sourceCanvas,
+    source.visual.left - source.width / 2,
+    source.visual.top - source.height / 2,
+    source.visual.width,
+    source.visual.height,
+  );
+  mctx.restore();
+  const sample = document.createElement('canvas');
+  sample.width = outWidth;
+  sample.height = outHeight;
+  const sampleCtx = sample.getContext('2d', { willReadFrequently: true });
+  if (sampleCtx === null) {
+    frame.data.fill(0);
+    return;
+  }
+  const layerWidth = layer.width > 0 ? layer.width : 1;
+  const layerHeight = layer.height > 0 ? layer.height : 1;
+  const visualW = layer.visual.width > 0 ? layer.visual.width : 1;
+  const visualH = layer.visual.height > 0 ? layer.visual.height : 1;
+  const sx = outWidth / visualW;
+  const sy = outHeight / visualH;
+  const cx = layer.left + layerWidth / 2;
+  const cy = layer.top + layerHeight / 2;
+  const theta = (layer.rotation * Math.PI) / 180;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const vx = layer.visual.left - layerWidth / 2;
+  const vy = layer.visual.top - layerHeight / 2;
+  sampleCtx.save();
+  sampleCtx.setTransform(
+    sx * cos,
+    sx * sin,
+    -sy * sin,
+    sy * cos,
+    sx * (vx * cos - vy * sin + cx),
+    sy * (vx * sin + vy * cos + cy),
+  );
+  sampleCtx.drawImage(matteCanvas, 0, 0);
+  sampleCtx.restore();
+  const matteFrame = sampleCtx.getImageData(0, 0, outWidth, outHeight);
+  const data = frame.data;
+  const matteData = matteFrame.data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const alpha = matteData[i + 3]! / 255;
+    const luma = (0.2126 * matteData[i]! + 0.7152 * matteData[i + 1]! + 0.0722 * matteData[i + 2]!) / 255;
+    data[i + 3] = Math.round(data[i + 3]! * matteValue(matte.mode, alpha, luma));
+  }
+}
+
 function paintKeyed(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
   source: Picture,
   layer: StageLayer,
   project: Project | null,
+  mediaFor?: (clipId: string) => Picture | undefined,
+  stageCanvas?: Canvas,
 ): void {
   const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
   const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
@@ -179,6 +272,7 @@ function paintKeyed(
       height: layer.visual.height / layerHeight,
     });
   }
+  if (layer.matte !== null) applyMatteToFrame(frame, outWidth, outHeight, layer, project, mediaFor, stageCanvas);
   ctx.putImageData(frame, 0, 0);
 }
 
@@ -192,11 +286,15 @@ function GradeCanvas({
   layer,
   project,
   cubeTick,
+  mediaFor,
+  stageCanvas,
 }: {
   source: () => Picture | undefined;
   layer: StageLayer;
   project: Project | null;
   cubeTick: number;
+  mediaFor?: (clipId: string) => Picture | undefined;
+  stageCanvas?: Canvas;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceRef = useRef(source);
@@ -207,6 +305,10 @@ function GradeCanvas({
   projectRef.current = project;
   const tickRef = useRef(cubeTick);
   tickRef.current = cubeTick;
+  const mediaForRef = useRef(mediaFor);
+  mediaForRef.current = mediaFor;
+  const stageCanvasRef = useRef(stageCanvas);
+  stageCanvasRef.current = stageCanvas;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -237,13 +339,16 @@ function GradeCanvas({
       }
       const current = layerRef.current;
       const video = media instanceof HTMLVideoElement ? media : null;
-      const busy = video !== null && (!video.paused || video.seeking);
-      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}`;
+      const matteMedia =
+        current.matte?.source != null ? mediaForRef.current?.(current.matte.source.clipId) : undefined;
+      const matteTime = matteMedia instanceof HTMLVideoElement ? matteMedia.currentTime : 0;
+      const busy = (video !== null && (!video.paused || video.seeking)) || (matteMedia instanceof HTMLVideoElement && (!matteMedia.paused || matteMedia.seeking));
+      const signature = `${current.filter ?? ''}|${current.canvasFilter ?? ''}|${current.invert}|${JSON.stringify(current.selective)}|${JSON.stringify(current.grade)}|${JSON.stringify(current.mask)}|${JSON.stringify(current.adjustments)}|${current.local}|${tickRef.current}|${video === null ? 0 : video.currentTime}|${JSON.stringify(current.matte)}|${matteTime}|${stageCanvasRef.current?.width ?? 0}x${stageCanvasRef.current?.height ?? 0}`;
       /* Paused video and still images repaint only when a seek lands, a cube arrives or the grade changes. */
       if (!busy && signature === previous) return;
       previous = signature;
       try {
-        paintKeyed(ctx, canvas, media, current, projectRef.current);
+        paintKeyed(ctx, canvas, media, current, projectRef.current, mediaForRef.current, stageCanvasRef.current);
       } catch {
         /* A frame that is not ready yet draws again on the next tick. */
         previous = '';
@@ -1043,7 +1148,7 @@ export function Stage({
   const model = useMemo(
     () =>
       project === null
-        ? { layers: [], captions: [], adjustments: [], compCaptions: [] }
+        ? { layers: [], captions: [], adjustments: [], compCaptions: [], matteLayers: [] }
         : stageModel(project, at, canvas),
     [project, at, canvas.width, canvas.height],
   );
@@ -1051,16 +1156,35 @@ export function Stage({
      and a scrub back into an old clip must not pay for a new media pipeline either. Clips inside
      compositions keep their elements too, under `<compClipId>/<innerClipId>` ids. */
   const visuals = useMemo(() => (project === null ? [] : stageVisuals(project)), [project]);
+  /* Layers draw in model order: a subject-reveal holds the outgoing cutout above the incoming
+     clip, which sits after it in the model even though the outgoing clip comes first on the track.
+     Model layers fill the slots of the visuals they replace, so hidden clips keep their place. */
+  const orderedVisuals = useMemo(() => {
+    const order = new Map(model.layers.map((layer, index) => [layer.clipId, index]));
+    const slots: number[] = [];
+    visuals.forEach((visual, index) => {
+      if (order.has(visual.clipId)) slots.push(index);
+    });
+    const modelVisuals = visuals
+      .filter((visual) => order.has(visual.clipId))
+      .sort((a, b) => order.get(a.clipId)! - order.get(b.clipId)!);
+    const result = [...visuals];
+    slots.forEach((slot, index) => {
+      result[slot] = modelVisuals[index]!;
+    });
+    return result;
+  }, [visuals, model.layers]);
   const lastLayer = useRef(new Map<string, StageLayer>());
 
   useEffect(() => {
     if (project === null) return;
-    for (const layer of model.layers) lastLayer.current.set(layer.clipId, layer);
+    const allLayers = [...model.layers, ...model.matteLayers];
+    for (const layer of allLayers) lastLayer.current.set(layer.clipId, layer);
     const clips = new Map(project.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]));
     const compTiming = new Map(
-      model.layers.flatMap((layer) => (layer.comp === undefined ? [] : [[layer.clipId, layer.comp] as const])),
+      allLayers.flatMap((layer) => (layer.comp === undefined ? [] : [[layer.clipId, layer.comp] as const])),
     );
-    const onStage = new Map(model.layers.map((layer) => [layer.clipId, layer]));
+    const onStage = new Map(allLayers.map((layer) => [layer.clipId, layer]));
     for (const [clipId, video] of videos.current) {
       const clip = clips.get(clipId);
       const timing = compTiming.get(clipId);
@@ -1318,12 +1442,14 @@ export function Stage({
                     }
                   />
                 )}
-                {layer !== undefined && layer.needsCanvas ? (
+                {layer !== undefined && layer.needsCanvas && shown !== undefined ? (
                   <GradeCanvas
                     source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
                     layer={layer}
                     project={project}
                     cubeTick={cubeTick}
+                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id)}
+                    stageCanvas={canvas}
                   />
                 ) : null}
                 {layer !== undefined && layer.vfx?.tint != null ? (
@@ -1511,7 +1637,7 @@ export function Stage({
           </svg>
         ) : null}
         {grid ? <div className="stage__grid" aria-hidden="true" /> : null}
-        {visuals.filter((visual) => !visual.aboveText).map(renderVisual)}
+        {orderedVisuals.filter((visual) => !visual.aboveText).map(renderVisual)}
         {model.adjustments.filter((adjustment) => !adjustment.aboveText).map(renderAdjustment)}
         {model.compCaptions.map((group, index) => (
           <div
@@ -1545,7 +1671,7 @@ export function Stage({
           onPosition={positionCaption}
           onTransform={transformCaption}
         />
-        {visuals.filter((visual) => visual.aboveText).map(renderVisual)}
+        {orderedVisuals.filter((visual) => visual.aboveText).map(renderVisual)}
         {model.adjustments.filter((adjustment) => adjustment.aboveText).map(renderAdjustment)}
         {safeZones ? (
           <div className="stage__safe" aria-hidden="true">
@@ -1557,7 +1683,7 @@ export function Stage({
           <ScopesCanvas
             mode={scopes}
             box={box}
-            signature={`${at}|${model.layers.map((layer) => `${layer.clipId}:${layer.opacity}:${layer.filter ?? ''}:${layer.canvasFilter ?? ''}:${JSON.stringify(layer.adjustments)}`).join(',')}|${model.adjustments.map((adjustment) => adjustment.clipId).join(',')}|${cubeTick}`}
+            signature={`${at}|${model.layers.map((layer) => `${layer.clipId}:${layer.opacity}:${layer.filter ?? ''}:${layer.canvasFilter ?? ''}:${JSON.stringify(layer.adjustments)}:${JSON.stringify(layer.matte)}`).join(',')}|${model.adjustments.map((adjustment) => adjustment.clipId).join(',')}|${cubeTick}`}
             playing={playing}
           />
         ) : null}
