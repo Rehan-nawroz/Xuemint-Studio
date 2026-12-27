@@ -283,7 +283,7 @@ describe('TextPanel', () => {
 
   it('lists, removes and uploads project fonts', async () => {
     const project = projectWithCaption();
-    project.fonts = [{ id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc' }];
+    project.fonts = [{ id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc', axes: [] }];
     const { ops, container } = setup(project);
     expect(screen.getByRole('option', { name: 'Zmpct' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Zmpct' }));
