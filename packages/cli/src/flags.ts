@@ -48,6 +48,9 @@ const SWITCHES = new Set([
   'transparent',
   'float',
   'no-float',
+  'proxies',
+  'no-proxies',
+  'no-cache',
 ]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
