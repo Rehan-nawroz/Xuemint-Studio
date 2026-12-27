@@ -98,6 +98,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       luts: [],
       markers: [],
       compositions: [],
+      groups: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
