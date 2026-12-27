@@ -30,8 +30,19 @@ import {
   EXPORT_FORMATS,
   KEYFRAME_PROPERTIES,
   TEXT_EFFECT_DEFAULTS,
+  STABILIZE_CROP_DEFAULT,
+  STABILIZE_METHODS,
+  STABILIZE_METHOD_DEFAULT,
+  STABILIZE_ROLLING_SHUTTER_DEFAULT,
+  STABILIZE_SMOOTHNESS_DEFAULT,
+  StabilizeSchema,
   TRACK_KINDS,
   TrackRegionSchema,
+  solveStabilize,
+  stabilizeProblem,
+  type CameraSample,
+  type Clip,
+  type Stabilize,
   DEFAULT_SAMPLE_RATE,
   defaultOutForFormat,
   LOUDNESS_RANGE,
@@ -305,6 +316,11 @@ export function timelineOf(project: Project): string {
       }
       if (clip.particles !== null) {
         notes.push(`particles ${clip.particles.preset} x${resolveParticleLayer(clip.particles).count}`);
+      }
+      if (clip.stabilize !== null) {
+        notes.push(
+          `stabilize ${clip.stabilize.method} smooth ${clip.stabilize.smoothness} crop ${clip.stabilize.crop}${clip.stabilize.rollingShutter > 0 ? ` rs ${clip.stabilize.rollingShutter}` : ''}`,
+        );
       }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
@@ -1026,6 +1042,163 @@ function trackTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+
+const STABILIZE = z
+  .object({
+    project: PROJECT,
+    baseRevision: BASE_REVISION,
+    clipId: z.string().min(1).max(120).describe('The picture clip to stabilise (a video or image asset).'),
+    smoothness: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('Smoothing strength 0..1 (default 0.5; 0 = no smoothing, 1 = 2.5 s window).'),
+    crop: z
+      .number()
+      .finite()
+      .min(0)
+      .max(0.45)
+      .optional()
+      .describe('Crop-zoom 0..0.45 (default 0.05): the picture zooms by 1 / (1 - 2 * crop) to cover the edges.'),
+    method: z
+      .enum(STABILIZE_METHODS)
+      .optional()
+      .describe('position (translation only) or similarity (translation, rotation and scale).'),
+    rollingShutter: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('Rolling-shutter correction 0..1 (default 0; 1 = 50 ms readout shear).'),
+    store: z
+      .boolean()
+      .default(true)
+      .describe('Save the solved stabilisation on the clip (stabilize.set); false only returns the path.'),
+  })
+  .strict();
+
+function stabilizeTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'stabilize',
+    title: 'stabilize',
+    description:
+      'Warp-stabilise a picture clip: measure its whole-frame camera path with the tracker, smooth it (smoothness 0..1), compute the inverse correction with crop-zoom edge cover (crop 0..0.45), position-only or similarity motion (method) and an optional rolling-shutter shear (rollingShutter 0..1), and store the correction path on the clip (stabilize.set). The renderer warps the clip\'s source frames through the path and the Stage previews it; stabilize.remove clears it. Returns the solved path, the stored stabilisation, the project and the timeline.',
+    inputSchema: STABILIZE,
+    annotations: { title: 'stabilize', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = STABILIZE.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const project = store.read();
+        const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+        let clip: Clip | undefined;
+        for (const track of tracks) {
+          const found = track.clips.find((candidate) => candidate.id === parsed.clipId);
+          if (found !== undefined) {
+            clip = found;
+            break;
+          }
+        }
+        if (clip === undefined) {
+          throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.clipId} in this project.`, { clipId: parsed.clipId });
+        }
+        if (
+          clip.adjustment ||
+          clip.nullObject ||
+          clip.text !== null ||
+          clip.shape !== null ||
+          clip.model !== null ||
+          clip.particles !== null ||
+          clip.compId !== null ||
+          clip.assetId === null
+        ) {
+          throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no source media to stabilise; stabilisation is for asset picture clips.`, {
+            clipId: clip.id,
+          });
+        }
+        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+        if (asset === undefined) {
+          throw new XuemintError('ASSET_NOT_FOUND', `No asset ${clip.assetId} in this project.`, { assetId: clip.assetId });
+        }
+        if (asset.kind !== 'video' && asset.kind !== 'image') {
+          throw new XuemintError('INVALID_ARGS', `Asset ${asset.id} is not picture media; stabilisation reads video or image assets.`, {
+            assetId: asset.id,
+          });
+        }
+        const speed = clip.speed > 0 ? clip.speed : 1;
+        const tracked = await trackClip(project, root, { clipId: parsed.clipId, kind: 'camera' });
+        const camera: CameraSample[] = [];
+        for (const sample of tracked.samples) {
+          const at = (sample.at - clip.in) / speed;
+          if (at < -1e-6 || at > clip.duration + 1e-6) continue;
+          camera.push({
+            at: Math.min(clip.duration, Math.max(0, at)),
+            x: sample.x,
+            y: sample.y,
+            scale: sample.scale,
+            rotation: sample.rotation,
+          });
+        }
+        if (camera.length === 0) camera.push({ at: 0, x: 0, y: 0, scale: 1, rotation: 0 });
+        const smoothness = parsed.smoothness ?? STABILIZE_SMOOTHNESS_DEFAULT;
+        const crop = parsed.crop ?? STABILIZE_CROP_DEFAULT;
+        const method = parsed.method ?? STABILIZE_METHOD_DEFAULT;
+        const rollingShutter = parsed.rollingShutter ?? STABILIZE_ROLLING_SHUTTER_DEFAULT;
+        const path = solveStabilize(camera, { smoothness, crop, method, rollingShutter, aspect: project.width / project.height });
+        const parsedStabilize = StabilizeSchema.safeParse({ smoothness, crop, method, rollingShutter, path });
+        if (!parsedStabilize.success) {
+          throw new XuemintError('INVALID_ARGS', `Invalid stabilisation: ${parsedStabilize.error.issues.map((issue) => issue.message).join('; ')}`, {
+            clipId: parsed.clipId,
+            issues: parsedStabilize.error.issues,
+          });
+        }
+        const stabilize: Stabilize = parsedStabilize.data;
+        const problem = stabilizeProblem(stabilize, clip.duration);
+        if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: parsed.clipId });
+        const base = {
+          clipId: parsed.clipId,
+          smoothness: stabilize.smoothness,
+          crop: stabilize.crop,
+          method: stabilize.method,
+          rollingShutter: stabilize.rollingShutter,
+          sampleCount: stabilize.path.length,
+          path: stabilize.path,
+        };
+        if (!parsed.store) {
+          return { ok: true, revision: project.revision, data: { ...base, stored: false, stabilize: null } };
+        }
+        const outcome = await store.apply({
+          ops: [
+            {
+              op: 'stabilize.set',
+              args: { clipId: parsed.clipId, smoothness, crop, method, rollingShutter, path: stabilize.path },
+            },
+          ],
+          baseRevision: parsed.baseRevision,
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        const storedClip = [...outcome.project.tracks, ...outcome.project.compositions.flatMap((comp) => comp.tracks)]
+          .flatMap((track) => track.clips)
+          .find((candidate) => candidate.id === parsed.clipId);
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: {
+            ...base,
+            stored: true,
+            stabilize: storedClip?.stabilize ?? stabilize,
+            project: outcome.project,
+            timeline: timelineOf(outcome.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
@@ -1380,6 +1553,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     stillTool(deps),
     beatsTool(deps),
     trackTool(deps),
+    stabilizeTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
