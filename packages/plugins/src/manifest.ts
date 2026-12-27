@@ -1,4 +1,4 @@
-import { XuemintError } from '@xuemint/schema';
+import { MAX_PLUGIN_VFX, VfxContributionSchema, XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 
 /** Bump only when the manifest shape changes in a way old hosts cannot read. */
@@ -69,7 +69,9 @@ export const PluginManifestSchema = z
     main: z.string().min(1).max(240).regex(ENTRY, 'a main entry must be a relative POSIX path inside the plugin'),
     permissions: z.array(PluginPermissionSchema).max(8).default([]),
     networkHosts: z.array(z.string().min(1).max(253)).max(20).optional(),
-    actions: z.array(PluginActionSchema).min(1).max(100),
+    actions: z.array(PluginActionSchema).max(100).default([]),
+    /** Visual-effect / shader contributions (A45): parameter schema plus an FFmpeg graph fragment or a sandboxed JS pixel kernel. */
+    vfx: z.array(VfxContributionSchema).max(MAX_PLUGIN_VFX).default([]),
     engines: z.object({ xuemint: z.string().max(80).optional() }).strict().default({}),
   })
   .strict()
@@ -78,6 +80,16 @@ export const PluginManifestSchema = z
     if (permissions.size !== manifest.permissions.length) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['permissions'], message: 'permissions must be unique' });
     }
+    if (manifest.actions.length === 0 && manifest.vfx.length === 0) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['actions'], message: 'a plugin needs at least one action or one vfx effect' });
+    }
+    const vfxIds = new Set<string>();
+    manifest.vfx.forEach((contribution, index) => {
+      if (vfxIds.has(contribution.id)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['vfx', index, 'id'], message: `vfx id "${contribution.id}" is used twice` });
+      }
+      vfxIds.add(contribution.id);
+    });
     const actionIds = new Set<string>();
     manifest.actions.forEach((action, index) => {
       if (actionIds.has(action.id)) {
