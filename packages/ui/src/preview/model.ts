@@ -42,6 +42,7 @@ import {
   type Project,
   type ResolvedTextStyle,
   type Selective,
+  type ShapeLayer,
   type Track,
   type TransitionKind,
 } from '@xuemint/schema';
@@ -112,7 +113,9 @@ export type StageMatte = {
 export type StageLayer = {
   clipId: string;
   assetId: string;
-  kind: 'video' | 'image';
+  kind: 'video' | 'image' | 'shape';
+  /* The clip's vector shape layer (A31); null for media clips. */
+  shape: ShapeLayer | null;
   left: number;
   top: number;
   width: number;
@@ -229,7 +232,7 @@ export type StageModel = {
   controllers: StageController[];
 };
 
-export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean };
+export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape'; aboveText: boolean };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
@@ -250,6 +253,10 @@ export function stageVisuals(project: Project): StageVisualEntry[] {
           if (depth >= MAX_COMP_DEPTH) continue;
           const comp = findComp(project, clip.compId);
           if (comp !== undefined) visit(comp.tracks, `${prefix}${clip.id}/`, depth + 1, aboveText || clip.aboveText);
+          continue;
+        }
+        if (clip.shape !== null) {
+          list.push({ clipId: `${prefix}${clip.id}`, assetId: '', kind: 'shape', aboveText: aboveText || clip.aboveText });
           continue;
         }
         const asset = assetOf(project, clip.assetId);
@@ -459,7 +466,12 @@ function transitionAt(
   previous: Clip | null,
   at: number,
 ): { kind: TransitionKind; progress: number; duration: number; previous: Clip } | null {
-  if (!clip.transition || previous === null || previous.text !== null || (previous.assetId === null && previous.compId == null)) {
+  if (
+    !clip.transition ||
+    previous === null ||
+    previous.text !== null ||
+    (previous.assetId === null && previous.compId == null && previous.shape === null)
+  ) {
     return null;
   }
   if (Math.abs(previous.start + previous.duration - clip.start) > 0.001) return null;
@@ -627,8 +639,10 @@ function makeLayer(
   at: number,
   frozen: boolean,
 ): StageLayer | null {
+  const shape = clip.shape;
   const asset = assetOf(project, clip.assetId);
-  if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
+  const mediaKind = asset !== undefined && (asset.kind === 'video' || asset.kind === 'image') ? asset.kind : null;
+  if (shape === null && mediaKind === null) return null;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
   const group = groupOf(project, clip.groupId);
   const groupGrade = group !== undefined && !isNeutralAdvancedGrade(group.grade) ? group.grade : null;
@@ -636,8 +650,9 @@ function makeLayer(
     group !== undefined && (group.selective !== null || !isNeutralAdvancedGrade(group.grade) || group.invert !== 0);
   return {
     clipId: clip.id,
-    assetId: asset.id,
-    kind: asset.kind,
+    assetId: shape !== null ? '' : asset!.id,
+    kind: shape !== null ? 'shape' : mediaKind!,
+    shape,
     left: box.left,
     top: box.top,
     width: box.width,
@@ -651,7 +666,7 @@ function makeLayer(
       linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'volume' }, at) ??
         evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local),
     ),
-    src: `media/${asset.id}`,
+    src: shape !== null ? '' : `media/${asset!.id}`,
     filter: box.baseFilter,
     canvasFilter: null,
     adjustments: [],
@@ -1024,7 +1039,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
         candidate.text === null &&
         !candidate.adjustment &&
         !matteSources.has(candidate.id) &&
-        (candidate.assetId !== null || candidate.compId != null),
+        (candidate.assetId !== null || candidate.compId != null || candidate.shape !== null),
     );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
