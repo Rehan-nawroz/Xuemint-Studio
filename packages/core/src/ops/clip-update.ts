@@ -40,6 +40,9 @@ export const clipUpdateArgs = z
     y: z.number().finite().min(0).max(1).optional().describe('Where the clip centre sits down the canvas, 0 to 1.'),
     scale: z.number().finite().min(0.05).max(10).optional().describe('Size multiplier over the fitted picture.'),
     rotation: z.number().finite().min(-360).max(360).optional().describe('Turn the picture, in degrees.'),
+    z: z.number().finite().min(-4).max(0.9).optional().describe('Depth in canvas heights: 0 sits on the canvas plane, positive moves toward the viewer, negative away.'),
+    rotateX: z.number().finite().min(-180).max(180).optional().describe('Tilt around the layer horizontal axis in degrees; positive tips the top away from the viewer.'),
+    rotateY: z.number().finite().min(-180).max(180).optional().describe('Tilt around the layer vertical axis in degrees; positive turns the right edge away from the viewer.'),
     opacity: z.number().finite().min(0).max(1).optional().describe('How solid the picture is; 0 is invisible.'),
     blend: BlendSchema.optional().describe(
       'How the picture mixes with the layers under it: normal, screen, add, lighten, multiply, darken, difference, overlay, hardlight, softlight, exclusion, dodge, vividlight, linearlight, negation or phoenix. Non-normal layers fill the canvas.',
@@ -191,6 +194,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.y !== undefined) merged.y = args.y;
     if (args.scale !== undefined) merged.scale = args.scale;
     if (args.rotation !== undefined) merged.rotation = args.rotation;
+    if (args.z !== undefined) merged.z = args.z;
+    if (args.rotateX !== undefined) merged.rotateX = args.rotateX;
+    if (args.rotateY !== undefined) merged.rotateY = args.rotateY;
     if (args.opacity !== undefined) merged.opacity = args.opacity;
     if (args.blend !== undefined) merged.blend = args.blend;
     if (args.aboveText !== undefined) merged.aboveText = args.aboveText;
