@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { INPAINT_RADIUS_DEFAULT, inpaintRgba } from './inpaint.js';
 import { EaseSchema, easeProgress } from './keyframes.js';
 import { HexColourSchema, parseHex } from './selective.js';
 
@@ -20,7 +21,7 @@ export const RotoShapeSchema = z.enum(ROTO_SHAPES);
 
 export type RotoShape = z.infer<typeof RotoShapeSchema>;
 
-export const ROTO_MODES = ['hide', 'blur', 'paint', 'show'] as const;
+export const ROTO_MODES = ['hide', 'blur', 'paint', 'show', 'inpaint'] as const;
 
 export const RotoModeSchema = z.enum(ROTO_MODES);
 
@@ -99,7 +100,7 @@ export const RotoMaskSchema = z
     invert: z.boolean().default(false).describe('Flip the covered area: what was inside the shape is now outside it.'),
     opacity: z.number().finite().min(0).max(1).default(1).describe('Strength of the shape effect, 0..1.'),
     mode: RotoModeSchema.default('show').describe(
-      "What the shape does: 'hide' removes the picture inside it, 'show' reveals the picture inside a hidden/under layer, 'blur' blurs inside it, 'paint' fills it with the colour.",
+      "What the shape does: 'hide' removes the picture inside it, 'show' reveals the picture inside a hidden/under layer, 'blur' blurs inside it, 'paint' fills it with the colour, 'inpaint' fills it from the surrounding picture (content-aware fill).",
     ),
     color: HexColourSchema.default('#000000').describe("Paint colour as #rrggbb; only used when mode is 'paint'."),
     blurRadius: z
@@ -109,6 +110,13 @@ export const RotoMaskSchema = z
       .max(100)
       .default(12)
       .describe("Blur radius in pixels at a 1080-wide reference (1..100); only used when mode is 'blur'."),
+    inpaintRadius: z
+      .number()
+      .finite()
+      .min(0.01)
+      .max(0.5)
+      .default(INPAINT_RADIUS_DEFAULT)
+      .describe("Search radius for content-aware fill as a fraction of the shorter box side (0.01..0.5); only used when mode is 'inpaint'."),
     keyframes: z
       .array(RotoKeySchema)
       .max(120)
@@ -396,7 +404,9 @@ function blurRgba(data: Uint8ClampedArray, width: number, height: number, radius
  *  - `hide`: alpha multiplied by `1 - c * opacity`;
  *  - `show`: alpha multiplied by `1 - opacity * (1 - c)`;
  *  - `paint`: rgb mixed toward the colour by `k = c * opacity`, alpha `a + k * (1 - a)`;
- *  - `blur`: mix a blurred copy over the sharp picture by `c * opacity` (alpha kept).
+ *  - `blur`: mix a blurred copy over the sharp picture by `c * opacity` (alpha kept);
+ *  - `inpaint`: fill the region from the surrounding picture with the content-aware fill
+ *    (`inpaintRgba`, search radius `inpaintRadius`), blended by `c * opacity`.
  * `c` is the feathered coverage, flipped by `invert`.
  */
 export function applyRotoRgba(
@@ -469,6 +479,12 @@ export function applyRotoRgba(
         const p = i * 4;
         data[p + 3] = data[p + 3]! * (1 - k);
       }
+      return;
+    }
+    if (mask.mode === 'inpaint') {
+      const strength = new Float32Array(coverage.length);
+      for (let i = 0; i < coverage.length; i += 1) strength[i] = coverage[i]! * opacity;
+      inpaintRgba(data, width, height, strength, { radius: mask.inpaintRadius });
       return;
     }
     /* show */
