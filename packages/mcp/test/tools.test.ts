@@ -363,7 +363,8 @@ describe('the MCP surface', () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
-    const readers = new Set(['project_read', 'asset_list', 'audio_beats', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
+    /* audio_beats writes only with store: true, so it is not advertised as read-only. */
+    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -643,7 +644,10 @@ describe('the MCP surface', () => {
           ...document(),
           id: 'prj_beats',
           name: 'Beat film',
-          assets: [{ id: 'ast_beat', kind: 'audio', path: 'assets/beat.wav', duration: 8, width: 1, height: 1 }],
+          assets: [
+            { id: 'ast_beat', kind: 'audio', path: 'assets/beat.wav', duration: 8, width: 1, height: 1 },
+            { id: 'ast_red', kind: 'video', path: 'assets/ast_red.mp4', duration: 4, width: 320, height: 180 },
+          ],
         }),
       ),
     );
@@ -683,6 +687,69 @@ describe('the MCP surface', () => {
     }
     const read = JSON.parse(text(await harness.client.callTool({ name: 'project_read', arguments: { project: beatDir } }))) as { revision: number };
     expect(read.revision).toBe(0);
+
+    /* store: true saves the analysis and energy envelope on the project and notes it in the timeline. */
+    const needsAsset = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, file: 'assets/beat.wav', store: true } });
+    expect(needsAsset.isError).toBe(true);
+    expect(JSON.parse(text(needsAsset))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const stored = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, asset: 'ast_beat', store: true } });
+    expect(stored.isError).toBeFalsy();
+    const storedBody = JSON.parse(text(stored)) as {
+      revision: number;
+      data: {
+        stored: boolean;
+        energy: { start: number; hop: number; samples: number } | null;
+        project: { audio: Array<{ assetId: string; bpm: number | null; beats: number[]; onsets: number[]; energy: { start: number; hop: number; values: number[] } | null }> };
+        timeline: string;
+      };
+    };
+    expect(storedBody.revision).toBe(1);
+    expect(storedBody.data.stored).toBe(true);
+    expect(storedBody.data.energy).toEqual({ start: 0, hop: 0.05, samples: 160 });
+    expect(storedBody.data.project.audio).toHaveLength(1);
+    const analysis = storedBody.data.project.audio[0]!;
+    expect(analysis.assetId).toBe('ast_beat');
+    expect(analysis.bpm).toBeCloseTo(body.data.bpm!, 3);
+    expect(analysis.beats).toEqual(body.data.beats);
+    expect(analysis.energy!.values).toHaveLength(160);
+    expect(Math.max(...analysis.energy!.values)).toBe(1);
+    expect(storedBody.data.timeline).toContain(`audio: ast_beat bpm ${analysis.bpm} ${analysis.beats.length} beats ${analysis.onsets.length} onsets energy 160@0.05s`);
+    const reread = JSON.parse(text(await harness.client.callTool({ name: 'project_read', arguments: { project: beatDir } }))) as {
+      revision: number;
+      data: { timeline: string; project: { audio: unknown[] } };
+    };
+    expect(reread.revision).toBe(1);
+    expect(reread.data.project.audio).toHaveLength(1);
+    expect(reread.data.timeline).toContain('audio: ast_beat');
+
+    /* An audio-driven link reads the stored analysis and describes itself in the timeline. */
+    const trackV = await harness.client.callTool({ name: 'track_add', arguments: { project: beatDir, id: 'trk_v', kind: 'video', name: 'V1' } });
+    expect(trackV.isError).toBeFalsy();
+    const trackA = await harness.client.callTool({ name: 'track_add', arguments: { project: beatDir, id: 'trk_a', kind: 'audio', name: 'A1' } });
+    expect(trackA.isError).toBeFalsy();
+    const red = await harness.client.callTool({ name: 'clip_add', arguments: { project: beatDir, id: 'clp_red', trackId: 'trk_v', assetId: 'ast_red', start: 0, duration: 2 } });
+    expect(red.isError).toBeFalsy();
+    const beatClip = await harness.client.callTool({ name: 'clip_add', arguments: { project: beatDir, id: 'clp_beat', trackId: 'trk_a', assetId: 'ast_beat', start: 0, duration: 8 } });
+    expect(beatClip.isError).toBeFalsy();
+    const linked = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: {
+        project: beatDir,
+        ops: [
+          { op: 'link.add', args: { id: 'lnk_beat', target: { kind: 'clip', clipId: 'clp_red', property: 'scale' }, source: { kind: 'audio', clipId: 'clp_beat', feature: 'beat' } } },
+          { op: 'link.add', args: { id: 'lnk_energy', target: { kind: 'clip', clipId: 'clp_red', property: 'opacity' }, source: { kind: 'audio', clipId: 'clp_beat', feature: 'energy', delay: 0.25 } } },
+        ],
+      },
+    });
+    expect(linked.isError).toBeFalsy();
+    const linkedTimeline = (JSON.parse(text(linked)).data as { timeline: string }).timeline;
+    expect(linkedTimeline).toContain('links: lnk_beat clp_red.scale ← audio clp_beat beat decay 0.2s · lnk_energy clp_red.opacity ← audio clp_beat energy delay 0.25s');
+    const badSource = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: beatDir, ops: [{ op: 'link.add', args: { target: { kind: 'clip', clipId: 'clp_red', property: 'scale' }, source: { kind: 'audio', clipId: 'clp_red', feature: 'beat' } } }] },
+    });
+    expect(badSource.isError).toBe(true);
+    expect(JSON.parse(text(badSource))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
 
     const both = await harness.client.callTool({ name: 'audio_beats', arguments: { project: beatDir, asset: 'ast_beat', file: 'assets/beat.wav' } });
     expect(both.isError).toBe(true);
