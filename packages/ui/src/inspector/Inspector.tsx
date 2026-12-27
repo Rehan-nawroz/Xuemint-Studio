@@ -43,7 +43,7 @@ export function Inspector({
         <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
         <FilmSection project={project} store={store} />
         <GroupSection group={selectedGroup} project={project} store={store} />
-        <LinkSection key={selectedGroup.id} target={{ kind: 'group', groupId: selectedGroup.id }} project={project} store={store} />
+        <LinkSection key={selectedGroup.id} target={{ kind: 'group', groupId: selectedGroup.id }} project={project} store={store} dir={dir} />
       </div>
     );
   }
@@ -67,7 +67,7 @@ export function Inspector({
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.text === null && !selectedClip.adjustment ? (
-            <LinkSection key={selectedClip.id} target={{ kind: 'clip', clipId: selectedClip.id }} project={project} store={store} />
+            <LinkSection key={selectedClip.id} target={{ kind: 'clip', clipId: selectedClip.id }} project={project} store={store} dir={dir} />
           ) : null}
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
