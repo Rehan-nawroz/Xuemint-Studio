@@ -166,6 +166,10 @@ function mergeText(
     color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
     runs: mergeScalar(base.runs, ours.runs, theirs.runs, `${path}/runs`, conflicts),
   };
+  /* Clip animators are optional (undefined inherits the track style), so drop the key when both sides leave it unset. */
+  const animators = mergeScalar(base.animators, ours.animators, theirs.animators, `${path}/animators`, conflicts);
+  if (animators === undefined) delete merged.animators;
+  else merged.animators = animators;
   return mergeOptional(merged, TEXT_OPTIONAL, base, ours, theirs, path, conflicts);
 }
 
@@ -187,6 +191,7 @@ function mergeCaption(
     shadow: mergeScalar(base.shadow, ours.shadow, theirs.shadow, `${path}/shadow`, conflicts),
     position: mergeScalar(base.position, ours.position, theirs.position, `${path}/position`, conflicts),
     margin: mergeScalar(base.margin, ours.margin, theirs.margin, `${path}/margin`, conflicts),
+    animators: mergeScalar(base.animators, ours.animators, theirs.animators, `${path}/animators`, conflicts),
     box: mergeScalar(base.box, ours.box, theirs.box, `${path}/box`, conflicts),
     boxColor: mergeScalar(base.boxColor, ours.boxColor, theirs.boxColor, `${path}/boxColor`, conflicts),
     bold: mergeScalar(base.bold, ours.bold, theirs.bold, `${path}/bold`, conflicts),
