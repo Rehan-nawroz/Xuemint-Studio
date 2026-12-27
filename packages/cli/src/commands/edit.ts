@@ -214,6 +214,34 @@ export async function adjustClip(context: CommandContext): Promise<CommandResult
   return { project: result.project, note: `Adjustment layer on ${trackId}.` };
 }
 
+/**
+ * `null` places a null object controller: an invisible video-track layer with no asset or text
+ * whose transform, keyframes and motion drive every clip that names it as parent.
+ */
+export async function nullClip(context: CommandContext): Promise<CommandResult> {
+  const { store, author, parsed } = context;
+  const project = store.read();
+  const ops: OpInvocation[] = [];
+  let trackId = value(parsed, 'track');
+  if (trackId === undefined) {
+    const videoTrack = project.tracks.find((track) => track.kind === 'video');
+    trackId = videoTrack?.id ?? newId('trk');
+    if (!videoTrack) ops.push({ op: 'track.add', args: { id: trackId, kind: 'video' } });
+  }
+  const args: Record<string, unknown> = {
+    trackId,
+    nullObject: true,
+    start: number(parsed, 'at', 0),
+    duration: number(parsed, 'duration', 2),
+  };
+  for (const flag of ['x', 'y', 'scale', 'rotation'] as const) {
+    if (value(parsed, flag) !== undefined) args[flag] = number(parsed, flag);
+  }
+  ops.push({ op: 'clip.add', args });
+  const result = await store.apply({ author, ops });
+  return { project: result.project, note: `Null object on ${trackId}.` };
+}
+
 export async function moveClip(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
   const clipId = required(parsed, 'clip');
