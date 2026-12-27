@@ -39,6 +39,7 @@ import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
 import { stabilizeCommand } from './commands/stabilize.js';
 import { subjectCommand } from './commands/subject.js';
+import { warpCommand } from './commands/warp.js';
 import { trackingCommand } from './commands/tracking.js';
 
 export type CliIo = {
@@ -146,6 +147,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--no-store] | subject <dir> show <clipId> | subject <dir> rm <clipId>',
     ops: ['subject.set', 'subject.remove'],
+  },
+  warp: {
+    summary: 'Warp a clip with puppet pins, a control mesh or liquify strokes, show it or remove it',
+    usage:
+      'warp <dir> apply <clipId> [--pins JSON] [--mesh JSON] [--liquify JSON] [--no-store] | warp <dir> show <clipId> | warp <dir> rm <clipId>',
+    ops: ['warp.set', 'warp.remove'],
   },
   null: {
     summary: 'Place a null object controller whose transform drives its children',
@@ -336,6 +343,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return stabilizeCommand(context);
     case 'subject':
       return subjectCommand(context);
+    case 'warp':
+      return warpCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
