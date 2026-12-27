@@ -27,6 +27,8 @@ export type PreparedShapes = {
 export type PrepareShapesOptions = {
   projectDir: string;
   fps: number;
+  /** Folder suffix so a template instance's variant rasterises beside the base clip (A46). */
+  suffix?: string;
 };
 
 /** One frame of a shape layer as an RGBA PNG at the given canvas size. */
@@ -46,7 +48,7 @@ export async function prepareShapes(project: Project, opts: PrepareShapesOptions
   for (const track of tracks) {
     for (const clip of track.clips) {
       if (clip.shape === null) continue;
-      const dir = join(opts.projectDir, '.xuemint', 'shapes', clip.id);
+      const dir = join(opts.projectDir, '.xuemint', 'shapes', `${clip.id}${opts.suffix ?? ''}`);
       await rm(dir, { recursive: true, force: true });
       await mkdir(dir, { recursive: true });
       created.push(dir);
