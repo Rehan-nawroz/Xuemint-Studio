@@ -17,6 +17,7 @@ export function GroupBar({ store }: { store: StoreApi<EditorState> }) {
   if (project === null) return null;
   const groups = project.groups;
   if (groups.length === 0) return null;
+  const linkedGroups = new Set(project.links.filter((link) => link.target.kind === 'group').map((link) => (link.target.kind === 'group' ? link.target.groupId : '')));
   const update = (groupId: string, args: Record<string, unknown>): void => {
     void store.getState().apply([{ op: 'group.update', args: { groupId, ...args } }]);
   };
@@ -34,6 +35,7 @@ export function GroupBar({ store }: { store: StoreApi<EditorState> }) {
             data-testid={`group-chip-${group.id}`}
             data-group-id={group.id}
             data-collapsed={group.collapsed ? 'true' : undefined}
+            data-link={linkedGroups.has(group.id) ? 'true' : undefined}
           >
             <button
               type="button"
@@ -43,6 +45,7 @@ export function GroupBar({ store }: { store: StoreApi<EditorState> }) {
               onClick={() => store.getState().selectGroup(selected ? null : group.id)}
             >
               <span className="group-chip__badge" aria-hidden="true">G</span>
+              {linkedGroups.has(group.id) ? <span className="group-chip__badge group-chip__badge--link" aria-hidden="true">L</span> : null}
               <span className="group-chip__label">{name}</span>
               <span className="group-chip__count">{plural('common.clip', members.length)}</span>
               {members.length > 0 ? (
