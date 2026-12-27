@@ -39,7 +39,7 @@ const PLAYBOOK = [
   '- Adjustment layer: clip.add adjustment true (video track) applies grade/effects/selective/invert to every layer below for its span; clip.update adjustment false bypasses.',
   '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit its position, scale and rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds} makes a film layer group; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves. Members move, scale and turn as one.',
-  '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
+  '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
   '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
   '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; easing; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
@@ -51,7 +51,7 @@ const PLAYBOOK = [
   '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}; null clears. Volume 0..4.',
   '- preset_apply: text-* (212 looks), sticker-*, fx-* (104), vfx-* (72), trans-* (53), filter-*, caption-*, template-*.',
   '- A bed: clip.add on an audio track with volume, audioFadeIn/audioFadeOut under voice. Intense edit: bed first, hard cuts on beats with flash/dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut last.',
-  '- Beats: audio_beats {project, asset|file, start?, end?} returns bpm, beatInterval, beats, onsets (source clock); marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
+  '- Beats: audio_beats {project, asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets (source clock); store:true (needs asset) saves analysis+energy for audio links; marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear, then one project_apply with every track.add and clip.add.',
   '- Every write returns clip lines with notes; read them.',
   '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Fade first+last clip only unless asked.',
@@ -167,7 +167,7 @@ function trackLine(track: Track, linkNotes?: Map<string, string>): string {
 }
 
 /** Links are briefed up to this many characters; the rest stay one project_read away. */
-const LINK_LINE_BUDGET = 200;
+const LINK_LINE_BUDGET = 100;
 
 function linksLine(links: Link[]): string {
   const parts: string[] = [];
@@ -212,18 +212,31 @@ export function systemPrompt(input: PromptInput): string {
     'The cut:',
   ].join('\n');
   const timeline = project.tracks.map((track) => trackLine(track, linkNotes));
-  const assets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
-  const tail = [PLAYBOOK, skillSection, RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`]
-    .filter((part) => part !== '')
-    .join('\n\n');
-  const fixed = `${head}\n\n${tail}`;
+  const allAssets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
+  const hiddenAssets = project.assets.length - allAssets.length;
+  const tailOf = (lines: string[]): string => {
+    const dropped = allAssets.length - lines.length + hiddenAssets;
+    const list = [...lines, ...(dropped > 0 ? [`- +${dropped} more`] : [])];
+    return [PLAYBOOK, skillSection, RULES, list.length === 0 ? '' : `Assets:\n${list.join('\n')}`]
+      .filter((part) => part !== '')
+      .join('\n\n');
+  };
   /* A skill playbook is added on top, so the cut list keeps the same room it has without one. */
   const limit = LIMIT + skillSection.length;
+  /* The playbook and asset list must leave room for the cut list; drop trailing asset lines first. */
+  const marker = '- ... timeline truncated';
+  let assetLines = allAssets;
+  let tail = tailOf(assetLines);
+  let fixed = `${head}\n\n${tail}`;
+  while (assetLines.length > 0 && fixed.length + 1 + marker.length > limit) {
+    assetLines = assetLines.slice(0, -1);
+    tail = tailOf(assetLines);
+    fixed = `${head}\n\n${tail}`;
+  }
   const room = Math.max(0, limit - fixed.length - 2);
   let cut = timeline.join('\n');
   if (cut.length > room) {
     /* Keep whole clip lines: cut at the last line break that fits before the marker. */
-    const marker = '- ... timeline truncated';
     const budget = Math.max(0, room - marker.length - 1);
     const kept = cut.slice(0, budget);
     const lastBreak = kept.lastIndexOf('\n');
