@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { evaluateKeyframes, type Keyframe } from './keyframes.js';
 import { evaluateMotion, type Motion } from './motion.js';
 import { groupOf, groupOpacityAt, groupSpan, groupTransformAt, type LayerGroup } from './groups.js';
+import type { AudioAnalysis } from './audio.js';
 
 /** How many links one film may carry. */
 export const MAX_LINKS = 128;
@@ -148,6 +149,22 @@ export const RandomSourceSchema = z
   })
   .strict();
 
+/**
+ * An audio-driven source (A28): beats, onsets or the normalised energy envelope of a root-film
+ * clip's audio analysis. Beat/onset events become impulses with an attack ramp and a linear
+ * decay; energy is the interpolated envelope. `delay` shifts the source later in film time.
+ */
+export const AudioSourceSchema = z
+  .object({
+    kind: z.literal('audio'),
+    clipId: z.string().min(1),
+    feature: z.enum(['beat', 'onset', 'energy']).default('beat'),
+    attack: z.number().finite().min(0).max(2).default(0),
+    decay: z.number().finite().min(0.01).max(10).default(0.2),
+    delay: delaySchema,
+  })
+  .strict();
+
 export const LinkSourceSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -170,9 +187,11 @@ export const LinkSourceSchema = z.discriminatedUnion('kind', [
   OscillateSourceSchema,
   RampSourceSchema,
   RandomSourceSchema,
+  AudioSourceSchema,
 ]);
 
 export type LinkSource = z.infer<typeof LinkSourceSchema>;
+export type AudioSource = z.infer<typeof AudioSourceSchema>;
 
 export const LinkMapSchema = z
   .object({
@@ -207,8 +226,10 @@ export type Link = z.infer<typeof LinkSchema>;
 /** A clip shape the link evaluator needs; loose so schema, renderer and UI can pass their clips. */
 export interface LinkClipLike {
   id: string;
+  assetId?: string | null;
   start: number;
   duration: number;
+  in: number;
   speed: number;
   x: number;
   y: number;
@@ -241,10 +262,18 @@ export interface LinkTrackLike<T extends LinkClipLike = LinkClipLike> {
   clips: readonly T[];
 }
 
+export interface LinkAssetLike {
+  id: string;
+  kind?: string;
+  hasAudio?: boolean;
+}
+
 export interface LinkProjectLike {
   tracks: readonly LinkTrackLike[];
   groups?: readonly LayerGroup[];
   links?: readonly Link[];
+  assets?: readonly LinkAssetLike[];
+  audio?: readonly AudioAnalysis[];
 }
 
 /** Stable key for one linkable property: `clip:<id>:<property>` or `group:<id>:<property>`. */
@@ -307,6 +336,20 @@ export function linkTableProblem(project: LinkProjectLike): string | null {
       }
     } else if (link.source.kind === 'group' && groupOf(project, link.source.groupId) === undefined) {
       return `Link source layer group ${link.source.groupId} was not found.`;
+    } else if (link.source.kind === 'audio') {
+      const entry = rootClipEntry(project, link.source.clipId);
+      if (entry === undefined) {
+        return `Link audio source clip ${link.source.clipId} was not found on the film timeline; links read root-film clips.`;
+      }
+      const assetId = entry.clip.assetId ?? null;
+      const asset = assetId === null ? undefined : (project.assets ?? []).find((candidate) => candidate.id === assetId);
+      if (asset === undefined) return `Link audio source clip ${link.source.clipId} has no media asset to analyse.`;
+      if (asset.kind === 'image' || (asset.kind === 'video' && asset.hasAudio !== true)) {
+        return `Link audio source clip ${link.source.clipId} has no sound to analyse.`;
+      }
+      if (!(project.audio ?? []).some((candidate) => candidate.assetId === assetId)) {
+        return `Asset ${assetId} has no audio analysis yet; run audio_beats with store: true (or CLI beats --store) first.`;
+      }
     }
   }
   for (const link of links) {
@@ -460,6 +503,60 @@ function groupPropertyAt(project: LinkProjectLike, group: LayerGroup, property: 
   }
 }
 
+/** The stored audio analysis for a root-film clip's asset, or undefined when none exists. */
+export function audioAnalysisFor(project: LinkProjectLike, clipId: string): AudioAnalysis | undefined {
+  const entry = rootClipEntry(project, clipId);
+  const assetId = entry?.clip.assetId ?? null;
+  if (assetId === null) return undefined;
+  return (project.audio ?? []).find((candidate) => candidate.assetId === assetId);
+}
+
+/** One impulse: 0 before the event, an attack ramp, then a linear decay to 0 over `decay` seconds. */
+export function audioImpulse(d: number, attack: number, decay: number): number {
+  if (d < 0) return 0;
+  if (attack > 0 && d < attack) return d / attack;
+  return Math.max(0, 1 - (d - attack) / decay);
+}
+
+/**
+ * The value an audio link source gives at film time `at`: beat/onset impulses on the source
+ * clip's audible window (max over events) or the interpolated energy envelope. The clip's base
+ * speed maps its source clock to film time; `delay` shifts the source later.
+ */
+export function audioSourceValue(project: LinkProjectLike, source: AudioSource, at: number): number {
+  const entry = rootClipEntry(project, source.clipId);
+  if (entry === undefined) return 0;
+  const clip = entry.clip;
+  const assetId = clip.assetId ?? null;
+  if (assetId === null) return 0;
+  const analysis = (project.audio ?? []).find((candidate) => candidate.assetId === assetId);
+  if (analysis === undefined) return 0;
+  const speed = clip.speed > 0 ? clip.speed : 1;
+  if (source.feature === 'energy') {
+    const energy = analysis.energy;
+    if (energy === null || energy.values.length === 0) return 0;
+    const sourceTime = clip.in + (at - source.delay - clip.start) * speed;
+    const u = (sourceTime - energy.start) / energy.hop;
+    if (u < 0) return 0;
+    const clamped = Math.min(u, energy.values.length - 1);
+    const lo = Math.floor(clamped);
+    const hi = Math.min(energy.values.length - 1, lo + 1);
+    const f = clamped - lo;
+    return energy.values[lo]! * (1 - f) + energy.values[hi]! * f;
+  }
+  const events = source.feature === 'beat' ? analysis.beats : analysis.onsets;
+  const sourceStart = clip.in;
+  const sourceEnd = clip.in + clip.duration * speed;
+  let value = 0;
+  for (const event of events) {
+    if (event < sourceStart - 1e-6 || event > sourceEnd + 1e-6) continue;
+    const filmAt = clip.start + (event - clip.in) / speed + source.delay;
+    const impulse = audioImpulse(at - filmAt, source.attack, source.decay);
+    if (impulse > value) value = impulse;
+  }
+  return value;
+}
+
 function sourceValueAt(project: LinkProjectLike, source: LinkSource, at: number, depth: number): number {
   switch (source.kind) {
     case 'clip': {
@@ -480,6 +577,8 @@ function sourceValueAt(project: LinkProjectLike, source: LinkSource, at: number,
       return rampValue(source.from, source.to, source.start, source.end, source.ease, at);
     case 'random':
       return randomValue(source.seed, source.min, source.max, source.hold, at);
+    case 'audio':
+      return audioSourceValue(project, source, at);
   }
 }
 
@@ -533,6 +632,9 @@ export function describeLink(link: Link): string {
       break;
     case 'random':
       text = `random ${compact(source.min)}..${compact(source.max)} seed ${source.seed}${source.hold === 0 ? '' : ` hold ${compact(source.hold)}s`}`;
+      break;
+    case 'audio':
+      text = `audio ${source.clipId} ${source.feature}${source.feature === 'energy' ? '' : `${source.attack > 0 ? ` attack ${compact(source.attack)}s` : ''} decay ${compact(source.decay)}s`}${source.delay === 0 ? '' : ` delay ${compact(source.delay)}s`}`;
       break;
   }
   const map = link.map;
