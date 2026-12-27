@@ -22,6 +22,7 @@ export type XuemintErrorCode =
   | 'OVERLAP'
   | 'SPLIT_OUTSIDE_CLIP'
   | 'NOT_TEXT_CLIP'
+  | 'NOT_SHAPE_CLIP'
   | 'TRACK_NOT_EMPTY'
   | 'TRACK_LOCKED'
   | 'ASSET_IN_USE'
