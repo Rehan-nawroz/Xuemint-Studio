@@ -4,6 +4,8 @@ import {
   BlendSchema,
   ClipEffectsSchema,
   ClipMasksSchema,
+  MAX_CLIP_EFFECTS,
+  PluginVfxRefSchema,
   ClipKeyframesSchema,
   ClipSchema,
   ClipTextSchema,
@@ -163,6 +165,13 @@ export const clipAddArgs = z
     effects: ClipEffectsSchema.optional().describe(
       'Ordered stack of up to 6 visual effects on picture clips: [{id, strength 0..2}] (glitch, light, blur, stylize, distort, film). Omit or [] for none.',
     ),
+    pluginEffects: z
+      .array(PluginVfxRefSchema)
+      .max(MAX_CLIP_EFFECTS)
+      .optional()
+      .describe(
+        'Ordered stack of up to 6 third-party VFX plug-in effects on picture clips (A45): [{plugin, effect, strength 0..2, params}]. The plugin must be installed and enabled; call vfx_list to see the available effects and their parameters. Omit or [] for none.',
+      ),
     look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
     lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
@@ -307,6 +316,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       motionStrength: args.motionStrength,
       motionEdge: args.motionEdge,
       effects: args.effects,
+      pluginEffects: args.pluginEffects,
       transition: args.transition ?? null,
       keyframes: args.keyframes,
     });
