@@ -811,6 +811,14 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('notes proxy media only when the project uses proxies', () => {
+    expect(systemPrompt({ project, dir: 'trip', revision: 0 })).not.toContain('Proxies:');
+    const proxied = parseProject({ ...project, proxies: true });
+    const prompt = systemPrompt({ project: proxied, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Proxies: on');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('briefs 3D model layers and notes a model clip on the cut line', () => {
     const film = parseProject({
       ...project,
