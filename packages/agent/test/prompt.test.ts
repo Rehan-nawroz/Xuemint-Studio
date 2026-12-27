@@ -535,6 +535,37 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs vector shape layers and notes a shape clip on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_shape',
+              assetId: null,
+              start: 0,
+              duration: 2,
+              shape: {
+                shapes: [
+                  { kind: 'rect', center: { x: 0.5, y: 0.5 }, size: { w: 0.4, h: 0.4 } },
+                  { kind: 'ellipse', center: { x: 0.5, y: 0.5 }, size: { w: 0.2, h: 0.2 } },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Shapes: clip.add shape');
+    expect(prompt).toContain('clip.setShape replaces');
+    expect(prompt).toContain('clp_shape 0.00→2.00 in 0.00 shape rect+ellipse');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('briefs null objects and parenting and notes them on the cut line', () => {
     const film = parseProject({
       ...project,
