@@ -1875,5 +1875,21 @@ export const zh: Messages = {
   'inspector.linkTrack': '轨道',
   'inspector.linkTrackProperty': '轨道属性',
   'inspector.linkTrackNone': '还没有运动轨道；请先在跟踪区域跟踪一个片段。',
+  'inspector.stabilize': "稳定",
+  'inspector.stabilizeHint': "测量此片段的相机抖动，平滑运动并略微放大以覆盖边缘。",
+  'inspector.stabilizeSmoothness': "平滑度",
+  'inspector.stabilizeCrop': "裁剪缩放",
+  'inspector.stabilizeMethod': "方式",
+  'inspector.stabilizeMethod_position': "位置",
+  'inspector.stabilizeMethod_similarity': "相似",
+  'inspector.stabilizeRollingShutter': "卷帘快门",
+  'inspector.stabilizeClip': "稳定",
+  'inspector.stabilizeBusy': "稳定中…",
+  'inspector.stabilizeDone': "已稳定 {count} 个采样。",
+  'inspector.stabilizeRemove': "移除稳定",
+  'inspector.stabilizeNone': "未稳定",
+  'inspector.stabilizeStatus': "{method} · 平滑 {smoothness} · 裁剪 {crop} · {count} 采样",
+
 };
+
 
