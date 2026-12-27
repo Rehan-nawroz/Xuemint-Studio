@@ -7,6 +7,7 @@ import { CompSection } from './CompSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
 import { MatteSection } from './MatteSection.js';
+import { ParentSection } from './ParentSection.js';
 import { RotoSection } from './RotoSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
@@ -48,14 +49,19 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+          <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           )}
           <MatteSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.adjustment ? null : (
             <>
-              <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
-              <RotoSection clip={selectedClip} track={selectedTrack} store={store} />
+              {selectedClip.nullObject ? null : (
+                <>
+                  <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+                  <RotoSection clip={selectedClip} track={selectedTrack} store={store} />
+                </>
+              )}
               <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
             </>
           )}
