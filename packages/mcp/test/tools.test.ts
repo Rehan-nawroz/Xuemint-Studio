@@ -790,6 +790,14 @@ describe('the MCP surface', () => {
     expect(png.length).toBe(body.data.bytes);
     expect(png.readUInt32BE(16)).toBe(320);
     expect(png.readUInt32BE(20)).toBe(180);
+    const cached = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0.5 } });
+    expect(cached.isError).toBeFalsy();
+    const cachedBody = JSON.parse(text(cached)) as { data: { out: string; bytes: number; cached?: boolean } };
+    expect(cachedBody.data.cached).toBe(true);
+    expect(cachedBody.data.bytes).toBe(body.data.bytes);
+    const fresh = await harness.client.callTool({ name: 'project_still', arguments: { project: stillDir, at: 0.5, cache: false } });
+    expect(fresh.isError).toBeFalsy();
+    expect((JSON.parse(text(fresh)) as { data: { cached?: boolean } }).data.cached).toBeUndefined();
 
     /* Width resizes with the aspect kept, a custom out stays inside the project, and past the end uses the last frame. */
     const resized = await harness.client.callTool({
@@ -993,9 +1001,13 @@ describe('the MCP surface', () => {
   it('advertises the delivery formats on project_render and defaults to the format-specific out path', async () => {
     const listed = (await harness.client.listTools()).tools;
     const tool = listed.find((candidate) => candidate.name === 'project_render');
-    const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; alpha?: { type?: string }; out?: { description?: string } } };
+    const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; alpha?: { type?: string }; out?: { description?: string }; workers?: { type?: string; maximum?: number }; cache?: { type?: string } } };
     expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png']);
     expect(schema.properties?.alpha?.type).toBe('boolean');
+    expect(schema.properties?.workers).toMatchObject({ type: 'integer', maximum: 8 });
+    expect(schema.properties?.cache?.type).toBe('boolean');
+    expect(tool?.description).toContain('Multi-Frame Rendering');
+    expect(tool?.description).toContain('render cache');
     expect(schema.properties?.out?.description).toContain('frame-000001.png');
     expect(tool?.description).toContain('prores');
     expect(tool?.description).toContain('PNG');
@@ -1044,10 +1056,15 @@ describe('the MCP surface', () => {
       expect(badAlpha.isError).toBeTruthy();
       const badFormat = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'av1' } });
       expect(badFormat.isError).toBeTruthy();
+      const parallel = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, workers: 2, cache: false } });
+      expect(parallel.isError).toBeFalsy();
+      const badWorkers = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, workers: 9 } });
+      expect(badWorkers.isError).toBeTruthy();
     } finally {
       await stub.close();
     }
-    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100, loudnessRange: 6, format: 'h264' });
+    expect(calls[0]).toMatchObject({ preset: 'vertical-1080', loudness: -3.5, truePeak: -1, masterGain: 4, sampleRate: 44100, loudnessRange: 6, format: 'h264', cache: true });
+    expect(calls[7]).toMatchObject({ workers: 2, cache: false });
     expect(calls[1]).toMatchObject({ range: { start: 1, end: 3 } });
     expect(calls[2]).toMatchObject({ truePeak: 2.8 });
     expect(calls[3]).toMatchObject({ format: 'prores' });
@@ -1058,7 +1075,7 @@ describe('the MCP surface', () => {
     expect(String(calls[5]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.mov$/);
     expect(calls[6]).toMatchObject({ format: 'webm', alpha: true });
     expect(String(calls[6]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.webm$/);
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
   });
 
   it('lists the new editing operations', async () => {
@@ -1978,6 +1995,34 @@ describe('the MCP surface', () => {
     });
     expect(refused.isError).toBe(true);
     expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
+  it('toggles proxy media through project_create and project.update and notes it in the timeline', async () => {
+    const target = join(root, 'proxy-film');
+    const created = await harness.client.callTool({ name: 'project_create', arguments: { project: target, proxies: true } });
+    expect(created.isError).toBeFalsy();
+    const body = JSON.parse(text(created)) as { data: { project: { proxies: boolean }; timeline: string } };
+    expect(body.data.project.proxies).toBe(true);
+    expect(body.data.timeline).toContain('proxies: on');
+    const off = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: target, ops: [{ op: 'project.update', args: { proxies: false } }] },
+    });
+    expect(off.isError).toBeFalsy();
+    const offBody = JSON.parse(text(off)) as { data: { project: { proxies: boolean }; timeline: string } };
+    expect(offBody.data.project.proxies).toBe(false);
+    expect(offBody.data.timeline).not.toContain('proxies:');
+    const on = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'project.update', args: { proxies: true } }] },
+    });
+    expect(on.isError).toBeFalsy();
+    expect((JSON.parse(text(on)) as { data: { timeline: string } }).data.timeline).toContain('proxies: on');
+    const listed = (await harness.client.listTools()).tools;
+    const createSchema = listed.find((candidate) => candidate.name === 'project_create')?.inputSchema as { properties?: { proxies?: { type?: string } } };
+    expect(createSchema.properties?.proxies?.type).toBe('boolean');
+    const stillSchema = listed.find((candidate) => candidate.name === 'project_still')?.inputSchema as { properties?: { cache?: { type?: string } } };
+    expect(stillSchema.properties?.cache?.type).toBe('boolean');
   });
 
   it('defaults the project name to the directory and honours allowDir', async () => {
