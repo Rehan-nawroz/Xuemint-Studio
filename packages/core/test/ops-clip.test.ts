@@ -194,6 +194,25 @@ it('toggles proxy media through project.update', () => {
   expect(back.project.proxies).toBe(false);
 });
 
+it('sets and clears plugin effects through clip.update and clip.add', () => {
+  const ref = { plugin: 'acme.fx', effect: 'glow', strength: 0.5, params: { sigma: 8, tint: true } };
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', pluginEffects: [ref] } }] });
+  expect(out.project.tracks[0]!.clips[0]!.pluginEffects).toEqual([ref]);
+  const cleared = applyBatch(out.project, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', pluginEffects: [] } }] });
+  expect(cleared.project.tracks[0]!.clips[0]!.pluginEffects).toEqual([]);
+  const added = applyBatch(fixture(), {
+    author: A,
+    ops: [{ op: 'clip.add', args: { id: 'clp_p', trackId: 'trk_v2', assetId: 'ast_1', start: 0, duration: 2, pluginEffects: [ref] } }],
+  });
+  expect(added.project.tracks[1]!.clips[0]!.pluginEffects).toEqual([ref]);
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [{ op: 'clip.update', args: { clipId: 'clp_a', pluginEffects: [{ plugin: 'Bad Id', effect: 'glow' }] } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
 it('updates managed colour through project.update, merging partial fields', () => {
   const out = applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { color: { workingSpace: 'acescg', output: 'hdr10', float: true } } }] });
   expect(out.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
