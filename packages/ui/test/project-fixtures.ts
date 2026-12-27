@@ -26,6 +26,7 @@ export const DEFAULT_CAPTION: CaptionStyle = {
   revealInterval: 0.16,
   highlightColor: '#FFD166',
   curve: 0,
+  animators: [],
 };
 
 export function makeClip(overrides: Partial<Clip> = {}): Clip {
