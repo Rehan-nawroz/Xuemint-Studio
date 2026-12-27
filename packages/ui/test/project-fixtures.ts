@@ -1,4 +1,4 @@
-import { GRADE_NONE, type CaptionStyle, type Clip, type Project, type Track } from '@xuemint/schema';
+import { COLOR_DEFAULTS, GRADE_NONE, type CaptionStyle, type Clip, type Project, type Track } from '@xuemint/schema';
 
 export const DEFAULT_CAPTION: CaptionStyle = {
   fontFamily: 'Arial',
@@ -108,6 +108,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     fps: 30,
     background: '#0F1F1B',
     transparentBackground: false,
+    color: { ...COLOR_DEFAULTS, hdr: { ...COLOR_DEFAULTS.hdr } },
     tracks: [makeTrack()],
     compositions: [],
     camera: { enabled: false, x: 0.5, y: 0.5, z: 1, rotateX: 0, rotateY: 0, rotateZ: 0, fov: (Math.atan(0.5) * 360) / Math.PI, focus: 1, aperture: 0, keys: [] },
