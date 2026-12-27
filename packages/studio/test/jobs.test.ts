@@ -234,6 +234,77 @@ describe('render jobs', () => {
     expect(await videoCodec(join(done.path, frames[0]!))).toEqual({ codec: 'png', pixFmt: 'rgb48be' });
   }, 120_000);
 
+  it('lists the render queue and renders with parallel workers', async () => {
+    await projectWithClip();
+    const first = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '720p', workers: 2 });
+    expect(first.status).toBe(202);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${first.body.jobId}/events`, studio.cookie);
+    const done = events.at(-1);
+    expect(done).toMatchObject({ type: 'done' });
+    if (done?.type !== 'done') throw new Error('no done event');
+    expect(await dimensions(done.path)).toEqual({ width: 1280, height: 720 });
+    const listed = await call(studio, 'GET', 'api/jobs');
+    expect(listed.status).toBe(200);
+    const entry = listed.body.jobs.find((job: { id: string }) => job.id === first.body.jobId);
+    expect(entry).toMatchObject({ id: first.body.jobId, status: 'done', project: 'trip', name: 'trip' });
+    expect(entry.outPath).toBe(done.path);
+    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { workers: 9 });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toBe('Render workers must be a whole number from 1 to 8.');
+    const badCache = await call(studio, 'POST', 'api/projects/trip/renders', { cache: 'yes' });
+    expect(badCache.status).toBe(400);
+    expect(badCache.body.error.message).toBe('Cache must be true or false.');
+  }, 120_000);
+
+  it('reuses the render cache through the render route and clears it', async () => {
+    await projectWithClip();
+    const first = await call(studio, 'POST', 'api/projects/trip/renders', {});
+    expect(first.status).toBe(202);
+    const firstEvents = await collectEvents(`${studio.studio.url}api/jobs/${first.body.jobId}/events`, studio.cookie);
+    expect(firstEvents.at(-1)).toMatchObject({ type: 'done' });
+    const firstSnapshot = await call(studio, 'GET', `api/jobs/${first.body.jobId}`);
+    expect(firstSnapshot.body.result.cached).toBeUndefined();
+    const stats = await call(studio, 'GET', 'api/projects/trip/cache');
+    expect(stats.status).toBe(200);
+    expect(stats.body.renders.count).toBe(1);
+    const second = await call(studio, 'POST', 'api/projects/trip/renders', {});
+    expect(second.status).toBe(202);
+    const secondEvents = await collectEvents(`${studio.studio.url}api/jobs/${second.body.jobId}/events`, studio.cookie);
+    expect(secondEvents.at(-1)).toMatchObject({ type: 'done' });
+    const secondSnapshot = await call(studio, 'GET', `api/jobs/${second.body.jobId}`);
+    expect(secondSnapshot.body.result.cached).toBe(true);
+    expect((await stat(secondSnapshot.body.outPath)).isFile()).toBe(true);
+    const poster = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5 });
+    expect(poster.status).toBe(201);
+    const posterAgain = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5 });
+    expect(posterAgain.status).toBe(201);
+    const withStill = await call(studio, 'GET', 'api/projects/trip/cache');
+    expect(withStill.body.stills.count).toBe(1);
+    const cleared = await call(studio, 'DELETE', 'api/projects/trip/cache');
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).toEqual({ stills: { count: 0, bytes: 0 }, renders: { count: 0, bytes: 0 } });
+    const badStill = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5, cache: 'no' });
+    expect(badStill.status).toBe(400);
+  }, 120_000);
+
+  it('builds, lists and clears proxy media through the project routes', async () => {
+    await projectWithClip();
+    const built = await call(studio, 'POST', 'api/projects/trip/proxies');
+    expect(built.status).toBe(201);
+    expect(built.body.built).toHaveLength(1);
+    expect(Object.keys(built.body.files)).toHaveLength(1);
+    const listed = await call(studio, 'GET', 'api/projects/trip/proxies');
+    expect(listed.status).toBe(200);
+    expect(listed.body.proxies).toHaveLength(1);
+    expect(listed.body.proxies[0].bytes).toBeGreaterThan(0);
+    const again = await call(studio, 'POST', 'api/projects/trip/proxies');
+    expect(again.body.built).toEqual([]);
+    const cleared = await call(studio, 'DELETE', 'api/projects/trip/proxies');
+    expect(cleared.status).toBe(200);
+    const empty = await call(studio, 'GET', 'api/projects/trip/proxies');
+    expect(empty.body.proxies).toEqual([]);
+  }, 120_000);
+
   it('refuses an unknown export format or a bad alpha request before queueing', async () => {
     await projectWithClip();
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
