@@ -1008,4 +1008,30 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 warp pins 1 mesh 3x3 liquify 1');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs the VFX plug-in host and notes plugin effects on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_a',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', strength: 0.5, params: { gain: 2 } }],
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Plugins: vfx_list, pluginEffects');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 plugin acme.fx/red-gain x0.5 gain=2');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
