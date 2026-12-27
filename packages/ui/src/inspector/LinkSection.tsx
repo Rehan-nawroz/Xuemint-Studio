@@ -16,10 +16,11 @@ import {
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
+import { describeError } from '../api/client.js';
 
 export type LinkSectionTarget = { kind: 'clip'; clipId: string } | { kind: 'group'; groupId: string };
 
-const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'clip', 'group'] as const;
+const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'clip', 'group', 'audio'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
 const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
@@ -30,6 +31,7 @@ const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
   random: 'inspector.linkSourceRandom',
   clip: 'inspector.linkSourceClip',
   group: 'inspector.linkSourceGroup',
+  audio: 'inspector.linkSourceAudio',
 };
 
 type FormState = {
@@ -38,6 +40,10 @@ type FormState = {
   sourceClipId: string;
   sourceGroupId: string;
   sourceProperty: string;
+  audioClipId: string;
+  audioFeature: 'beat' | 'onset' | 'energy';
+  attack: string;
+  decay: string;
   frequency: string;
   amplitude: string;
   seed: string;
@@ -69,10 +75,12 @@ export function LinkSection({
   target,
   project,
   store,
+  dir = '',
 }: {
   target: LinkSectionTarget;
   project: Project;
   store: StoreApi<EditorState>;
+  dir?: string;
 }) {
   const t = useT();
   const audioTarget = target.kind === 'clip' && project.tracks.some((track) => track.kind === 'audio' && track.clips.some((clip) => clip.id === target.clipId));
@@ -87,12 +95,22 @@ export function LinkSection({
   const allClips = project.tracks.flatMap((track) => track.clips);
   const otherClips = allClips.filter((clip) => clip.id !== (target.kind === 'clip' ? target.clipId : ''));
   const otherGroups = project.groups.filter((group) => group.id !== (target.kind === 'group' ? target.groupId : ''));
+  const assetById = new Map(project.assets.map((asset) => [asset.id, asset]));
+  const soundClips = allClips.filter((clip) => {
+    const asset = clip.assetId === null ? undefined : assetById.get(clip.assetId);
+    return asset !== undefined && (asset.kind === 'audio' || (asset.kind === 'video' && asset.hasAudio === true));
+  });
+  const [analyzing, setAnalyzing] = useState(false);
   const [form, setForm] = useState<FormState>(() => ({
     targetProperty: targetProps.find((property) => !taken.has(property)) ?? targetProps[0],
     sourceKind: 'wiggle',
     sourceClipId: otherClips[0]?.id ?? '',
     sourceGroupId: otherGroups[0]?.id ?? '',
     sourceProperty: 'x',
+    audioClipId: soundClips[0]?.id ?? '',
+    audioFeature: 'beat',
+    attack: '0',
+    decay: '0.2',
     frequency: '2',
     amplitude: '0.05',
     seed: '1',
@@ -111,6 +129,22 @@ export function LinkSection({
   const set = (key: keyof FormState, value: string): void => setForm((current) => ({ ...current, [key]: value }));
   const targetKey = target.kind === 'clip' ? linkTargetKey({ kind: 'clip', clipId: target.clipId, property: form.targetProperty as ClipLinkTarget }) : linkTargetKey({ kind: 'group', groupId: target.groupId, property: form.targetProperty as GroupLinkTarget });
   const duplicate = project.links.some((link) => linkTargetKey(link.target) === targetKey);
+  const audioClip = soundClips.find((clip) => clip.id === form.audioClipId);
+  const audioAssetId = audioClip?.assetId ?? undefined;
+  const hasAnalysis = audioAssetId !== undefined && project.audio.some((entry) => entry.assetId === audioAssetId);
+  const addDisabled = duplicate || (form.sourceKind === 'audio' && form.audioClipId === '');
+  const analyze = async (): Promise<void> => {
+    if (audioAssetId === undefined || dir === '') return;
+    setAnalyzing(true);
+    try {
+      await store.getState().client.post(`api/projects/${encodeURIComponent(dir)}/audio/analyze`, { assetId: audioAssetId });
+      await store.getState().reload();
+    } catch (error) {
+      store.getState().notify('error', describeError(error));
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const add = (): void => {
     const source: LinkSource = (() => {
@@ -129,6 +163,8 @@ export function LinkSection({
           return { kind: 'clip', clipId: form.sourceClipId, property: form.sourceProperty as never, delay: numeric(form.delay, 0) };
         case 'group':
           return { kind: 'group', groupId: form.sourceGroupId, property: form.sourceProperty as never, delay: numeric(form.delay, 0) };
+        case 'audio':
+          return { kind: 'audio', clipId: form.audioClipId, feature: form.audioFeature, attack: numeric(form.attack, 0), decay: numeric(form.decay, 0.2), delay: numeric(form.delay, 0) };
       }
     })();
     const linkTarget: LinkTarget =
@@ -304,12 +340,60 @@ export function LinkSection({
             {numberInput('Hold', 'hold', 0.1, 0, 600)}
           </div>
         ) : null}
+        {form.sourceKind === 'audio' ? (
+          <>
+            <div className="field-row">
+              <label className="field">
+                <span className="field__label">{t('inspector.linkAudioClip')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkAudioClip')}
+                  value={form.audioClipId}
+                  onChange={(event) => set('audioClipId', event.target.value)}
+                >
+                  {soundClips.map((clip) => (
+                    <option key={clip.id} value={clip.id}>
+                      {clip.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field__label">{t('inspector.linkAudioFeature')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkAudioFeature')}
+                  value={form.audioFeature}
+                  onChange={(event) => set('audioFeature', event.target.value as FormState['audioFeature'])}
+                >
+                  <option value="beat">{t('inspector.linkAudioBeat')}</option>
+                  <option value="onset">{t('inspector.linkAudioOnset')}</option>
+                  <option value="energy">{t('inspector.linkAudioEnergy')}</option>
+                </select>
+              </label>
+            </div>
+            <div className="field-row">
+              {form.audioFeature === 'onset' ? numberInput(t('inspector.linkAttack'), 'attack', 0.01, 0, 2) : null}
+              {form.audioFeature === 'energy' ? null : numberInput(t('inspector.linkDecay'), 'decay', 0.01, 0.01, 10)}
+              {numberInput(t('inspector.linkDelay'), 'delay', 0.05, -600, 600)}
+            </div>
+            {soundClips.length === 0 ? <p className="inspector__hint">{t('inspector.linkAudioNone')}</p> : null}
+            {audioAssetId !== undefined && !hasAnalysis ? (
+              <div className="field-row">
+                <p className="inspector__hint">{t('inspector.linkAudioMissing')}</p>
+                <button type="button" className="button" data-testid="link-analyze" disabled={analyzing || dir === ''} onClick={() => void analyze()}>
+                  {analyzing ? t('inspector.linkAudioAnalyzing') : t('inspector.linkAudioAnalyze')}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <div className="field-row">
           {numberInput(t('inspector.linkMapScale'), 'mapScale', 0.1)}
           {numberInput(t('inspector.linkMapOffset'), 'mapOffset', 0.01)}
         </div>
         {duplicate ? <p className="inspector__hint">{t('inspector.linkDuplicate')}</p> : null}
-        <button type="button" className="button" data-testid="link-add" disabled={duplicate} onClick={add}>
+        <button type="button" className="button" data-testid="link-add" disabled={addDisabled} onClick={add}>
           {t('inspector.linkAdd')}
         </button>
       </div>
