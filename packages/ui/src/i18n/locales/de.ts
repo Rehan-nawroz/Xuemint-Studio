@@ -1238,6 +1238,8 @@ export const de: Messages = {
   'text.projectFonts': 'Projekt-Schriftarten',
   'text.addFont': 'Schriftart hinzufügen',
   'text.removeFont': '{family} entfernen',
+  'text.variableAxes': 'Variable Achsen',
+  'text.variableAxesReset': 'Achsen zurücksetzen',
   'text.fontError': 'Die Schriftart konnte nicht hinzugefügt werden.',
   'text.fillStyle': 'Füllstil',
   'text.fillSolid': 'Vollton',
