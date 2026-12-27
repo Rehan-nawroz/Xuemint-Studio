@@ -9,7 +9,10 @@ import {
   compHasAudio,
   compOfTrack,
   compReaches,
+  canBeMatteSource,
   findComp,
+  matteProblem,
+  matteTargetsOf,
   touchingBefore,
   type Asset,
   type Clip,
@@ -154,6 +157,76 @@ export function assertDuck(project: Project, track: Track, clip: Clip): void {
       clipId: clip.id,
       assetId: clip.assetId,
     });
+  }
+}
+
+/** The tracks of the container a track lives in: the film's root tracks or one composition's tracks. */
+export function containerTracks(project: Project, track: Track): Track[] {
+  const parent = compOfTrack(project, track.id);
+  return parent === null ? project.tracks : parent.tracks;
+}
+
+/** Replace the tracks of the container a track lives in, leaving the rest of the document alone. */
+export function withContainerTracks(project: Project, track: Track, update: (tracks: Track[]) => Track[]): Project {
+  const parent = compOfTrack(project, track.id);
+  if (parent === null) return { ...project, tracks: update(project.tracks) };
+  return {
+    ...project,
+    compositions: project.compositions.map((comp) => (comp.id === parent.id ? { ...comp, tracks: update(comp.tracks) } : comp)),
+  };
+}
+
+/** Drop every matte reference to a removed clip so the rest of the timeline stays valid. */
+export function clearMatteReferences(project: Project, track: Track, sourceId: string): Project {
+  return withContainerTracks(project, track, (tracks) =>
+    tracks.map((candidate) =>
+      candidate.clips.some((clip) => clip.matte?.clipId === sourceId)
+        ? { ...candidate, clips: candidate.clips.map((clip) => (clip.matte?.clipId === sourceId ? { ...clip, matte: null } : clip)) }
+        : candidate,
+    ),
+  );
+}
+
+/**
+ * A track matte points at another picture clip on the same timeline (the film's root tracks or
+ * the same composition). The matte layer must be a video or image clip with no matte of its
+ * own, and a clip used as a matte layer cannot itself gain a matte or stop being a picture clip.
+ */
+export function assertMatte(project: Project, track: Track, clip: Clip): void {
+  const tracks = containerTracks(project, track);
+  if (clip.matte !== null) {
+    if (track.kind !== 'video') {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a matte and can only sit on a video track, not a ${track.kind} track.`, {
+        clipId: clip.id,
+        trackId: track.id,
+      });
+    }
+    if (clip.text !== null) {
+      throw new XuemintError('INVALID_ARGS', 'A matte is for picture clips; text layers keep their own style.', { clipId: clip.id });
+    }
+    if (clip.adjustment) {
+      throw new XuemintError('INVALID_ARGS', 'An adjustment layer has no picture of its own; mattes are for picture clips.', {
+        clipId: clip.id,
+      });
+    }
+    const problem = matteProblem(tracks, clip);
+    if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: clip.id, matte: clip.matte });
+    const targets = matteTargetsOf(tracks, clip.id);
+    if (targets.length > 0) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Clip ${clip.id} is used as a matte layer by ${targets.length} clip(s); a matte layer cannot have a matte of its own.`,
+        { clipId: clip.id, targets: targets.map((target) => target.id) },
+      );
+    }
+  }
+  const targets = matteTargetsOf(tracks, clip.id);
+  if (targets.length > 0 && !canBeMatteSource(clip)) {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `Clip ${clip.id} is used as a matte layer by ${targets.length} clip(s); a matte layer must stay a video or image clip.`,
+      { clipId: clip.id, targets: targets.map((target) => target.id) },
+    );
   }
 }
 
