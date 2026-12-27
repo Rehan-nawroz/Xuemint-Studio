@@ -10,9 +10,12 @@ import {
   compOfTrack,
   compReaches,
   canBeMatteSource,
+  canBeParentLayer,
+  childrenOf,
   findComp,
   matteProblem,
   matteTargetsOf,
+  parentProblem,
   touchingBefore,
   type Asset,
   type Clip,
@@ -174,6 +177,60 @@ export function withContainerTracks(project: Project, track: Track, update: (tra
     ...project,
     compositions: project.compositions.map((comp) => (comp.id === parent.id ? { ...comp, tracks: update(comp.tracks) } : comp)),
   };
+}
+
+/** Drop every parent reference to removed clips so the rest of the timeline stays valid. */
+export function clearParentReferences(project: Project, track: Track, removedIds: ReadonlySet<string>): Project {
+  return withContainerTracks(project, track, (tracks) =>
+    tracks.map((candidate) =>
+      candidate.clips.some((clip) => clip.parentId !== null && removedIds.has(clip.parentId))
+        ? {
+            ...candidate,
+            clips: candidate.clips.map((clip) =>
+              clip.parentId !== null && removedIds.has(clip.parentId) ? { ...clip, parentId: null } : clip,
+            ),
+          }
+        : candidate,
+    ),
+  );
+}
+
+/**
+ * A parent points at another clip on the same timeline (the film's root tracks or the same
+ * composition): a picture, composition or null object layer on a video track, never itself, a
+ * text or adjustment layer, a cycle or a chain deeper than MAX_PARENT_DEPTH. A clip that is a
+ * parent must stay a picture, composition or null object clip.
+ */
+export function assertParent(project: Project, track: Track, clip: Clip): void {
+  const tracks = containerTracks(project, track);
+  if (clip.parentId !== null) {
+    if (track.kind !== 'video') {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a parent and can only sit on a video track, not a ${track.kind} track.`, {
+        clipId: clip.id,
+        trackId: track.id,
+      });
+    }
+    if (clip.text !== null) {
+      throw new XuemintError('INVALID_ARGS', 'A parent is for picture, composition and null layers; text layers keep their own animation.', {
+        clipId: clip.id,
+      });
+    }
+    if (clip.adjustment) {
+      throw new XuemintError('INVALID_ARGS', 'An adjustment layer has no transform of its own; parenting is for picture, composition and null layers.', {
+        clipId: clip.id,
+      });
+    }
+    const problem = parentProblem(tracks, clip);
+    if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: clip.id, parentId: clip.parentId });
+  }
+  const children = childrenOf(tracks, clip.id);
+  if (children.length > 0 && !canBeParentLayer(clip)) {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `Clip ${clip.id} is a parent of ${children.length} clip(s); a parent must stay a picture, composition or null object clip.`,
+      { clipId: clip.id, children: children.map((child) => child.id) },
+    );
+  }
 }
 
 /** Drop every matte reference to a removed clip so the rest of the timeline stays valid. */
@@ -358,12 +415,23 @@ export function assertClipFitsTrack(
     assetId: string | null;
     compId?: string | null;
     adjustment?: boolean;
+    nullObject?: boolean;
     in?: number;
     duration?: number;
     speed?: number;
     keyframes?: Clip['keyframes'];
   },
 ): void {
+  if (clip.nullObject) {
+    if (track.kind !== 'video') {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Clip ${clip.id} is a null object and can only sit on a video track, not a ${track.kind} track.`,
+        { clipId: clip.id, trackId: track.id },
+      );
+    }
+    return;
+  }
   if (clip.adjustment) {
     if (track.kind !== 'video') {
       throw new XuemintError(
