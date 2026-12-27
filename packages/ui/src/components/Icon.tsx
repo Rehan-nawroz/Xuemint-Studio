@@ -200,6 +200,12 @@ const ICONS = {
       <circle cx="10.8" cy="10.8" r="3.2" />
     </>
   ),
+  cube: (
+    <>
+      <path d="M8 1.8 13.6 4.9v6.2L8 14.2 2.4 11.1V4.9z" />
+      <path d="M2.4 4.9 8 8l5.6-3.1M8 8v6.2" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
