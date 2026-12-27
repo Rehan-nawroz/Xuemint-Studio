@@ -165,18 +165,26 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
         { trackId: track.id, clips: track.clips.length },
       );
     }
-    /* Ducks aimed at the removed track and mattes pointing at its clips would point at nothing; clear them so the rest stays valid. */
+    /* Ducks aimed at the removed track, mattes and parents pointing at its clips would point at nothing; clear them so the rest stays valid. */
     const removedClips = new Set(track.clips.map((clip) => clip.id));
     const clean = (tracks: Track[]): Track[] =>
       tracks
         .filter((candidate) => candidate.id !== track.id)
         .map((candidate) =>
-          candidate.clips.some((clip) => clip.duck?.by === track.id || (clip.matte !== null && removedClips.has(clip.matte.clipId)))
+          candidate.clips.some(
+            (clip) =>
+              clip.duck?.by === track.id ||
+              (clip.matte !== null && removedClips.has(clip.matte.clipId)) ||
+              (clip.parentId !== null && removedClips.has(clip.parentId)),
+          )
             ? {
                 ...candidate,
                 clips: candidate.clips.map((clip) => {
                   const next = clip.duck?.by === track.id ? { ...clip, duck: null } : clip;
-                  return next.matte !== null && removedClips.has(next.matte.clipId) ? { ...next, matte: null } : next;
+                  const unmatted = next.matte !== null && removedClips.has(next.matte.clipId) ? { ...next, matte: null } : next;
+                  return unmatted.parentId !== null && removedClips.has(unmatted.parentId)
+                    ? { ...unmatted, parentId: null }
+                    : unmatted;
                 }),
               }
             : candidate,
