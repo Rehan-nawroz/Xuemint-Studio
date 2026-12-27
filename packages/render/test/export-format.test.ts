@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodersForFormat, parseProject, type Project } from '@xuemint/schema';
-import { availableEncoders, resetEncoderCache, renderProject, resolveFfmpeg, type FfmpegPaths } from '../src/index.js';
+import { availableEncoders, exportStill, resetEncoderCache, renderProject, resolveFfmpeg, type FfmpegPaths } from '../src/index.js';
 
 function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buffer }> {
   return new Promise((resolve, reject) => {
@@ -15,11 +15,11 @@ function run(bin: string, args: string[]): Promise<{ stdout: Buffer; stderr: Buf
   });
 }
 
-type Stream = { codec_type: string; codec_name?: string; pix_fmt?: string; codec_tag_string?: string };
+type Stream = { codec_type: string; codec_name?: string; pix_fmt?: string; codec_tag_string?: string; profile?: string; tags?: Record<string, string> };
 
 async function probe(file: string): Promise<Stream[]> {
   const { stdout } = await run('ffprobe', [
-    '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,codec_tag_string', '-of', 'json', file,
+    '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,codec_tag_string,profile:stream_tags=alpha_mode', '-of', 'json', file,
   ]);
   return (JSON.parse(stdout.toString('utf8')) as { streams?: Stream[] }).streams ?? [];
 }
@@ -31,6 +31,16 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function rgbaPixel(file: string, x: number, y: number, decoder?: string): Promise<{ r: number; g: number; b: number; a: number }> {
+  const { stdout } = await run('ffmpeg', [
+    '-hide_banner', '-loglevel', 'error',
+    ...(decoder === undefined ? [] : ['-c:v', decoder]),
+    '-i', file, '-frames:v', '1', '-vf', `format=rgba,crop=1:1:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1',
+  ]);
+  expect(stdout.length).toBeGreaterThanOrEqual(4);
+  return { r: stdout[0]!, g: stdout[1]!, b: stdout[2]!, a: stdout[3]! };
 }
 
 async function centrePixel(file: string): Promise<{ r: number; g: number; b: number }> {
@@ -46,6 +56,7 @@ async function centrePixel(file: string): Promise<{ r: number; g: number; b: num
 let paths: FfmpegPaths;
 let dir: string;
 let project: Project;
+let alphaProject: Project;
 let available: string[] = [];
 
 beforeAll(async () => {
@@ -73,6 +84,26 @@ beforeAll(async () => {
     ],
     tracks: [
       { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2 }] },
+      { id: 'trk_a1', kind: 'audio', clips: [{ id: 'clp_tone', assetId: 'ast_tone', start: 0, duration: 2 }] },
+    ],
+  });
+  /* A red clip at half scale: the centre is opaque red and the border stays transparent. */
+  alphaProject = parseProject({
+    schemaVersion: 3,
+    id: 'prj_alpha1',
+    name: 'Alpha',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0000ff',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_red', kind: 'video', path: 'assets/red.mp4', duration: 2, width: 320, height: 180 },
+      { id: 'ast_tone', kind: 'audio', path: 'assets/tone.m4a', duration: 2, width: null, height: null },
+    ],
+    tracks: [
+      { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2, scale: 0.5 }] },
       { id: 'trk_a1', kind: 'audio', clips: [{ id: 'clp_tone', assetId: 'ast_tone', start: 0, duration: 2 }] },
     ],
   });
@@ -163,13 +194,99 @@ describe('renderProject export formats', () => {
     expect((await readdir(out)).sort()).toHaveLength(20);
   }, 120_000);
 
+  it('writes ProRes 4444 MOV with an alpha channel: transparent plate, yuva444p10le, profile 4444 and PCM audio', async () => {
+    const out = join(dir, 'alpha4444.mov');
+    const result = await renderProject(alphaProject, { projectDir: dir, outPath: out, format: 'prores4444', alpha: true });
+    expect(result).toMatchObject({ outPath: out, duration: 2, frames: 20 });
+    const streams = await probe(out);
+    expect(streams.find((s) => s.codec_type === 'video')).toMatchObject({ codec_name: 'prores', profile: '4444', pix_fmt: 'yuva444p12le' });
+    expect(streams.find((s) => s.codec_type === 'audio')).toMatchObject({ codec_name: 'pcm_s16le' });
+    const corner = await rgbaPixel(out, 2, 2);
+    expect(corner.a).toBeLessThan(8);
+    const centre = await rgbaPixel(out, 160, 90);
+    expect(centre.r).toBeGreaterThan(180);
+    expect(centre.g).toBeLessThan(80);
+    expect(centre.a).toBeGreaterThan(245);
+    expect(await exists(`${out}.part`)).toBe(false);
+  }, 120_000);
+
+  it('writes WebM VP9 with an alpha channel and Opus audio', async () => {
+    const out = join(dir, 'alpha.webm');
+    const result = await renderProject(alphaProject, { projectDir: dir, outPath: out, format: 'webm', alpha: true });
+    expect(result).toMatchObject({ outPath: out, duration: 2, frames: 20 });
+    const streams = await probe(out);
+    const video = streams.find((s) => s.codec_type === 'video');
+    expect(video).toMatchObject({ codec_name: 'vp9', pix_fmt: 'yuv420p' });
+    expect(video?.tags?.alpha_mode).toBe('1');
+    expect(streams.find((s) => s.codec_type === 'audio')).toMatchObject({ codec_name: 'opus' });
+    /* The native VP9 decoder ignores the alpha layer; libvpx-vp9 decodes it. */
+    const corner = await rgbaPixel(out, 2, 2, 'libvpx-vp9');
+    expect(corner.a).toBeLessThan(16);
+    const centre = await rgbaPixel(out, 160, 90, 'libvpx-vp9');
+    expect(centre.r).toBeGreaterThan(170);
+    expect(centre.g).toBeLessThan(90);
+    expect(centre.a).toBeGreaterThan(235);
+  }, 120_000);
+
+  it('writes RGBA PNG frames when alpha is on', async () => {
+    const out = join(dir, 'alpha-frames');
+    const result = await renderProject(alphaProject, { projectDir: dir, outPath: out, format: 'png', alpha: true });
+    expect(result).toMatchObject({ outPath: out, duration: 2, frames: 20 });
+    const files = (await readdir(out)).sort();
+    expect(files).toHaveLength(20);
+    const streams = await probe(join(out, files[0]!));
+    expect(streams[0]).toMatchObject({ codec_type: 'video', codec_name: 'png', pix_fmt: 'rgba' });
+    const corner = await rgbaPixel(join(out, files[0]!), 2, 2);
+    expect(corner.a).toBe(0);
+    const centre = await rgbaPixel(join(out, files[0]!), 160, 90);
+    expect(centre.r).toBeGreaterThan(180);
+    expect(centre.a).toBe(255);
+  }, 120_000);
+
+  it('refuses alpha on a format without an alpha channel before writing anything', async () => {
+    const out = join(dir, 'alpha-h264.mp4');
+    await expect(
+      renderProject(alphaProject, { projectDir: dir, outPath: out, format: 'h264', alpha: true }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_ARGS',
+      message: 'Format h264 has no alpha channel; use prores4444, webm, png.',
+    });
+    expect(await exists(out)).toBe(false);
+  });
+
+  it('renders a transparent project with alpha by default on alpha-capable formats and an RGBA still', async () => {
+    const transparent: Project = { ...alphaProject, transparentBackground: true };
+    const out = join(dir, 'transparent.mov');
+    await renderProject(transparent, { projectDir: dir, outPath: out, format: 'prores4444' });
+    const streams = await probe(out);
+    expect(streams.find((s) => s.codec_type === 'video')).toMatchObject({ codec_name: 'prores', pix_fmt: 'yuva444p12le' });
+    expect((await rgbaPixel(out, 2, 2)).a).toBeLessThan(8);
+    expect((await rgbaPixel(out, 160, 90)).a).toBeGreaterThan(245);
+    /* A format without alpha falls back to the project background colour. */
+    const opaque = join(dir, 'transparent-h264.mp4');
+    await renderProject(transparent, { projectDir: dir, outPath: opaque, format: 'h264' });
+    const opaqueStreams = await probe(opaque);
+    expect(opaqueStreams.find((s) => s.codec_type === 'video')).toMatchObject({ codec_name: 'h264', pix_fmt: 'yuv420p' });
+    const corner = await rgbaPixel(opaque, 2, 2);
+    expect(corner.a).toBe(255);
+    expect(corner.b).toBeGreaterThan(180);
+    expect(corner.r).toBeLessThan(80);
+    /* A still of a transparent project is an RGBA PNG with a transparent border. */
+    const still = join(dir, 'transparent-still.png');
+    await exportStill(transparent, { projectDir: dir, at: 0.5, outPath: still });
+    const stillStreams = await probe(still);
+    expect(stillStreams[0]).toMatchObject({ codec_type: 'video', codec_name: 'png', pix_fmt: 'rgba' });
+    expect((await rgbaPixel(still, 2, 2)).a).toBe(0);
+    expect((await rgbaPixel(still, 160, 90)).a).toBe(255);
+  }, 120_000);
+
   it('refuses an unknown format with INVALID_ARGS before writing anything', async () => {
     const out = join(dir, 'bad.mp4');
     await expect(
       renderProject(project, { projectDir: dir, outPath: out, format: 'av1' as never }),
     ).rejects.toMatchObject({
       code: 'INVALID_ARGS',
-      message: 'Format must be one of: h264, h265, prores, dnxhr, png.',
+      message: 'Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.',
     });
     expect(await exists(out)).toBe(false);
   });
