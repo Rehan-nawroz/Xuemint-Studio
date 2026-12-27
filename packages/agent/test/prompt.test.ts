@@ -233,7 +233,7 @@ describe('systemPrompt', () => {
     });
     const prompt = systemPrompt({ project: masked, dir: 'trip', revision: 0 });
     expect(prompt).toContain('shape masks (roto)');
-    expect(prompt).toContain('hide|show|blur|paint');
+    expect(prompt).toContain('hide|show|blur|paint|inpaint');
     expect(prompt).toContain('keyframes [{at,points,ease?}]');
     expect(prompt).toContain('clp_r 0.00→4.00 in 0.00 mask 1\n');
     expect(prompt).toContain('clp_clean 4.00→6.00 in 0.00\n');
