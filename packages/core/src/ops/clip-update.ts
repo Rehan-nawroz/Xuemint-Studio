@@ -22,7 +22,7 @@ import {
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertGroup, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertGroup, assertLinksValid, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -249,9 +249,11 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
 
-    return withTrack(project, track.id, (candidate) => ({
+    const next = withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? parsed.data : other)),
     }));
+    assertLinksValid(next);
+    return next;
   },
 });
