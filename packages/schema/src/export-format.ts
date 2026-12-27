@@ -214,9 +214,19 @@ export function resolveAlpha(format: ExportFormat, alpha: boolean | undefined, t
   return transparentBackground && formatHasAlpha(format);
 }
 
-/** The pixel format a render writes: the alpha pixel format when alpha is on, else the format's own. */
-export function exportPixFmt(format: ExportFormat, alpha = false): string {
+/**
+ * The pixel format a render writes: the alpha pixel format when alpha is on, else the format's
+ * own. With `float` (32-bit float processing or an HDR output) PNG goes 16-bit (`rgb48be` /
+ * `rgba64be`), H.265 and WebM go 10-bit (`yuv420p10le`); WebM alpha stays `yuva420p` because
+ * libvpx-vp9 does not support 10-bit alpha.
+ */
+export function exportPixFmt(format: ExportFormat, alpha = false, float = false): string {
   const spec = EXPORT_FORMAT_SPECS[format];
+  if (float) {
+    if (format === 'png') return alpha ? 'rgba64be' : 'rgb48be';
+    if (format === 'h265') return 'yuv420p10le';
+    if (format === 'webm' && !alpha) return 'yuv420p10le';
+  }
   return alpha && spec.alphaPixFmt !== null ? spec.alphaPixFmt : spec.pixFmt;
 }
 
