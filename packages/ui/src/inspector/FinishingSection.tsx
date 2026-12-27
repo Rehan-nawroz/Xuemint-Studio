@@ -706,6 +706,41 @@ export function FinishingSection({
   const update = (args: Record<string, unknown>): void => {
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...args } }]);
   };
+  /* A null object has no picture: only its controller motion is editable here. */
+  if (clip.nullObject) {
+    return (
+      <section className="inspector__section" aria-label={t('inspector.motion')} data-testid="inspector-null-motion">
+        <h3>{t('inspector.motion')}</h3>
+        <label className="field">
+          <span className="field__label">{t('inspector.motion')}</span>
+          <select
+            className="field__input"
+            aria-label={t('inspector.motion')}
+            value={clip.motion}
+            disabled={locked}
+            onChange={(event) => update({ motion: event.target.value })}
+          >
+            {MOTIONS.map((motion) => (
+              <option key={motion} value={motion}>
+                {t(MOTION_KEYS[motion])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field
+          label={t('inspector.motionStrength')}
+          type="number"
+          min={0}
+          max={2}
+          step={0.1}
+          value={clip.motionStrength}
+          disabled={locked || clip.motion === 'none'}
+          onCommit={(value) => update({ motionStrength: value })}
+        />
+        <p className="inspector__meta">{t('inspector.nullMotionHint')}</p>
+      </section>
+    );
+  }
   /* A bypassed adjustment layer is an empty picture clip; keep its toggle reachable. */
   if (clip.assetId === null && !adjustment) {
     return (
