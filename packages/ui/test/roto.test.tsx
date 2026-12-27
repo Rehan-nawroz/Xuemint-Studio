@@ -25,6 +25,7 @@ function mask(overrides: Partial<RotoMask> = {}): RotoMask {
     mode: 'paint',
     color: '#ff0000',
     blurRadius: 12,
+    inpaintRadius: 0.1,
     keyframes: [],
     ...overrides,
   };
@@ -273,6 +274,7 @@ describe('roto inspector section', () => {
             mode: 'paint',
             color: '#ffcc00',
             blurRadius: 12,
+            inpaintRadius: 0.1,
             keyframes: [],
           },
         ],
@@ -347,6 +349,26 @@ describe('roto inspector section', () => {
     await user.clear(radius);
     await user.type(radius, '250{Enter}');
     expect((blurFake.ops.at(-1) as Op).args.mask).toEqual([{ ...blur, blurRadius: 100 }]);
+  });
+
+  it('switches a shape to content-aware fill and edits the inpaint radius', async () => {
+    const user = userEvent.setup();
+    const paint = mask();
+    const fake = renderInspector(projectWith([paint]));
+    const item = screen.getByRole('region', { name: 'Mask / rotoscoping' }).querySelector('[data-roto-index="0"]') as HTMLElement;
+    expect(within(item).getByLabelText('Inpaint radius')).toBeDisabled();
+    await user.selectOptions(within(item).getByLabelText('Mode 1'), 'inpaint');
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', mask: [{ ...paint, mode: 'inpaint' }] } });
+    cleanup();
+    const inpaint = mask({ mode: 'inpaint', inpaintRadius: 0.2 });
+    const inpaintFake = renderInspector(projectWith([inpaint]));
+    const inpaintItem = screen.getByRole('region', { name: 'Mask / rotoscoping' }).querySelector('[data-roto-index="0"]') as HTMLElement;
+    expect(within(inpaintItem).getByLabelText('Blur radius')).toBeDisabled();
+    const radius = within(inpaintItem).getByLabelText('Inpaint radius');
+    expect(radius).not.toBeDisabled();
+    await user.clear(radius);
+    await user.type(radius, '0.9{Enter}');
+    expect((inpaintFake.ops.at(-1) as Op).args.mask).toEqual([{ ...inpaint, inpaintRadius: 0.5 }]);
   });
 
   it('keys the shape at the playhead, tracks one second forward and clears keys', async () => {
