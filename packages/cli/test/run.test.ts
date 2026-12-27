@@ -1205,6 +1205,13 @@ describe('run', () => {
     });
     expect(painted.tracks[0]!.clips[0]!.mask[0]!.keyframes).toHaveLength(2);
 
+    const inpaint = JSON.stringify([
+      { shape: 'rect', points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.7 }], mode: 'inpaint', inpaintRadius: 0.3 },
+    ]);
+    expect(await run(['set', dir, 'clip', clipId, '--mask', inpaint, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const filled = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(filled.tracks[0]!.clips[0]!.mask[0]).toMatchObject({ shape: 'rect', mode: 'inpaint', inpaintRadius: 0.3 });
+
     expect(await run(['set', dir, 'clip', clipId, '--mask', '[]', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
     const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
     expect(cleared.tracks[0]!.clips[0]!.mask).toEqual([]);
