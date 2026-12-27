@@ -821,4 +821,22 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_m 0.00→2.00 in 0.00 model 45/10/0');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs particle layers and notes a particle clip on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_p', assetId: null, start: 0, duration: 2, particles: { preset: 'snow' } }],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd');
+    expect(prompt).toContain('clip.setParticles replaces');
+    expect(prompt).toContain('clp_p 0.00→2.00 in 0.00 particles snow x140');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
