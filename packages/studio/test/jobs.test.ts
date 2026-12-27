@@ -363,6 +363,67 @@ describe('render jobs', () => {
     expect(failedEvents.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_ARGS' });
   }, 120_000);
 
+  it('exposes a composition as a template, applies template values through ops and renders the instance', async () => {
+    await projectWithClip();
+    const ops = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [
+        { op: 'comp.add', args: { id: 'cmp_title', name: 'Title' } },
+      ],
+    });
+    expect(ops.status).toBe(200);
+    const comp = ops.body.project.compositions.find((candidate: any) => candidate.id === 'cmp_title');
+    const trackId = comp.tracks[0].id;
+    const built = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [
+        { op: 'clip.add', args: { id: 'clp_title', trackId, start: 0, duration: 1, text: { value: 'Title', color: '#FFFFFF', fontSize: 64 } } },
+        {
+          op: 'template.add',
+          args: {
+            id: 'tpl_title',
+            name: 'Title package',
+            comp: 'cmp_title',
+            properties: [
+              { id: 'title', label: 'Title', target: { clipId: 'clp_title', property: 'text' } },
+              { id: 'accent', label: 'Accent', target: { clipId: 'clp_title', property: 'textColor' }, default: '#FFCC00' },
+            ],
+          },
+        },
+        { op: 'track.add', args: { id: 'trk_tpl', kind: 'video' } },
+        { op: 'clip.add', args: { id: 'clp_inst', trackId: 'trk_tpl', compId: 'cmp_title', start: 0, duration: 1, templateValues: { title: 'Hello', accent: '#00FF00' } } },
+      ],
+    });
+    expect(built.status).toBe(200);
+    const read = await call(studio, 'GET', 'api/projects/trip');
+    expect(read.body.project.templates).toHaveLength(1);
+    expect(read.body.project.templates[0]).toMatchObject({ id: 'tpl_title', name: 'Title package', compId: 'cmp_title' });
+    expect(read.body.project.templates[0].properties.map((prop: any) => [prop.id, prop.default])).toEqual([['title', 'Title'], ['accent', '#FFCC00']]);
+    const instance = read.body.project.tracks.find((track: any) => track.id === 'trk_tpl').clips.find((clip: any) => clip.id === 'clp_inst');
+    expect(instance.templateValues).toEqual({ title: 'Hello', accent: '#00FF00' });
+
+    const still = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5, cache: false });
+    expect(still.status).toBe(201);
+    expect((await stat(still.body.path)).size).toBeGreaterThan(0);
+
+    const bad = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'clip.update', args: { clipId: 'clp_inst', templateValues: { ghost: 1 } } }],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('INVALID_ARGS');
+    expect(bad.body.error.message).toContain('no exposed property "ghost"');
+    const removed = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'template.remove', args: { template: 'tpl_title' } }],
+    });
+    expect(removed.status).toBe(409);
+    expect(removed.body.error.code).toBe('TEMPLATE_IN_USE');
+    const forced = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'template.remove', args: { template: 'tpl_title', force: true } }],
+    });
+    expect(forced.status).toBe(200);
+    expect(forced.body.project.templates).toEqual([]);
+    const cleared = forced.body.project.tracks.find((track: any) => track.id === 'trk_tpl').clips.find((clip: any) => clip.id === 'clp_inst');
+    expect(cleared.templateValues).toEqual({});
+  }, 120_000);
+
   it('refuses an unknown export format or a bad alpha request before queueing', async () => {
     await projectWithClip();
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
