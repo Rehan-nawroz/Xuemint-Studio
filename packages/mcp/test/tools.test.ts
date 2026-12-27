@@ -2426,4 +2426,81 @@ describe('the MCP surface', () => {
       await pluginHarness.close();
     }
   });
+
+  it('exposes a composition as a template, places an instance with templateValues and prints both on the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const tools = (await harness.client.listTools()).tools;
+    const clipAdd = tools.find((tool) => tool.name === 'clip_add')!;
+    const clipUpdate = tools.find((tool) => tool.name === 'clip_update')!;
+    expect(JSON.stringify(clipAdd.inputSchema)).toContain('templateValues');
+    expect(JSON.stringify(clipUpdate.inputSchema)).toContain('templateValues');
+
+    const comp = await call('project_apply', { project: dir, ops: [{ op: 'comp.add', args: { id: 'cmp_title', name: 'Title' } }] });
+    expect(comp.isError).toBe(false);
+    const compTrack = ((comp.body.data as { project: { compositions: Array<{ id: string; tracks: Array<{ id: string }> }> } }).project.compositions.find((candidate) => candidate.id === 'cmp_title'))!.tracks[0]!.id;
+    const built = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'clip.add', args: { id: 'clp_title', trackId: compTrack, start: 0, duration: 2, text: { value: 'Title', color: '#FFFFFF', fontSize: 64 } } },
+        {
+          op: 'template.add',
+          args: {
+            id: 'tpl_title',
+            name: 'Title package',
+            comp: 'cmp_title',
+            properties: [
+              { id: 'title', label: 'Title', target: { clipId: 'clp_title', property: 'text' } },
+              { id: 'accent', label: 'Accent', target: { clipId: 'clp_title', property: 'textColor' }, default: '#FFCC00' },
+              { id: 'size', label: 'Size', target: { clipId: 'clp_title', property: 'textSize' }, default: 64, minimum: 24, maximum: 120 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(built.isError).toBe(false);
+    expect((built.body.data as { timeline: string }).timeline).toContain('templates: tpl_title "Title package" comp cmp_title [title, accent, size]');
+
+    const placed = await call('clip_add', {
+      project: dir,
+      id: 'clp_inst',
+      trackId: 'trk_v1',
+      compId: 'cmp_title',
+      start: 0,
+      duration: 2,
+      templateValues: { title: 'Hello', accent: '#00FF00' },
+    });
+    expect(placed.isError).toBe(false);
+    const timeline = (placed.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('template Title package [title=Hello, accent=#00FF00]');
+    const updated = await call('clip_update', { project: dir, clipId: 'clp_inst', templateValues: { title: 'World', size: 80 } });
+    expect(updated.isError).toBe(false);
+    expect((updated.body.data as { timeline: string }).timeline).toContain('template Title package [title=World, size=80]');
+    const cleared = await call('clip_update', { project: dir, clipId: 'clp_inst', templateValues: null });
+    expect(cleared.isError).toBe(false);
+    expect((cleared.body.data as { timeline: string }).timeline).toContain('template Title package');
+    expect((cleared.body.data as { timeline: string }).timeline).not.toContain('title=');
+
+    const bad = await call('clip_update', { project: dir, clipId: 'clp_inst', templateValues: { ghost: 1 } });
+    expect(bad.isError).toBe(true);
+    expect(bad.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    expect(String(bad.body.message)).toContain('no exposed property "ghost"');
+    const badRange = await call('clip_update', { project: dir, clipId: 'clp_inst', templateValues: { size: 5 } });
+    expect(badRange.isError).toBe(true);
+    expect(String(badRange.body.message)).toContain('must be at least 24');
+    const badTarget = await call('project_apply', {
+      project: dir,
+      ops: [{ op: 'template.add', args: { name: 'Bad', comp: 'cmp_title', properties: [{ id: 'x', label: 'X', target: { clipId: 'clp_title', property: 'fill' } }] } }],
+    });
+    expect(badTarget.isError).toBe(true);
+    expect(String(badTarget.body.message)).toContain('already has template');
+    const read = await call('project_read', { project: dir });
+    expect((read.body.data as { project: { templates: Array<{ id: string }> } }).project.templates.map((template) => template.id)).toEqual(['tpl_title']);
+    const removed = await call('project_apply', { project: dir, ops: [{ op: 'template.remove', args: { template: 'tpl_title' } }] });
+    expect(removed.isError).toBe(false);
+    const after = await call('project_read', { project: dir });
+    expect((after.body.data as { project: { templates: unknown[] } }).project.templates).toEqual([]);
+  });
 });
