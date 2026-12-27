@@ -337,6 +337,9 @@
 .text-panel__run-clear { min-height: 24px; padding: 0 7px; font-size: 10.5px; }
 .text-panel__runs .text-panel__hint { flex-basis: 100%; }
 .text-panel__fonts { display: grid; gap: 5px; }
+.text-panel__axes { display: grid; gap: 5px; padding: 6px 7px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
+.text-panel__axes-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.text-panel__axes-reset { min-height: 22px; padding: 0 7px; font-size: 10.5px; }
 .text-panel__font-list { display: grid; gap: 3px; max-height: 110px; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .text-panel__font-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 2px 2px 7px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); color: var(--text-soft); font-size: 11px; }
 .text-panel__font-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
