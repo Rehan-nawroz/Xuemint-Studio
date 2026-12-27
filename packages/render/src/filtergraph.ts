@@ -154,6 +154,8 @@ export type CompileOptions = {
   window?: WindowSpec;
   /* Rendered composition mezzanines keyed by comp id; `compId` clips read them like media. */
   compFiles?: Record<string, CompFile>;
+  /* Per-instance composition mezzanines for template comp clips, keyed by clip id (A46); a clip with an entry reads `comp:<clipId>` instead of its comp's base file. */
+  clipCompFiles?: Record<string, CompFile>;
   /* Rasterised shape layers keyed by clip id; `shape` clips read them like media. */
   shapeFiles?: Record<string, ShapeFile>;
   /* Rasterised 3D model layers keyed by clip id; `model` clips read them like media. */
@@ -843,6 +845,23 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const clipCompFiles = opts.clipCompFiles ?? {};
+  /* Template instances join the asset table under `comp:<clipId>`: the comp rendered with this
+     instance's exposed values, so two instances of one template can differ. */
+  for (const [clipId, comp] of Object.entries(clipCompFiles)) {
+    assets.set(`comp:${clipId}`, {
+      id: `comp:${clipId}`,
+      kind: 'video',
+      path: comp.file,
+      duration: comp.duration,
+      width: comp.width,
+      height: comp.height,
+      hasAudio: comp.hasAudio,
+    });
+  }
+  const compSource = (clip: Clip): string =>
+    clip.compId !== null && clipCompFiles[clip.id] !== undefined ? `comp:${clip.id}` : clip.compId ?? clip.assetId!;
+
   const shapeFiles = opts.shapeFiles ?? {};
   /* Shape layers join the asset table under `shape:<clipId>`: a static layer is a looped PNG, an
      animated one a numbered frame sequence at the project frame rate. */
@@ -1069,7 +1088,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             ? `model:${clip.id}`
             : clip.shape !== null
               ? `shape:${clip.id}`
-              : clip.compId ?? clip.assetId!;
+              : compSource(clip);
     const asset = assets.get(sourceId);
     if (
       !asset ||
@@ -1128,7 +1147,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             ? `model:${clip.id}`
             : clip.shape !== null
               ? `shape:${clip.id}`
-              : clip.compId ?? clip.assetId!;
+              : compSource(clip);
       const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
@@ -2827,7 +2846,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const own = visualInputs.get(clip.id);
     /* A proxy input carries picture only: sound always comes from the original asset. */
     const proxyOwn = own !== undefined && proxyInputs.has(own.index);
-    const input = own !== undefined && !proxyOwn ? own.index : ensureInput(clip.compId ?? clip.assetId!);
+    const input = own !== undefined && !proxyOwn ? own.index : ensureInput(compSource(clip));
     const sourceOffset = own !== undefined && !proxyOwn && own.seeked ? 0 : clip.in;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
