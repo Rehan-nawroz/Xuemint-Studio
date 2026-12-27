@@ -844,6 +844,8 @@ export const de: Messages = {
   'inspector.rotoOpacity': 'Deckkraft',
   'inspector.rotoColor': 'Füllfarbe',
   'inspector.rotoBlurRadius': 'Unschärferadius',
+  'inspector.rotoModeInpaint': "Inhaltsfüllung",
+  'inspector.rotoInpaintRadius': "Füllradius",
   'inspector.rotoKey': 'Key hier',
   'inspector.rotoTrack': '1 s verfolgen',
   'inspector.rotoClearKeys': 'Keys löschen',
