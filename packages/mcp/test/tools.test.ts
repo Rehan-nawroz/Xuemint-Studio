@@ -220,6 +220,34 @@ describe('the MCP surface', () => {
     expect(after.data.timeline).toContain('clp_');
   });
 
+  it('sets a track matte through clip_add/clip_update and notes it in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const src = await call('clip_add', { project: dir, id: 'clp_src', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(src.isError).toBe(false);
+    const tgt = await call('clip_add', {
+      project: dir,
+      id: 'clp_tgt',
+      trackId: 'trk_v1',
+      assetId: 'ast_a',
+      start: 0,
+      duration: 2,
+      matte: { clipId: 'clp_src', mode: 'luma' },
+    });
+    expect(tgt.isError).toBe(false);
+    const timeline = (tgt.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('matte→clp_src luma');
+    expect(timeline).toContain('matte layer');
+    const cleared = await call('clip_update', { project: dir, clipId: 'clp_tgt', matte: null });
+    expect(cleared.isError).toBe(false);
+    expect((cleared.body.data as { timeline: string }).timeline).not.toContain('matte→');
+    const bad = await call('clip_update', { project: dir, clipId: 'clp_tgt', matte: { clipId: 'clp_tgt' } });
+    expect(bad.isError).toBe(true);
+    expect(bad.body.code).toBe('INVALID_ARGS');
+  });
+
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
