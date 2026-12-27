@@ -527,6 +527,24 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs layer groups and notes the group on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      groups: [{ id: 'grp_rig', name: 'Rig', x: 0.1, scale: 1.2 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_child', assetId: 'ast_a', start: 0, duration: 2, groupId: 'grp_rig' }],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Groups: group.add');
+    expect(prompt).toContain('group grp_rig');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
