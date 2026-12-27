@@ -7,6 +7,7 @@ import { CompSection } from './CompSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
 import { MatteSection } from './MatteSection.js';
+import { ModelSection } from './ModelSection.js';
 import { ParentSection } from './ParentSection.js';
 import { ClipGroupSection, GroupSection } from './GroupSection.js';
 import { LinkSection } from './LinkSection.js';
@@ -67,11 +68,14 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
-          {selectedClip.text === null && !selectedClip.adjustment && !selectedClip.nullObject && (selectedClip.assetId !== null || selectedClip.compId != null || selectedClip.shape !== null) ? (
+          {selectedClip.text === null && !selectedClip.adjustment && !selectedClip.nullObject && (selectedClip.assetId !== null || selectedClip.compId != null || selectedClip.shape !== null || selectedClip.model !== null) ? (
             <Scene3dSection clip={selectedClip} track={selectedTrack} store={store} />
           ) : null}
           {selectedClip.shape === null ? null : (
             <ShapeSection clip={selectedClip} track={selectedTrack} store={store} />
+          )}
+          {selectedClip.model === null ? null : (
+            <ModelSection clip={selectedClip} track={selectedTrack} store={store} />
           )}
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
