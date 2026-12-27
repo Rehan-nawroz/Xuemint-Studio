@@ -1238,6 +1238,8 @@ export const ja: Messages = {
   'text.projectFonts': 'プロジェクトのフォント',
   'text.addFont': 'フォントを追加',
   'text.removeFont': '{family} を削除',
+  'text.variableAxes': '可変軸',
+  'text.variableAxesReset': '軸をリセット',
   'text.fontError': 'フォントを追加できませんでした。',
   'text.fillStyle': '塗りのスタイル',
   'text.fillSolid': '単色',
