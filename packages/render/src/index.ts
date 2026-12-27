@@ -17,6 +17,7 @@ export * from './reference.js';
 export * from './render.js';
 export * from './scene3d.js';
 export * from './score.js';
+export * from './inpaint.js';
 export * from './stabilize.js';
 export * from './subject.js';
 export * from './sticker-art.js';
