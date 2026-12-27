@@ -201,6 +201,14 @@ export const de: Messages = {
   'projectSettings.errFps': 'Die Bildrate muss zwischen 1 und 240 liegen.',
   'projectSettings.errBg': 'Der Hintergrund muss eine sechsstellige Hex-Farbe sein.',
   'projectSettings.errUpdate': 'Das Projekt konnte nicht aktualisiert werden. Details zum Server-Fehler stehen im Hinweis.',
+  'projectSettings.color': 'Farbmanagement',
+  'projectSettings.workingSpace': 'Arbeitsfarbraum',
+  'projectSettings.outputSpace': 'Ausgabefarbraum',
+  'projectSettings.float': '32-Bit-Gleitkommaverarbeitung',
+  'projectSettings.hdrMaxCll': 'MaxCLL (Nits)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (Nits)',
+  'projectSettings.masteringDisplay': 'Mastering-Display',
+  'projectSettings.errColor': 'HDR-Werte müssen ganze Zahlen von 0 bis 10000 sein und das Mastering-Display muss wie G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min) aussehen.',
 
   // Settings page
   'settings.skip': 'Zu den Einstellungen springen',
