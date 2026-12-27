@@ -5,6 +5,7 @@ import type { EditorState } from '../store/editor.js';
 import { AudioSection } from './AudioSection.js';
 import { ClipSection } from './ClipSection.js';
 import { CompSection } from './CompSection.js';
+import { TemplateSection } from './TemplateSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
 import { MatteSection } from './MatteSection.js';
@@ -108,6 +109,7 @@ export function Inspector({
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           )}
+          <TemplateSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <MatteSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.adjustment ? null : (
             <>
