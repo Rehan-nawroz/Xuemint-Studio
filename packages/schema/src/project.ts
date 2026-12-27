@@ -11,6 +11,7 @@ import { ModelLayerSchema, modelKeyProblem } from './model.js';
 import { ParticleLayerSchema } from './particles.js';
 import { StabilizeSchema, stabilizeProblem } from './stabilize.js';
 import { SubjectSchema, subjectProblem } from './subject.js';
+import { WarpSchema, warpProblem } from './warp.js';
 import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, audioTableProblem, isNeutralEq } from './audio.js';
 import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
@@ -318,6 +319,8 @@ export const ClipSchema = z
     stabilize: StabilizeSchema.nullable().default(null),
     /** Automatic subject isolation (A38): settings and stats of the solved roto mask that cuts out the subject. */
     subject: SubjectSchema.nullable().default(null),
+    /** Control-point warp (A40): puppet pins, control mesh and liquify strokes applied to the clip's source picture. */
+    warp: WarpSchema.nullable().default(null),
     x: z.number().finite().min(0).max(1).default(0.5),
     y: z.number().finite().min(0).max(1).default(0.5),
     scale: z.number().finite().min(0.05).max(10).default(1),
@@ -397,6 +400,7 @@ export const ClipSchema = z
       if (clip.particles !== null) refuse('particles', 'An adjustment layer has no particles; it applies its look to the picture beneath it.');
       if (clip.stabilize !== null) refuse('stabilize', 'An adjustment layer has no media to stabilise; stabilisation is for picture clips.');
       if (clip.subject !== null) refuse('subject', 'An adjustment layer has no picture to isolate a subject from; subject isolation is for picture clips.');
+      if (clip.warp !== null) refuse('warp', 'An adjustment layer has no picture to warp; warp is for picture clips.');
       if (clip.assetId !== null) refuse('assetId', 'An adjustment layer has no media; it applies its look to the layers beneath it.');
       if (clip.compId !== null) refuse('compId', 'An adjustment layer has no composition; it applies its look to the layers beneath it.');
       if (clip.transition !== null) refuse('transition', 'An adjustment layer has no cut; transitions attach to picture clips.');
@@ -441,6 +445,7 @@ export const ClipSchema = z
       if (clip.particles !== null) refuse('particles', 'A null object has no particles; it is an invisible controller layer.');
       if (clip.stabilize !== null) refuse('stabilize', 'A null object has no picture; stabilisation is for picture clips.');
       if (clip.subject !== null) refuse('subject', 'A null object has no picture; subject isolation is for picture clips.');
+      if (clip.warp !== null) refuse('warp', 'A null object has no picture; warp is for picture clips.');
       if (clip.transition !== null) refuse('transition', 'A null object has no cut; transitions attach to picture clips.');
       if (clip.blend !== 'normal') refuse('blend', 'A null object has no picture; blend modes are for picture clips.');
       if (clip.aboveText) refuse('aboveText', 'A null object has no picture; aboveText is for picture clips.');
@@ -557,6 +562,13 @@ export const ClipSchema = z
           message: 'A composition clip has no source media to isolate a subject from; subject isolation is for asset clips.',
         });
       }
+      if (clip.warp !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['warp'],
+          message: 'A composition clip has no source media to warp; warp is for asset clips.',
+        });
+      }
     }
     if (clip.shape !== null) {
       const refuse = (path: string, message: string): void => {
@@ -567,6 +579,7 @@ export const ClipSchema = z
       if (clip.particles !== null) refuse('particles', 'A clip is either a shape layer or a particle layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A shape layer draws its own paths; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A shape layer draws its own paths; it has no source media to isolate a subject from.');
+      if (clip.warp !== null) refuse('warp', 'A shape layer draws its own paths; it has no source media to warp.');
       if (clip.in !== 0) refuse('in', 'A shape layer has no source media; in stays 0.');
       if (clip.speed !== 1) refuse('speed', 'A shape layer has no source media; speed stays 1.');
       if (clip.volume !== 1) refuse('volume', 'A shape layer has no sound; sound controls are for media clips.');
@@ -592,6 +605,7 @@ export const ClipSchema = z
       if (clip.particles !== null) refuse('particles', 'A clip is either a model layer or a particle layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A model layer draws its own model; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A model layer draws its own model; it has no source media to isolate a subject from.');
+      if (clip.warp !== null) refuse('warp', 'A model layer draws its own model; it has no source media to warp.');
       if (clip.in !== 0) refuse('in', 'A model layer has no source media; in stays 0.');
       if (clip.speed !== 1) refuse('speed', 'A model layer has no source media; speed stays 1.');
       if (clip.volume !== 1) refuse('volume', 'A model layer has no sound; sound controls are for media clips.');
@@ -614,6 +628,7 @@ export const ClipSchema = z
       if (clip.model !== null) refuse('model', 'A clip is either a model layer or a particle layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A particle layer draws its own particles; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A particle layer draws its own particles; it has no source media to isolate a subject from.');
+      if (clip.warp !== null) refuse('warp', 'A particle layer draws its own particles; it has no source media to warp.');
       if (clip.in !== 0) refuse('in', 'A particle layer has no source media; in stays 0.');
       if (clip.speed !== 1) refuse('speed', 'A particle layer has no source media; speed stays 1.');
       if (clip.volume !== 1) refuse('volume', 'A particle layer has no sound; sound controls are for media clips.');
@@ -636,6 +651,13 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['subject'],
           message: 'Subject isolation is for picture clips; text layers keep their own animation.',
+        });
+      }
+      if (clip.warp !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['warp'],
+          message: 'Warp is for picture clips; text layers keep their own animation.',
         });
       }
       const problem = runsProblem(clip.text.value, clip.text.runs);
@@ -756,6 +778,19 @@ export const ClipSchema = z
       const problem = subjectProblem(subject, clip.duration);
       if (problem !== null) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['subject'], message: problem });
+      }
+    }
+    if (clip.warp !== null) {
+      if (clip.assetId === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['warp'],
+          message: "A warped clip needs a media asset; warp deforms the clip's picture.",
+        });
+      }
+      const problem = warpProblem(clip.warp, clip.duration);
+      if (problem !== null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['warp'], message: problem });
       }
     }
     if (clip.matte !== null && clip.matte.clipId === clip.id) {
