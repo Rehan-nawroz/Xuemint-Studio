@@ -544,6 +544,32 @@ export const zh: Messages = {
   'inspector.compEdit': '编辑合成',
   'inspector.compHint': '裁剪、速度、调色、效果、关键帧和转场在合成剪辑上的用法与媒体相同。',
   'inspector.compMissing': '合成 {id} 缺失。',
+
+  'inspector.matte': '轨道遮罩',
+
+  'inspector.matteLayer': '遮罩图层',
+
+  'inspector.matteNone': '无',
+
+  'inspector.matteMode': '遮罩模式',
+
+  'inspector.matteAlpha': 'Alpha',
+
+  'inspector.matteAlphaInverted': 'Alpha 反转',
+
+  'inspector.matteLuma': '亮度',
+
+  'inspector.matteLumaInverted': '亮度反转',
+
+  'inspector.matteHint': '遮罩图层不会显示在画面中，它用自身的 Alpha 或亮度遮罩此片段。在遮罩图层上添加“显示”模式的形状遮罩即可抠出主体。',
+
+  'inspector.matteEdit': '编辑遮罩图层',
+
+  'inspector.matteClear': '清除遮罩',
+
+  'inspector.matteSourceNote': '被 {count} 个片段用作遮罩图层；不会显示在画面中。',
+
+  'inspector.matteMissing': '遮罩图层 {id} 缺失。',
   'inspector.start': '起点',
   'inspector.x': 'X',
   'inspector.y': 'Y',
