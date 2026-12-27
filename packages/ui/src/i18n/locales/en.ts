@@ -1849,7 +1849,33 @@ export const en = {
   'inspector.linkDataHold': 'Hold (s)',
   'inspector.linkDataLoop': 'Loop',
   'inspector.linkDataNone': 'No data series yet.',
+  'inspector.tracking': 'Tracking',
+  'inspector.trackingHint': 'Track a point, planar patch, face or the whole frame (camera) into a motion track, then attach this clip to it or bake it into keyframes.',
+  'inspector.trackKind': 'Track kind',
+  'inspector.trackKind_point': 'Point',
+  'inspector.trackKind_planar': 'Planar',
+  'inspector.trackKind_face': 'Face',
+  'inspector.trackKind_camera': 'Camera',
+  'inspector.trackRegionX': 'Track region X',
+  'inspector.trackRegionY': 'Track region Y',
+  'inspector.trackRegionW': 'Track region W',
+  'inspector.trackRegionH': 'Track region H',
+  'inspector.trackClip': 'Track clip',
+  'inspector.trackBusy': 'Tracking…',
+  'inspector.trackBake': 'Bake into keyframes',
+  'inspector.trackStored': 'Stored tracks',
+  'inspector.trackNone': 'No motion tracks yet.',
+  'inspector.trackAttachX': 'Attach X',
+  'inspector.trackAttachY': 'Attach Y',
+  'inspector.trackBakePosition': 'Bake position',
+  'inspector.trackRemove': 'Remove',
+  'inspector.trackDone': 'Tracked {count} samples.',
+  'inspector.linkSourceTrack': 'Motion track',
+  'inspector.linkTrack': 'Track',
+  'inspector.linkTrackProperty': 'Track property',
+  'inspector.linkTrackNone': 'No motion tracks yet; track a clip in the Tracking section first.',
 } as const;
+
 
 export type MessageKey = keyof typeof en;
 export type Messages = Record<MessageKey, string>;
