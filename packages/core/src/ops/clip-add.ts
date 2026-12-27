@@ -11,6 +11,7 @@ import {
   DuckSchema,
   GradePatchSchema,
   LookSchema,
+  MatteSchema,
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
@@ -26,7 +27,7 @@ import {
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertMatte, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
 import { SnapSchema, snapToMarkerTimes } from './marker.js';
 import { defineOp } from './registry.js';
 
@@ -103,9 +104,14 @@ export const clipAddArgs = z
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
+    matte: MatteSchema.nullable()
+      .optional()
+      .describe(
+        "Track matte on a picture clip: {clipId, mode?: 'alpha'|'alpha-inverted'|'luma'|'luma-inverted' (default alpha)}. clipId is another video or image clip on the same timeline (the film's root tracks or the same composition) whose alpha or luminance masks this clip; the matte layer is hidden from the picture (its sound still mixes) and cannot have a matte of its own. Null or omit for no matte.",
+      ),
     transition: TransitionSchema.nullable()
       .optional()
-      .describe('The way this clip arrives over the one before it: {kind (52 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe), duration >= 0.03 in seconds}.'),
+      .describe('The way this clip arrives over the one before it: {kind (53 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe, subject-reveal), duration >= 0.03 in seconds}.'),
     keyframes: ClipKeyframesSchema.optional().describe(
       "Keyframes per property over the clip's own timeline: {scale?, x?, y?, rotation?, opacity?, speed?, volume?: [{at, value, ease?, bezier?}]}. at is seconds from the clip start; ease is linear (default), ease-in, ease-out, ease-in-out or hold (hold keeps the previous value); bezier [x1, y1, x2, y2] on a key replaces its ease with a cubic-bezier curve for the segment arriving at that key (x clamped 0..1, y may overshoot 0..1; not on speed keys). A property with keyframes ignores its base field; speed keyframes make a speed ramp (linear/hold only); volume keys ride the sound level 0..4.",
     ),
@@ -173,7 +179,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
+    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -235,6 +241,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       bars: args.bars,
       masks: args.masks,
       mask: args.mask,
+      matte: args.matte ?? null,
       flipH: args.flipH,
       flipV: args.flipV,
       fadeIn: args.fadeIn,
@@ -254,6 +261,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       });
     }
     assertClipFitsTrack(project, track, parsed.data);
+    assertMatte(project, track, parsed.data);
     assertDuck(project, track, parsed.data);
     assertFades(parsed.data);
 
