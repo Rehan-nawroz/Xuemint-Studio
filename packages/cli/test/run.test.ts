@@ -1543,6 +1543,80 @@ describe('run', () => {
     expect(badJson.err.join('\n')).toContain('--plugin-effects must be JSON');
   }, 120_000);
 
+  it('exposes a composition as a template, sets its values and renders the instance', async () => {
+    expect(await newProject()).toBe(0);
+    const compLines: Lines = { out: [], err: [] };
+    expect(await run(['comp', dir, 'add', 'Title'], makeIo(compLines))).toBe(0);
+    const docPath = join(dir, 'project.json');
+    const doc = JSON.parse(await readFile(docPath, 'utf8')) as {
+      compositions: Array<{ id: string; tracks: Array<{ id: string; clips: Array<Record<string, unknown>> }> }>;
+      tracks: Array<{ id: string; kind: string; clips: Array<{ id: string; templateValues?: Record<string, unknown> }> }>;
+      templates: Array<{ id: string; name: string; properties: Array<{ id: string }> }>;
+    };
+    const comp = doc.compositions[0]!;
+    comp.tracks[0]!.clips.push({ id: 'clp_title', start: 0, duration: 2, text: { value: 'Title', color: '#FFFFFF', fontSize: 64 } });
+    await writeFile(docPath, JSON.stringify(doc, null, 2));
+    const props = JSON.stringify([
+      { id: 'title', label: 'Title', target: { clipId: 'clp_title', property: 'text' } },
+      { id: 'accent', label: 'Accent', target: { clipId: 'clp_title', property: 'textColor' }, default: '#FFCC00' },
+    ]);
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'add', comp.id, '--name', 'Title package', '--properties', props], makeIo(added))).toBe(0);
+    expect(added.out.join('\n')).toContain('Created template tpl_');
+    const afterAdd = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    expect(afterAdd.templates).toHaveLength(1);
+    const template = afterAdd.templates[0]!;
+    expect(template.name).toBe('Title package');
+    expect(template.properties.map((prop) => prop.id)).toEqual(['title', 'accent']);
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain(`${template.id} "Title package" comp ${comp.id} [title, accent] (title:text, accent:textColor)`);
+
+    const placed: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--comp', comp.id, '--at', '0', '--duration', '2', '--json'], makeIo(placed))).toBe(0);
+    const afterPlace = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    const instance = afterPlace.tracks.flatMap((track) => track.clips).find((clip) => (clip as { compId?: string }).compId === comp.id)!;
+    expect(instance).toBeDefined();
+    const setLines: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'set', instance.id, '--values', '{"title":"Hello","accent":"#00FF00"}'], makeIo(setLines))).toBe(0);
+    expect(setLines.out.join('\n')).toContain(`Updated ${instance.id}.`);
+    const afterSet = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    expect(afterSet.tracks.flatMap((track) => track.clips).find((clip) => clip.id === instance.id)!.templateValues).toEqual({ title: 'Hello', accent: '#00FF00' });
+    const setFlag: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', instance.id, '--template-values', '{"title":"World"}'], makeIo(setFlag))).toBe(0);
+    const afterFlag = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    expect(afterFlag.tracks.flatMap((track) => track.clips).find((clip) => clip.id === instance.id)!.templateValues).toEqual({ title: 'World' });
+    const still = join(root, 'template-still.png');
+    expect(await run(['still', dir, '--at', '0.5', '-o', still, '--no-cache', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const updated: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'update', template.id, '--name', 'Title v2'], makeIo(updated))).toBe(0);
+    expect(updated.out.join('\n')).toContain(`Updated template ${template.id}.`);
+    const afterUpdate = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    expect(afterUpdate.templates[0]!.name).toBe('Title v2');
+
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'rm', template.id], makeIo(refused))).toBe(1);
+    expect(refused.err.join('\n')).toContain('TEMPLATE_IN_USE');
+    const forced: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'rm', template.id, '--force'], makeIo(forced))).toBe(0);
+    const afterRemove = JSON.parse(await readFile(docPath, 'utf8')) as typeof doc;
+    expect(afterRemove.templates).toEqual([]);
+    expect(afterRemove.tracks.flatMap((track) => track.clips).find((clip) => clip.id === instance.id)!.templateValues).toEqual({});
+
+    const badAction: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'bogus'], makeIo(badAction))).toBe(2);
+    expect(badAction.err.join('\n')).toContain('template needs list');
+    const badProps: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'add', comp.id, '--name', 'X', '--properties', 'not-json'], makeIo(badProps))).toBe(2);
+    expect(badProps.err.join('\n')).toContain('--properties must be JSON');
+    const badValues: Lines = { out: [], err: [] };
+    expect(await run(['template', dir, 'set', instance.id, '--values', 'not-json'], makeIo(badValues))).toBe(2);
+    expect(badValues.err.join('\n')).toContain('--values must be JSON');
+    const badFlag: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', instance.id, '--template-values', 'not-json'], makeIo(badFlag))).toBe(2);
+    expect(badFlag.err.join('\n')).toContain('--template-values must be JSON');
+  }, 120_000);
+
   it('renders only a --range span of the film and refuses a malformed range', async () => {
     await newProject();
     await placeFixture('0', '2');
