@@ -800,6 +800,17 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('notes managed colour only when it differs from the neutral sRGB pipeline', () => {
+    expect(systemPrompt({ project, dir: 'trip', revision: 0 })).not.toContain('Color:');
+    const film = parseProject({
+      ...project,
+      color: { workingSpace: 'acescg', output: 'hdr10', float: true, hdr: { maxCll: 2000, maxFall: 500 } },
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Color: working acescg → output hdr10, float, MaxCLL 2000/500');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('briefs 3D model layers and notes a model clip on the cut line', () => {
     const film = parseProject({
       ...project,
