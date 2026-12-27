@@ -1643,6 +1643,18 @@ export const en = {
   'inspector.linkSourceOscillate': 'Oscillate',
   'inspector.linkSourceRamp': 'Ramp',
   'inspector.linkSourceRandom': 'Random',
+  'inspector.linkSourceAudio': 'Audio',
+  'inspector.linkAudioClip': 'Audio clip',
+  'inspector.linkAudioFeature': 'Feature',
+  'inspector.linkAudioBeat': 'Beat',
+  'inspector.linkAudioOnset': 'Onset',
+  'inspector.linkAudioEnergy': 'Energy',
+  'inspector.linkAttack': 'Attack (s)',
+  'inspector.linkDecay': 'Decay (s)',
+  'inspector.linkAudioMissing': 'No audio analysis yet.',
+  'inspector.linkAudioAnalyze': 'Analyze audio',
+  'inspector.linkAudioAnalyzing': 'Analyzing…',
+  'inspector.linkAudioNone': 'No audio clips in this film.',
 } as const;
 
 export type MessageKey = keyof typeof en;
