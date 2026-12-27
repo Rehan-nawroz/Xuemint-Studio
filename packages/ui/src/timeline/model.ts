@@ -1,4 +1,4 @@
-import { compDuration, durationOf, findComp, matteSourceIds, type Marker, type Project } from '@xuemint/schema';
+import { compDuration, durationOf, findComp, matteSourceIds, parentIdsOf, type Marker, type Project } from '@xuemint/schema';
 
 export const TIMELINE_HEADER_WIDTH = 176;
 export const TIMELINE_BASE_PPS = 100;
@@ -30,6 +30,12 @@ export type ClipBox = {
   matte: boolean;
   /** The clip is used as a matte layer by another clip and is hidden from the picture. */
   matteSource: boolean;
+  /** A null object: an invisible controller layer whose transform drives its children. */
+  nullObject: boolean;
+  /** The clip inherits a parent's transform. */
+  parent: boolean;
+  /** The clip is used as a parent by another clip. */
+  parentSource: boolean;
   compName?: string;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
   lane: number;
@@ -108,6 +114,7 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   const tracks = comp === undefined ? project.tracks : comp.tracks;
   const duration = comp === undefined ? durationOf(project) : compDuration(comp);
   const matteSources = matteSourceIds(tracks);
+  const parentSources = parentIdsOf(tracks);
   const rows: TrackRow[] = tracks.map((track, index) => {
     const lanes = assignLanes(track.clips);
     const count = lanes.size === 0 ? 1 : Math.max(...lanes.values()) + 1;
@@ -130,6 +137,9 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           comp: clip.compId != null,
           matte: clip.matte != null,
           matteSource: matteSources.has(clip.id),
+          nullObject: clip.nullObject,
+          parent: clip.parentId != null,
+          parentSource: parentSources.has(clip.id),
           ...(clip.compId == null ? {} : { compName: findComp(project, clip.compId)?.name ?? clip.compId }),
           lane,
           top: box.top,
