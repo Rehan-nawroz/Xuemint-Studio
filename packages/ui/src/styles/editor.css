@@ -1614,5 +1614,6 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .link-row__remove { padding: 0 6px; line-height: 1.4; }
 .link-form { display: flex; flex-direction: column; gap: 6px; }
 .link-form__field { min-width: 0; }
+.link-form__check { display: flex; align-items: center; gap: 6px; color: var(--text-soft); font-size: 11.5px; }
 .clip__badge--link { border-color: #8b7ae8; color: #8b7ae8; }
 .group-chip__badge--link { border-color: #8b7ae8; color: #8b7ae8; }
