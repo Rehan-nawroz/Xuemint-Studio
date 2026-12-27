@@ -417,4 +417,68 @@ describe('finishing inspector', () => {
     await user.selectOptions(edge, 'tile');
     expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'tile' } });
   });
+
+  it('adds, edits and removes a plugin effect from the inspector', async () => {
+    const user = userEvent.setup();
+    const contribution = {
+      id: 'red-gain',
+      title: 'Red gain',
+      description: 'Scales the red channel.',
+      category: 'stylize',
+      kind: 'ffmpeg',
+      params: {
+        gain: { type: 'number', default: 1.5, minimum: 0, maximum: 4 },
+        tint: { type: 'boolean', default: false },
+        mode: { type: 'string', default: 'screen', enum: ['screen', 'addition'] },
+      },
+      pluginId: 'acme.fx',
+      pluginName: 'Acme FX',
+      pluginVersion: '1.0.0',
+      available: true,
+    };
+    const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
+    const project = makeProject();
+    let current = project;
+    const client = {
+      get: async (path: string) => (path === 'api/vfx' ? { vfx: [contribution] } : { project: current, history: [] }),
+      post: async (_path: string, body?: unknown) => {
+        ops.push(...(body as { ops: typeof ops }).ops);
+        return { project: current, history: [] };
+      },
+      del: async () => undefined,
+      sse: () => () => {},
+    } as StudioApi;
+    const store = createEditorStore(client);
+    store.setState({ status: 'ready', project, selection: { trackId: 'trk_v', clipId: 'clp_a' } });
+    render(<Inspector store={store} client={client} />);
+    const add = await screen.findByLabelText('Add plugin effect');
+    await user.selectOptions(add, 'acme.fx/red-gain');
+    expect(ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', strength: 1, params: { gain: 1.5, tint: false, mode: 'screen' } }] },
+    });
+    cleanup();
+
+    const withEffect = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ id: 'clp_a', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', strength: 1, params: { gain: 1.5, tint: false, mode: 'screen' } }] })] })],
+    });
+    current = withEffect;
+    const store2 = createEditorStore(client);
+    store2.setState({ status: 'ready', project: withEffect, selection: { trackId: 'trk_v', clipId: 'clp_a' } });
+    render(<Inspector store={store2} client={client} />);
+    const gain = await screen.findByLabelText('Red gain gain');
+    await user.clear(gain);
+    await user.type(gain, '2{Enter}');
+    expect(ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', strength: 1, params: { gain: 2, tint: false, mode: 'screen' } }] },
+    });
+    await user.selectOptions(screen.getByLabelText('Red gain mode'), 'addition');
+    expect(ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_a', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', strength: 1, params: { gain: 1.5, tint: false, mode: 'addition' } }] },
+    });
+    await user.click(screen.getByLabelText('Remove plugin effect Red gain'));
+    expect(ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', pluginEffects: [] } });
+  });
 });
