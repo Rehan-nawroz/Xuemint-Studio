@@ -16,10 +16,12 @@ import {
   MatteSchema,
   RotoMasksSchema,
   SelectiveSchema,
+  TemplateValuesSchema,
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
   TransitionSchema,
+  clipTemplateValuesProblem,
   mergeGrade,
   type Clip,
 } from '@xuemint/schema';
@@ -104,6 +106,11 @@ export const clipUpdateArgs = z
       .optional()
       .describe(
         'Replace the clip\'s third-party VFX plug-in effect stack (up to 6 items, picture clips only, A45): [{plugin, effect, strength 0..2, params}]. The plugin must be installed and enabled; call vfx_list to see the available effects and their parameters. Send [] or null to clear.',
+      ),
+    templateValues: TemplateValuesSchema.nullable()
+      .optional()
+      .describe(
+        'Replace the exposed template values of a comp clip whose composition has a template (A46): {propertyId: value}. Missing keys fall back to the template defaults; send {} or null to clear. Refused when the clip is not a template instance.',
       ),
     speed: z.number().finite().positive().optional().describe('Playback rate; 2 is double speed, 0.5 is half.'),
     volume: z.number().finite().min(0).max(4).optional().describe('Sound level of the clip; 1 is the source level, up to 4 boosts.'),
@@ -199,7 +206,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.compId !== undefined) {
       merged.compId = args.compId;
       if (args.compId !== null) merged.assetId = null;
+      if (args.compId !== clip.compId && args.templateValues === undefined) merged.templateValues = {};
     }
+    if (args.templateValues !== undefined) merged.templateValues = args.templateValues ?? {};
     if (args.x !== undefined) merged.x = args.x;
     if (args.y !== undefined) merged.y = args.y;
     if (args.scale !== undefined) merged.scale = args.scale;
@@ -255,6 +264,10 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
         clipId: clip.id,
         issues: parsed.error.issues,
       });
+    }
+    const templateIssue = clipTemplateValuesProblem(project, parsed.data.compId, parsed.data.templateValues);
+    if (templateIssue !== null) {
+      throw new XuemintError('INVALID_ARGS', templateIssue, { clipId: clip.id });
     }
     if (args.adjustment !== undefined || args.compId !== undefined || args.nullObject !== undefined) {
       assertClipFitsTrack(project, track, parsed.data);
