@@ -1873,5 +1873,21 @@ export const hi: Messages = {
   'inspector.linkTrack': 'ट्रैक',
   'inspector.linkTrackProperty': 'ट्रैक प्रॉपर्टी',
   'inspector.linkTrackNone': 'अभी कोई मोशन ट्रैक नहीं; पहले ट्रैकिंग सेक्शन में क्लिप ट्रैक करें।',
+  'inspector.stabilize': "स्थिर करें",
+  'inspector.stabilizeHint': "इस क्लिप का कैमरा कंपन मापें, गति को सुगम करें और किनारों को ढकने के लिए थोड़ा ज़ूम करें।",
+  'inspector.stabilizeSmoothness': "सुगमता",
+  'inspector.stabilizeCrop': "क्रॉप ज़ूम",
+  'inspector.stabilizeMethod': "विधि",
+  'inspector.stabilizeMethod_position': "स्थिति",
+  'inspector.stabilizeMethod_similarity': "समानता",
+  'inspector.stabilizeRollingShutter': "रोलिंग शटर",
+  'inspector.stabilizeClip': "स्थिर करें",
+  'inspector.stabilizeBusy': "स्थिर किया जा रहा है…",
+  'inspector.stabilizeDone': "{count} नमूने स्थिर किए गए।",
+  'inspector.stabilizeRemove': "स्थिरीकरण हटाएँ",
+  'inspector.stabilizeNone': "स्थिर नहीं",
+  'inspector.stabilizeStatus': "{method} · सुगमता {smoothness} · क्रॉप {crop} · {count} नमूने",
+
 } as const;
+
 
