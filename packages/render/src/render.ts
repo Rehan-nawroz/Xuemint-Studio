@@ -24,6 +24,7 @@ import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
 import { prepareInpaint } from './inpaint.js';
+import { prepareWarp } from './warp.js';
 import { prepareStabilize } from './stabilize.js';
 import { prepareSubject } from './subject.js';
 import { prepareFonts } from './font-art.js';
@@ -309,6 +310,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Content-aware filled clips bake their inpaint masks into canvas-sized PNG sequences. */
   const inpaint = await prepareInpaint(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  /* Warped clips bake their pins, mesh and liquify strokes into canvas-sized PNG sequences. */
+  const warp = await prepareWarp(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Isolated clips segment into mask PNG sequences the graph multiplies into their alpha. */
   const subject = await prepareSubject(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Every referenced composition renders to a lossless mezzanine first; the graph then treats
@@ -320,6 +323,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     sceneFiles: scene.files,
     stabilizeFiles: stabilize.files,
     inpaintFiles: inpaint.files,
+    warpFiles: warp.files,
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
@@ -370,6 +374,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     sceneFiles,
     stabilizeFiles: stabilize.files,
     inpaintFiles: inpaint.files,
+    warpFiles: warp.files,
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
@@ -426,6 +431,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await scene.cleanup();
     await stabilize.cleanup();
     await inpaint.cleanup();
+    await warp.cleanup();
     await subject.cleanup();
     await shapes.cleanup();
     await models.cleanup();
