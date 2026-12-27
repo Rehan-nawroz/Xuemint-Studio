@@ -12,6 +12,7 @@ import {
   mat3Apply,
   mat3Invert,
   rasterizeModelLayer,
+  rasterizeParticleLayer,
   scene3dActive,
   speedSourceSpan,
   type CameraState,
@@ -264,7 +265,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
     if (track.hidden) continue;
     for (const clip of track.clips) {
       if (clip.text !== null || clip.shape !== null || clip.adjustment || clip.nullObject) continue;
-      if (clip.assetId === null && clip.compId === null) continue;
+      if (clip.assetId === null && clip.compId === null && clip.particles === null) continue;
       if (!clipNeeds3d(clip, project)) continue;
       const isComp = clip.compId !== null;
       if (isComp !== compPass) continue;
@@ -285,6 +286,13 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         ].filter((part): part is string => part !== null);
         args.push('-vf', vf.join(','), '-frames:v', String(frames), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
         raw = await runDecode(opts.ffmpeg, args);
+      } else if (clip.particles !== null) {
+        /* A particle layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
+        raw = Buffer.alloc(frames * width * height * 4);
+        for (let frame = 0; frame < frames; frame += 1) {
+          const raster = rasterizeParticleLayer(clip.particles, frame / fps, width, height);
+          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, frame * width * height * 4);
+        }
       } else if (clip.model !== null) {
         /* A model layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
         const asset = assets.get(clip.assetId!);
