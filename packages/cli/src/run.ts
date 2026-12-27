@@ -25,6 +25,7 @@ import { beatsCommand } from './commands/beats.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
+import { vfxCommand } from './commands/vfx.js';
 import { fontCommand } from './commands/font.js';
 import { lutCommand } from './commands/lut.js';
 import { applyCommand, clearCommand } from './commands/timeline.js';
@@ -180,7 +181,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--z 0] [--rotate-x 0] [--rotate-y 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--z 0] [--rotate-x 0] [--rotate-y 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--plugin-effects \'[{"plugin":"acme.fx","effect":"red-gain","params":{"gain":2}}]\' | --plugin-effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -195,7 +196,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'lut <dir> add <file.cube> | lut <dir> list | lut <dir> rm <lutId>',
     ops: ['lut.remove'],
   },
-  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--no-cache]', ops: [] },
+  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--no-cache] [--root <workspace>]', ops: [] },
+  vfx: {
+    summary: 'List the visual-effect plug-in contributions of the installed plugins',
+    usage: 'vfx <dir> list [--root <workspace>]',
+    ops: [],
+  },
   proxy: {
     summary: 'Build, list or clear low-resolution proxy media for the video assets',
     usage: 'proxy <dir> build | proxy <dir> show | proxy <dir> clear',
@@ -216,7 +222,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--root <workspace>]',
     ops: [],
   },
   compare: {
@@ -358,6 +364,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return proxyCommand(context);
     case 'cache':
       return cacheCommand(context);
+    case 'vfx':
+      return vfxCommand(context);
     case 'model':
       return modelCommand(context);
     case 'particles':
