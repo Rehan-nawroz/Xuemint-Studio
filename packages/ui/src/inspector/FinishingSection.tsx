@@ -786,6 +786,7 @@ export function FinishingSection({
     { label: 'Wipes & Geometry', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'wipes') },
     { label: 'Zoom & Slices', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'zoom') },
     { label: 'Energy & Glitch', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'energy') },
+    { label: 'Mattes & Cutouts', kinds: TRANSITIONS.filter((k) => transitionCategory(k) === 'matte') },
   ];
 
   return (
