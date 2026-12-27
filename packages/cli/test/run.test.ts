@@ -1917,4 +1917,39 @@ describe('run', () => {
     const badKey: Lines = { out: [], err: [] };
     expect(await run(['model', dir, 'key', 'rm', clip.id, '9'], makeIo(badKey))).toBe(2);
   });
+
+  it('adds a particle layer, edits it with the particles command and shows it', async () => {
+    await newProject();
+    expect(CLI_VERBS.particles?.ops).toEqual(['clip.add', 'clip.setParticles', 'track.add']);
+    expect(CLI_VERBS.particles?.usage).toContain('--preset dust|sparks|snow|confetti|smoke|trail|crowd');
+    const media = await placeFixture('0', '2');
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'add', '--preset', 'snow', '--at', '0', '--duration', '2', '--json'], makeIo(added))).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; start: number; particles: Record<string, unknown> | null }> }>;
+    };
+    const clip = doc.tracks.flatMap((track) => track.clips).find((candidate) => candidate.particles !== null)!;
+    expect(clip.particles).toEqual({ preset: 'snow', seed: 1 });
+    expect(clip.start).toBe(2);
+    expect(await run(['particles', dir, 'set', clip.id, '--count', '40', '--seed', '7', '--speed', '0.5', '--shape', 'square', '--blend', 'add', '--fade', 'out', '--color', '#FF0000', '--emitter', '0.5,0.9,0.2,0.05', '--no-loop'], makeIo({ out: [], err: [] }))).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof doc;
+    const edited = after.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)!;
+    expect(edited.particles).toMatchObject({ preset: 'snow', seed: 7, count: 40, speed: 0.5, shape: 'square', blend: 'add', fade: 'out', color: '#ff0000', emitter: { x: 0.5, y: 0.9, width: 0.2, height: 0.05 }, loop: false });
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'show', clip.id], makeIo(shown))).toBe(0);
+    const printed = JSON.parse(shown.out.join('\n')) as { layer: { preset: string }; resolved: { count: number; shape: string } };
+    expect(printed.layer.preset).toBe('snow');
+    expect(printed.resolved.count).toBe(40);
+    expect(printed.resolved.shape).toBe('square');
+    const badPreset: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'add', '--preset', 'fire'], makeIo(badPreset))).toBe(2);
+    const noFlags: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'set', clip.id], makeIo(noFlags))).toBe(2);
+    const notParticle: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'set', media, '--count', '10'], makeIo(notParticle))).toBe(1);
+    expect(notParticle.err.join('\n')).toContain('NOT_PARTICLE_CLIP');
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'show', 'clp_nope'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('CLIP_NOT_FOUND');
+  });
 });
