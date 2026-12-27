@@ -67,6 +67,8 @@ export const TRANSITIONS = [
   'pixelize',
   'strobe',
   'glitch-cut',
+  // Matte-driven (1)
+  'subject-reveal',
 ] as const;
 
 export const TransitionKindSchema = z.enum(TRANSITIONS);
@@ -90,6 +92,7 @@ export function xfadeNameFor(kind: TransitionKind): string | null {
     case 'flash-black':
     case 'strobe':
     case 'glitch-cut':
+    case 'subject-reveal':
       return null;
     case 'dissolve':
       return 'dissolve';
@@ -191,7 +194,7 @@ export function transitionHoldsPrevious(kind: TransitionKind): boolean {
   return kind !== 'fade' && kind !== 'flash' && kind !== 'flash-black' && kind !== 'strobe' && kind !== 'glitch-cut';
 }
 
-export type TransitionCategory = 'fades' | 'slides' | 'wipes' | 'zoom' | 'energy';
+export type TransitionCategory = 'fades' | 'slides' | 'wipes' | 'zoom' | 'energy' | 'matte';
 
 export function transitionCategory(kind: TransitionKind): TransitionCategory {
   switch (kind) {
@@ -252,6 +255,8 @@ export function transitionCategory(kind: TransitionKind): TransitionCategory {
     case 'strobe':
     case 'glitch-cut':
       return 'energy';
+    case 'subject-reveal':
+      return 'matte';
   }
 }
 
