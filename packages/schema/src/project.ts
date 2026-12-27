@@ -1020,6 +1020,8 @@ export const ProjectSchema = z
     background: z.string().regex(COLOR),
     /** True when the canvas has no background colour: the Stage shows a checkerboard, stills are RGBA PNGs and alpha-capable renders carry a transparent plate (A42). */
     transparentBackground: z.boolean().default(false),
+    /** True when stills and renders read low-resolution proxy copies of video assets under .xuemint/proxies/ (A44). */
+    proxies: z.boolean().default(false),
     /** Managed colour: working space, delivery output space, 32-bit float processing and HDR metadata (A43). */
     color: ColorSettingsSchema.default(COLOR_DEFAULTS),
     tracks: z.array(TrackSchema).default([]),
