@@ -1391,6 +1391,53 @@ describe('the MCP surface', () => {
     expect(clipLine(clearedBody.data.timeline)).toBe('clp_txt 0→2 in 0 "Hello world"');
   });
 
+  it('sets composable text animators through clip_add and clip_set_text and reports them in the timeline', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    for (const name of ['clip_add', 'clip_set_text']) {
+      const schema = JSON.stringify(listed.find((candidate) => candidate.name === name)?.inputSchema);
+      expect(schema).toContain('animators');
+      for (const property of ['opacity', 'scale', 'rotation', 'x', 'y', 'blur', 'tracking']) expect(schema).toContain(`"${property}"`);
+      for (const unit of ['range', 'chars', 'words', 'lines']) expect(schema).toContain(`"${unit}"`);
+    }
+    const track = await harness.client.callTool({ name: 'track_add', arguments: { project: dir, id: 'trk_anim', kind: 'caption' } });
+    expect(track.isError).toBeFalsy();
+    const animators = [
+      { property: 'opacity', from: 0, to: 1, selector: { type: 'words', start: 0, end: 50 } },
+      { property: 'y', from: 40, to: 0, selector: { type: 'chars', advanced: true } },
+    ];
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, id: 'clp_anim', trackId: 'trk_anim', start: 0, duration: 2, text: { value: 'Hello world', animators } },
+    });
+    expect(added.isError).toBeFalsy();
+    const body = JSON.parse(text(added)) as {
+      data: {
+        timeline: string;
+        project: { tracks: Array<{ id: string; clips: Array<{ text: { animators: unknown[] } | null }> }> };
+      };
+    };
+    const clip = body.data.project.tracks.find((candidate) => candidate.id === 'trk_anim')?.clips[0];
+    expect(clip?.text?.animators).toEqual([
+      { property: 'opacity', from: 0, to: 1, selector: { type: 'words', start: 0, end: 50, offset: 0, advanced: false } },
+      { property: 'y', from: 40, to: 0, selector: { type: 'chars', start: 0, end: 100, offset: 0, advanced: true } },
+    ]);
+    expect(body.data.timeline).toContain('animators 2');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: 'clp_anim', value: 'Hello world', animators: [] },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const clearedBody = JSON.parse(text(cleared)) as { data: { timeline: string } };
+    expect(clearedBody.data.timeline).not.toContain('animators 2');
+
+    const bad = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: 'clp_anim', value: 'Hello world', animators: [{ property: 'opacity', from: 0, to: 5 }] },
+    });
+    expect(bad.isError).toBe(true);
+  });
+
   it('documents text x/y as the ASS anchor (not the box corner) and names a track in track_add', async () => {
     const listed = (await harness.client.listTools()).tools;
     const addSchema = listed.find((candidate) => candidate.name === 'clip_add')?.inputSchema as {
