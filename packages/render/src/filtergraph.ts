@@ -76,6 +76,7 @@ import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
+import type { StabilizeFile } from './stabilize.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
 
 export type CompiledRender = {
@@ -152,6 +153,8 @@ export type CompileOptions = {
   particleFiles?: Record<string, ParticleFile>;
   /* 3D-warped picture sequences keyed by clip id; projected clips read them like media. */
   sceneFiles?: Record<string, SceneFile>;
+  /* Stabilised picture sequences keyed by clip id; stabilised clips read them like media. */
+  stabilizeFiles?: Record<string, StabilizeFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
      the project's own `fonts` folder. */
   fontsDir?: string;
@@ -846,6 +849,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const stabilizeFiles = opts.stabilizeFiles ?? {};
+  /* Stabilised clips join the asset table under `stabilize:<clipId>`: a canvas-sized PNG sequence
+     at the project frame rate, already warped through the clip's correction path. */
+  for (const [clipId, stabilize] of Object.entries(stabilizeFiles)) {
+    assets.set(`stabilize:${clipId}`, {
+      id: `stabilize:${clipId}`,
+      kind: 'video',
+      path: stabilize.file,
+      duration: stabilize.duration,
+      width: stabilize.width,
+      height: stabilize.height,
+      hasAudio: false,
+    });
+  }
+
   const audioOnly = opts.audioOnly === true;
   const inputs: string[] = [];
   if (!audioOnly) {
@@ -875,6 +893,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
        project timestamps, so a 25 fps image2 default would leave content and position a frame
        apart on fast translating rotation motions. */
     if (assetId.startsWith('scene:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('stabilize:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('shape:')) {
       const shape = shapeFiles[assetId.slice('shape:'.length)];
@@ -906,7 +926,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
     const sourceId =
-      sceneFiles[clip.id] !== undefined
+      stabilizeFiles[clip.id] !== undefined
+        ? `stabilize:${clip.id}`
+        : sceneFiles[clip.id] !== undefined
         ? `scene:${clip.id}`
         : clip.particles !== null
           ? `particles:${clip.id}`
@@ -922,7 +944,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.shape !== null ||
       clip.model !== null ||
       clip.particles !== null ||
-      sceneFiles[clip.id] !== undefined
+      sceneFiles[clip.id] !== undefined ||
+      stabilizeFiles[clip.id] !== undefined
     ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
@@ -2051,7 +2074,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             motionEdge: 'none',
             keyframes: { ...clip.keyframes, x: undefined, y: undefined, scale: undefined, rotation: undefined, speed: undefined },
           }
-        : clip;
+        : stabilizeFiles[clip.id] !== undefined
+          ? {
+              ...clip,
+              speed: 1,
+              in: clipWindowInfo(clip)?.head ?? 0,
+              crop: { left: 0, top: 0, right: 0, bottom: 0 },
+              flipH: false,
+              flipV: false,
+              keyframes: { ...clip.keyframes, speed: undefined },
+            }
+          : clip;
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
