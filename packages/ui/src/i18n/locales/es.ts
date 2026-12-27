@@ -1891,6 +1891,25 @@ export const es: Messages = {
   'inspector.stabilizeNone': "Sin estabilizar",
   'inspector.stabilizeStatus': "{method} · suavizado {smoothness} · recorte {crop} · {count} muestras",
 
+  'inspector.subject': "Sujeto",
+  'inspector.subjectHint': "Aísla el sujeto del fondo a lo largo del clip; el recorte puede controlar mattes y la transición de revelado del sujeto.",
+  'inspector.subjectSeedX': "Punto semilla X",
+  'inspector.subjectSeedY': "Punto semilla Y",
+  'inspector.subjectTolerance': "Tolerancia",
+  'inspector.subjectFeather': "Suavizado",
+  'inspector.subjectEdgeSnap': "Ajuste al borde",
+  'inspector.subjectPoints': "Puntos del contorno",
+  'inspector.subjectMode': "Modo",
+  'inspector.subjectModeShow': "Mantener sujeto",
+  'inspector.subjectModeHide': "Quitar sujeto",
+  'inspector.subjectIsolate': "Aislar sujeto",
+  'inspector.subjectBusy': "Aislando…",
+  'inspector.subjectDone': "Se aislaron {count} muestras.",
+  'inspector.subjectRemove': "Quitar aislamiento",
+  'inspector.subjectNone': "No aislado",
+  'inspector.subjectStatus': "{mode} · {count} muestras · {coverage}% área · {points} puntos",
+
 };
+
 
 
