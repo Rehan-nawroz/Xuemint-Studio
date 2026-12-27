@@ -93,6 +93,7 @@ export function ClipView({
       data-null={clip.nullObject ? 'true' : undefined}
       data-parent={clip.parentId != null ? 'true' : undefined}
       data-parent-source={box.parentSource ? 'true' : undefined}
+      data-group={clip.groupId ?? undefined}
       role="group"
       tabIndex={0}
       aria-label={`${label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
@@ -150,6 +151,7 @@ export function ClipView({
       {clip.nullObject ? <span className="clip__badge clip__badge--null" aria-hidden="true">N</span> : null}
       {clip.parentId != null ? <span className="clip__badge clip__badge--parent" aria-hidden="true">↳</span> : null}
       {box.parentSource && !clip.nullObject ? <span className="clip__badge clip__badge--parent-source" aria-hidden="true">P</span> : null}
+      {clip.groupId != null ? <span className="clip__badge clip__badge--group" aria-hidden="true">G</span> : null}
       {flavor === 'audio' ? (
         <span className="clip__badge clip__badge--glyph" aria-hidden="true">
           <Icon name="music" size={9} />
