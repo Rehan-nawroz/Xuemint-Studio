@@ -10,6 +10,7 @@ import type { MenuItem } from '../app/menu.js';
 import { usePlural, useT, type MessageKey } from '../i18n/index.js';
 import { fitTimelineZoom } from './model.js';
 import { Timeline } from './Timeline.js';
+import { GroupBar } from './GroupBar.js';
 import { TrackManagerDialog } from './TrackManagerDialog.js';
 
 type TrackHeight = 'compact' | 'standard' | 'tall';
@@ -242,6 +243,7 @@ export function TimelineDock({
           </button>
         </div>
       </header>
+      {comp === undefined ? <GroupBar store={store} /> : null}
       <Timeline
         store={store}
         dir={dir}
