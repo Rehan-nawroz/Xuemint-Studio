@@ -506,6 +506,27 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs null objects and parenting and notes them on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_null', nullObject: true, start: 0, duration: 2, x: 0.3 },
+            { id: 'clp_child', assetId: 'ast_a', start: 0, duration: 2, parentId: 'clp_null' },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Parenting: clip.add nullObject true');
+    expect(prompt).toContain('null object');
+    expect(prompt).toContain('parent→clp_null');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('keeps a typical multi-clip cut list whole and truncates a crowded one on a line break', () => {
     const clips = Array.from({ length: 12 }, (_unused, index) => ({
       id: `clp_${String(index).padStart(2, '0')}`,
