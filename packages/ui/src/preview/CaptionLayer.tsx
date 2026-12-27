@@ -8,6 +8,8 @@ import {
   maskStep,
   mixHex,
   pathLayout,
+  textAnimatorStateAt,
+  textChars,
   textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
@@ -294,20 +296,22 @@ export function CaptionLayer({
             const exitRotate = maskAnimation ? 0 : exitState.rotate;
             const exitOpacity = maskAnimation ? 1 : exitState.opacity;
             const exitBlur = maskAnimation ? 0 : exitState.blur;
+            const animator = textAnimatorStateAt(style.animators, cue.text, globalIndex);
+            const trackingOffset = animator.tracking * (glyph.index - (lineText.length - 1) / 2);
             const baseRotation = centredGlyph ? rotation : 0;
             const glyphRotation =
-              baseRotation + glyph.rotation + grain.rotation + (tokenState?.rotation ?? 0) + exitRotate;
-            const glyphScale = grain.scale * (tokenState?.scale ?? 1) * exitScale;
-            const dx = (layer?.dx ?? 0) * fit;
-            const dy = (layer?.dy ?? 0) * fit;
+              baseRotation + glyph.rotation + grain.rotation + (tokenState?.rotation ?? 0) + exitRotate + animator.rotation;
+            const glyphScale = grain.scale * (tokenState?.scale ?? 1) * exitScale * animator.scale;
+            const dx = (layer?.dx ?? 0) * fit + (animator.x + trackingOffset) * textScale;
+            const dy = (layer?.dy ?? 0) * fit + animator.y * textScale;
             const transforms = [
               `translate(-50%, -50%)`,
               `translate(${glyph.x * textScale + grain.dxEm * style.fontSize * textScale + dx}px, ${glyph.y * textScale + grain.dyEm * style.fontSize * textScale + dy}px)`,
             ];
             if (glyphRotation !== 0) transforms.push(`rotate(${glyphRotation}deg)`);
             if (glyphScale !== 1) transforms.push(`scale(${glyphScale})`);
-            const glyphOpacity = grain.alpha * (tokenState?.opacity ?? 1) * (layer?.alpha ?? 1) * exitOpacity;
-            const glyphBlur = (copy ? (layer?.blur ?? 0) : 0) * textScale + exitBlur * textScale;
+            const glyphOpacity = grain.alpha * (tokenState?.opacity ?? 1) * (layer?.alpha ?? 1) * exitOpacity * animator.opacity;
+            const glyphBlur = ((copy ? (layer?.blur ?? 0) : 0) + animator.blur) * textScale + exitBlur * textScale;
             const stroke =
               copy && layer.border !== null
                 ? layer.border === 'inherit'
@@ -605,6 +609,45 @@ export function CaptionLayer({
           ) : null;
         const mainContent = glyphPath ? (
           glyphNodes
+        ) : style.animators.length > 0 ? (
+          textChars(cue.text, cue.runs, style.reveal).map((entry) => {
+            const run = entry.run;
+            const tokenState = tokenStateAt(entry.token);
+            const animator = textAnimatorStateAt(style.animators, cue.text, entry.index);
+            const runColour = run?.color;
+            let chunkColour = runColour;
+            if (tokenState !== null && tokenAnimation === 'karaoke' && tokenState.karaoke > 0) {
+              chunkColour = mixHex(runColour ?? style.color, highlightColour, tokenState.karaoke);
+            }
+            const transforms: string[] = [];
+            if (animator.x !== 0 || animator.y !== 0) transforms.push(`translate(${animator.x * textScale}px, ${animator.y * textScale}px)`);
+            if (animator.rotation !== 0) transforms.push(`rotate(${animator.rotation}deg)`);
+            if (animator.scale !== 1) transforms.push(`scale(${animator.scale})`);
+            return (
+              <span
+                key={`${entry.index}-${entry.text}`}
+                data-char={entry.index}
+                style={{
+                  fontFamily: run?.fontFamily,
+                  fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
+                  fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
+                  fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
+                  textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
+                  color: chunkColour,
+                  WebkitTextFillColor: chunkColour,
+                  display: 'inline-block',
+                  whiteSpace: 'pre',
+                  transform: transforms.length > 0 ? transforms.join(' ') : undefined,
+                  transformOrigin: 'center',
+                  opacity: animator.opacity < 1 ? animator.opacity : undefined,
+                  filter: animator.blur > 0 ? `blur(${animator.blur * textScale}px)` : undefined,
+                  letterSpacing: animator.tracking !== 0 ? `${animator.tracking * textScale}px` : undefined,
+                }}
+              >
+                {entry.text}
+              </span>
+            );
+          })
         ) : chunks === null ? (
           cue.text
         ) : (
