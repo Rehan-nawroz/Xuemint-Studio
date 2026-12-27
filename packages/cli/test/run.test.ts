@@ -725,6 +725,47 @@ describe('run', () => {
     expect((await read()).tracks[0]!.clips.find((clip) => clip.id === nullId)!.nullObject).toBe(true);
   });
 
+  it('adds, lists, updates and removes a property link', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(CLI_VERBS.link?.ops).toEqual(['link.add', 'link.update', 'link.remove']);
+    expect(CLI_VERBS.link?.usage).toContain('--target clip:<clipId>:<property>');
+    type Doc = { links: Array<{ id: string; enabled: boolean; source: { kind: string }; map: { scale: number } }> };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:x`, '--source', '{"kind":"wiggle","frequency":2}', '--id', 'lnk_w', '--json'], makeIo(added))).toBe(0);
+    const doc = await read();
+    expect(doc.links).toHaveLength(1);
+    expect(doc.links[0]).toMatchObject({ id: 'lnk_w', enabled: true, source: { kind: 'wiggle' }, map: { scale: 1 } });
+
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain('lnk_w: ' + clipId + '.x ← wiggle 2Hz ±0.05 seed 1');
+
+    expect(await run(['link', dir, 'update', 'lnk_w', '--source', '{"kind":"ramp","from":0.2,"to":0.8,"start":0,"end":2}', '--map', '{"scale":1,"offset":0.1}', '--disabled', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const updated = (await read()).links[0]!;
+    expect(updated.enabled).toBe(false);
+    expect(updated.source.kind).toBe('ramp');
+    expect(updated.map.scale).toBe(1);
+
+    const badTarget: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'add', '--target', 'nope', '--source', '{"kind":"wiggle"}'], makeIo(badTarget))).toBe(2);
+    expect(badTarget.err.join('\n')).toContain('--target must be');
+    const badSource: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:x`, '--source', 'not-json'], makeIo(badSource))).toBe(2);
+    expect(badSource.err.join('\n')).toContain('--source must be JSON');
+    const dup: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:x`, '--source', '{"kind":"oscillate"}'], makeIo(dup))).toBe(1);
+    expect(dup.err.join('\n')).toContain('already has a link');
+
+    expect(await run(['link', dir, 'rm', 'lnk_w', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).links).toEqual([]);
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'rm', 'lnk_w'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('No link lnk_w');
+  });
+
   it('creates a layer group, updates it, assigns clips and removes it', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
