@@ -99,6 +99,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       markers: [],
       compositions: [],
       groups: [],
+      links: [],
       revision: 0,
       updatedAt: new Date().toISOString(),
     };
