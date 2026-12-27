@@ -5,15 +5,22 @@ import { dirname, isAbsolute, join } from 'node:path';
 import {
   XuemintError,
   alphaProblem,
+  colorFloat,
+  colorGradeSpec,
+  colorOutputTags,
+  colorProblem,
   exportFormatProblem,
   exportFormatSpec,
   exportPixFmt,
+  isNeutralColor,
   masteringProblem,
   resolveAlpha,
   resolveExportFormat,
   resolveMastering,
   resolveSampleRate,
   sampleRateProblem,
+  x265HdrParams,
+  type ColorSettings,
   type ExportFormat,
   type FilmRange,
   type Project,
@@ -116,8 +123,11 @@ function buildArgs(
   start = 0,
   sampleRate = 48000,
   alpha = false,
+  color: ColorSettings,
 ): string[] {
   const spec = exportFormatSpec(format);
+  const float = colorFloat(color);
+  const x265 = format === 'h265' && codec.encoder === 'libx265' ? x265HdrParams(color) : null;
   const hasAudio = graph.audioLabel !== null && spec.audio !== 'none';
   const audioArgs = !hasAudio
     ? []
@@ -145,9 +155,11 @@ function buildArgs(
     '-c:v',
     codec.encoder,
     '-pix_fmt',
-    exportPixFmt(format, alpha),
+    exportPixFmt(format, alpha, float),
     ...codec.args,
     ...(format === 'h265' ? ['-tag:v', 'hvc1'] : []),
+    ...(x265 === null ? [] : ['-x265-params', x265]),
+    ...(isNeutralColor(color) ? [] : colorOutputTags(color)),
     ...audioArgs,
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
     /* The work file ends in `.part`, so the muxer has to be named. */
@@ -280,6 +292,11 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const alphaError = alphaProblem(format, opts.alpha);
   if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format, alpha: opts.alpha });
   const alpha = resolveAlpha(format, opts.alpha, project.transparentBackground);
+  const colorError = colorProblem(project.color, format);
+  if (colorError !== null) throw new XuemintError('INVALID_ARGS', colorError, { format, color: project.color });
+  const float = colorFloat(project.color);
+  const color = colorGradeSpec(project.color, spec.sequence);
+  const pixFmt = exportPixFmt(format, alpha, float);
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -398,6 +415,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
+    ...(color === null ? {} : { color, pixFmt }),
   });
   /* A windowed graph starts at graph.windowStart (which may include a short preroll), so the
      output seek is the distance from that start to the requested range start. */
@@ -421,7 +439,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   try {
     await writeCubes(graph.cubes);
     const codec = opts.encoder === undefined
-      ? await resolveEncoder(ffmpeg, undefined, format, alpha)
+      ? await resolveEncoder(ffmpeg, undefined, format, alpha, float)
       : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
     await mkdir(dirname(opts.outPath), { recursive: true });
     if (spec.sequence) await mkdir(partPath, { recursive: true });
@@ -431,7 +449,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     );
     graphScript = filter.script;
     const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha), { onProgress: opts.onProgress, signal: opts.signal });
+    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color), { onProgress: opts.onProgress, signal: opts.signal });
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);
     return { outPath: opts.outPath, duration, frames };
