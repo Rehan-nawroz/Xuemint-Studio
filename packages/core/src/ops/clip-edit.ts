@@ -3,6 +3,7 @@ import {
   ClipTextSchema,
   ClipTextStyleSchema,
   ModelLayerSchema,
+  ParticleLayerSchema,
   ShapeLayerSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
@@ -509,6 +510,48 @@ export const clipSetModel = defineOp<ClipSetModelArgs>({
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, model: parsed.data } : other)),
+    }));
+  },
+});
+
+export const clipSetParticlesArgs = z
+  .object({
+    clipId: z.string().min(1).describe('The particle clip to change.'),
+    particles: ParticleLayerSchema.describe(
+      'The whole particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, blend?, fade?, trail?, loop?}. Omitted fields fall back to the preset.',
+    ),
+  })
+  .strict();
+
+export type ClipSetParticlesArgs = z.infer<typeof clipSetParticlesArgs>;
+
+/** Replace the particle layer settings of a particle clip; timing, transform, keyframes and links stay. */
+export const clipSetParticles = defineOp<ClipSetParticlesArgs>({
+  name: 'clip.setParticles',
+  description:
+    'Replace the particle layer settings of a particle clip: preset (dust, sparks, snow, confetti, smoke, trail, crowd), count, seed, emitter, direction, spread, speed, gravity, wind, turbulence, lifetime, size, sizeVariance, color, color2, opacity, shape, blend, fade, trail and loop. The clip keeps its timing, transform, keyframes and links.',
+  schema: clipSetParticlesArgs,
+  readOnly: false,
+  destructive: false,
+  expose: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
+    if (clip.particles === null) {
+      throw new XuemintError('NOT_PARTICLE_CLIP', `Clip ${clip.id} has no particle layer; only particle clips can be edited.`, {
+        clipId: clip.id,
+      });
+    }
+    const parsed = ParticleLayerSchema.safeParse(args.particles);
+    if (!parsed.success) {
+      throw new XuemintError('INVALID_ARGS', `Invalid particle layer: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, particles: parsed.data } : other)),
     }));
   },
 });
