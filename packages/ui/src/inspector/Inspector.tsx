@@ -8,6 +8,7 @@ import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
 import { MatteSection } from './MatteSection.js';
 import { ParentSection } from './ParentSection.js';
+import { ClipGroupSection, GroupSection } from './GroupSection.js';
 import { RotoSection } from './RotoSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
@@ -25,13 +26,25 @@ export function Inspector({
 }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
+  const selectedGroupId = useStore(store, (state) => state.selectedGroupId);
   if (project === null) return null;
+  const selectedGroup = selectedGroupId === null ? undefined : project.groups.find((group) => group.id === selectedGroupId);
 
   const allTracks = [...project.tracks, ...(project.compositions ?? []).flatMap((comp) => comp.tracks)];
   const selectedTrack = selection === null ? undefined : allTracks.find((track) => track.id === selection.trackId);
   const selectedClip = selectedTrack === undefined || selection === null
     ? undefined
     : selectedTrack.clips.find((clip) => clip.id === selection.clipId);
+
+  if (selectedGroup !== undefined) {
+    return (
+      <div className="inspector">
+        <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
+        <FilmSection project={project} store={store} />
+        <GroupSection group={selectedGroup} project={project} store={store} />
+      </div>
+    );
+  }
 
   if (selectedTrack !== undefined && selectedClip !== undefined && selectedClip.text !== null) {
     return (
@@ -50,6 +63,7 @@ export function Inspector({
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+          <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           )}
