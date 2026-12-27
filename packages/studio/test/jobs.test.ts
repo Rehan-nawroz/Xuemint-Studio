@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { mkdtemp, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,7 +55,7 @@ function upload(target: Boot, path: string, file: string): Promise<{ status: num
   });
 }
 
-async function projectWithClip(): Promise<string> {
+async function projectWithClip(clipId?: string): Promise<string> {
   studio = await boot();
   await createProject(studio, 'Trip');
   const file = join(root, `clip-${Date.now()}.mp4`);
@@ -66,7 +66,7 @@ async function projectWithClip(): Promise<string> {
   const ops = await call(studio, 'POST', 'api/projects/trip/ops', {
     ops: [
       { op: 'track.add', args: { id: 'trk_v', kind: 'video' } },
-      { op: 'clip.add', args: { trackId: 'trk_v', assetId, start: 0, duration: 1 } },
+      { op: 'clip.add', args: { trackId: 'trk_v', assetId, start: 0, duration: 1, ...(clipId === undefined ? {} : { id: clipId }) } },
     ],
   });
   expect(ops.status).toBe(200);
@@ -303,6 +303,64 @@ describe('render jobs', () => {
     expect(cleared.status).toBe(200);
     const empty = await call(studio, 'GET', 'api/projects/trip/proxies');
     expect(empty.body.proxies).toEqual([]);
+  }, 120_000);
+
+  it('lists plugin VFX, renders a clip with a plugin effect and refuses a missing plugin', async () => {
+    await projectWithClip('clp_vfx');
+    const clipId = 'clp_vfx';
+    const source = join(root, `vfx-plugin-${Date.now()}`);
+    await mkdir(source, { recursive: true });
+    await writeFile(
+      join(source, 'plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'acme.fx',
+        name: 'Acme FX',
+        version: '1.0.0',
+        main: 'index.mjs',
+        vfx: [
+          {
+            id: 'red-gain',
+            title: 'Red gain',
+            category: 'stylize',
+            kind: 'ffmpeg',
+            params: { gain: { type: 'number', default: 2, minimum: 0, maximum: 4 } },
+            graph: "{in}format=gbrp,lutrgb=r='clip(val*{gain},0,255)':g='val':b='val',format=rgba{out}",
+          },
+        ],
+      }),
+    );
+    await writeFile(join(source, 'index.mjs'), 'export function activate() { return {}; }\n');
+    const installed = await call(studio, 'POST', 'api/plugins', { path: source, enable: true });
+    expect(installed.status).toBe(201);
+    const listed = await call(studio, 'GET', 'api/vfx');
+    expect(listed.status).toBe(200);
+    expect(listed.body.vfx.map((item: any) => `${item.pluginId}/${item.id}`)).toEqual(['acme.fx/red-gain']);
+
+    const updated = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'clip.update', args: { clipId, pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', params: { gain: 2 } }] } }],
+    });
+    expect(updated.status).toBe(200);
+    const still = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5, cache: false });
+    expect(still.status).toBe(201);
+    expect((await stat(still.body.path)).size).toBeGreaterThan(0);
+
+    const queued = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264', cache: false });
+    expect(queued.status).toBe(202);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${queued.body.jobId}/events`, studio.cookie);
+    expect(events.at(-1)?.type).toBe('done');
+
+    const missing = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'clip.update', args: { clipId, pluginEffects: [{ plugin: 'acme.fx', effect: 'ghost' }] } }],
+    });
+    expect(missing.status).toBe(200);
+    const refused = await call(studio, 'POST', 'api/projects/trip/stills', { at: 0.5, cache: false });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.code).toBe('INVALID_ARGS');
+    const failedJob = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264', cache: false });
+    expect(failedJob.status).toBe(202);
+    const failedEvents = await collectEvents(`${studio.studio.url}api/jobs/${failedJob.body.jobId}/events`, studio.cookie);
+    expect(failedEvents.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_ARGS' });
   }, 120_000);
 
   it('refuses an unknown export format or a bad alpha request before queueing', async () => {
