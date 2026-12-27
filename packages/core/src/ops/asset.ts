@@ -1,6 +1,6 @@
 import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
-import { findAsset } from './lookup.js';
+import { assertLinksValid, clearLinkReferences, findAsset } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const assetRemoveArgs = z.object({ assetId: z.string().min(1), force: z.boolean().optional() }).strict();
@@ -35,11 +35,15 @@ export const assetRemove = defineOp<AssetRemoveArgs>({
         ...track,
         clips: track.clips.filter((clip) => clip.assetId !== asset.id),
       }));
-    return {
+    const next = {
       ...project,
       assets: project.assets.filter((candidate) => candidate.id !== asset.id),
       tracks: strip(project.tracks),
       compositions: project.compositions.map((comp) => ({ ...comp, tracks: strip(comp.tracks) })),
+      audio: project.audio.filter((entry) => entry.assetId !== asset.id),
     };
+    const cleaned = clearLinkReferences(next, new Set(clipIds));
+    assertLinksValid(cleaned);
+    return cleaned;
   },
 });
