@@ -201,6 +201,14 @@ export const fr: Messages = {
   'projectSettings.errFps': "La cadence d'images doit être comprise entre 1 et 240.",
   'projectSettings.errBg': 'Le fond doit être une couleur hexadécimale à six chiffres.',
   'projectSettings.errUpdate': "Le projet n'a pas pu être mis à jour. Consultez l'avis pour connaître la raison du serveur.",
+  'projectSettings.color': 'Gestion des couleurs',
+  'projectSettings.workingSpace': 'Espace de travail',
+  'projectSettings.outputSpace': 'Espace de sortie',
+  'projectSettings.float': 'Traitement en virgule flottante 32 bits',
+  'projectSettings.hdrMaxCll': 'MaxCLL (nits)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (nits)',
+  'projectSettings.masteringDisplay': 'Écran de mastering',
+  'projectSettings.errColor': "Les valeurs HDR doivent être des entiers de 0 à 10000 et l'écran de mastering doit ressembler à G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min).",
 
   // Settings page
   'settings.skip': 'Aller aux paramètres',
