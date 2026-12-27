@@ -1876,5 +1876,21 @@ export const pt: Messages = {
   'inspector.linkTrack': 'Faixa',
   'inspector.linkTrackProperty': 'Propriedade da faixa',
   'inspector.linkTrackNone': 'Nenhuma faixa de movimento; rastreie um clipe na seção Rastreamento primeiro.',
+  'inspector.stabilize': "Estabilizar",
+  'inspector.stabilizeHint': "Mede o tremor de câmera deste clipe, suaviza o movimento e amplia um pouco para cobrir as bordas.",
+  'inspector.stabilizeSmoothness': "Suavização",
+  'inspector.stabilizeCrop': "Zoom de corte",
+  'inspector.stabilizeMethod': "Método",
+  'inspector.stabilizeMethod_position': "Posição",
+  'inspector.stabilizeMethod_similarity': "Similaridade",
+  'inspector.stabilizeRollingShutter': "Obturador rolante",
+  'inspector.stabilizeClip': "Estabilizar",
+  'inspector.stabilizeBusy': "Estabilizando…",
+  'inspector.stabilizeDone': "{count} amostras estabilizadas.",
+  'inspector.stabilizeRemove': "Remover estabilização",
+  'inspector.stabilizeNone': "Não estabilizado",
+  'inspector.stabilizeStatus': "{method} · suavização {smoothness} · corte {crop} · {count} amostras",
+
 };
+
 
