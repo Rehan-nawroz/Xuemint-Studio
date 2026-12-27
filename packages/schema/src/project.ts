@@ -12,6 +12,7 @@ import { MarkerSchema } from './markers.js';
 import { MatteSchema, matteProblem } from './matte.js';
 import { parentProblem } from './parenting.js';
 import { LayerGroupSchema, groupProblem, groupTableProblem } from './groups.js';
+import { LinkSchema, linkTableProblem } from './links.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
@@ -783,6 +784,8 @@ export const ProjectSchema = z
     compositions: z.array(CompositionSchema).default([]),
     /** Selectable layer groups: shared transform, collapse state and group-level effect for their member clips. */
     groups: z.array(LayerGroupSchema).default([]),
+    /** Declarative property links and generators driving clip and group properties. */
+    links: z.array(LinkSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
@@ -795,6 +798,10 @@ export const ProjectSchema = z
     const groupIssue = groupTableProblem(project.groups);
     if (groupIssue !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['groups'], message: groupIssue });
+    }
+    const linkIssue = linkTableProblem(project);
+    if (linkIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['links'], message: linkIssue });
     }
     /* Root tracks keep their historical tolerance for repeated ids; a composition's tracks and
        clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
