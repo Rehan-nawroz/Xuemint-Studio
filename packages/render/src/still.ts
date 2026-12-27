@@ -5,6 +5,7 @@ import { XuemintError, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
+import { prepareModels } from './model-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
 import { prepareFonts } from './font-art.js';
@@ -52,6 +53,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const cubes = await readImportedCubes(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
+  const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const prepared = await prepareCompositions(project, {
@@ -59,6 +61,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     ffmpeg,
     shapeFiles: shapes.files,
     sceneFiles: scene.files,
+    modelFiles: models.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
   });
   const sceneComps = await prepareScene3d(project, {
@@ -80,6 +83,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     compFiles: prepared.files,
     shapeFiles: shapes.files,
     sceneFiles,
+    modelFiles: models.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     window: { start: at, duration: 1 / fps },
   });
@@ -135,6 +139,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await sceneComps.cleanup();
     await scene.cleanup();
     await shapes.cleanup();
+    await models.cleanup();
     await fonts.cleanup();
   }
 }
