@@ -24,6 +24,7 @@ import {
   shapeLayerIsStatic,
   type CubeLut,
   type Grade,
+  type Mat3,
   type Project,
   type RotoMask,
   type RotoPoint,
@@ -45,6 +46,7 @@ import {
   type StageAdjustment,
   type StageController,
   type StageLayer,
+  type StageScene3d,
 } from './model.js';
 import { CaptionLayer } from './CaptionLayer.js';
 
@@ -83,6 +85,25 @@ function flipStyle(layer: StageLayer): { filter?: string; transform?: string } {
   if (layer.filter !== null) style.filter = layer.filter;
   if (layer.flipH || layer.flipV) style.transform = `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})`;
   return style;
+}
+
+/* A 3×3 homography as a CSS matrix3d: x' = (a x + b y + c)/(g x + h y + i), y' = (d x + e y + f)/(g x + h y + i). */
+function matrix3dCss(m: Mat3): string {
+  return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
+}
+
+/* Point lights as screen-blended radial glows over the layer box. */
+function lightsBackground(lights: StageScene3d['lights']): string {
+  return lights
+    .map((light) => {
+      const alpha = Math.min(0.85, 0.55 * light.strength);
+      const r = parseInt(light.color.slice(1, 3), 16);
+      const g = parseInt(light.color.slice(3, 5), 16);
+      const b = parseInt(light.color.slice(5, 7), 16);
+      const stop = Math.max(0.05, light.radius) * 100;
+      return `radial-gradient(circle at ${(light.x * 100).toFixed(2)}% ${(light.y * 100).toFixed(2)}%, rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)}) 0%, rgba(${r}, ${g}, ${b}, 0) ${stop.toFixed(2)}%)`;
+    })
+    .join(', ');
 }
 
 /* A canvas already has the grade baked into its pixels, so only the flip is CSS. */
@@ -1464,7 +1485,15 @@ export function Stage({
                       opacity: layer.opacity,
                       mixBlendMode: layer.blendCss === 'normal' ? undefined : (layer.blendCss as React.CSSProperties['mixBlendMode']),
                       clipPath: layer.transition?.clipPath,
-                      transform: `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)`,
+                      transform:
+                        layer.scene3d !== null
+                          ? `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) ${matrix3dCss(layer.scene3d.matrix)}`
+                          : `translate(${layer.transition?.slide ?? 0}px, ${layer.transition?.slideY ?? 0}px) scale(${layer.transition?.scaleX ?? 1}, ${layer.transition?.scaleY ?? 1}) rotate(${layer.rotation}deg)`,
+                      transformOrigin: layer.scene3d !== null ? '0 0' : undefined,
+                      filter:
+                        layer.scene3d !== null && layer.scene3d.blur >= 0.5
+                          ? `blur(${(layer.scene3d.blur / 2).toFixed(2)}px)`
+                          : undefined,
                       cursor: 'grab',
                       overflow: layer.edgeFill !== null ? 'visible' : undefined,
                       ...hidden,
@@ -1620,6 +1649,14 @@ export function Stage({
                   />
                 ) : null}
               </div>
+              {layer !== undefined && layer.scene3d !== null && layer.scene3d.lights.length > 0 ? (
+                <div
+                  className="stage__lights"
+                  aria-hidden="true"
+                  data-testid="stage-lights"
+                  style={{ background: lightsBackground(layer.scene3d.lights) }}
+                />
+              ) : null}
               {layer !== undefined && !isNeutralMasks(layer.masks) ? (
                 <div className="stage__masks" aria-hidden="true" data-testid="stage-masks">
                   {layer.masks.map((mask, index) => {
