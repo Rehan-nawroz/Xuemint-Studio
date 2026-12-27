@@ -545,6 +545,32 @@ export const fr: Messages = {
   'inspector.compEdit': 'Modifier la composition',
   'inspector.compHint': 'Coupe, vitesse, étalonnage, effets, images clés et transitions fonctionnent sur un clip de composition comme sur un média.',
   'inspector.compMissing': 'La composition {id} est introuvable.',
+
+  'inspector.matte': 'Matte de piste',
+
+  'inspector.matteLayer': 'Calque matte',
+
+  'inspector.matteNone': 'Aucun',
+
+  'inspector.matteMode': 'Mode du matte',
+
+  'inspector.matteAlpha': 'Alpha',
+
+  'inspector.matteAlphaInverted': 'Alpha inversé',
+
+  'inspector.matteLuma': 'Luminance',
+
+  'inspector.matteLumaInverted': 'Luminance inversée',
+
+  'inspector.matteHint': 'Le calque matte est masqué de l’image et découpe ce clip selon son alpha ou sa luminance. Ajoutez un masque de roto en mode Afficher sur le calque matte pour détourer un sujet.',
+
+  'inspector.matteEdit': 'Modifier le calque matte',
+
+  'inspector.matteClear': 'Retirer le matte',
+
+  'inspector.matteSourceNote': 'Utilisé comme calque matte par {count} clip(s) ; masqué de l’image.',
+
+  'inspector.matteMissing': 'Le calque matte {id} est introuvable.',
   'inspector.start': 'Début',
   'inspector.x': 'X',
   'inspector.y': 'Y',
