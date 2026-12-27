@@ -37,6 +37,7 @@ import {
   speedSourceSpan,
   stabilizeAt,
   strobeFlashAmount,
+  subjectRotoMask,
   subjectRevealAmount,
   touchingBefore,
   transitionHoldsPrevious,
@@ -170,6 +171,8 @@ export type StageLayer = {
   grade: Grade;
   /* Shape masks (rotoscoping) in clip-box fractions; `local` is the clip-local clock in seconds. */
   mask: Clip['mask'];
+  /* A38 subject isolation outline as a polygon roto mask, drawn after the clip's own shape masks. */
+  subjectMask: Clip['mask'][number] | null;
   local: number;
   /* True when CSS alone cannot draw the clip: grade, colour key or shape masks need the pixel canvas. */
   needsCanvas: boolean;
@@ -433,8 +436,8 @@ function round(value: number): number {
 }
 
 /** True when CSS alone cannot draw the clip: the advanced grade or the colour key needs pixels. */
-export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: Clip['mask']; matte?: Clip['matte'] }): boolean {
-  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade) || !isNeutralRoto(clip.mask) || clip.matte != null;
+export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: Clip['mask']; matte?: Clip['matte']; subject?: Clip['subject'] }): boolean {
+  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade) || !isNeutralRoto(clip.mask) || clip.matte != null || clip.subject != null;
 }
 
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
@@ -791,6 +794,7 @@ function makeLayer(
     invert: clip.invert !== 0 ? clip.invert : (group?.invert ?? 0),
     grade: !isNeutralAdvancedGrade(clip.grade) ? clip.grade : (groupGrade ?? clip.grade),
     mask: clip.mask,
+    subjectMask: clip.subject !== null ? subjectRotoMask(clip.subject) : null,
     local: box.local,
     needsCanvas: needsCanvas(clip) || groupNeedsCanvas,
     tint: box.tint.color,
@@ -894,6 +898,7 @@ function compLayers(
   const outerNeedsCanvas = needsCanvas(clip);
   const outerGrade = !isNeutralAdvancedGrade(clip.grade) ? clip.grade : null;
   const outerMask = !isNeutralRoto(clip.mask) ? clip.mask : null;
+  const outerSubjectMask = clip.subject !== null ? subjectRotoMask(clip.subject) : null;
   const outerMasks = clip.masks.length > 0 ? clip.masks : null;
   const outerBars = !isNeutralBars(clip.bars) ? clip.bars : null;
   const outerCrop =
@@ -974,6 +979,7 @@ function compLayers(
       invert: clip.invert !== 0 ? clip.invert : group !== undefined && group.invert !== 0 ? group.invert : innerLayer.invert,
       grade: outerGrade ?? groupGrade ?? innerLayer.grade,
       mask: outerMask ?? innerLayer.mask,
+      subjectMask: outerSubjectMask ?? innerLayer.subjectMask,
       needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas || outerMatte !== null || groupNeedsCanvas,
       tint: box.tint.color ?? innerLayer.tint,
       tintOpacity: box.tint.color !== null ? box.tint.opacity : innerLayer.tintOpacity,
