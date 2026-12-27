@@ -1888,6 +1888,25 @@ export const hi: Messages = {
   'inspector.stabilizeNone': "स्थिर नहीं",
   'inspector.stabilizeStatus': "{method} · सुगमता {smoothness} · क्रॉप {crop} · {count} नमूने",
 
+  'inspector.subject': "विषय",
+  'inspector.subjectHint': "क्लिप भर विषय को पृष्ठभूमि से अलग करें; कटआउट मैट और विषय-रिवील ट्रांज़िशन को चला सकता है।",
+  'inspector.subjectSeedX': "सीड X",
+  'inspector.subjectSeedY': "सीड Y",
+  'inspector.subjectTolerance': "सहनशीलता",
+  'inspector.subjectFeather': "फ़ेदर",
+  'inspector.subjectEdgeSnap': "किनारा स्नैप",
+  'inspector.subjectPoints': "आउटलाइन बिंदु",
+  'inspector.subjectMode': "मोड",
+  'inspector.subjectModeShow': "विषय रखें",
+  'inspector.subjectModeHide': "विषय हटाएँ",
+  'inspector.subjectIsolate': "विषय अलग करें",
+  'inspector.subjectBusy': "अलग किया जा रहा है…",
+  'inspector.subjectDone': "{count} सैंपल अलग किए गए।",
+  'inspector.subjectRemove': "अलगाव हटाएँ",
+  'inspector.subjectNone': "अलग नहीं",
+  'inspector.subjectStatus': "{mode} · {count} सैंपल · {coverage}% क्षेत्र · {points} बिंदु",
+
 } as const;
+
 
 
