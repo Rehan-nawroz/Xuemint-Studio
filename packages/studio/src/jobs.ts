@@ -11,6 +11,8 @@ export type RenderRequest = {
   project: Project;
   projectDir: string;
   name: string;
+  /** Project directory name as the Studio routes know it (the queue list filters on it). */
+  projectDirName?: string;
   preset?: PresetName;
   /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, ProRes 4444 MOV, DNxHR MOV, WebM VP9 or a PNG frame folder. */
   format?: ExportFormat;
@@ -22,6 +24,10 @@ export type RenderRequest = {
   sampleRate?: number;
   loudnessRange?: number;
   range?: FilmRange;
+  /** Parallel frame workers, 1..8 (Multi-Frame Rendering, A44). */
+  workers?: number;
+  /** Reuse and fill the render cache (A44); the Studio turns it on unless the caller says false. */
+  cache?: boolean;
 };
 
 export type Job = {
@@ -30,6 +36,8 @@ export type Job = {
   events: JobEvent[];
   outPath: string;
   result: RenderResult | null;
+  name: string;
+  project: string;
 };
 
 type Listener = (event: JobEvent) => void;
@@ -70,6 +78,8 @@ export class RenderQueue {
       events: [],
       outPath,
       result: null,
+      name: request.name,
+      project: request.projectDirName ?? '',
       request,
       controller: new AbortController(),
       listeners: new Set(),
@@ -84,6 +94,11 @@ export class RenderQueue {
 
   get(id: string): Job | undefined {
     return this.jobs.get(id);
+  }
+
+  /** Every retained job, oldest first (the queue list). */
+  list(): Job[] {
+    return [...this.jobs.values()];
   }
 
   /** Replay the retained events and keep listening until the caller unsubscribes. */
@@ -150,6 +165,8 @@ export class RenderQueue {
         ...(request.sampleRate === undefined ? {} : { sampleRate: request.sampleRate }),
         ...(request.loudnessRange === undefined ? {} : { loudnessRange: request.loudnessRange }),
         ...(request.range === undefined ? {} : { range: request.range }),
+        ...(request.workers === undefined ? {} : { workers: request.workers }),
+        ...(request.cache === undefined ? {} : { cache: request.cache }),
         signal: job.controller.signal,
         onProgress: (progress) => this.emit(job, { type: 'progress', ...progress }),
       });
