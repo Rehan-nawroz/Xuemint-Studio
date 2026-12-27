@@ -30,6 +30,7 @@ import {
   findTrack,
   reconcileTransitions,
   assertMatte,
+  assertGroup,
   assertParent,
   containerTracks,
   withTrack,
@@ -83,6 +84,12 @@ export const clipMove = defineOp<ClipMoveArgs>({
           targets: targets.map((target) => target.id),
         });
       }
+      if (clip.groupId !== null) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} belongs to a layer group and cannot move between the film and a composition; remove it from the group first.`, {
+          clipId: clip.id,
+          groupId: clip.groupId,
+        });
+      }
       const children = childrenOf(containerTracks(project, source), clip.id);
       if (clip.parentId !== null) {
         throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a parent and cannot move between the film and a composition; clear its parent first.`, {
@@ -98,6 +105,7 @@ export const clipMove = defineOp<ClipMoveArgs>({
     }
     assertMatte(project, target, moved);
     assertParent(project, target, moved);
+    assertGroup(project, target, moved);
     assertDuck(project, target, moved);
 
     if (target.id === source.id) {
@@ -417,6 +425,7 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
     assertClipFitsTrack(project, track, parsed.data);
     assertMatte(project, track, parsed.data);
     assertParent(project, track, parsed.data);
+    assertGroup(project, track, parsed.data);
     assertFades(parsed.data);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
