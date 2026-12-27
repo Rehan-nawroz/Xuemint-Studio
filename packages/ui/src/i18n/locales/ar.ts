@@ -1648,4 +1648,12 @@ export const ar: Messages = {
   'text.animatorUnit.chars': 'بدون مسافات',
   'text.animatorUnit.words': 'الكلمات',
   'text.animatorUnit.lines': 'الأسطر',
+  'inspector.linkSourceCounter': 'عدّاد',
+  'inspector.linkSourceData': 'بيانات',
+  'inspector.linkStep': 'الخطوة',
+  'inspector.linkEase': 'التمهيد',
+  'inspector.linkDataSeries': 'سلسلة بيانات',
+  'inspector.linkDataHold': 'التثبيت (ث)',
+  'inspector.linkDataLoop': 'تكرار',
+  'inspector.linkDataNone': 'لا توجد سلاسل بيانات بعد.',
 };
