@@ -172,6 +172,18 @@ export function timelineOf(project: Project): string {
         .join(' · ')}`,
     );
   }
+  /* Named data series travel with their first values so data-driven links can be checked. */
+  if (project.data.length > 0) {
+    lines.push(
+      `data: ${project.data
+        .map((series) => {
+          const shown = series.values.slice(0, 8).map((value) => String(Number(value.toFixed(4))));
+          const rest = series.values.length - shown.length;
+          return `${series.key} [${shown.join(', ')}${rest > 0 ? `, +${rest} more` : ''}]`;
+        })
+        .join(' · ')}`,
+    );
+  }
   /* Layer groups travel with their transform, effect and member count so a step can be checked. */
   if (project.groups.length > 0) {
     lines.push(
