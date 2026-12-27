@@ -59,6 +59,7 @@ import {
   type Stabilize,
   type Warp,
   DEFAULT_SAMPLE_RATE,
+  alphaProblem,
   defaultOutForFormat,
   LOUDNESS_RANGE,
   LRA_RANGE,
@@ -675,11 +676,15 @@ const RENDER = z
       .string()
       .min(1)
       .optional()
-      .describe('Where to write the output, relative to the project. A single file for h264, h265, prores or dnxhr (.mp4 or .mov), or a folder that will hold frame-000001.png, frame-000002.png, ... for png. Defaults to out/film.mp4, or out/film-frames for png.'),
+      .describe('Where to write the output, relative to the project. A single file for h264, h265, prores, prores4444, dnxhr or webm (.mp4, .mov or .webm), or a folder that will hold frame-000001.png, frame-000002.png, ... for png. Defaults to out/film.mp4, or out/film-frames for png.'),
     format: z
       .enum(EXPORT_FORMATS)
       .optional()
-      .describe('Delivery format. h264 (default) is H.264 MP4 with AAC; h265 is H.265/HEVC MP4 with AAC; prores is ProRes 422 HQ MOV with PCM audio; dnxhr is DNxHR HQ MOV with PCM audio; png is a numbered PNG image sequence folder with no audio. The encoder must exist in the ffmpeg on this machine or the render refuses with ENCODER_MISSING.'),
+      .describe('Delivery format. h264 (default) is H.264 MP4 with AAC; h265 is H.265/HEVC MP4 with AAC; prores is ProRes 422 HQ MOV with PCM audio; prores4444 is ProRes 4444 MOV with PCM audio (alpha-capable); dnxhr is DNxHR HQ MOV with PCM audio; webm is VP9 + Opus in WebM (alpha-capable); png is a numbered PNG image sequence folder with no audio (alpha-capable). The encoder must exist in the ffmpeg on this machine or the render refuses with ENCODER_MISSING.'),
+    alpha: z
+      .boolean()
+      .optional()
+      .describe('Write an alpha channel: the base plate turns transparent and the output uses the format alpha pixel format (prores4444 yuva444p10le, webm yuva420p, png rgba). Defaults to the project transparentBackground when the format can carry alpha; refused with INVALID_ARGS on h264, h265, prores and dnxhr.'),
     preset: z
       .enum(PRESET_NAMES)
       .optional()
@@ -731,13 +736,15 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes and DNxHR are MOV with PCM audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
+    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
       const parsed = RENDER.parse(args);
       return withStore(deps, parsed.project, async (store) => {
         const format = parsed.format ?? DEFAULT_EXPORT_FORMAT;
+        const alphaError = alphaProblem(format, parsed.alpha);
+        if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format, alpha: parsed.alpha });
         const outPath =
           parsed.out === undefined
             ? join(store.dir, 'out', defaultOutForFormat(format))
@@ -748,6 +755,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           projectDir: store.dir,
           outPath,
           format,
+          ...(parsed.alpha === undefined ? {} : { alpha: parsed.alpha }),
           ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
           ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
@@ -1632,6 +1640,7 @@ const CREATE_PROJECT = z
     height: z.number().int().positive().max(16384).optional().describe('Canvas height in pixels; defaults to 1080.'),
     fps: z.number().finite().positive().max(240).optional().describe('Frame rate; defaults to 30.'),
     background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().describe('Six-digit hex canvas colour behind every clip; defaults to #0F1F1B.'),
+    transparentBackground: z.boolean().optional().describe('True when the canvas has no background colour: the Stage shows a checkerboard, stills are RGBA PNGs and alpha-capable renders carry a transparent plate. Defaults to false.'),
   })
   .strict();
 
@@ -1660,6 +1669,7 @@ function projectCreateTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.height === undefined ? {} : { height: parsed.height }),
           ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
           ...(parsed.background === undefined ? {} : { background: parsed.background }),
+          ...(parsed.transparentBackground === undefined ? {} : { transparentBackground: parsed.transparentBackground }),
           starterTracks: true,
         });
         return { ok: true, revision: project.revision, data: changed(project) };
