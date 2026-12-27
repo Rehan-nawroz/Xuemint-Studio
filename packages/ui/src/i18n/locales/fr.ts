@@ -844,6 +844,8 @@ export const fr: Messages = {
   'inspector.rotoOpacity': 'Opacité',
   'inspector.rotoColor': 'Couleur de peinture',
   'inspector.rotoBlurRadius': 'Rayon de flou',
+  'inspector.rotoModeInpaint': "Remplissage intelligent",
+  'inspector.rotoInpaintRadius': "Rayon de remplissage",
   'inspector.rotoKey': 'Clé ici',
   'inspector.rotoTrack': 'Suivre 1 s',
   'inspector.rotoClearKeys': 'Effacer les clés',
