@@ -24,6 +24,7 @@ import {
   TEXT_EFFECT_DEFAULTS,
   FillSchema,
   RevealSchema,
+  TextAnimatorsSchema,
   TextBlendSchema,
   TextEasingSchema,
   TextExitSchema,
@@ -205,6 +206,8 @@ const TextStyleBase = z.object({
   /** Motion that plays as the clip ends, and how many seconds it takes. */
   exitAnimation: TextExitSchema.default(TEXT_EFFECT_DEFAULTS.exitAnimation),
   exitDuration: z.number().finite().min(0).max(2).default(TEXT_EFFECT_DEFAULTS.exitDuration),
+  /** Composable per-character animators with range selectors (A29); [] clears them. */
+  animators: TextAnimatorsSchema.default([]),
 });
 
 /** The optional part of a text block; the edit operation validates it against the same shape. */
@@ -221,6 +224,8 @@ export const ClipTextSchema = TextStyleBase.partial()
     color: z.string().regex(COLOR).default('#FFFFFF'),
     /** Mixed-style spans inside `value`; sorted, non-overlapping, validated with `runsProblem`. */
     runs: z.array(TextRunSchema).default([]),
+    /** Omitted inherits the track style's animators; [] clears them. */
+    animators: TextAnimatorsSchema.optional(),
   })
   .strict();
 
@@ -989,6 +994,7 @@ export function resolveTextStyle(
     easing: text.easing ?? base.easing,
     exitAnimation: text.exitAnimation ?? base.exitAnimation,
     exitDuration: text.exitDuration ?? base.exitDuration,
+    animators: text.animators ?? base.animators,
   };
 }
 
