@@ -1891,6 +1891,25 @@ export const ja: Messages = {
   'inspector.stabilizeNone': "未補正",
   'inspector.stabilizeStatus': "{method} · 滑らかさ {smoothness} · クロップ {crop} · {count} サンプル",
 
+  'inspector.subject': "被写体",
+  'inspector.subjectHint': "クリップ全体で被写体を背景から分離します。切り抜きはマットや被写体リビールトランジションに使えます。",
+  'inspector.subjectSeedX': "シード X",
+  'inspector.subjectSeedY': "シード Y",
+  'inspector.subjectTolerance': "許容値",
+  'inspector.subjectFeather': "フェザー",
+  'inspector.subjectEdgeSnap': "エッジスナップ",
+  'inspector.subjectPoints': "アウトライン点数",
+  'inspector.subjectMode': "モード",
+  'inspector.subjectModeShow': "被写体を残す",
+  'inspector.subjectModeHide': "被写体を消す",
+  'inspector.subjectIsolate': "被写体を分離",
+  'inspector.subjectBusy': "分離中…",
+  'inspector.subjectDone': "{count} サンプルを分離しました。",
+  'inspector.subjectRemove': "分離を解除",
+  'inspector.subjectNone': "未分離",
+  'inspector.subjectStatus': "{mode} · {count} サンプル · {coverage}% 面積 · {points} 点",
+
 };
+
 
 
