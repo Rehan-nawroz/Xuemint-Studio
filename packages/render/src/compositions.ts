@@ -19,6 +19,7 @@ import {
 } from '@xuemint/schema';
 import { compile, type CompFile } from './filtergraph.js';
 import type { ModelFile } from './model-art.js';
+import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import { filterComplexArgs } from './filter-script.js';
@@ -43,6 +44,8 @@ export type PrepareCompositionsOptions = {
   shapeFiles?: Record<string, ShapeFile>;
   /** Rasterised 3D model layers keyed by clip id (comps may hold model clips too). */
   modelFiles?: Record<string, ModelFile>;
+  /** Rasterised particle layers keyed by clip id (comps may hold particle clips too). */
+  particleFiles?: Record<string, ParticleFile>;
   /** 3D-warped picture sequences keyed by clip id (comps may hold 3D clips too). */
   sceneFiles?: Record<string, SceneFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
@@ -240,6 +243,7 @@ async function renderComp(
   fontsDir?: string,
   sceneFiles?: Record<string, SceneFile>,
   modelFiles?: Record<string, ModelFile>,
+  particleFiles?: Record<string, ParticleFile>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -250,6 +254,7 @@ async function renderComp(
     ...(shapeFiles === undefined ? {} : { shapeFiles }),
     ...(sceneFiles === undefined ? {} : { sceneFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
+    ...(particleFiles === undefined ? {} : { particleFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
@@ -410,6 +415,7 @@ export async function prepareCompositions(
       opts.fontsDir,
       opts.sceneFiles,
       opts.modelFiles,
+      opts.particleFiles,
     );
     files[comp.id] = rendered;
     created.push(target);
