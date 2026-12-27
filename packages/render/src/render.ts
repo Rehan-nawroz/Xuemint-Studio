@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import {
@@ -14,6 +14,7 @@ import {
   exportPixFmt,
   isNeutralColor,
   masteringProblem,
+  renderWorkersProblem,
   resolveAlpha,
   resolveExportFormat,
   resolveMastering,
@@ -29,6 +30,9 @@ import { resolveFfmpeg } from './ffmpeg.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
+import { lookupRender, renderCacheKey, storeRender } from './cache.js';
+import { audioPass, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan } from './mfr.js';
+import { prepareProxies } from './proxy.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
@@ -97,6 +101,12 @@ export type RenderOptions = {
   signal?: AbortSignal;
   /** Export only this half-open span [start, end) in seconds; the graph is windowed so it seeks to the span instead of rendering from frame 0. */
   range?: FilmRange;
+  /** Use proxy media for video assets (A44); defaults to the project's `proxies` flag. */
+  proxies?: boolean;
+  /** Reuse and fill the render cache under `.xuemint/cache/` (A44); off by default in the library, on in the Studio, MCP and CLI. */
+  cache?: boolean;
+  /** Parallel frame workers, 1..8 (default 1): Multi-Frame Rendering splits the span into chunks and joins them (A44). */
+  workers?: number;
 };
 
 /**
@@ -105,7 +115,7 @@ export type RenderOptions = {
  * (`range.end - range.start` when `range` is set, otherwise the film duration) and the frame count
  * for that span.
  */
-export type RenderResult = { outPath: string; duration: number; frames: number };
+export type RenderResult = { outPath: string; duration: number; frames: number; cached?: boolean };
 
 const STDERR_LINES = 20;
 
@@ -297,6 +307,9 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const float = colorFloat(project.color);
   const color = colorGradeSpec(project.color, spec.sequence);
   const pixFmt = exportPixFmt(format, alpha, float);
+  const workersError = renderWorkersProblem(opts.workers);
+  if (workersError !== null) throw new XuemintError('INVALID_ARGS', workersError, { workers: opts.workers });
+  const workers = opts.workers ?? 1;
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -328,6 +341,44 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  const codec = opts.encoder === undefined
+    ? await resolveEncoder(ffmpeg, undefined, format, alpha, float)
+    : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
+  /* Proxy media (A44): the project flag or an explicit option swaps video inputs for low-res copies. */
+  const useProxies = project.proxies || opts.proxies === true;
+  const proxies = useProxies
+    ? await prepareProxies(project, { projectDir: opts.projectDir, ffmpeg, ...(opts.signal === undefined ? {} : { signal: opts.signal }) })
+    : null;
+  /* Render cache (A44): a content hash of the film, its media and these options names the output. */
+  const cacheKey = opts.cache === true
+    ? await renderCacheKey(project, opts.projectDir, {
+        format,
+        alpha,
+        ...(opts.preset === undefined ? {} : { preset: opts.preset }),
+        ...(range === undefined ? {} : { range }),
+        ...(opts.loudness === undefined ? {} : { loudness: opts.loudness }),
+        ...(opts.truePeak === undefined ? {} : { truePeak: opts.truePeak }),
+        ...(opts.masterGain === undefined ? {} : { masterGain: opts.masterGain }),
+        ...(opts.loudnessRange === undefined ? {} : { loudnessRange: opts.loudnessRange }),
+        sampleRate,
+        encoder: codec.encoder,
+        proxies: useProxies,
+      })
+    : null;
+  if (cacheKey !== null) {
+    const hit = await lookupRender(opts.projectDir, cacheKey, spec.sequence);
+    if (hit !== null) {
+      await mkdir(dirname(opts.outPath), { recursive: true });
+      if (spec.sequence) {
+        await rm(opts.outPath, { recursive: true, force: true });
+        await cp(hit.path, opts.outPath, { recursive: true });
+      } else {
+        await copyFile(hit.path, opts.outPath);
+      }
+      opts.onProgress?.({ frame: frames, outTime: duration });
+      return { outPath: opts.outPath, duration, frames, cached: true };
+    }
+  }
   /* Shape layers rasterise to PNGs first: the graph reads them like media, so every clip feature
      applies, and compositions holding shape clips can render to their mezzanines. */
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
@@ -361,6 +412,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+    ...(proxies === null ? {} : { proxyFiles: proxies.files }),
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
   /* Composition clips with their own depth or tilt warp from their rendered mezzanines. */
@@ -412,6 +464,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+    ...(proxies === null ? {} : { proxyFiles: proxies.files }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
@@ -423,35 +476,218 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
 
   const captionsPath = join(opts.projectDir, '.xuemint', 'captions.ass');
   const captions = graph.ass;
-  if (captions !== null) {
-    await mkdir(dirname(captionsPath), { recursive: true });
-    await writeFile(captionsPath, captions, 'utf8');
-  }
   const extraCaptionPaths: string[] = [];
-  for (const doc of graph.assExtras) {
-    await mkdir(dirname(doc.path), { recursive: true });
-    await writeFile(doc.path, doc.text, 'utf8');
-    extraCaptionPaths.push(doc.path);
+  if (workers === 1) {
+    if (captions !== null) {
+      await mkdir(dirname(captionsPath), { recursive: true });
+      await writeFile(captionsPath, captions, 'utf8');
+    }
+    for (const doc of graph.assExtras) {
+      await mkdir(dirname(doc.path), { recursive: true });
+      await writeFile(doc.path, doc.text, 'utf8');
+      extraCaptionPaths.push(doc.path);
+    }
   }
 
   const partPath = `${opts.outPath}.part`;
   let graphScript: string | null = null;
+
+  /* Multi-Frame Rendering (A44): split the span into frame-aligned chunks, render each chunk's
+     windowed graph in parallel to a lossless FFV1 mezzanine (or straight into the PNG folder),
+     encode the mastered audio once, then join the chunks and encode the delivery file. */
+  async function runParallel(): Promise<void> {
+    const chunks = planChunks(start, duration, frames, project.fps, workers);
+    const tempDir = join(opts.projectDir, '.xuemint', `mfr-${process.pid}-${Date.now()}`);
+    await mkdir(tempDir, { recursive: true });
+    const mezz = mezzaninePixFmt(pixFmt);
+    let reported = 0;
+    const report = (frame: number): void => {
+      const clamped = Math.max(reported, Math.min(frames, Math.round(frame)));
+      reported = clamped;
+      opts.onProgress?.({ frame: clamped, outTime: clamped / project.fps });
+    };
+    try {
+      if (spec.sequence) await mkdir(partPath, { recursive: true });
+      const targets: string[] = [];
+      let doneFrames = 0;
+      const renderChunk = async (chunk: ChunkPlan): Promise<void> => {
+        const tag = `-chunk-${chunk.index}`;
+        const target = spec.sequence ? join(partPath, 'frame-%06d.png') : join(tempDir, `chunk-${chunk.index}.mkv`);
+        if (!spec.sequence) targets[chunk.index] = target;
+        const chunkGraph = compile(project, {
+          projectDir: opts.projectDir,
+          ...(master === undefined ? {} : { master }),
+          ...(size === null ? {} : { width: size.width, height: size.height }),
+          sampleRate,
+          cubes: importedCubes,
+          compFiles: prepared.files,
+          shapeFiles: shapes.files,
+          sceneFiles,
+          stabilizeFiles: stabilize.files,
+          inpaintFiles: inpaint.files,
+          warpFiles: warp.files,
+          subjectFiles: subject.files,
+          modelFiles: models.files,
+          particleFiles: particles.files,
+          ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+          ...(proxies === null ? {} : { proxyFiles: proxies.files }),
+          captionsTag: tag,
+          window: { start: chunk.start, duration: chunk.duration },
+          includeAudio: false,
+          ...(alpha ? { alpha: true } : {}),
+          ...(color === null ? {} : { color, pixFmt: mezz }),
+        });
+        const chunkSeek = chunk.start - chunkGraph.windowStart;
+        const chunkCaptions = join(opts.projectDir, '.xuemint', `captions${tag}.ass`);
+        const extraPaths: string[] = [];
+        if (chunkGraph.ass !== null) {
+          await mkdir(dirname(chunkCaptions), { recursive: true });
+          await writeFile(chunkCaptions, chunkGraph.ass, 'utf8');
+        }
+        for (const doc of chunkGraph.assExtras) {
+          await mkdir(dirname(doc.path), { recursive: true });
+          await writeFile(doc.path, doc.text, 'utf8');
+          extraPaths.push(doc.path);
+        }
+        let scriptPath: string | null = null;
+        try {
+          const filter = await filterComplexArgs(
+            chunkGraph.filterComplex,
+            join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}${tag}.txt`),
+          );
+          scriptPath = filter.script;
+          const args = [
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-nostats',
+            '-progress',
+            'pipe:1',
+            '-y',
+            ...chunkGraph.inputs,
+            ...filter.args,
+            ...chunkGraph.maps,
+            ...(chunkSeek > 0 ? ['-ss', num(chunkSeek)] : []),
+            '-t',
+            num(chunk.duration),
+            '-r',
+            num(chunkGraph.fps),
+            ...(spec.sequence
+              ? ['-start_number', String(chunk.firstFrame + 1), '-f', 'image2', target]
+              : ['-c:v', 'ffv1', '-pix_fmt', mezz, '-f', 'matroska', `${target}.part`]),
+          ];
+          await runFfmpeg(ffmpeg, args, {
+            signal: opts.signal,
+            onProgress: (step) => report(Math.min(frames, doneFrames + step.frame) * 0.5),
+          });
+          if (!spec.sequence) await rename(`${target}.part`, target);
+        } finally {
+          if (chunkGraph.ass !== null) await rm(chunkCaptions, { force: true });
+          for (const path of extraPaths) await rm(path, { force: true });
+          if (scriptPath !== null) await rm(scriptPath, { force: true });
+        }
+      };
+      let nextChunk = 0;
+      const runners = Array.from({ length: Math.min(workers, chunks.length) }, async () => {
+        for (;;) {
+          const chunk = chunks[nextChunk];
+          nextChunk += 1;
+          if (chunk === undefined) return;
+          await renderChunk(chunk);
+          doneFrames += chunk.frames;
+        }
+      });
+      await Promise.all(runners);
+      if (!spec.sequence) {
+        let audioPath: string | null = null;
+        const pass = audioPass(format, sampleRate);
+        if (pass !== null) {
+          const audioGraph = compile(project, {
+            projectDir: opts.projectDir,
+            audioOnly: true,
+            ...(master === undefined ? {} : { master }),
+            sampleRate,
+            compFiles: prepared.files,
+            window: { start, duration },
+          });
+          if (audioGraph.audioLabel !== null) {
+            audioPath = join(tempDir, `audio${pass.extension}`);
+            const audioSeek = start - audioGraph.windowStart;
+            const filter = await filterComplexArgs(
+              audioGraph.filterComplex,
+              join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}-audio.txt`),
+            );
+            try {
+              await runFfmpeg(
+                ffmpeg,
+                [
+                  '-hide_banner',
+                  '-loglevel',
+                  'error',
+                  '-nostats',
+                  '-y',
+                  ...audioGraph.inputs,
+                  ...filter.args,
+                  ...audioGraph.maps,
+                  ...(audioSeek > 0 ? ['-ss', num(audioSeek)] : []),
+                  '-t',
+                  num(duration),
+                  '-vn',
+                  ...pass.args,
+                  audioPath,
+                ],
+                { signal: opts.signal },
+              );
+            } finally {
+              if (filter.script !== null) await rm(filter.script, { force: true });
+            }
+          }
+        }
+        const listPath = join(tempDir, 'chunks.txt');
+        await writeConcatList(listPath, targets);
+        await runFfmpeg(
+          ffmpeg,
+          muxArgs({
+            listPath,
+            audioPath,
+            outPath: partPath,
+            codec,
+            format,
+            alpha,
+            float,
+            color: project.color,
+            duration,
+            fps: project.fps,
+          }),
+          {
+            signal: opts.signal,
+            onProgress: (step) => report(frames * 0.5 + frames * 0.5 * Math.min(1, step.frame / Math.max(1, frames))),
+          },
+        );
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  }
+
   try {
     await writeCubes(graph.cubes);
-    const codec = opts.encoder === undefined
-      ? await resolveEncoder(ffmpeg, undefined, format, alpha, float)
-      : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
     await mkdir(dirname(opts.outPath), { recursive: true });
-    if (spec.sequence) await mkdir(partPath, { recursive: true });
-    const filter = await filterComplexArgs(
-      graph.filterComplex,
-      join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
-    );
-    graphScript = filter.script;
-    const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
-    await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color), { onProgress: opts.onProgress, signal: opts.signal });
+    if (workers > 1) {
+      await runParallel();
+    } else {
+      if (spec.sequence) await mkdir(partPath, { recursive: true });
+      const filter = await filterComplexArgs(
+        graph.filterComplex,
+        join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
+      );
+      graphScript = filter.script;
+      const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
+      await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color), { onProgress: opts.onProgress, signal: opts.signal });
+    }
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);
+    if (cacheKey !== null) await storeRender(opts.projectDir, cacheKey, opts.outPath, spec.sequence).catch(() => undefined);
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
     await rm(partPath, { recursive: true, force: true });
