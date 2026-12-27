@@ -90,6 +90,26 @@ describe('mergeProjects', () => {
     expect(cleared.project.transparentBackground).toBe(false);
   });
 
+  it('merges managed colour field by field', () => {
+    const base = makeDoc();
+    const theirs = { ...makeDoc(), color: { ...base.color, workingSpace: 'acescg' as const } };
+    const one = mergeProjects(base, base, theirs);
+    expect(one.conflicts).toEqual([]);
+    expect(one.project.color.workingSpace).toBe('acescg');
+    expect(one.project.color.output).toBe('srgb');
+    const ours = { ...makeDoc(), color: { ...base.color, output: 'hdr10' as const, hdr: { ...base.color.hdr, maxCll: 4000 } } };
+    const both = mergeProjects(base, ours, theirs);
+    expect(both.conflicts).toEqual([]);
+    expect(both.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10' });
+    expect(both.project.color.hdr.maxCll).toBe(4000);
+    const clash = mergeProjects(base, { ...makeDoc(), color: { ...base.color, float: true } }, { ...makeDoc(), color: { ...base.color, float: false, workingSpace: 'p3' as const } });
+    expect(clash.project.color).toMatchObject({ float: true, workingSpace: 'p3' });
+    expect(clash.conflicts).toEqual([]);
+    const conflict = mergeProjects(base, { ...makeDoc(), color: { ...base.color, output: 'rec709' as const } }, { ...makeDoc(), color: { ...base.color, output: 'p3' as const } });
+    expect(conflict.conflicts).toEqual([{ path: 'color/output', kind: 'both-modified', winner: 'ours' }]);
+    expect(conflict.project.color.output).toBe('rec709');
+  });
+
   it('keeps a clip the agent deleted while the person edited it, and says so', () => {
     const base = parseProject({ ...makeDoc(), tracks: [{ id: 'trk_v1', kind: 'video', clips: [makeDoc().tracks[0]!.clips[0]!] }] });
     const ours = { ...base, tracks: [{ ...base.tracks[0]!, clips: [{ ...base.tracks[0]!.clips[0]!, volume: 0.5 }] }] };
