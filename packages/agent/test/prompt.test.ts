@@ -839,4 +839,46 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_p 0.00→2.00 in 0.00 particles snow x140');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs motion tracking and notes track links on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2 }],
+        },
+      ],
+      motionTracks: [
+        {
+          id: 'mtr_1',
+          name: 'Point 1',
+          kind: 'point',
+          assetId: 'ast_a',
+          start: 0,
+          duration: 2,
+          region: { x: 0.4, y: 0.4, width: 0.2, height: 0.2 },
+          samples: [
+            { at: 0, x: 0.5, y: 0.5, scale: 1, rotation: 0, confidence: 1 },
+            { at: 2, x: 0.7, y: 0.5, scale: 1, rotation: 0, confidence: 1 },
+          ],
+        },
+      ],
+      links: [
+        {
+          id: 'lnk_t',
+          target: { kind: 'clip', clipId: 'clp_a', property: 'x' },
+          source: { kind: 'track', trackId: 'mtr_1', property: 'x' },
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Tracking: track {clipId, kind point|planar|face|camera');
+    expect(prompt).toContain('{kind:"track", trackId, property}');
+    expect(prompt).toContain('Links: lnk_t clp_a.x ← track Point 1 x');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 track x');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
