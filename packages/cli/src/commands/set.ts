@@ -4,7 +4,7 @@ import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
-const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch', 'motion-strength'] as const;
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'z', 'rotate-x', 'rotate-y', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch', 'motion-strength'] as const;
 const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
 
 function field(name: string): string {
