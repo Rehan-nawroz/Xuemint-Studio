@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -339,6 +339,16 @@ function mergeGroup(base: LayerGroup, ours: LayerGroup, theirs: LayerGroup, path
   };
 }
 
+function mergeLink(base: Link, ours: Link, theirs: Link, path: string, conflicts: Conflict[]): Link {
+  return {
+    id: ours.id,
+    target: mergeScalar(base.target, ours.target, theirs.target, `${path}/target`, conflicts),
+    source: mergeScalar(base.source, ours.source, theirs.source, `${path}/source`, conflicts),
+    map: mergeScalar(base.map, ours.map, theirs.map, `${path}/map`, conflicts),
+    enabled: mergeScalar(base.enabled, ours.enabled, theirs.enabled, `${path}/enabled`, conflicts),
+  };
+}
+
 function mergeAsset(base: Asset, ours: Asset, theirs: Asset, path: string, conflicts: Conflict[]): Asset {
   return {
     id: ours.id,
@@ -403,6 +413,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
     compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
     groups: mergeKeyed(base.groups, ours.groups, theirs.groups, 'groups', mergeGroup, conflicts),
+    links: mergeKeyed(base.links, ours.links, theirs.links, 'links', mergeLink, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
