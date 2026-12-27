@@ -47,6 +47,7 @@ import {
   isNeutralRoto,
   matteSourceIds,
   newId,
+  parentIdsOf,
   type Project,
 } from '@xuemint/schema';
 import {
@@ -156,6 +157,13 @@ export function timelineOf(project: Project): string {
     lines.push(`markers: ${shown.join(' · ')}${extra}`);
   }
   const matteSources = matteSourceIds(project.tracks);
+  const parentSources = parentIdsOf(project.tracks);
+  const childCounts = new Map<string, number>();
+  for (const track of project.tracks) {
+    for (const clip of track.clips) {
+      if (clip.parentId !== null) childCounts.set(clip.parentId, (childCounts.get(clip.parentId) ?? 0) + 1);
+    }
+  }
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
       .filter((flag) => flag !== '')
@@ -175,6 +183,9 @@ export function timelineOf(project: Project): string {
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
       if (clip.matte !== null) notes.push(`matte→${clip.matte.clipId} ${clip.matte.mode}`);
       if (matteSources.has(clip.id)) notes.push('matte layer');
+      if (clip.nullObject) notes.push('null object');
+      if (clip.parentId !== null) notes.push(`parent→${clip.parentId}`);
+      if (parentSources.has(clip.id)) notes.push(`parent of ${childCounts.get(clip.id) ?? 0}`);
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
         const key = clip.selective;
