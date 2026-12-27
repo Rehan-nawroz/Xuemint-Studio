@@ -57,6 +57,13 @@
 .stage { container-type: size; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 14px; overflow: hidden; background: var(--bg-deep); }
 .stage__canvas { position: relative; width: min(100%, calc(100cqh * var(--stage-w) / var(--stage-h))); height: auto; max-height: 100%; aspect-ratio: var(--stage-w) / var(--stage-h); overflow: hidden; border: 1px solid #000; background: var(--monitor); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36); }
 .stage__layer { position: absolute; overflow: hidden; transform-origin: center center; touch-action: none; user-select: none; }
+/* A null object controller: a dashed crosshair box at its world centre that drags like a layer. */
+.stage__controller { position: absolute; box-sizing: border-box; border: 1px dashed var(--accent); border-radius: 2px; background: var(--accent-soft); transform-origin: center center; cursor: grab; touch-action: none; user-select: none; }
+.stage__controller--selected { border-style: solid; box-shadow: 0 0 0 1px var(--accent-line); }
+.stage__controller-cross { position: absolute; inset: 0; pointer-events: none; }
+.stage__controller-cross::before, .stage__controller-cross::after { content: ''; position: absolute; background: var(--accent); }
+.stage__controller-cross::before { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-0.5px); }
+.stage__controller-cross::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-0.5px); }
 /* The fitted frame is clipped to the kept area, so the preview crops exactly what the film crops. */
 .stage__visual { position: absolute; overflow: hidden; }
 .stage__media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: center center; }
@@ -1045,6 +1052,13 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .clip--audio .clip__badge, .clip--caption .clip__badge { top: 50%; transform: translateY(-50%); }
 .clip__badge--glyph { border-color: transparent; }
 .clip__badge--matte { border-color: var(--accent); color: var(--accent); }
+.clip__badge--null { border-color: var(--accent); color: var(--accent); }
+.clip__badge--parent { border-style: dashed; border-color: var(--accent); color: var(--accent); }
+.clip__badge--parent-source { border-color: var(--accent); color: var(--accent); }
+.clip__badge--comp + .clip__badge--null, .clip__badge--comp + .clip__badge--parent, .clip__badge--comp + .clip__badge--parent-source, .clip__badge--null + .clip__badge--parent, .clip__badge--null + .clip__badge--parent-source, .clip__badge--parent + .clip__badge--parent-source { left: 22px; }
+.clip--null { border-style: dashed; border-color: var(--accent); background: var(--clip-video-fill); }
+.clip--null .clip__label { opacity: 1; top: 50%; left: 25px; max-width: calc(100% - 34px); padding: 2px 6px; border-radius: 4px; background: var(--clip-chip); text-shadow: none; transform: translateY(-50%); }
+.clip--null .clip__badge { top: 50%; transform: translateY(-50%); border-color: var(--accent); color: var(--accent); }
 .clip__badge--matte-source { border-style: dashed; border-color: var(--accent); color: var(--accent); }
 .clip__badge--comp + .clip__badge--matte, .clip__badge--comp + .clip__badge--matte-source { left: 22px; }
 .clip--adjustment { border-style: dashed; border-color: var(--accent); background: var(--clip-video-fill); }
