@@ -679,6 +679,33 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs counter and data-driven links and lists the project data table', () => {
+    const counterFilm = parseProject({
+      ...project,
+      tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2 }] }],
+      links: [
+        { id: 'lnk_c', target: { kind: 'clip', clipId: 'clp_a', property: 'scale' }, source: { kind: 'counter', from: 0, to: 100, start: 0, end: 2, step: 10, ease: 'ease-out' } },
+      ],
+    });
+    const counterPrompt = systemPrompt({ project: counterFilm, dir: 'trip', revision: 0 });
+    expect(counterPrompt).toContain('{kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data"');
+    expect(counterPrompt).toContain('Links: lnk_c clp_a.scale ← counter 0→100 0→2s step 10 ease-out');
+    expect(counterPrompt.length).toBeLessThanOrEqual(8500);
+
+    const dataFilm = parseProject({
+      ...project,
+      data: [{ key: 'levels', values: [0.2, 0.8, 0.5, 1, 0.3, 0.6, 0.9, 0.4, 0.7] }],
+      tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2 }] }],
+      links: [
+        { id: 'lnk_d', target: { kind: 'clip', clipId: 'clp_a', property: 'opacity' }, source: { kind: 'data', key: 'levels', hold: 0.5, loop: true } },
+      ],
+    });
+    const dataPrompt = systemPrompt({ project: dataFilm, dir: 'trip', revision: 0 });
+    expect(dataPrompt).toContain('Links: lnk_d clp_a.opacity ← data levels hold 0.5s loop');
+    expect(dataPrompt).toContain('Data: levels [0.2, 0.8, 0.5, 1, 0.3, 0.6, +3 more]');
+    expect(dataPrompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
