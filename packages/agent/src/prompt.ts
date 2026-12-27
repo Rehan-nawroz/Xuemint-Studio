@@ -33,15 +33,15 @@ const PLAYBOOK = [
   '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
   '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], feather, invert, mode hide|show|blur|paint, keyframes [{at,points,ease?}]}] <=16; [] clears, text refuses.',
-  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks a picture clip by another (hidden); null clears; transition subject-reveal fades the outgoing cutout over the next.',
+  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks a picture clip by another (hidden); null clears; transition subject-reveal fades the outgoing cutout.',
   '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
-  '- Compositions: comp.add {name}; build with track.add {comp} and clip ops; place with clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
+  '- Compositions: comp.add {name}; build with track.add {comp} + clip ops; place with clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
   '- Adjustment layer: clip.add adjustment true (video track) applies grade/effects/selective/invert to every layer below for its span; clip.update adjustment false bypasses.',
-  '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit its position, scale and rotation (<=8, no cycles).',
+  '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit position, scale and rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds} makes a film layer group; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves. Members move, scale and turn as one.',
   '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
   '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; easing; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; easing; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition (incoming clip): clip.update transition {kind (53: dissolve, fade, slide*, wipe*, iris, zoom, flash, strobe, glitch-cut...), duration>=0.03}.',
@@ -49,15 +49,15 @@ const PLAYBOOK = [
   '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48); [] clears. blend: 16 modes (screen, add, overlay...).',
   '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = s from start; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp: picture+sound retime; trim/split keep alignment.',
   '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}; null clears. Volume 0..4.',
-  '- preset_apply: text-* (212 looks), sticker-*, fx-* (104), vfx-* (72), trans-* (53), filter-*, caption-*, template-*.',
-  '- A bed: clip.add on an audio track with volume, audioFadeIn/audioFadeOut under voice. Intense edit: bed first, hard cuts on beats with flash/dissolve, fx motion, punch grade, one loud title, fadeIn first, fadeOut last.',
-  '- Beats: audio_beats {project, asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets (source clock); store:true (needs asset) saves analysis+energy for audio links; marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
+  '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*.',
+  '- A bed: clip.add on an audio track with volume, audioFadeIn/audioFadeOut under voice. bed first, hard cuts on beats, fx motion, punch grade, fadeIn first, fadeOut last.',
+  '- Beats: audio_beats {project, asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets (source clock); store:true (needs asset) saves analysis+energy; marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear, then one project_apply with every track.add and clip.add.',
   '- Every write returns clip lines with notes; read them.',
   '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Fade first+last clip only unless asked.',
   '- Change only clips asked about; never delete, replace or reorder unnamed footage.',
   '- preset_apply template-* dresses every picture clip at once.',
-  '- Mastering on project.render: loudness (LUFS -70..0), truePeak (dBTP -9..6), loudnessRange (LU 0..30), masterGain (dB -40..24); sampleRate 44100/48000/96000.',
+  '- Mastering on project.render: loudness (LUFS -70..0), truePeak (dBTP -9..6), masterGain (dB -40..24); sampleRate 44100/48000/96000.',
   '- film_inspect: reference, detectCuts, matchSource {file, at}.',
   '- Preview one frame without rendering: project_still {project, at, width?} writes a png.',
   '- One intent per batch, then check. Stop once satisfied — no tidying or re-editing.',
@@ -134,6 +134,7 @@ function textEffectNotes(text: NonNullable<Clip['text']>): string {
   if ((text.textBlend ?? d.textBlend) !== d.textBlend) notes.push(`textBlend ${text.textBlend}`);
   if ((text.easing ?? d.easing) !== d.easing) notes.push(`easing ${text.easing}`);
   if ((text.exitAnimation ?? d.exitAnimation) !== d.exitAnimation) notes.push(`exit ${text.exitAnimation} ${text.exitDuration}`);
+  if ((text.animators?.length ?? 0) > 0) notes.push(`animators ${text.animators!.length}`);
   return notes.length === 0 ? '' : ` ${notes.join(' ')}`;
 }
 
