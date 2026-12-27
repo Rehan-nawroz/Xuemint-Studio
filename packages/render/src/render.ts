@@ -20,6 +20,7 @@ import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { prepareShapes } from './shape-art.js';
+import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
@@ -290,12 +291,15 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   /* Shape layers rasterise to PNGs first: the graph reads them like media, so every clip feature
      applies, and compositions holding shape clips can render to their mezzanines. */
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
+  /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */
+  const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   /* Every referenced composition renders to a lossless mezzanine first; the graph then treats
      each comp clip as ordinary media, so grade, masks, motion, speed and transitions all apply. */
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
     ffmpeg,
     shapeFiles: shapes.files,
+    ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
   /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
@@ -331,6 +335,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     cubes: importedCubes,
     compFiles: prepared.files,
     shapeFiles: shapes.files,
+    ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
   });
@@ -380,5 +385,6 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await removeCubes(graph.cubes);
     await prepared.cleanup();
     await shapes.cleanup();
+    await fonts.cleanup();
   }
 }
