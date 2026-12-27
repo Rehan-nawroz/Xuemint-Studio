@@ -38,7 +38,9 @@ import {
   resolveSelective,
   resolveTextStyle,
   rotationCoverZoomExpr,
+  simplifyTrackSamples,
   speedSourceSpan,
+  trackFor,
   toCube,
   touchingBefore,
   transitionHoldsPrevious,
@@ -63,6 +65,7 @@ import {
   type RotoMask,
   type RotoShape,
   type TextBlend,
+  type TrackProperty,
   type TransitionKind,
 } from '@xuemint/schema';
 import { BLEND_MODE, emitMotionEdgePlate, emitVfxStack, type MotionEdgePlate } from './vfx.js';
@@ -1461,6 +1464,29 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     return impulses.length === 0 ? '0' : maxExpr(impulses);
   }
 
+  /** A motion-track source (A36): piecewise-linear over simplified samples, mirroring trackValueAt. */
+  function trackExpr(source: { trackId: string; property: TrackProperty; delay: number }, film: string): string {
+    const track = trackFor(project, source.trackId);
+    if (track === undefined) return '0';
+    const samples = simplifyTrackSamples(track.samples);
+    const first = samples[0]!;
+    if (samples.length === 1) return num(first[source.property]);
+    const last = samples[samples.length - 1]!;
+    const shifted = source.delay === 0 ? film : `(${film}-${num(source.delay)})`;
+    const u = `min(max(${shifted},${num(first.at)}),${num(last.at)})`;
+    const terms: string[] = [num(first[source.property])];
+    for (let index = 0; index < samples.length - 1; index += 1) {
+      const a = samples[index]!;
+      const b = samples[index + 1]!;
+      const dt = b.at - a.at;
+      if (dt <= 0) continue;
+      const slope = (b[source.property] - a[source.property]) / dt;
+      if (Math.abs(slope) < 1e-12) continue;
+      terms.push(`${num(slope)}*min(max(${u}-${num(a.at)},0),${num(dt)})`);
+    }
+    return sumExpr(terms);
+  }
+
   function clipLinkPropExpr(clip: Clip, property: ClipLinkSource, film: string, depth: number): string {
     const linked = CLIP_LINK_TARGET_SET.has(property)
       ? linkTargetExpr({ kind: 'clip', clipId: clip.id, property: property as ClipLinkTarget }, film, depth)
@@ -1588,6 +1614,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         return dataExpr(source, film);
       case 'audio':
         return audioExpr(source, film);
+      case 'track':
+        return trackExpr(source, film);
     }
   }
 
