@@ -9,6 +9,7 @@ import { AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, isNeutralEq } from './audio.j
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
+import { MatteSchema, matteProblem } from './matte.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
@@ -333,6 +334,8 @@ export const ClipSchema = z
     masks: ClipMasksSchema,
     /** Shape masks (rotoscoping): hide, show, blur or paint rect/ellipse/polygon shapes, with keyframed points. */
     mask: RotoMasksSchema,
+    /** Track matte: another picture clip on the same timeline whose alpha or luminance masks this clip. */
+    matte: MatteSchema.nullable().default(null),
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -374,6 +377,7 @@ export const ClipSchema = z
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.motion !== 'none') refuse('motion', 'An adjustment layer edits the composite; motion is for picture clips.');
+      if (clip.matte !== null) refuse('matte', 'An adjustment layer has no picture of its own; mattes are for picture clips.');
     }
     if (clip.compId !== null) {
       if (clip.assetId !== null) {
@@ -477,6 +481,20 @@ export const ClipSchema = z
           message: 'Ducking is for sound clips; text layers have no sound.',
         });
       }
+      if (clip.matte !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['matte'],
+          message: 'A matte is for picture clips; text layers keep their own style.',
+        });
+      }
+    }
+    if (clip.matte !== null && clip.matte.clipId === clip.id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['matte', 'clipId'],
+        message: 'A clip cannot use itself as its matte layer.',
+      });
     }
     for (const property of KEYFRAME_PROPERTIES) {
       const keys = clip.keyframes[property as KeyframeProperty];
@@ -577,12 +595,20 @@ export const TrackSchema = z
   .superRefine((track, ctx) => {
     if (track.kind === 'video') return;
     track.clips.forEach((clip, index) => {
-      if (clip.compId === null) return;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['clips', index, 'compId'],
-        message: `Clip ${clip.id} is a composition and can only sit on a video track, not a ${track.kind} track.`,
-      });
+      if (clip.compId !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'compId'],
+          message: `Clip ${clip.id} is a composition and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
+      if (clip.matte !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'matte'],
+          message: `Clip ${clip.id} has a matte and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
     });
   });
 
@@ -664,7 +690,23 @@ export const ProjectSchema = z
        clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
     const trackIds = new Set(project.tracks.map((track) => track.id));
     const clipIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+    for (const track of project.tracks) {
+      for (const clip of track.clips) {
+        const problem = matteProblem(project.tracks, clip);
+        if (problem !== null) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: problem });
+        }
+      }
+    }
     for (const comp of project.compositions) {
+      for (const track of comp.tracks) {
+        for (const clip of track.clips) {
+          const problem = matteProblem(comp.tracks, clip);
+          if (problem !== null) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: problem });
+          }
+        }
+      }
       for (const track of comp.tracks) {
         if (trackIds.has(track.id)) {
           ctx.addIssue({
