@@ -9,6 +9,7 @@ import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
+import { prepareStabilize } from './stabilize.js';
 import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
@@ -58,11 +59,13 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
     ffmpeg,
     shapeFiles: shapes.files,
     sceneFiles: scene.files,
+    stabilizeFiles: stabilize.files,
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
@@ -86,6 +89,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     compFiles: prepared.files,
     shapeFiles: shapes.files,
     sceneFiles,
+    stabilizeFiles: stabilize.files,
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
@@ -142,6 +146,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await prepared.cleanup();
     await sceneComps.cleanup();
     await scene.cleanup();
+    await stabilize.cleanup();
     await shapes.cleanup();
     await models.cleanup();
     await particles.cleanup();
