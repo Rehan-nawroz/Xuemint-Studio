@@ -20,6 +20,7 @@ import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { prepareModels } from './model-art.js';
+import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
 import { prepareFonts } from './font-art.js';
@@ -295,6 +296,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
   /* 3D model layers rasterise to PNGs first, like shape layers. */
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps });
+  /* Particle layers rasterise to PNGs first, like shape layers. */
+  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps });
   /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   /* 3D-projected clips warp to canvas-sized PNG sequences before the graph reads them. */
@@ -307,6 +310,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     shapeFiles: shapes.files,
     sceneFiles: scene.files,
     modelFiles: models.files,
+    particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
@@ -353,6 +357,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     shapeFiles: shapes.files,
     sceneFiles,
     modelFiles: models.files,
+    particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(spec.sequence ? { includeAudio: false } : {}),
@@ -406,6 +411,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await scene.cleanup();
     await shapes.cleanup();
     await models.cleanup();
+    await particles.cleanup();
     await fonts.cleanup();
   }
 }
