@@ -7,11 +7,13 @@ import {
   describeLink,
   linkTargetKey,
   newId,
+  TRACK_PROPERTIES,
   type ClipLinkTarget,
   type GroupLinkTarget,
   type LinkSource,
   type LinkTarget,
   type Project,
+  type TrackProperty,
 } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
@@ -20,7 +22,7 @@ import { describeError } from '../api/client.js';
 
 export type LinkSectionTarget = { kind: 'clip'; clipId: string } | { kind: 'group'; groupId: string };
 
-const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'counter', 'data', 'clip', 'group', 'audio'] as const;
+const SOURCE_KINDS = ['wiggle', 'loop', 'oscillate', 'ramp', 'random', 'counter', 'data', 'clip', 'group', 'audio', 'track'] as const;
 type SourceKind = (typeof SOURCE_KINDS)[number];
 
 const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
@@ -34,6 +36,7 @@ const SOURCE_KEYS: Record<SourceKind, MessageKey> = {
   clip: 'inspector.linkSourceClip',
   group: 'inspector.linkSourceGroup',
   audio: 'inspector.linkSourceAudio',
+  track: 'inspector.linkSourceTrack',
 };
 
 type FormState = {
@@ -44,6 +47,8 @@ type FormState = {
   sourceProperty: string;
   audioClipId: string;
   audioFeature: 'beat' | 'onset' | 'energy';
+  trackId: string;
+  trackProperty: TrackProperty;
   attack: string;
   decay: string;
   frequency: string;
@@ -118,6 +123,8 @@ export function LinkSection({
     sourceProperty: 'x',
     audioClipId: soundClips[0]?.id ?? '',
     audioFeature: 'beat',
+    trackId: project.motionTracks[0]?.id ?? '',
+    trackProperty: 'x',
     attack: '0',
     decay: '0.2',
     frequency: '2',
@@ -146,7 +153,7 @@ export function LinkSection({
   const audioClip = soundClips.find((clip) => clip.id === form.audioClipId);
   const audioAssetId = audioClip?.assetId ?? undefined;
   const hasAnalysis = audioAssetId !== undefined && project.audio.some((entry) => entry.assetId === audioAssetId);
-  const addDisabled = duplicate || (form.sourceKind === 'audio' && form.audioClipId === '') || (form.sourceKind === 'data' && form.dataKey === '');
+  const addDisabled = duplicate || (form.sourceKind === 'audio' && form.audioClipId === '') || (form.sourceKind === 'data' && form.dataKey === '') || (form.sourceKind === 'track' && form.trackId === '');
   const analyze = async (): Promise<void> => {
     if (audioAssetId === undefined || dir === '') return;
     setAnalyzing(true);
@@ -183,6 +190,8 @@ export function LinkSection({
           return { kind: 'group', groupId: form.sourceGroupId, property: form.sourceProperty as never, delay: numeric(form.delay, 0) };
         case 'audio':
           return { kind: 'audio', clipId: form.audioClipId, feature: form.audioFeature, attack: numeric(form.attack, 0), decay: numeric(form.decay, 0.2), delay: numeric(form.delay, 0) };
+        case 'track':
+          return { kind: 'track', trackId: form.trackId, property: form.trackProperty, delay: numeric(form.delay, 0) };
       }
     })();
     const linkTarget: LinkTarget =
@@ -239,7 +248,7 @@ export function LinkSection({
                   }}
                 />
               </label>
-              <span className="link-row__text">{describeLink(link)}</span>
+              <span className="link-row__text">{describeLink(link, project)}</span>
               <button
                 type="button"
                 className="button button--ghost link-row__remove"
@@ -418,6 +427,44 @@ export function LinkSection({
               </label>
             </div>
             {project.data.length === 0 ? <p className="inspector__hint">{t('inspector.linkDataNone')}</p> : null}
+          </>
+        ) : null}
+        {form.sourceKind === 'track' ? (
+          <>
+            <div className="field-row">
+              <label className="field">
+                <span className="field__label">{t('inspector.linkTrack')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkTrack')}
+                  value={form.trackId}
+                  onChange={(event) => set('trackId', event.target.value)}
+                >
+                  {project.motionTracks.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field__label">{t('inspector.linkTrackProperty')}</span>
+                <select
+                  className="field__input"
+                  aria-label={t('inspector.linkTrackProperty')}
+                  value={form.trackProperty}
+                  onChange={(event) => set('trackProperty', event.target.value as TrackProperty)}
+                >
+                  {TRACK_PROPERTIES.map((property) => (
+                    <option key={property} value={property}>
+                      {property}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {numberInput(t('inspector.linkDelay'), 'delay', 0.05, -600, 600)}
+            </div>
+            {project.motionTracks.length === 0 ? <p className="inspector__hint">{t('inspector.linkTrackNone')}</p> : null}
           </>
         ) : null}
         {form.sourceKind === 'audio' ? (
