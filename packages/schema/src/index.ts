@@ -22,6 +22,7 @@ export * from './mastering.js';
 export * from './model.js';
 export * from './motion.js';
 export * from './parenting.js';
+export * from './particles.js';
 export * from './project.js';
 export * from './roto.js';
 export * from './shape.js';
