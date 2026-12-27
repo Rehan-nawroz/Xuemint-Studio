@@ -17,6 +17,7 @@ import { CameraSection, Scene3dSection } from './Scene3dSection.js';
 import { ShapeSection } from './ShapeSection.js';
 import { StabilizeSection } from './StabilizeSection.js';
 import { SubjectSection } from './SubjectSection.js';
+import { WarpSection } from './WarpSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -92,6 +93,9 @@ export function Inspector({
           )}
           {selectedClip.assetId === null ? null : (
             <SubjectSection key={`subject-${selectedClip.id}`} clip={selectedClip} track={selectedTrack} project={project} store={store} dir={dir} />
+          )}
+          {selectedClip.assetId === null ? null : (
+            <WarpSection key={`warp-${selectedClip.id}`} clip={selectedClip} track={selectedTrack} store={store} />
           )}
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
