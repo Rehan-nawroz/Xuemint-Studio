@@ -168,3 +168,16 @@ it('defaults transparentBackground to false and keeps it when set', () => {
   expect(parseProject(doc).transparentBackground).toBe(false);
   expect(parseProject({ ...doc, transparentBackground: true }).transparentBackground).toBe(true);
 });
+
+it('defaults color to the neutral sRGB pipeline and keeps managed colour settings', () => {
+  expect(parseProject(doc).color).toEqual({
+    workingSpace: 'srgb',
+    output: 'srgb',
+    float: false,
+    hdr: { maxCll: 1000, maxFall: 400, masteringDisplay: 'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)' },
+  });
+  const project = parseProject({ ...doc, color: { workingSpace: 'acescg', output: 'hdr10', float: true, hdr: { maxCll: 2000 } } });
+  expect(project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+  expect(project.color.hdr).toMatchObject({ maxCll: 2000, maxFall: 400 });
+  expect(() => parseProject({ ...doc, color: { output: 'dolby' } })).toThrowError(XuemintError);
+});
