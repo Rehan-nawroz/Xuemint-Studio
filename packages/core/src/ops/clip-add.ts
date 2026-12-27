@@ -27,7 +27,7 @@ import {
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertMatte, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertMatte, assertParent, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
 import { SnapSchema, snapToMarkerTimes } from './marker.js';
 import { defineOp } from './registry.js';
 
@@ -101,6 +101,20 @@ export const clipAddArgs = z
       .optional()
       .describe(
         'Make this clip an adjustment layer: no asset and no text, on a video track; its look, advanced grade, visual effects, selective key and invert apply to the composite of every layer beneath it for its duration (aboveText also grades captions). One adjustment clip edits a whole group of cuts instead of each clip.',
+      ),
+    nullObject: z
+      .boolean()
+      .optional()
+      .describe(
+        'Make this clip a null object: an invisible controller layer with no asset, text or sound on a video track. Its transform (x, y, scale, rotation), keyframes and motion drive every clip that names it as parent; it draws nothing itself and is shown as a controller in the editor.',
+      ),
+    parentId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        'Parent clip on the same timeline (the film root tracks or the same composition): a picture, composition or null object clip on a video track whose transform (position, scale, rotation — not opacity) this clip inherits, through the whole chain. No self, cycles or chains deeper than 8. Null or omit for no parent.',
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
@@ -179,7 +193,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), or an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration). Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
+    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing and exit; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration), or a null object (nullObject: true, no asset/text/sound on a video track: an invisible controller whose transform, keyframes and motion drive every clip that names it as parent). parentId on any picture, composition or null clip inherits the parent position, scale and rotation (not opacity) through the chain. Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -228,6 +242,8 @@ export const clipAdd = defineOp<ClipAddArgs>({
       blend: args.blend,
       aboveText: args.aboveText,
       adjustment: args.adjustment,
+      nullObject: args.nullObject,
+      parentId: args.parentId ?? null,
       look: args.look,
       lookStrength: args.lookStrength,
       brightness: args.brightness,
@@ -262,6 +278,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
     }
     assertClipFitsTrack(project, track, parsed.data);
     assertMatte(project, track, parsed.data);
+    assertParent(project, track, parsed.data);
     assertDuck(project, track, parsed.data);
     assertFades(parsed.data);
 
