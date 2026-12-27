@@ -17,7 +17,11 @@ import {
   maskEffectPx,
   matteValue,
   MAX_ROTO_POINTS,
+  modelFormatOf,
+  modelLayerIsStatic,
   parseCube,
+  parseModel,
+  rasterizeModelLayer,
   rasterizeShapeLayer,
   ROTO_POINT_MIN_SIZE,
   rotoShapeAt,
@@ -25,6 +29,8 @@ import {
   type CubeLut,
   type Grade,
   type Mat3,
+  type ModelFormat,
+  type ModelGeometry,
   type Project,
   type RotoMask,
   type RotoPoint,
@@ -358,6 +364,95 @@ function ShapeCanvas({ layer, register }: { layer: StageLayer; register: (elemen
   return (
     <canvas
       data-testid="stage-shape"
+      ref={(element) => {
+        canvasRef.current = element;
+        register(element);
+      }}
+      className="stage__media"
+      aria-hidden="true"
+      style={layer.needsCanvas ? { ...flipStyle(layer), visibility: 'hidden' } : flipStyle(layer)}
+    />
+  );
+}
+
+/* Model layers rasterise in the browser at preview resolution with the same rasteriser the renderer uses. */
+const MODEL_MAX_WIDTH = 640;
+const modelGeometryCache = new Map<string, Promise<ModelGeometry | null>>();
+
+function loadModelGeometry(url: string, format: ModelFormat): Promise<ModelGeometry | null> {
+  const key = `${format}|${url}`;
+  const known = modelGeometryCache.get(key);
+  if (known !== undefined) return known;
+  const pending = (async () => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      return parseModel(buffer, format);
+    } catch {
+      return null;
+    }
+  })();
+  modelGeometryCache.set(key, pending);
+  return pending;
+}
+
+/**
+ * A 3D model layer (A34) drawn straight into a canvas with the same rasteriser the renderer uses,
+ * so the stage shows the pixels the export writes. The model file is fetched from the media route
+ * and parsed once; static layers paint once, spin and rotation keys repaint as the clip clock moves.
+ */
+function ModelCanvas({ layer, src, register }: { layer: StageLayer; src: string; register: (element: HTMLCanvasElement | null) => void }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  const painted = useRef('');
+  const [geometry, setGeometry] = useState<ModelGeometry | null>(null);
+  const format = layer.modelFormat;
+  useEffect(() => {
+    if (format === null) return;
+    let live = true;
+    void loadModelGeometry(src, format).then((loaded) => {
+      if (live) setGeometry(loaded);
+    });
+    return () => {
+      live = false;
+    };
+  }, [src, format]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const current = layerRef.current;
+    const model = current.model;
+    if (canvas === null || model === null || geometry === null) return;
+    const aspect =
+      current.visual.width > 0 && current.visual.height > 0 ? current.visual.width / current.visual.height : 16 / 9;
+    const width = aspect >= 1 ? MODEL_MAX_WIDTH : Math.max(2, Math.round(MODEL_MAX_WIDTH * aspect));
+    const height = aspect >= 1 ? Math.max(2, Math.round(MODEL_MAX_WIDTH / aspect)) : MODEL_MAX_WIDTH;
+    const at = modelLayerIsStatic(model) ? 0 : current.local;
+    const signature = `${width}x${height}|${at}|${JSON.stringify(model)}|${geometry.triangles}`;
+    if (signature === painted.current && canvas.width === width && canvas.height === height) return;
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext('2d');
+    } catch {
+      ctx = null;
+    }
+    if (ctx === null || typeof ctx.putImageData !== 'function') return;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const raster = rasterizeModelLayer(model, geometry, at, width, height);
+    try {
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), width, height), 0, 0);
+      painted.current = signature;
+    } catch {
+      /* jsdom has no pixel pipeline; the canvas simply stays blank there. */
+    }
+  }, [layer, geometry]);
+  return (
+    <canvas
+      data-testid="stage-model"
       ref={(element) => {
         canvasRef.current = element;
         register(element);
@@ -1171,6 +1266,7 @@ export function Stage({
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const images = useRef(new Map<string, HTMLImageElement>());
   const shapes = useRef(new Map<string, HTMLCanvasElement>());
+  const models = useRef(new Map<string, HTMLCanvasElement>());
   const audios = useRef(new Map<string, HTMLAudioElement>());
 
   /* Imported .cube LUTs for the stage's grade preview are fetched once per project and cached. */
@@ -1463,7 +1559,7 @@ export function Stage({
     void apply([{ op: 'clip.update', args: { clipId: drag.clipId, x, y } }]);
   }
 
-  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape'; aboveText: boolean }) {
+  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model'; aboveText: boolean }) {
           const shown = model.layers.find((candidate) => candidate.clipId === clipId);
           const layer = shown ?? lastLayer.current.get(clipId);
           const offset = drag?.clipId === clipId ? drag : null;
@@ -1519,7 +1615,9 @@ export function Stage({
                       ? videos.current.get(clipId)
                       : kind === 'shape'
                         ? shapes.current.get(clipId)
-                        : images.current.get(clipId)
+                        : kind === 'model'
+                          ? models.current.get(clipId)
+                          : images.current.get(clipId)
                   }
                   layer={layer}
                 />
@@ -1546,6 +1644,17 @@ export function Stage({
                       register={(element) => {
                         if (element === null) shapes.current.delete(clipId);
                         else shapes.current.set(clipId, element);
+                      }}
+                    />
+                  ) : null
+                ) : kind === 'model' ? (
+                  layer !== undefined ? (
+                    <ModelCanvas
+                      layer={layer}
+                      src={source(assetId)}
+                      register={(element) => {
+                        if (element === null) models.current.delete(clipId);
+                        else models.current.set(clipId, element);
                       }}
                     />
                   ) : null
@@ -1597,12 +1706,14 @@ export function Stage({
                         ? videos.current.get(clipId)
                         : kind === 'shape'
                           ? shapes.current.get(clipId)
-                          : images.current.get(clipId)
+                          : kind === 'model'
+                            ? models.current.get(clipId)
+                            : images.current.get(clipId)
                     }
                     layer={layer}
                     project={project}
                     cubeTick={cubeTick}
-                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id) ?? shapes.current.get(id)}
+                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id) ?? shapes.current.get(id) ?? models.current.get(id)}
                     stageCanvas={canvas}
                   />
                 ) : null}
