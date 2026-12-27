@@ -306,9 +306,13 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-above-text')) args.aboveText = false;
     if (parsed.switches.has('adjustment')) args.adjustment = true;
     else if (parsed.switches.has('no-adjustment')) args.adjustment = false;
+    const parent = value(parsed, 'parent');
+    if (parent !== undefined) args.parentId = parent === 'none' || parent === 'null' ? null : parent;
+    if (parsed.switches.has('null')) args.nullObject = true;
+    else if (parsed.switches.has('no-null')) args.nullObject = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
