@@ -201,6 +201,14 @@ export const zh: Messages = {
   'projectSettings.errFps': '帧率必须在 1 到 240 之间。',
   'projectSettings.errBg': '背景必须是六位十六进制颜色值。',
   'projectSettings.errUpdate': '无法更新项目。请查看提示了解服务器返回的原因。',
+  'projectSettings.color': '色彩管理',
+  'projectSettings.workingSpace': '工作空间',
+  'projectSettings.outputSpace': '输出空间',
+  'projectSettings.float': '32 位浮点处理',
+  'projectSettings.hdrMaxCll': 'MaxCLL（尼特）',
+  'projectSettings.hdrMaxFall': 'MaxFALL（尼特）',
+  'projectSettings.masteringDisplay': '母版显示器',
+  'projectSettings.errColor': 'HDR 值必须是 0 到 10000 的整数，母版显示器格式必须形如 G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min)。',
 
   // Settings page
   'settings.skip': '跳到设置',
