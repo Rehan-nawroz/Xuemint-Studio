@@ -149,6 +149,7 @@ export function subjectMaskFromSamples(
     mode,
     color: '#000000',
     blurRadius: 12,
+    inpaintRadius: 0.1,
     keyframes,
   };
 }
