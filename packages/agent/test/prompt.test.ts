@@ -917,4 +917,45 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 stabilize similarity smooth 0.5 crop 0.1 rs 0.5');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs automatic subject isolation and notes it in the cut list', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_a',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              subject: {
+                seed: { x: 0.5, y: 0.5 },
+                tolerance: 0.2,
+                feather: 0.03,
+                edgeSnap: 0.6,
+                mode: 'hide',
+                points: 4,
+                sampleCount: 2,
+                coverage: 0.16,
+                maskId: 'subject',
+                path: [
+                  { at: 0, points: [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 }, { x: 0.7, y: 0.7 }, { x: 0.3, y: 0.7 }] },
+                  { at: 1, points: [{ x: 0.35, y: 0.3 }, { x: 0.75, y: 0.3 }, { x: 0.75, y: 0.7 }, { x: 0.35, y: 0.7 }] },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide}');
+    expect(prompt).toContain('subject.remove clears');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 subject hide 2 samples 16%');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
