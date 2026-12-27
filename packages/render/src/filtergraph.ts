@@ -167,6 +167,9 @@ export type CompileOptions = {
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
      the project's own `fonts` folder. */
   fontsDir?: string;
+  /* True for an alpha render: the base plate is transparent (black@0 RGBA) and the output ends
+     in RGBA so the encoder receives the layers' alpha (A42). */
+  alpha?: boolean;
 };
 
 /**
@@ -925,7 +928,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       '-f',
       'lavfi',
       '-i',
-      `color=c=0x${project.background.slice(1)}:s=${width}x${height}:r=${num(fps)}:d=${num(duration)}`,
+      opts.alpha === true
+        ? `color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba`
+        : `color=c=0x${project.background.slice(1)}:s=${width}x${height}:r=${num(fps)}:d=${num(duration)}`,
     );
   }
   const inputIndex = new Map<string, number>();
@@ -2712,7 +2717,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     drawVisuals(over, under.length);
     const video = base;
     if (native) {
-      segments.push(`${video}null[vout]`);
+      segments.push(opts.alpha === true ? `${video}format=rgba[vout]` : `${video}null[vout]`);
+    } else if (opts.alpha === true) {
+      segments.push(
+        `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba[vout]`,
+      );
     } else {
       segments.push(
         `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
