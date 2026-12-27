@@ -19,7 +19,7 @@ import {
   type Track,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertGroup, findClip } from './lookup.js';
+import { assertGroup, clearLinkReferences, findClip } from './lookup.js';
 import { defineOp } from './registry.js';
 
 function findGroup(project: Project, groupId: string): LayerGroup {
@@ -184,12 +184,16 @@ export const groupRemove = defineOp<GroupRemoveArgs>({
           ? { ...track, clips: track.clips.map((clip) => (clip.groupId === group.id ? { ...clip, groupId: null } : clip)) }
           : track,
       );
-    return {
-      ...project,
-      tracks: clear(project.tracks),
-      compositions: project.compositions.map((comp) => ({ ...comp, tracks: clear(comp.tracks) })),
-      groups: project.groups.filter((candidate) => candidate.id !== group.id),
-    };
+    return clearLinkReferences(
+      {
+        ...project,
+        tracks: clear(project.tracks),
+        compositions: project.compositions.map((comp) => ({ ...comp, tracks: clear(comp.tracks) })),
+        groups: project.groups.filter((candidate) => candidate.id !== group.id),
+      },
+      new Set(),
+      new Set([group.id]),
+    );
   },
 });
 
