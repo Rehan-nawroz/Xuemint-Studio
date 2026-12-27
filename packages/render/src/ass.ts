@@ -9,12 +9,15 @@ import {
   curveLayout,
   frameRects,
   gradientDirection,
+  hasTextAnimatorOffsets,
   hasTextPath,
   pathLayout,
   maskRegions,
   mixHex,
   resolveTextStyle,
   scatterSeed,
+  textAnimatorStateAt,
+  textChars,
   textChunks,
   textEntranceFadeSeconds,
   textEntranceSeconds,
@@ -26,6 +29,8 @@ import {
   type Project,
   type ResolvedTextStyle,
   type TextAnimation,
+  type TextAnimatorProperty,
+  type TextAnimatorState,
   type TextBlend,
   type TextEasing,
   type Track,
@@ -329,13 +334,33 @@ function tokenRevealTags(
   return [`\\alpha&HFF&`, `\\t(${delay},${delay + fadeMs},\\alpha&H${alpha}&)`];
 }
 
+/** Per-character ASS tags for the composed animator state (A29); only animated properties are emitted. */
+function animatorTags(state: TextAnimatorState, animated: ReadonlySet<TextAnimatorProperty>, clip: Clip): string[] {
+  const tags: string[] = [];
+  if (animated.has('opacity')) tags.push(`\\alpha&H${alphaByte(clip.opacity * state.opacity)}&`);
+  if (animated.has('scale')) {
+    const percent = Math.round(100 * state.scale);
+    tags.push(`\\fscx${percent}\\fscy${percent}`);
+  }
+  if (animated.has('rotation')) tags.push(`\\frz${round2(state.rotation)}`);
+  if (animated.has('blur')) tags.push(`\\blur${round2(state.blur)}`);
+  if (animated.has('tracking')) tags.push(`\\fsp${round2(state.tracking)}`);
+  return tags;
+}
+
 function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
   const text = cue.clip.text;
   const style = cue.resolved;
   const display = (slice: string): string => escapeAssText(style.uppercase ? slice.toUpperCase() : slice);
   const reveal = style.reveal !== 'none';
-  if (text.runs.length === 0 && !reveal) return display(text.value);
-  const chunks = textChunks(text.value, text.runs, style.reveal);
+  const animators = style.animators;
+  const hasAnimators = animators.length > 0;
+  const animated = new Set<TextAnimatorProperty>(animators.map((animator) => animator.property));
+  if (text.runs.length === 0 && !reveal && !hasAnimators) return display(text.value);
+  /* Animators act per character, so the line splits into characters when any is set. */
+  const pieces = hasAnimators
+    ? textChars(text.value, text.runs, style.reveal).map((entry) => ({ text: entry.text, start: entry.index, run: entry.run, token: entry.token }))
+    : textChunks(text.value, text.runs, style.reveal);
   const tokenAnimation = tokenAnimationOf(style.animation, style.reveal);
   const base: Record<(typeof RUN_KEYS)[number], string> = {
     bold: style.bold ? '1' : '0',
@@ -347,7 +372,7 @@ function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
   };
   const active = new Set<(typeof RUN_KEYS)[number]>();
   let out = '';
-  for (const chunk of chunks) {
+  for (const chunk of pieces) {
     const run = chunk.run;
     const want: Record<(typeof RUN_KEYS)[number], string | undefined> = {
       bold: run?.bold === undefined ? undefined : run.bold ? '1' : '0',
@@ -370,6 +395,7 @@ function bodyOf(cue: Cue, baseColor: string, forceFlat = false): string {
       }
     }
     if (reveal) tags.push(...tokenRevealTags(chunk.token, tokenAnimation, cue, baseColor, 0, forceFlat));
+    if (hasAnimators) tags.push(...animatorTags(textAnimatorStateAt(animators, text.value, chunk.start), animated, cue.clip));
     const piece = display(chunk.text);
     out += tags.length > 0 ? `{${tags.join('')}}${piece}` : piece;
   }
@@ -486,20 +512,24 @@ function curvedEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[]
         colour = mixHex(resolved.color, resolved.fillColor2, Math.min(1, Math.max(0, 0.5 + u / extent)));
       }
       const baseColour = run?.color ?? colour;
+      const animator = textAnimatorStateAt(resolved.animators, text.value, globalIndex);
+      const trackingOffset = animator.tracking * (ci - (lineText.length - 1) / 2);
+      const glyphPercent = Math.round(percent * animator.scale);
       const tags: string[] = [
         `\\an5`,
-        `\\pos(${Math.round(point.x + glyph.x * scale)},${Math.round(point.y + glyph.y * scale)})`,
+        `\\pos(${Math.round(point.x + (glyph.x + animator.x + trackingOffset) * scale)},${Math.round(point.y + (glyph.y + animator.y) * scale)})`,
         `\\fs${Math.round(resolved.fontSize)}`,
-        `\\fscx${percent}\\fscy${percent}`,
+        `\\fscx${glyphPercent}\\fscy${glyphPercent}`,
       ];
-      const glyphRotation = rotation + glyph.rotation;
+      const glyphRotation = rotation + glyph.rotation + animator.rotation;
       if (glyphRotation !== 0) tags.push(`\\frz${Math.round(glyphRotation * 100) / 100}`);
+      if (animator.blur > 0) tags.push(`\\blur${round2(animator.blur)}`);
       if (run?.bold !== undefined) tags.push(`\\b${run.bold ? '1' : '0'}`);
       if (run?.italic !== undefined) tags.push(`\\i${run.italic ? '1' : '0'}`);
       if (run?.underline !== undefined) tags.push(`\\u${run.underline ? '1' : '0'}`);
       if (run?.fontFamily !== undefined) tags.push(`\\fn${run.fontFamily}`);
       if (run?.fontSize !== undefined) tags.push(`\\fs${run.fontSize}`);
-      if (clip.opacity < 1) tags.push(`\\alpha&H${alpha}&`);
+      if (clip.opacity * animator.opacity < 1) tags.push(`\\alpha&H${alphaByte(clip.opacity * animator.opacity)}&`);
       if (fadeIn > 0 || fadeOut > 0) tags.push(`\\fad(${Math.round(fadeIn * 1000)},${Math.round(fadeOut * 1000)})`);
       if (resolved.reveal !== 'none') {
         tags.push(...tokenRevealTags(token, tokenAnimation, cue, baseColour, glyphRotation));
@@ -772,7 +802,8 @@ function hasTextEffects(r: ResolvedTextStyle): boolean {
     r.shadowLayers > 0 ||
     (r.easing !== 'linear' && EASED_ANIMATIONS.has(r.animation)) ||
     r.exitAnimation !== 'none' ||
-    MASK_ANIMATIONS.has(r.animation)
+    MASK_ANIMATIONS.has(r.animation) ||
+    hasTextAnimatorOffsets(r.animators)
   );
 }
 
@@ -1435,7 +1466,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
   const originX =
     pathResult !== null
       ? pathResult.anchorX
-      : !straight || text.x !== undefined
+      : !straight
         ? point.x
         : text.align === 'left'
           ? point.x + blockWidth / 2
@@ -1532,10 +1563,12 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           if (forcedFill !== null && forcedFill !== undefined) colour = forcedFill;
           const baseColour = opts.silhouette ? '#FFFFFF' : run?.color !== undefined && !flat && forcedFill === undefined ? run.color : colour;
 
-          const gx = glyph.x + grain.dxEm * resolved.fontSize + dx;
-          const gy = glyph.y + grain.dyEm * resolved.fontSize + dy;
-          const glyphRotation = rotation + glyph.rotation + grainRotation;
-          const glyphPercent = Math.round(percent * grainScale);
+          const animator = textAnimatorStateAt(resolved.animators, text.value, globalIndex);
+          const trackingOffset = animator.tracking * (ci - (lineText.length - 1) / 2);
+          const gx = glyph.x + grain.dxEm * resolved.fontSize + dx + animator.x + trackingOffset;
+          const gy = glyph.y + grain.dyEm * resolved.fontSize + dy + animator.y;
+          const glyphRotation = rotation + glyph.rotation + grainRotation + animator.rotation;
+          const glyphPercent = Math.round(percent * grainScale * animator.scale);
 
           const tags: string[] = [
             `\\an5`,
@@ -1550,7 +1583,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           if (run?.fontFamily !== undefined && !opts.silhouette) tags.push(`\\fn${run.fontFamily}`);
           if (run?.fontSize !== undefined && !opts.silhouette) tags.push(`\\fs${run.fontSize}`);
 
-          const opacity = clip.opacity * (decor.alphaMul ?? 1) * grainAlpha;
+          const opacity = clip.opacity * (decor.alphaMul ?? 1) * grainAlpha * animator.opacity;
           if (opacity < 1) tags.push(`\\alpha&H${alphaByte(opacity)}&`);
           if (forcedFill === null) tags.push(`\\1a&HFF&`);
           else tags.push(`\\c${assColor(baseColour)}&`);
@@ -1566,7 +1599,8 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           }
           if (decor.shadow === false) tags.push('\\shad0');
           else if (isMain && opts.silhouette) tags.push(`\\4c&HFFFFFF&`);
-          if (decorBlur > 0) tags.push(`\\blur${round2(decorBlur)}`);
+          const totalBlur = decorBlur + animator.blur;
+          if (totalBlur > 0) tags.push(`\\blur${round2(totalBlur)}`);
 
           /* Entrance ramps work around each glyph's own anchor. */
           const ramp = rampFor(lineAnim, resolved.easing, glyphPercent, glyphRotation, decor);
@@ -1591,7 +1625,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
             const start = Math.round(exitAt);
             const end = timing.clipMs;
             if (end > start) {
-              if (exitKind === 'blur') tags.push(`\\t(${start},${end},\\blur${round2(decorBlur + 8)})`);
+              if (exitKind === 'blur') tags.push(`\\t(${start},${end},\\blur${round2(totalBlur + 8)})`);
               else if (exitKind === 'zoom-out')
                 tags.push(`\\t(${start},${end},\\fscx${Math.round(percent * 0.6)}\\fscy${Math.round(percent * 0.6)})`);
               else if (exitKind === 'spin')
@@ -1620,7 +1654,7 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
 
 function effectDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string[] {
   const r = cue.resolved;
-  if (r.curve !== 0 || r.texture !== 'none' || hasTextPath(r.path)) return effectGlyphEvents(cue, style, opts);
+  if (r.curve !== 0 || r.texture !== 'none' || hasTextPath(r.path) || hasTextAnimatorOffsets(r.animators)) return effectGlyphEvents(cue, style, opts);
   return effectLineEvents(cue, style, opts);
 }
 
