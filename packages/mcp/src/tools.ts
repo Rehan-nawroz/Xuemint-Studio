@@ -160,6 +160,18 @@ export function timelineOf(project: Project): string {
   if (project.links.length > 0) {
     lines.push(`links: ${project.links.map((link) => `${link.id} ${describeLink(link)}`).join(' · ')}`);
   }
+  /* Stored audio analyses travel with their asset, tempo and envelope size so audio links can be checked. */
+  if (project.audio.length > 0) {
+    lines.push(
+      `audio: ${project.audio
+        .map((entry) => {
+          const parts = [`${entry.assetId}${entry.bpm === null ? '' : ` bpm ${entry.bpm}`}`, `${entry.beats.length} beats`, `${entry.onsets.length} onsets`];
+          if (entry.energy !== null) parts.push(`energy ${entry.energy.values.length}@${entry.energy.hop}s`);
+          return parts.join(' ');
+        })
+        .join(' · ')}`,
+    );
+  }
   /* Layer groups travel with their transform, effect and member count so a step can be checked. */
   if (project.groups.length > 0) {
     lines.push(
@@ -738,6 +750,10 @@ const BEATS = z
       .describe('A project-relative audio/video file (for example assets/track.m4a) that must stay inside the project directory. Give either `asset` or `file`.'),
     start: z.number().finite().nonnegative().optional().describe('Window start in seconds on the source clock. Defaults to 0.'),
     end: z.number().finite().positive().optional().describe('Window end in seconds on the source clock. Defaults to the end of the audio.'),
+    store: z
+      .boolean()
+      .optional()
+      .describe('Also save the analysis (beats, onsets and a normalised energy envelope) on the project so audio-driven links can read it; needs `asset`. The revision moves forward when stored.'),
   })
   .strict();
 
@@ -746,9 +762,9 @@ function beatsTool(deps: ToolDeps): ToolDefinition {
     name: 'audio_beats',
     title: 'audio.beats',
     description:
-      'Detect the tempo, beat grid and onsets of an audio asset or a project file, so cuts, captions, flashes and zooms can snap to the beat instead of guessed times. Pass `asset` (an asset id) or `file` (project-relative, inside the project directory). `start`/`end` limit the analysis to a source-clock window; times come back on the source clock so a clip placed at `in` snaps by adding `in`. Times are rounded to milliseconds. Read-only: the project revision does not change.',
+      'Detect the tempo, beat grid and onsets of an audio asset or a project file, so cuts, captions, flashes and zooms can snap to the beat instead of guessed times. Pass `asset` (an asset id) or `file` (project-relative, inside the project directory). `start`/`end` limit the analysis to a source-clock window; times come back on the source clock so a clip placed at `in` snaps by adding `in`. Times are rounded to milliseconds. Read-only unless `store: true` (needs `asset`): then it also saves the analysis and a normalised energy envelope on the project for audio-driven links (source kind "audio") and the revision moves forward.',
     inputSchema: BEATS,
-    annotations: { title: 'audio.beats', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'audio.beats', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
       const parsed = BEATS.parse(args);
       return withStore(deps, parsed.project, async (store) => {
@@ -767,24 +783,54 @@ function beatsTool(deps: ToolDeps): ToolDefinition {
         } else {
           target = insideProject(root, parsed.file as string, 'file');
         }
+        if (parsed.store === true && parsed.asset === undefined) {
+          throw new XuemintError('INVALID_ARGS', 'store: true needs `asset` (the analysis is saved per asset).', {});
+        }
         const report = await detectBeats({
           file: target,
           ...(parsed.start === undefined ? {} : { start: parsed.start }),
           ...(parsed.end === undefined ? {} : { end: parsed.end }),
+          ...(parsed.store === true ? { energy: true } : {}),
+        });
+        const base = {
+          source: projectRelative(root, target),
+          asset: parsed.asset ?? null,
+          start: report.start,
+          end: report.end,
+          duration: report.duration,
+          bpm: report.bpm,
+          beatInterval: report.beatInterval,
+          beats: report.beats,
+          onsets: report.onsets,
+        };
+        if (parsed.store !== true) {
+          return { ok: true, revision: project.revision, data: base };
+        }
+        const outcome = await store.apply({
+          ops: [
+            {
+              op: 'audio.analyze',
+              args: {
+                assetId: parsed.asset,
+                bpm: report.bpm,
+                beatInterval: report.beatInterval,
+                beats: report.beats,
+                onsets: report.onsets,
+                energy: report.energy ?? null,
+              },
+            },
+          ],
+          author: deps.author ?? DEFAULT_AUTHOR,
         });
         return {
           ok: true,
-          revision: project.revision,
+          revision: outcome.project.revision,
           data: {
-            source: projectRelative(root, target),
-            asset: parsed.asset ?? null,
-            start: report.start,
-            end: report.end,
-            duration: report.duration,
-            bpm: report.bpm,
-            beatInterval: report.beatInterval,
-            beats: report.beats,
-            onsets: report.onsets,
+            ...base,
+            stored: true,
+            energy: report.energy === undefined ? null : { start: report.energy.start, hop: report.energy.hop, samples: report.energy.values.length },
+            project: outcome.project,
+            timeline: timelineOf(outcome.project),
           },
         };
       });
