@@ -11,6 +11,7 @@ import {
   GRADE_NONE,
   GradePatchSchema,
   LookSchema,
+  MatteSchema,
   RotoMasksSchema,
   SelectiveSchema,
   XuemintError,
@@ -21,7 +22,7 @@ import {
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertMatte, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -111,11 +112,16 @@ export const clipUpdateArgs = z
     mask: RotoMasksSchema.nullable().optional().describe(
       "Replace the clip's shape masks (rotoscoping): up to 16 shapes stacked bottom to top, each {shape: 'rect'|'ellipse'|'polygon', points: [{x,y}] (clip-box fractions; rect/ellipse are 2 opposite corners, polygon 3..64 vertices), feather 0..0.5 (default 0.04), invert? (default false), opacity 0..1 (default 1), mode: 'hide'|'show' (default)|'blur'|'paint', color '#rrggbb' (paint), blurRadius 1..100 px at 1080-wide (default 12), keyframes: [{at, points, feather?, ease?}] (max 120; point/feather track over clip-local seconds)}. Send the complete list; [] or null clears them. Text clips refuse shape masks.",
     ),
+    matte: MatteSchema.nullable()
+      .optional()
+      .describe(
+        "Track matte on a picture clip: {clipId, mode?: 'alpha'|'alpha-inverted'|'luma'|'luma-inverted' (default alpha)}. clipId is another video or image clip on the same timeline (the film's root tracks or the same composition) whose alpha or luminance masks this clip; the matte layer is hidden from the picture (its sound still mixes) and cannot have a matte of its own. Send the complete object; null clears the matte.",
+      ),
     flipH: z.boolean().optional(),
     flipV: z.boolean().optional(),
     transition: TransitionSchema.nullable()
       .optional()
-      .describe('The way this clip arrives over the one before it: {kind (52 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe), duration >= 0.03 in seconds}. Null clears it.'),
+      .describe('The way this clip arrives over the one before it: {kind (53 kinds incl. dissolve, fade, slide, flash, wipes, iris, zoom, glitch-cut, strobe, subject-reveal), duration >= 0.03 in seconds}. Null clears it.'),
     keyframes: ClipKeyframesSchema.nullable()
       .optional()
       .describe(
@@ -137,7 +143,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -195,6 +201,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.bars !== undefined) merged.bars = args.bars;
     if (args.masks !== undefined) merged.masks = args.masks ?? [];
     if (args.mask !== undefined) merged.mask = args.mask ?? [];
+    if (args.matte !== undefined) merged.matte = args.matte;
     if (args.flipH !== undefined) merged.flipH = args.flipH;
     if (args.flipV !== undefined) merged.flipV = args.flipV;
     if (args.transition !== undefined) merged.transition = args.transition;
@@ -208,6 +215,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
       });
     }
     if (args.adjustment !== undefined || args.compId !== undefined) assertClipFitsTrack(project, track, parsed.data);
+    assertMatte(project, track, parsed.data);
     assertFades(parsed.data);
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
