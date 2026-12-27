@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { formatHasAlpha, snapRange } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
-import { useJob } from './useJob.js';
+import { useJob, type StartJob } from './useJob.js';
+import { useQueue, type QueueJob } from './useQueue.js';
+import { describeError } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { VoiceDialog } from './VoiceDialog.js';
@@ -21,6 +23,16 @@ const EXPORT_FORMAT_OPTIONS: ReadonlyArray<{ value: string; labelKey: MessageKey
 const FORMAT_LABEL_KEYS: Record<string, MessageKey> = Object.fromEntries(
   EXPORT_FORMAT_OPTIONS.map((option) => [option.value, option.labelKey]),
 );
+
+const WORKER_OPTIONS = ['1', '2', '4', '8'] as const;
+
+const JOB_STATUS_KEYS: Record<QueueJob['status'], MessageKey> = {
+  queued: 'export.jobQueued',
+  running: 'export.jobRunning',
+  done: 'export.jobDone',
+  error: 'export.jobError',
+  cancelled: 'export.jobCancelled',
+};
 
 
 export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir: string }) {
@@ -43,7 +55,31 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [rangeIn, setRangeIn] = useState(0);
   const [rangeOut, setRangeOut] = useState(0);
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [workers, setWorkers] = useState('1');
+  const [cache, setCache] = useState<{ stills: number; renders: number } | null>(null);
+  const [cacheNote, setCacheNote] = useState<string | null>(null);
   const { jobId, event, error, start, cancel } = useJob(store, dir);
+  const queue = useQueue(store, dir);
+
+  const refreshCache = useCallback(async () => {
+    try {
+      const stats = await store
+        .getState()
+        .client.get<{ stills?: { count?: number }; renders?: { count?: number } }>(`api/projects/${encodeURIComponent(dir)}/cache`);
+      setCache({ stills: stats?.stills?.count ?? 0, renders: stats?.renders?.count ?? 0 });
+    } catch {
+      // The cache line is informational; a failed read leaves it hidden.
+    }
+  }, [store, dir]);
+
+  useEffect(() => {
+    void refreshCache();
+  }, [refreshCache]);
+
+  useEffect(() => {
+    if (event?.type === 'done') void refreshCache();
+  }, [event, refreshCache]);
+
   if (project === null) return null;
 
   const duration = Math.max(0, ...project.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.duration)));
@@ -57,11 +93,11 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const running = jobId !== null && event?.type !== 'done' && event?.type !== 'error' && event?.type !== 'cancelled';
   const eta = progress === null ? null : Math.max(0, Math.round((totalFrames - progress.frame) / project.fps));
 
-  function render(): void {
+  function renderOptions(): StartJob | null {
     setRangeError(null);
     if (rangeOn && (chosenRange === null || chosenRange.end <= chosenRange.start)) {
       setRangeError(t('export.rangeError'));
-      return;
+      return null;
     }
     const numberOrNone = (text: string): number | undefined => {
       if (text.trim() === '') return undefined;
@@ -72,7 +108,8 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     const peak = numberOrNone(truePeak);
     const gain = numberOrNone(masterGain);
     const lra = numberOrNone(loudnessRange);
-    void start({
+    const parallel = Number(workers);
+    return {
       preset,
       format,
       ...(alphaCapable ? { alpha: alphaOn } : {}),
@@ -83,7 +120,37 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       sampleRate: Number(sampleRate),
       ...(lra === undefined ? {} : { loudnessRange: lra }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
-    });
+      ...(parallel > 1 ? { workers: parallel } : {}),
+    };
+  }
+
+  function render(): void {
+    const options = renderOptions();
+    if (options !== null) void start(options);
+  }
+
+  async function enqueue(): Promise<void> {
+    const options = renderOptions();
+    if (options === null) return;
+    try {
+      await store.getState().client.post(`api/projects/${encodeURIComponent(dir)}/renders`, options);
+      setCacheNote(null);
+      await queue.refresh();
+    } catch (failure) {
+      setCacheNote(describeError(failure));
+    }
+  }
+
+  async function clearCache(): Promise<void> {
+    try {
+      const stats = await store
+        .getState()
+        .client.del<{ stills?: { count?: number }; renders?: { count?: number } }>(`api/projects/${encodeURIComponent(dir)}/cache`);
+      setCache({ stills: stats?.stills?.count ?? 0, renders: stats?.renders?.count ?? 0 });
+      setCacheNote(t('export.cacheCleared'));
+    } catch (failure) {
+      setCacheNote(describeError(failure));
+    }
   }
 
   async function makePoster(): Promise<void> {
@@ -266,11 +333,49 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
           onChange={(changed) => setFilename(changed.target.value)}
         />
       </label>
+      <label className="field">
+        <span className="field__label">{t('export.workers')}</span>
+        <select className="field__input" aria-label={t('export.workers')} value={workers} onChange={(changed) => setWorkers(changed.target.value)}>
+          {WORKER_OPTIONS.map((value) => (
+            <option key={value} value={value}>{value}</option>
+          ))}
+        </select>
+      </label>
       <div className="export__actions">
         <Button variant="primary" onClick={render} disabled={running}>{t('export.render')}</Button>
+        <Button onClick={() => void enqueue()}>{t('export.addToQueue')}</Button>
         {running ? <Button onClick={() => void cancel()}>{t('common.cancel')}</Button> : null}
         <Button onClick={() => void makePoster()}>{t('export.poster')}</Button>
         <Button onClick={() => setVoiceOpen(true)}>{t('export.voiceOver')}</Button>
+      </div>
+      <div className="export__queue">
+        <h4>{t('export.queue')}</h4>
+        {queue.jobs.length === 0 ? (
+          <p className="export__note">{t('export.queueEmpty')}</p>
+        ) : (
+          <ul>
+            {queue.jobs.map((job) => (
+              <li key={job.id} className={`export__job export__job--${job.status}`}>
+                <span className="export__job-name">{job.name}</span>
+                <span className="export__job-status">{t(JOB_STATUS_KEYS[job.status])}</span>
+                {job.status === 'running' && job.progress !== null ? <span className="export__job-frame">{job.progress.frame}</span> : null}
+                {job.status === 'queued' || job.status === 'running' ? (
+                  <Button onClick={() => void queue.cancel(job.id)}>{t('common.cancel')}</Button>
+                ) : null}
+                {job.status === 'done' && window.xuemint !== undefined ? (
+                  <Button onClick={() => window.xuemint?.reveal(job.outPath)}>{t('export.reveal')}</Button>
+                ) : null}
+                {job.status === 'error' && job.error !== null ? <span className="export__error">{job.error.message}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {queue.error === null ? null : <p className="export__error">{queue.error}</p>}
+      </div>
+      <div className="export__cache">
+        {cache === null ? null : <p className="export__note">{t('export.cacheStats', { stills: cache.stills, renders: cache.renders })}</p>}
+        <Button onClick={() => void clearCache()}>{t('export.clearCache')}</Button>
+        {cacheNote === null ? null : <p className="export__note">{cacheNote}</p>}
       </div>
       {progress === null ? null : (
         <div className="export__progress">
