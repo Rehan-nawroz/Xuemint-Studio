@@ -1673,4 +1673,12 @@ export const ru: Messages = {
   'text.animatorUnit.chars': 'Без пробелов',
   'text.animatorUnit.words': 'Слова',
   'text.animatorUnit.lines': 'Строки',
+  'inspector.linkSourceCounter': 'Счётчик',
+  'inspector.linkSourceData': 'Данные',
+  'inspector.linkStep': 'Шаг',
+  'inspector.linkEase': 'Плавность',
+  'inspector.linkDataSeries': 'Серия данных',
+  'inspector.linkDataHold': 'Удержание (с)',
+  'inspector.linkDataLoop': 'Цикл',
+  'inspector.linkDataNone': 'Серий данных пока нет.',
 };
