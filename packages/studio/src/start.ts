@@ -26,6 +26,7 @@ import {
 import { applyOps, historyOf, payloadOf, redoOp, undoOp } from './routes/ops.js';
 import { analyzeAudio } from './routes/audio.js';
 import { trackClipRoute } from './routes/track.js';
+import { stabilizeClipRoute } from './routes/stabilize.js';
 import { assetOf, receiveAsset } from './routes/assets.js';
 import { fontOf, receiveFont } from './routes/fonts.js';
 import { lutOf, receiveLut } from './routes/luts.js';
@@ -253,6 +254,10 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
   router.add('POST', '/api/projects/:dir/track', async ({ res, params, body }) => {
     const store = await openStore(params.dir!);
     sendJson(res, 200, await trackClipRoute(store, projectDirPath(root, params.dir!), await body()));
+  });
+  router.add('POST', '/api/projects/:dir/stabilize', async ({ res, params, body }) => {
+    const store = await openStore(params.dir!);
+    sendJson(res, 200, await stabilizeClipRoute(store, projectDirPath(root, params.dir!), await body()));
   });
   router.add('POST', '/api/projects/:dir/undo', async ({ res, params }) => {
     sendJson(res, 200, await undoOp(await openStore(params.dir!)));
