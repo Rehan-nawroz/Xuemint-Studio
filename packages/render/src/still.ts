@@ -134,6 +134,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     includeAudio: false,
     cubes,
     compFiles: prepared.files,
+    clipCompFiles: prepared.clipCompFiles,
     shapeFiles: shapes.files,
     sceneFiles,
     stabilizeFiles: stabilize.files,
