@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ALL_TEXT_PRESETS, ProjectStore } from '@xuemint/core';
 import { getOp, opNames } from '@xuemint/core';
+import { PluginHost } from '@xuemint/plugins';
 import { probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
@@ -206,6 +207,7 @@ describe('the MCP surface', () => {
       'track',
       'stabilize',
       'subject',
+      'vfx_list',
       'warp',
     ];
     expect(names.sort()).toEqual(expected.sort());
@@ -445,7 +447,7 @@ describe('the MCP surface', () => {
     expect(cleared.isError).toBe(false);
     expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
   });
 
   it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
@@ -479,7 +481,7 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body.code).toBe('INVALID_ARGS');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
   });
 
   it('links properties through project_apply and notes links in the timeline', async () => {
@@ -515,7 +517,7 @@ describe('the MCP surface', () => {
     expect(removed.isError).toBe(false);
     expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
   });
 
   it('stores data series through project_apply and links counter and data sources', async () => {
@@ -565,7 +567,7 @@ describe('the MCP surface', () => {
     expect(after).not.toContain('data: levels');
     expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
@@ -573,7 +575,7 @@ describe('the MCP surface', () => {
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
     /* audio_beats writes only with store: true, so it is not advertised as read-only. */
-    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect']);
+    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -1376,7 +1378,7 @@ describe('the MCP surface', () => {
 
   it('creates adjustment layers, notes their grade and bypasses them', async () => {
     const listed = (await harness.client.listTools()).tools;
-    expect(listed).toHaveLength(47);
+    expect(listed).toHaveLength(48);
     for (const name of ['clip_update', 'clip_add']) {
       const tool = listed.find((candidate) => candidate.name === name);
       expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
@@ -2232,7 +2234,7 @@ describe('the MCP surface', () => {
     expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
     expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
     expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
     expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
@@ -2297,7 +2299,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
     const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
     expect(added.isError).toBe(false);
@@ -2329,7 +2331,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(47);
+    expect(tools).toHaveLength(48);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
     const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
     expect(added.isError).toBe(false);
@@ -2343,5 +2345,85 @@ describe('the MCP surface', () => {
     const refused = await call('clip_add', { project: particleDir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 1, particles: {} });
     expect(refused.isError).toBe(true);
     expect(refused.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
+  it('lists plugin VFX, applies one through clip_update and refuses a missing plugin on stills', async () => {
+    const source = join(root, 'vfx-plugin');
+    await mkdir(source, { recursive: true });
+    await writeFile(
+      join(source, 'plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'acme.fx',
+        name: 'Acme FX',
+        version: '1.0.0',
+        main: 'index.mjs',
+        vfx: [
+          {
+            id: 'red-gain',
+            title: 'Red gain',
+            category: 'stylize',
+            kind: 'ffmpeg',
+            params: { gain: { type: 'number', default: 2, minimum: 0, maximum: 4 } },
+            graph: "{in}format=gbrp,lutrgb=r='clip(val*{gain},0,255)':g='val':b='val',format=rgba{out}",
+          },
+        ],
+      }),
+    );
+    await writeFile(join(source, 'index.mjs'), 'export function activate() { return {}; }\n');
+    const host = new PluginHost({ root });
+    await host.install(source, { enable: true });
+    const pluginHarness = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: renderProject,
+      version: '0.0.0',
+      author: { kind: 'agent', name: 'test' },
+      pluginHost: host,
+    });
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const response = await pluginHarness.client.callTool({ name, arguments: args });
+        return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+      };
+      const tools = (await pluginHarness.client.listTools()).tools;
+      expect(tools).toHaveLength(48);
+      expect(tools.map((tool) => tool.name)).toContain('vfx_list');
+      const listed = await call('vfx_list', {});
+      expect(listed.isError).toBe(false);
+      expect((listed.body.data as { vfx: Array<{ key: string; kind: string; params: Record<string, unknown> }> }).vfx).toMatchObject([
+        { key: 'acme.fx/red-gain', plugin: 'acme.fx', kind: 'ffmpeg', params: { gain: { type: 'number', default: 2 } } },
+      ]);
+      const added = await call('clip_add', {
+        project: dir,
+        id: 'clp_vfx',
+        trackId: 'trk_v1',
+        assetId: 'ast_a',
+        start: 0,
+        duration: 2,
+        pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', params: { gain: 2 } }],
+      });
+      expect(added.isError).toBe(false);
+      expect((added.body.data as { timeline: string }).timeline).toContain('plugin acme.fx/red-gain gain=2');
+      const cleared = await call('clip_update', { project: dir, clipId: 'clp_vfx', pluginEffects: [] });
+      expect(cleared.isError).toBe(false);
+      expect((cleared.body.data as { timeline: string }).timeline).not.toContain('plugin acme.fx');
+      const badParam = await call('clip_update', { project: dir, clipId: 'clp_vfx', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', params: { gain: 99 } }] });
+      expect(badParam.isError).toBe(false);
+      const refusedStill = await call('project_still', { project: dir, at: 0.5, cache: false });
+      expect(refusedStill.isError).toBe(true);
+      expect(refusedStill.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+      expect(String(refusedStill.body.message)).toContain('must be at most 4');
+      await call('clip_update', { project: dir, clipId: 'clp_vfx', pluginEffects: [{ plugin: 'acme.fx', effect: 'ghost' }] });
+      const missing = await call('project_still', { project: dir, at: 0.5, cache: false });
+      expect(missing.isError).toBe(true);
+      expect(missing.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+      expect(String(missing.body.message)).toContain('not installed or not enabled');
+      await call('clip_update', { project: dir, clipId: 'clp_vfx', pluginEffects: [{ plugin: 'acme.fx', effect: 'red-gain', params: { gain: 2 } }] });
+      const resolved = await call('project_still', { project: dir, at: 0.5, cache: false });
+      expect(resolved.isError).toBe(true);
+      expect(resolved.body.code).not.toBe('INVALID_ARGS');
+    } finally {
+      await pluginHarness.close();
+    }
   });
 });
