@@ -1,4 +1,4 @@
-import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, ColorSettings, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, MotionTrack, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, ColorSettings, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, MotionTrack, Project, Template, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -258,6 +258,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     id: ours.id,
     assetId: mergeScalar(base.assetId, ours.assetId, theirs.assetId, `${path}/assetId`, conflicts),
     compId: mergeScalar(base.compId, ours.compId, theirs.compId, `${path}/compId`, conflicts),
+    templateValues: mergeScalar(base.templateValues, ours.templateValues, theirs.templateValues, `${path}/templateValues`, conflicts),
     start: mergeScalar(base.start, ours.start, theirs.start, `${path}/start`, conflicts),
     duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
     in: mergeScalar(base.in, ours.in, theirs.in, `${path}/in`, conflicts),
@@ -341,6 +342,15 @@ function mergeComposition(
     id: ours.id,
     name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, `${path}/tracks`, mergeTrack, conflicts),
+  };
+}
+
+function mergeTemplate(base: Template, ours: Template, theirs: Template, path: string, conflicts: Conflict[]): Template {
+  return {
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    compId: mergeScalar(base.compId, ours.compId, theirs.compId, `${path}/compId`, conflicts),
+    properties: mergeScalar(base.properties, ours.properties, theirs.properties, `${path}/properties`, conflicts),
   };
 }
 
@@ -498,6 +508,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
     markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
     compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
+    templates: mergeKeyed(base.templates, ours.templates, theirs.templates, 'templates', mergeTemplate, conflicts),
     camera: mergeScalar(base.camera, ours.camera, theirs.camera, 'camera', conflicts),
     lights: mergeKeyed(base.lights, ours.lights, theirs.lights, 'lights', mergeLight, conflicts),
     groups: mergeKeyed(base.groups, ours.groups, theirs.groups, 'groups', mergeGroup, conflicts),
