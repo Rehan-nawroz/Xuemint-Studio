@@ -16,6 +16,7 @@ export * from './markers.js';
 export * from './matte.js';
 export * from './mastering.js';
 export * from './motion.js';
+export * from './parenting.js';
 export * from './project.js';
 export * from './roto.js';
 export * from './sample-rate.js';
