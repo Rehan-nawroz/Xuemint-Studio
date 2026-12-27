@@ -42,6 +42,28 @@ export type PluginAction = {
   missingPermissions: PluginPermission[];
 };
 
+export type PluginVfxParam = {
+  type: 'number' | 'integer' | 'boolean' | 'string';
+  default?: number | string | boolean;
+  minimum?: number;
+  maximum?: number;
+  enum?: string[];
+  description?: string;
+};
+
+export type PluginVfx = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  kind: 'ffmpeg' | 'kernel';
+  params: Record<string, PluginVfxParam>;
+  pluginId: string;
+  pluginName: string;
+  pluginVersion: string;
+  available: boolean;
+};
+
 export type PluginStatus = 'ready' | 'disabled' | 'permission' | 'broken';
 
 export type InstalledPlugin = {
@@ -61,6 +83,7 @@ export type InstalledPlugin = {
   missingPermissions: PluginPermission[];
   networkHosts?: string[];
   actions: PluginAction[];
+  vfx?: PluginVfx[];
   installedAt: string;
   remote?: PluginRemote;
   error?: string;
