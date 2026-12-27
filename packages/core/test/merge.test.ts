@@ -99,6 +99,16 @@ describe('mergeProjects', () => {
     expect(cleared.project.proxies).toBe(false);
   });
 
+  it('merges plugin effects as an optional field', () => {
+    const ref = { plugin: 'acme.fx', effect: 'glow', strength: 1, params: { sigma: 8 } };
+    const one = mergeProjects(makeDoc(), makeDoc(), edited({ pluginEffects: [ref] }));
+    expect(one.conflicts).toEqual([]);
+    expect(one.project.tracks[0]!.clips[0]!.pluginEffects).toEqual([ref]);
+    const both = mergeProjects(makeDoc(), edited({ pluginEffects: [ref] }), edited({ pluginEffects: [] }));
+    expect(both.conflicts).toEqual([]);
+    expect(both.project.tracks[0]!.clips[0]!.pluginEffects).toEqual([ref]);
+  });
+
   it('merges managed colour field by field', () => {
     const base = makeDoc();
     const theirs = { ...makeDoc(), color: { ...base.color, workingSpace: 'acescg' as const } };
