@@ -1819,4 +1819,54 @@ describe('run', () => {
     const bogus: Lines = { out: [], err: [] };
     expect(await run(['comp', dir, 'bogus'], makeIo(bogus))).toBe(2);
   });
+
+  it('sets the 2.5D camera, lights and clip depth with the camera command and set flags', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--z', '0.5', '--rotate-x', '15', '--rotate-y', '-25'], makeIo(set))).toBe(0);
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      camera: { enabled: boolean; x: number; aperture: number; keys: unknown[] };
+      lights: Array<{ id: string; intensity: number }>;
+      tracks: Array<{ clips: Array<{ z: number; rotateX: number; rotateY: number }> }>;
+    };
+    expect(project.tracks[0]!.clips[0]).toMatchObject({ z: 0.5, rotateX: 15, rotateY: -25 });
+
+    const camera: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, '--enabled', '--x', '0.4', '--aperture', '0.5', '--keys', '[{"at":0,"x":0.2},{"at":2,"x":0.8}]'], makeIo(camera))).toBe(0);
+    const withCamera = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(withCamera.camera).toMatchObject({ enabled: true, x: 0.4, aperture: 0.5 });
+    expect(withCamera.camera.keys).toHaveLength(2);
+
+    const light: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, 'light', 'add', '--id', 'key', '--x', '0.5', '--y', '0.5', '--color', '#FFD0A0', '--intensity', '1.5'], makeIo(light))).toBe(0);
+    const withLight = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(withLight.lights).toHaveLength(1);
+    expect(withLight.lights[0]).toMatchObject({ id: 'key', intensity: 1.5 });
+
+    const update: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, 'light', 'update', 'key', '--intensity', '0.5'], makeIo(update))).toBe(0);
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, 'show'], makeIo(shown))).toBe(0);
+    expect(shown.out.join('\n')).toContain('camera: on at 0.4,0.5,1');
+    expect(shown.out.join('\n')).toContain('keys 2');
+    expect(shown.out.join('\n')).toContain('light key: 0.5,0.5,1 #FFD0A0 intensity 0.5 radius 2');
+
+    const removed: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, 'light', 'rm', 'key'], makeIo(removed))).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(after.lights).toEqual([]);
+
+    const reset: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, '--reset'], makeIo(reset))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(cleared.camera).toMatchObject({ enabled: false, x: 0.5, aperture: 0 });
+    expect(cleared.camera.keys).toEqual([]);
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir], makeIo(usage))).toBe(2);
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['camera', dir, 'light', 'rm', 'nope'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('LIGHT_NOT_FOUND');
+  });
 });
