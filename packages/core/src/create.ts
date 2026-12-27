@@ -18,6 +18,8 @@ export type CreateProjectOptions = {
   background?: string;
   /** True when the canvas has no background colour (transparent stills and alpha renders); defaults to false. */
   transparentBackground?: boolean;
+  /** True when stills and renders read proxy media; defaults to false. */
+  proxies?: boolean;
   /** Managed colour settings (working space, output space, float, HDR metadata); defaults to the neutral sRGB pipeline. */
   color?: ColorSettingsUpdate;
   /** Start with one empty video and one empty audio track, as the Studio's new-project route does. */
@@ -59,6 +61,7 @@ export async function createProjectAt(dir: string, options: CreateProjectOptions
     fps: options.fps ?? 30,
     background: options.background ?? DEFAULT_BACKGROUND,
     transparentBackground: options.transparentBackground ?? false,
+    proxies: options.proxies ?? false,
     color: ColorSettingsSchema.parse({ ...COLOR_DEFAULTS, ...options.color, hdr: { ...COLOR_DEFAULTS.hdr, ...(options.color?.hdr ?? {}) } }),
     tracks:
       options.starterTracks === true
