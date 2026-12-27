@@ -31,6 +31,7 @@ import { Transport } from '../preview/Transport.js';
 import { TimelineDock } from '../timeline/TimelineDock.js';
 import { addTitleOps } from '../timeline/add-title.js';
 import { addShapeOps } from '../timeline/add-shape.js';
+import { addParticleOps } from '../timeline/add-particle.js';
 import { addAdjustmentOps } from '../timeline/add-adjustment.js';
 import { fitTimelineZoom } from '../timeline/model.js';
 import { useHashRoute } from './useHashRoute.js';
@@ -202,6 +203,17 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     const state = store.getState();
     if (state.project === null) return;
     const placement = addShapeOps(state.project, state.playhead);
+    void state.apply(placement.ops).then((saved) => {
+      if (!saved) return;
+      state.select(placement.trackId, placement.clipId);
+      setSideTab('inspector');
+    });
+  }
+
+  function addParticles(): void {
+    const state = store.getState();
+    if (state.project === null) return;
+    const placement = addParticleOps(state.project, state.playhead);
     void state.apply(placement.ops).then((saved) => {
       if (!saved) return;
       state.select(placement.trackId, placement.clipId);
@@ -720,6 +732,10 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         <button type="button" className="toolbar__button" disabled={project === null} onClick={addShape} title={t('editor.addShapeTitle')}>
           <Icon name="shape" />
           <span className="toolbar__label">{t('editor.shape')}</span>
+        </button>
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={addParticles} title={t('editor.addParticlesTitle')}>
+          <Icon name="particles" />
+          <span className="toolbar__label">{t('editor.particles')}</span>
         </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={addAdjustment} title={t('editor.addAdjustmentTitle')}>
           <Icon name="sliders" />
