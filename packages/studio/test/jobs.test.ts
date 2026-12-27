@@ -193,15 +193,42 @@ describe('render jobs', () => {
     expect(await videoCodec(join(pngDone.path, frames[0]!))).toEqual({ codec: 'png', pixFmt: 'rgb24' });
   }, 120_000);
 
-  it('refuses an unknown export format before queueing', async () => {
+  it('renders an alpha-channel ProRes 4444 MOV and WebM VP9 through the render route', async () => {
+    await projectWithClip();
+    const prores = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'prores4444', alpha: true });
+    expect(prores.status).toBe(202);
+    const proresEvents = await collectEvents(`${studio.studio.url}api/jobs/${prores.body.jobId}/events`, studio.cookie);
+    const proresDone = proresEvents.at(-1);
+    expect(proresDone).toMatchObject({ type: 'done' });
+    if (proresDone?.type !== 'done') throw new Error('no done event');
+    expect(await videoCodec(proresDone.path)).toEqual({ codec: 'prores', pixFmt: 'yuva444p12le' });
+
+    const webm = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'webm', alpha: true });
+    expect(webm.status).toBe(202);
+    const webmEvents = await collectEvents(`${studio.studio.url}api/jobs/${webm.body.jobId}/events`, studio.cookie);
+    const webmDone = webmEvents.at(-1);
+    expect(webmDone).toMatchObject({ type: 'done' });
+    if (webmDone?.type !== 'done') throw new Error('no done event');
+    expect(webmDone.path).toMatch(/out[\\/].*\.webm$/);
+    expect(await videoCodec(webmDone.path)).toEqual({ codec: 'vp9', pixFmt: 'yuv420p' });
+  }, 120_000);
+
+  it('refuses an unknown export format or a bad alpha request before queueing', async () => {
     await projectWithClip();
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
     expect(refused.status).toBe(400);
     expect(refused.body.error.code).toBe('INVALID_ARGS');
-    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, prores, dnxhr, png.');
+    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
     const numeric = await call(studio, 'POST', 'api/projects/trip/renders', { format: 5 });
     expect(numeric.status).toBe(400);
-    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, prores, dnxhr, png.');
+    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
+    const noAlpha = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264', alpha: true });
+    expect(noAlpha.status).toBe(400);
+    expect(noAlpha.body.error.code).toBe('INVALID_ARGS');
+    expect(noAlpha.body.error.message).toBe('Format h264 has no alpha channel; use prores4444, webm, png.');
+    const badAlpha = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'webm', alpha: 'yes' });
+    expect(badAlpha.status).toBe(400);
+    expect(badAlpha.body.error.message).toBe('Alpha must be true or false.');
   });
 
   it('refuses an unsupported sample rate before queueing', async () => {
