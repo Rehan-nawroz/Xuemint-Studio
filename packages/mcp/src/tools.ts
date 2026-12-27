@@ -307,6 +307,7 @@ export function timelineOf(project: Project): string {
         if ((clip.text.exitAnimation ?? d.exitAnimation) !== d.exitAnimation) {
           notes.push(`exit ${clip.text.exitAnimation} ${clip.text.exitDuration}`);
         }
+        if ((clip.text.animators?.length ?? 0) > 0) notes.push(`animators ${clip.text.animators!.length}`);
       }
       const keyed = KEYFRAME_PROPERTIES.filter((property) => (clip.keyframes[property]?.length ?? 0) > 0).map(
         (property) => `${property}(${clip.keyframes[property]!.length})`,
