@@ -18,6 +18,7 @@ import './scene3d.js';
 import './timeline.js';
 import './track.js';
 import './stabilize.js';
+import './subject.js';
 import './tracking.js';
 
 export * from './asset.js';
@@ -40,5 +41,6 @@ export * from './registry.js';
 export * from './timeline.js';
 export * from './track.js';
 export * from './stabilize.js';
+export * from './subject.js';
 export * from './tracking.js';
 export * from './types.js';
