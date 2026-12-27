@@ -62,6 +62,72 @@ function ttf(family: string): Buffer {
   return Buffer.concat([directory, nameTable]);
 }
 
+/* Minimal sfnt with a Windows UTF-16BE `name` table and an `fvar` table declaring wght 100..900. */
+function variableTtf(family: string): Buffer {
+  const strings: Array<{ id: number; text: string }> = [
+    { id: 1, text: family },
+    { id: 2, text: 'Regular' },
+    { id: 4, text: `${family} Regular` },
+    { id: 6, text: `${family}-Regular` },
+    { id: 256, text: 'Weight' },
+  ];
+  const encoded = strings.map((entry) => {
+    const bytes = Buffer.alloc(entry.text.length * 2);
+    for (let i = 0; i < entry.text.length; i += 1) bytes.writeUInt16BE(entry.text.charCodeAt(i), i * 2);
+    return { id: entry.id, bytes };
+  });
+  const nameHeader = Buffer.alloc(6 + encoded.length * 12);
+  nameHeader.writeUInt16BE(0, 0);
+  nameHeader.writeUInt16BE(encoded.length, 2);
+  nameHeader.writeUInt16BE(6 + encoded.length * 12, 4);
+  let offset = 0;
+  encoded.forEach((entry, index) => {
+    const at = 6 + index * 12;
+    nameHeader.writeUInt16BE(3, at);
+    nameHeader.writeUInt16BE(1, at + 2);
+    nameHeader.writeUInt16BE(0x0409, at + 4);
+    nameHeader.writeUInt16BE(entry.id, at + 6);
+    nameHeader.writeUInt16BE(entry.bytes.length, at + 8);
+    nameHeader.writeUInt16BE(offset, at + 10);
+    offset += entry.bytes.length;
+  });
+  const nameTable = Buffer.concat([nameHeader, ...encoded.map((entry) => entry.bytes)]);
+  const fvar = Buffer.alloc(36);
+  fvar.writeUInt16BE(1, 0);
+  fvar.writeUInt16BE(0, 2);
+  fvar.writeUInt16BE(16, 4);
+  fvar.writeUInt16BE(2, 6);
+  fvar.writeUInt16BE(1, 8);
+  fvar.writeUInt16BE(20, 10);
+  fvar.writeUInt16BE(0, 12);
+  fvar.writeUInt16BE(8, 14);
+  fvar.write('wght', 16, 'ascii');
+  fvar.writeInt32BE(100 * 65536, 20);
+  fvar.writeInt32BE(400 * 65536, 24);
+  fvar.writeInt32BE(900 * 65536, 28);
+  fvar.writeUInt16BE(0, 32);
+  fvar.writeUInt16BE(256, 34);
+  const tables = [
+    { tag: 'fvar', data: fvar },
+    { tag: 'name', data: nameTable },
+  ];
+  const directory = Buffer.alloc(12 + tables.length * 16);
+  directory.writeUInt32BE(0x00010000, 0);
+  directory.writeUInt16BE(tables.length, 4);
+  let dataOffset = 12 + tables.length * 16;
+  const chunks: Buffer[] = [];
+  tables.forEach((table, index) => {
+    const at = 12 + index * 16;
+    directory.write(table.tag, at, 'ascii');
+    directory.writeUInt32BE(0, at + 4);
+    directory.writeUInt32BE(dataOffset, at + 8);
+    directory.writeUInt32BE(table.data.length, at + 12);
+    chunks.push(table.data);
+    dataOffset += table.data.length;
+  });
+  return Buffer.concat([directory, ...chunks]);
+}
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'xuemint cli '));
   dir = join(root, 'film');
@@ -435,6 +501,35 @@ describe('run', () => {
     expect(await run(['font', dir, 'list'], makeIo({ out: [], err: [] }))).toBe(0);
     expect(await run(['font', dir, 'bogus'], makeIo({ out: [], err: [] }))).toBe(2);
     expect(await run(['font', dir, 'add'], makeIo({ out: [], err: [] }))).toBe(2);
+  });
+
+  it('reports variable-font axes on font add and sets them with --font-variations', async () => {
+    await newProject();
+    const file = join(root, 'VarProbe.ttf');
+    await writeFile(file, variableTtf('VarProbe'));
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'add', file], makeIo(added))).toBe(0);
+    expect(added.out.join('\n')).toContain('Variable axes: wght 100..900 (default 400)');
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain('[axes wght]');
+
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--text', 'Var', '--font-variations', '[{"axis":"wght","value":700}]'], makeIo(set))).toBe(0);
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; text: { fontVariations?: unknown } | null }> }>;
+    };
+    const clip = project.tracks.flatMap((track) => track.clips).find((entry) => entry.text !== null)!;
+    expect(clip.text!.fontVariations).toEqual([{ axis: 'wght', value: 700 }]);
+
+    const cleared: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--clip', clip.id, '--text', 'Var', '--font-variations', '[]'], makeIo(cleared))).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(after.tracks.flatMap((track) => track.clips).find((entry) => entry.id === clip.id)!.text!.fontVariations).toEqual([]);
+
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['text', dir, '--text', 'Var', '--font-variations', 'not json'], makeIo(bad))).toBe(2);
+    expect(bad.err.join('\n')).toContain('--font-variations must be JSON');
   });
 
   it('imports, lists and removes a .cube LUT with the lut command', async () => {
