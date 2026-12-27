@@ -269,6 +269,7 @@ export function systemPrompt(input: PromptInput): string {
     ...(project.data.length === 0 ? [] : [dataLine(project.data)]),
     ...(cameraLine(project) === null ? [] : [cameraLine(project)!]),
     ...(colorLine(project) === null ? [] : [colorLine(project)!]),
+    ...(project.proxies ? ['Proxies: on'] : []),
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
