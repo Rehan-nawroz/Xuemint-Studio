@@ -179,6 +179,10 @@ export type CompileOptions = {
   color?: ColorGradeSpec | null;
   /* The pixel format the graph ends in when `color` is set (exportPixFmt). */
   pixFmt?: string;
+  /* Proxy media keyed by video asset id (A44): video clips read the proxy file while sound stays on the original asset. */
+  proxyFiles?: Record<string, string>;
+  /* Suffix for the caption documents under .xuemint/ (A44): parallel chunks write their own so they never race. */
+  captionsTag?: string;
 };
 
 /**
@@ -954,6 +958,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   }
 
   const audioOnly = opts.audioOnly === true;
+  const proxyFiles = opts.proxyFiles ?? {};
+  const proxyInputs = new Set<number>();
   const inputs: string[] = [];
   if (!audioOnly) {
     inputs.push(
@@ -1052,9 +1058,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
-    const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
+    const proxy = proxyFiles[sourceId];
+    const path = onDisk(proxy !== undefined ? proxy : isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
     const index = nextInput;
     nextInput += 1;
+    if (proxy !== undefined) proxyInputs.add(index);
     if (clip.in > 0) inputs.push('-ss', num(clip.in));
     /* Half a second of slack: the branch's own `trim` cuts to the exact span. */
     inputs.push('-t', num(span + 0.5), '-i', path);
@@ -2699,11 +2707,12 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   /* One colour document and one silhouette (alpha mask) document per non-normal text blend mode.
      The colour document is drawn on black, blended over the picture, then masked back by the
      silhouette so only the glyphs themselves change. */
+  const captionsTag = opts.captionsTag ?? '';
   const blendDocs = [...captionBlends]
     .filter((mode): mode is Exclude<TextBlend, 'normal'> => mode !== 'normal')
     .map((mode) => {
-      const colourPath = join(opts.projectDir, '.xuemint', `captions-${mode}.ass`);
-      const maskPath = join(opts.projectDir, '.xuemint', `captions-${mode}-mask.ass`);
+      const colourPath = join(opts.projectDir, '.xuemint', `captions-${mode}${captionsTag}.ass`);
+      const maskPath = join(opts.projectDir, '.xuemint', `captions-${mode}-mask${captionsTag}.ass`);
       return {
         mode,
         colourPath,
@@ -2724,7 +2733,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     drawVisuals(under, 0);
 
     /* Captions are a separate document: libass shapes Arabic and treats a bare % as text. */
-    const assPath = join(opts.projectDir, '.xuemint', 'captions.ass');
+    const assPath = join(opts.projectDir, '.xuemint', `captions${captionsTag}.ass`);
     if (hasCaptions) {
       /* libass reads bundled fonts from the fonts directory, so text can name a family not installed here. */
       const fontsDir = opts.fontsDir ?? (project.fonts.length > 0 ? join(opts.projectDir, 'fonts') : null);
@@ -2786,8 +2795,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* A video clip's sound rides the clip's own seeked input, so picture and sound share one
        decoder and one timeline. Audio-only assets and stills use the shared asset input. */
     const own = visualInputs.get(clip.id);
-    const input = own ? own.index : ensureInput(clip.compId ?? clip.assetId!);
-    const sourceOffset = own?.seeked ? 0 : clip.in;
+    /* A proxy input carries picture only: sound always comes from the original asset. */
+    const proxyOwn = own !== undefined && proxyInputs.has(own.index);
+    const input = own !== undefined && !proxyOwn ? own.index : ensureInput(clip.compId ?? clip.assetId!);
+    const sourceOffset = own !== undefined && !proxyOwn && own.seeked ? 0 : clip.in;
     const cut = cuts.get(clip.id);
     const incoming = incomingTransition(clip, cut);
     const outgoing = outgoingTransition(clip, cut);
