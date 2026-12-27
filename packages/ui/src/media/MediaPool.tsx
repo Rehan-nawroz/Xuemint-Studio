@@ -57,7 +57,10 @@ export function MediaPool({
     const ops: Array<{ op: string; args: Record<string, unknown> }> = [];
     if (track === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind } });
     const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
-    ops.push({ op: 'clip.add', args: { trackId, assetId: asset.id, start: store.getState().playhead, duration } });
+    ops.push({
+      op: 'clip.add',
+      args: { trackId, assetId: asset.id, start: store.getState().playhead, duration, ...(asset.kind === 'model' ? { model: {} } : {}) },
+    });
     void store.getState().apply(ops);
   }
 
@@ -151,7 +154,7 @@ export function MediaPool({
                 data-testid="media-input"
                 type="file"
                 multiple
-                accept="video/*,audio/*,image/*"
+                accept="video/*,audio/*,image/*,.obj,.gltf,.glb"
                 aria-label={t('media.uploadAria')}
                 disabled={uploading}
                 onChange={(event) => {
