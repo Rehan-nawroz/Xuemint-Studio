@@ -6,10 +6,17 @@ import { FILM_FORMATS } from '../app/film-formats.js';
 import { en, useT } from '../i18n/index.js';
 import type { EditorState, Op } from '../store/editor.js';
 
-type Draft = { name: string; width: number; height: number; fps: number; background: string };
+type Draft = { name: string; width: number; height: number; fps: number; background: string; transparentBackground: boolean };
 
 function draftOf(project: Project): Draft {
-  return { name: project.name, width: project.width, height: project.height, fps: project.fps, background: project.background };
+  return {
+    name: project.name,
+    width: project.width,
+    height: project.height,
+    fps: project.fps,
+    background: project.background,
+    transparentBackground: project.transparentBackground,
+  };
 }
 
 /** Returns the first problem in the draft, or null when the draft is complete. */
@@ -62,7 +69,7 @@ export function ProjectSettingsDialog({
     const current = draftOf(project);
     const next = { ...draft, name: draft.name.trim() };
     const ops: Op[] = [];
-    for (const key of ['name', 'width', 'height', 'fps', 'background'] as const) {
+    for (const key of ['name', 'width', 'height', 'fps', 'background', 'transparentBackground'] as const) {
       if (next[key] !== current[key]) ops.push({ op: 'project.update', args: { [key]: next[key] } });
     }
     if (ops.length === 0) {
@@ -123,6 +130,15 @@ export function ProjectSettingsDialog({
             <input id="settings-background" type="color" value={draft.background} onChange={(event) => patch({ background: event.target.value })} />
             <input aria-label={translate('projectSettings.backgroundHexAria')} value={draft.background} onChange={(event) => patch({ background: event.target.value })} />
           </span>
+        </label>
+        <label className="field" htmlFor="settings-transparent">
+          <span>{translate('projectSettings.transparentBackground')}</span>
+          <input
+            id="settings-transparent"
+            type="checkbox"
+            checked={draft.transparentBackground}
+            onChange={(event) => patch({ transparentBackground: event.target.checked })}
+          />
         </label>
         <p className="dialog__hint">{translate('settings.projectChangesHint')}</p>
         {error !== null ? <p className="dialog__error" role="alert">{error}</p> : null}
