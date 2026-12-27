@@ -628,6 +628,28 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs audio-driven links and stored audio analysis', () => {
+    const film = parseProject({
+      ...project,
+      assets: [
+        { id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 4, width: 320, height: 180 },
+        { id: 'ast_music', kind: 'audio', path: 'assets/music.wav', duration: 4, width: 1, height: 1 },
+      ],
+      tracks: [
+        { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2 }] },
+        { id: 'trk_a1', kind: 'audio', clips: [{ id: 'clp_music', assetId: 'ast_music', start: 0, duration: 4 }] },
+      ],
+      audio: [{ assetId: 'ast_music', bpm: 120, beatInterval: 0.5, beats: [0.25, 0.75], onsets: [0.25], energy: { start: 0, hop: 0.05, values: [0, 1] } }],
+      links: [{ id: 'lnk_pulse', target: { kind: 'clip', clipId: 'clp_a', property: 'scale' }, source: { kind: 'audio', clipId: 'clp_music', feature: 'beat' } }],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('{kind:"audio", clipId, feature:"beat"|"onset"|"energy"');
+    expect(prompt).toContain('store:true (needs asset)');
+    expect(prompt).toContain('Links: lnk_pulse clp_a.scale ← audio clp_music beat decay 0.2s');
+    expect(prompt).toContain('link scale');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
