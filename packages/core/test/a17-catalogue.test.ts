@@ -39,16 +39,16 @@ function sampleProject() {
 }
 
 describe('A17 catalogues: VFX_PRESETS & TRANSITION_PRESETS', () => {
-  it('preserves all 104 camera motion presets alongside 72 VFX and 52 transitions', () => {
+  it('preserves all 104 camera motion presets alongside 72 VFX and 53 transitions', () => {
     expect(EFFECT_PRESETS.length).toBe(104);
     expect(VFX_PRESETS.length).toBe(72);
-    expect(TRANSITION_PRESETS.length).toBe(52);
+    expect(TRANSITION_PRESETS.length).toBe(53);
     expect(new Set(VFX_PRESETS.map((p) => p.id)).size).toBe(72);
     expect(new Set(VFX_PRESETS.map((p) => p.name)).size).toBe(72);
-    expect(new Set(TRANSITION_PRESETS.map((p) => p.id)).size).toBe(52);
+    expect(new Set(TRANSITION_PRESETS.map((p) => p.id)).size).toBe(53);
     expect(new Set(TRANSITION_PRESETS.map((p) => p.kind))).toEqual(new Set(TRANSITIONS));
     expect(CATEGORY_ORDER.vfx).toEqual(['glitch', 'light', 'blur', 'stylize', 'distort', 'film']);
-    expect(CATEGORY_ORDER.transitions).toEqual(['fades', 'slides', 'wipes', 'zoom', 'energy']);
+    expect(CATEGORY_ORDER.transitions).toEqual(['fades', 'slides', 'wipes', 'zoom', 'energy', 'matte']);
   });
 
   it('classifies and expands vfx-* and trans-* presets cleanly', () => {
