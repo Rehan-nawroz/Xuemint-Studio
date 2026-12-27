@@ -35,7 +35,9 @@ import {
   STABILIZE_METHOD_DEFAULT,
   STABILIZE_ROLLING_SHUTTER_DEFAULT,
   STABILIZE_SMOOTHNESS_DEFAULT,
+  SUBJECT_MODES,
   StabilizeSchema,
+  SubjectSeedSchema,
   TRACK_KINDS,
   TrackRegionSchema,
   solveStabilize,
@@ -77,6 +79,7 @@ import {
   PRESETS,
   prepMedia,
   probeMedia,
+  isolateSubject,
   stickerPng,
   trackClip,
   type PreparedMedia,
@@ -321,6 +324,9 @@ export function timelineOf(project: Project): string {
         notes.push(
           `stabilize ${clip.stabilize.method} smooth ${clip.stabilize.smoothness} crop ${clip.stabilize.crop}${clip.stabilize.rollingShutter > 0 ? ` rs ${clip.stabilize.rollingShutter}` : ''}`,
         );
+      }
+      if (clip.subject !== null) {
+        notes.push(`subject ${clip.subject.mode} ${clip.subject.sampleCount} samples ${Math.round(clip.subject.coverage * 100)}%`);
       }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
@@ -1199,6 +1205,93 @@ function stabilizeTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const SUBJECT = z
+  .object({
+    project: z.string().min(1).describe('Project directory name.'),
+    baseRevision: z.number().int().nonnegative().optional().describe('Revision the edit is based on; refuses a stale edit.'),
+    clipId: z.string().min(1).describe('The picture clip to isolate a subject on.'),
+    seed: SubjectSeedSchema.nullable()
+      .optional()
+      .describe('Seed point inside the subject (clip-box fractions); omit or null to pick the largest foreground region.'),
+    tolerance: z.number().finite().min(0).max(1).optional().describe('Foreground threshold 0..1 (default 0.15).'),
+    feather: z.number().finite().min(0).max(0.5).optional().describe('Edge softness of the subject mask 0..0.5 (default 0.02).'),
+    edgeSnap: z.number().finite().min(0).max(1).optional().describe('Edge-snap strength 0..1 (default 0.5).'),
+    mode: z.enum(SUBJECT_MODES).optional().describe("'show' keeps only the subject (cutout), 'hide' removes the subject and keeps the background."),
+    points: z.number().int().min(3).max(64).optional().describe('Vertices in the solved polygon outline (default 24).'),
+    store: z.boolean().default(true).describe('Save the solved isolation on the clip (subject.set); false only returns the outline.'),
+  })
+  .strict();
+
+function subjectTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'subject',
+    title: 'subject',
+    description:
+      'Isolate a picture clip\'s subject automatically (Roto Brush equivalent): segment the clip\'s frames from the background (seed point or largest region, tolerance, edge snap), trace and resample the outline, and store the isolation on the clip (subject.set). mode show keeps only the subject (cutout), mode hide removes it; the cutout drives matte compositing and the subject-reveal transition. Returns the solved subject, outline mask, samples, the project and the timeline; subject.remove clears it.',
+    inputSchema: SUBJECT,
+    annotations: { title: 'subject', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = SUBJECT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const project = store.read();
+        const solved = await isolateSubject(project, root, {
+          clipId: parsed.clipId,
+          seed: parsed.seed ?? null,
+          tolerance: parsed.tolerance,
+          feather: parsed.feather,
+          edgeSnap: parsed.edgeSnap,
+          mode: parsed.mode,
+          points: parsed.points,
+        });
+        const base = {
+          clipId: parsed.clipId,
+          subject: solved.subject,
+          mask: solved.mask,
+          samples: solved.samples,
+        };
+        if (!parsed.store) {
+          return { ok: true, revision: project.revision, data: { ...base, stored: false } };
+        }
+        const outcome = await store.apply({
+          ops: [
+            {
+              op: 'subject.set',
+              args: {
+                clipId: parsed.clipId,
+                seed: solved.subject.seed,
+                tolerance: solved.subject.tolerance,
+                feather: solved.subject.feather,
+                edgeSnap: solved.subject.edgeSnap,
+                mode: solved.subject.mode,
+                coverage: solved.subject.coverage,
+                maskId: solved.subject.maskId,
+                path: solved.subject.path,
+              },
+            },
+          ],
+          baseRevision: parsed.baseRevision,
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        const storedClip = [...outcome.project.tracks, ...outcome.project.compositions.flatMap((comp) => comp.tracks)]
+          .flatMap((track) => track.clips)
+          .find((candidate) => candidate.id === parsed.clipId);
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: {
+            ...base,
+            subject: storedClip?.subject ?? solved.subject,
+            stored: true,
+            project: outcome.project,
+            timeline: timelineOf(outcome.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
@@ -1554,6 +1647,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     beatsTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
+    subjectTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
