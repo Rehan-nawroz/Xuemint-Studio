@@ -104,6 +104,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       luts: [],
       markers: [],
       compositions: [],
+      templates: [],
       camera: { ...CAMERA_DEFAULTS, keys: [] },
       lights: [],
       groups: [],
