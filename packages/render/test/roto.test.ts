@@ -365,3 +365,65 @@ it('stacks multiple shapes bottom to top and composes with rectangular masks', a
   /* Inside the first rect where the ellipse corner falls outside, the rect colour shows through. */
   expectNear(await pixelAt(paths.ffmpeg, out, 22, 11), [255, 0, 0]);
 }, 60_000);
+
+it('evaluates a keyframed polygon at a capped mask resolution and tracks it across keys', async () => {
+  const wide = Buffer.concat([Buffer.from('P6\n640 360\n255\n', 'ascii'), Buffer.alloc(640 * 360 * 3, 255)]);
+  await writeFile(join(dir, 'assets', 'wide.ppm'), wide);
+  const square = (x0: number, y0: number, x1: number, y1: number) => [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ];
+  const project = parseProject({
+    schemaVersion: 3,
+    id: 'prj_roto_wide',
+    name: 'Roto wide',
+    width: 640,
+    height: 360,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [{ id: 'ast_w', kind: 'image', path: 'assets/wide.ppm', duration: null, width: 640, height: 360 }],
+    tracks: [
+      {
+        id: 'trk_v1',
+        kind: 'video',
+        clips: [
+          {
+            id: 'clp_w',
+            assetId: 'ast_w',
+            start: 0,
+            duration: 1,
+            in: 0,
+            mask: [
+              {
+                shape: 'polygon',
+                points: square(0.05, 0.3, 0.25, 0.7),
+                feather: 0,
+                mode: 'show',
+                keyframes: [
+                  { at: 0, points: square(0.05, 0.3, 0.25, 0.7), feather: 0, ease: 'linear' },
+                  { at: 1, points: square(0.7, 0.3, 0.9, 0.7), feather: 0, ease: 'linear' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const early = await exportStill(project, { projectDir: dir, at: 0.1, outPath: join(dir, 'wide-early.png') });
+  const late = await exportStill(project, { projectDir: dir, at: 0.9, outPath: join(dir, 'wide-late.png') });
+  const at = (buf: Buffer, x: number, y: number): [number, number, number] => {
+    const i = (y * 640 + x) * 3;
+    return [buf[i]!, buf[i + 1]!, buf[i + 2]!];
+  };
+  const e = await rawFrame(paths.ffmpeg, early.outPath);
+  const l = await rawFrame(paths.ffmpeg, late.outPath);
+  expectNear(at(e, 138, 180), [255, 255, 255], 6);
+  expectNear(at(e, 500, 180), BG, 6);
+  expectNear(at(l, 470, 180), [255, 255, 255], 6);
+  expectNear(at(l, 138, 180), BG, 6);
+}, 60_000);
