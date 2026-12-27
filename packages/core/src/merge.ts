@@ -1,4 +1,4 @@
-import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, CaptionStyle, Clip, ClipText, Composition, Font, LayerGroup, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -278,6 +278,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     mask: mergeScalar(base.mask, ours.mask, theirs.mask, `${path}/mask`, conflicts),
     matte: mergeScalar(base.matte, ours.matte, theirs.matte, `${path}/matte`, conflicts),
     parentId: mergeScalar(base.parentId, ours.parentId, theirs.parentId, `${path}/parentId`, conflicts),
+    groupId: mergeScalar(base.groupId, ours.groupId, theirs.groupId, `${path}/groupId`, conflicts),
     flipH: mergeScalar(base.flipH, ours.flipH, theirs.flipH, `${path}/flipH`, conflicts),
     flipV: mergeScalar(base.flipV, ours.flipV, theirs.flipV, `${path}/flipV`, conflicts),
     transition: mergeScalar(base.transition, ours.transition, theirs.transition, `${path}/transition`, conflicts),
@@ -309,6 +310,32 @@ function mergeComposition(
     id: ours.id,
     name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, `${path}/tracks`, mergeTrack, conflicts),
+  };
+}
+
+function mergeGroup(base: LayerGroup, ours: LayerGroup, theirs: LayerGroup, path: string, conflicts: Conflict[]): LayerGroup {
+  return {
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    collapsed: mergeScalar(base.collapsed, ours.collapsed, theirs.collapsed, `${path}/collapsed`, conflicts),
+    x: mergeScalar(base.x, ours.x, theirs.x, `${path}/x`, conflicts),
+    y: mergeScalar(base.y, ours.y, theirs.y, `${path}/y`, conflicts),
+    scale: mergeScalar(base.scale, ours.scale, theirs.scale, `${path}/scale`, conflicts),
+    rotation: mergeScalar(base.rotation, ours.rotation, theirs.rotation, `${path}/rotation`, conflicts),
+    opacity: mergeScalar(base.opacity, ours.opacity, theirs.opacity, `${path}/opacity`, conflicts),
+    motion: mergeScalar(base.motion, ours.motion, theirs.motion, `${path}/motion`, conflicts),
+    motionStrength: mergeScalar(base.motionStrength, ours.motionStrength, theirs.motionStrength, `${path}/motionStrength`, conflicts),
+    effects: mergeScalar(base.effects, ours.effects, theirs.effects, `${path}/effects`, conflicts),
+    look: mergeScalar(base.look, ours.look, theirs.look, `${path}/look`, conflicts),
+    lookStrength: mergeScalar(base.lookStrength, ours.lookStrength, theirs.lookStrength, `${path}/lookStrength`, conflicts),
+    brightness: mergeScalar(base.brightness, ours.brightness, theirs.brightness, `${path}/brightness`, conflicts),
+    contrast: mergeScalar(base.contrast, ours.contrast, theirs.contrast, `${path}/contrast`, conflicts),
+    saturation: mergeScalar(base.saturation, ours.saturation, theirs.saturation, `${path}/saturation`, conflicts),
+    temperature: mergeScalar(base.temperature, ours.temperature, theirs.temperature, `${path}/temperature`, conflicts),
+    grade: mergeScalar(base.grade, ours.grade, theirs.grade, `${path}/grade`, conflicts),
+    invert: mergeScalar(base.invert, ours.invert, theirs.invert, `${path}/invert`, conflicts),
+    selective: mergeScalar(base.selective, ours.selective, theirs.selective, `${path}/selective`, conflicts),
+    keyframes: mergeScalar(base.keyframes, ours.keyframes, theirs.keyframes, `${path}/keyframes`, conflicts),
   };
 }
 
@@ -375,6 +402,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
     markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
     compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
+    groups: mergeKeyed(base.groups, ours.groups, theirs.groups, 'groups', mergeGroup, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
