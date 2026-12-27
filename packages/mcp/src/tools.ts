@@ -275,6 +275,12 @@ export function timelineOf(project: Project): string {
           `shape ${kinds.join('+')}${operators.length > 0 ? ` ops ${operators.join(',')}` : ''}${shapeKeys > 0 ? ` keys ${shapeKeys}` : ''}`,
         );
       }
+      if (clip.model !== null) {
+        const m = clip.model;
+        notes.push(
+          `model ${m.yaw}/${m.pitch}/${m.roll}${m.spin !== 0 ? ` spin ${m.spin}` : ''}${m.size !== 0.8 ? ` size ${m.size}` : ''}${m.wireframe ? ' wire' : ''}${m.keys.length > 0 ? ` keys ${m.keys.length}` : ''}`,
+        );
+      }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
@@ -1124,7 +1130,7 @@ const ASSET_REFRAME = z
 const ASSET_IMPORT = z
   .object({
     project: PROJECT,
-    file: z.string().min(1).describe('Path to a video, audio or image file; absolute, or relative to the server working directory.'),
+    file: z.string().min(1).describe('Path to a video, audio, image or 3D model (.obj, .gltf, .glb) file; absolute, or relative to the server working directory.'),
     origin: AssetOriginSchema.optional().describe('Where the file came from, recorded as provenance. Defaults to local.'),
     sourceUrl: z.string().max(2048).optional().describe('Original URL when the file was downloaded.'),
     license: z.string().max(200).optional().describe('License of the file.'),
@@ -1134,14 +1140,14 @@ const ASSET_IMPORT = z
   })
   .strict();
 
-const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png' };
+const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj' };
 
 function assetImportTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_import',
     title: 'asset.import',
     description:
-      'Import a video, audio or image file into the project and return the asset record (id, kind, duration, width, height, hasAudio, path). Optional trim {start?, end?, duration?} cuts a video/audio window and reframe {aspect?, focusX?, focusY?, width?, height?} crop-scales a video/image (cover fit, long source side kept when only aspect is given) into a derived file first, so the project only stores the prepared cut. The same bytes import once (sha256 dedupe). Importing does not place anything: add a clip with clip_add or project_apply.',
+      'Import a video, audio, image or 3D model (.obj, .gltf, .glb) file into the project and return the asset record (id, kind, duration, width, height, hasAudio, path). A model asset is placed as a model clip (clip_add with model: {yaw, pitch, roll, spin, size, color, ambient, wireframe, keys}). Optional trim {start?, end?, duration?} cuts a video/audio window and reframe {aspect?, focusX?, focusY?, width?, height?} crop-scales a video/image (cover fit, long source side kept when only aspect is given) into a derived file first, so the project only stores the prepared cut. The same bytes import once (sha256 dedupe). Importing does not place anything: add a clip with clip_add or project_apply.',
     inputSchema: ASSET_IMPORT,
     annotations: { title: 'asset.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
