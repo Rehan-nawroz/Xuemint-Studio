@@ -30,6 +30,8 @@ const SWITCHES = new Set([
   'no-adjustment',
   'null',
   'no-null',
+  'collapsed',
+  'expanded',
   'cuts',
   'enable',
   'confirm',
