@@ -7,6 +7,7 @@ import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { ClipMasksSchema, isNeutralMasks } from './masks.js';
 import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { ShapeLayerSchema, shapeItemProblem } from './shape.js';
+import { ModelLayerSchema, modelKeyProblem } from './model.js';
 import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, audioTableProblem, isNeutralEq } from './audio.js';
 import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
@@ -305,6 +306,8 @@ export const ClipSchema = z
     text: ClipTextSchema.nullable().default(null),
     /** A vector shape layer: an independent picture drawn from paths, fills, strokes and operators. */
     shape: ShapeLayerSchema.nullable().default(null),
+    /** A 3D model layer: a picture clip drawn from an imported .obj/.gltf/.glb asset (assetId). */
+    model: ModelLayerSchema.nullable().default(null),
     x: z.number().finite().min(0).max(1).default(0.5),
     y: z.number().finite().min(0).max(1).default(0.5),
     scale: z.number().finite().min(0.05).max(10).default(1),
@@ -380,6 +383,7 @@ export const ClipSchema = z
       };
       if (clip.text !== null) refuse('text', 'An adjustment layer has no text; it applies its look to the picture beneath it.');
       if (clip.shape !== null) refuse('shape', 'An adjustment layer has no shape; it applies its look to the picture beneath it.');
+      if (clip.model !== null) refuse('model', 'An adjustment layer has no model; it applies its look to the picture beneath it.');
       if (clip.assetId !== null) refuse('assetId', 'An adjustment layer has no media; it applies its look to the layers beneath it.');
       if (clip.compId !== null) refuse('compId', 'An adjustment layer has no composition; it applies its look to the layers beneath it.');
       if (clip.transition !== null) refuse('transition', 'An adjustment layer has no cut; transitions attach to picture clips.');
@@ -420,6 +424,7 @@ export const ClipSchema = z
       if (clip.compId !== null) refuse('compId', 'A null object has no composition; it is an invisible controller layer.');
       if (clip.text !== null) refuse('text', 'A null object has no text; it is an invisible controller layer.');
       if (clip.shape !== null) refuse('shape', 'A null object has no shape; it is an invisible controller layer.');
+      if (clip.model !== null) refuse('model', 'A null object has no model; it is an invisible controller layer.');
       if (clip.transition !== null) refuse('transition', 'A null object has no cut; transitions attach to picture clips.');
       if (clip.blend !== 'normal') refuse('blend', 'A null object has no picture; blend modes are for picture clips.');
       if (clip.aboveText) refuse('aboveText', 'A null object has no picture; aboveText is for picture clips.');
@@ -508,6 +513,13 @@ export const ClipSchema = z
           message: 'A composition clip has no shape layer; shape layers are their own picture clips.',
         });
       }
+      if (clip.model !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['model'],
+          message: 'A composition clip has no model layer; model layers are their own picture clips.',
+        });
+      }
     }
     if (clip.shape !== null) {
       const refuse = (path: string, message: string): void => {
@@ -529,6 +541,24 @@ export const ClipSchema = z
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shape', 'shapes', index], message: problem });
         }
       });
+    }
+    if (clip.model !== null) {
+      const refuse = (path: string, message: string): void => {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      };
+      if (clip.assetId === null) refuse('assetId', 'A model layer plays a model asset; set assetId to the imported .obj/.gltf/.glb asset.');
+      if (clip.text !== null) refuse('text', 'A clip is either a text layer or a model layer, not both.');
+      if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a model layer, not both.');
+      if (clip.in !== 0) refuse('in', 'A model layer has no source media; in stays 0.');
+      if (clip.speed !== 1) refuse('speed', 'A model layer has no source media; speed stays 1.');
+      if (clip.volume !== 1) refuse('volume', 'A model layer has no sound; sound controls are for media clips.');
+      if (!isNeutralEq(clip.eq)) refuse('eq', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.pitch !== 0) refuse('pitch', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.duck !== null) refuse('duck', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A model layer has no sound; sound fades are for media clips.');
+      if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A model layer has no sound; sound fades are for media clips.');
+      const problem = modelKeyProblem(clip.model, clip.duration);
+      if (problem !== null) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['model', 'keys'], message: problem });
     }
     if (clip.text !== null) {
       const problem = runsProblem(clip.text.value, clip.text.runs);
@@ -772,6 +802,13 @@ export const TrackSchema = z
           message: `Clip ${clip.id} is a shape layer and can only sit on a video track, not a ${track.kind} track.`,
         });
       }
+      if (clip.model !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'model'],
+          message: `Clip ${clip.id} is a model layer and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
     });
   });
 
@@ -793,7 +830,7 @@ export type AssetOrigin = z.infer<typeof AssetOriginSchema>;
 export const AssetSchema = z
   .object({
     id: z.string().min(1),
-    kind: z.enum(['video', 'audio', 'image']),
+    kind: z.enum(['video', 'audio', 'image', 'model']),
     path: z.string().min(1),
     duration: z.number().finite().nonnegative().nullable(),
     width: z.number().int().positive().nullable(),
