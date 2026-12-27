@@ -144,6 +144,76 @@ describe('stageModel', () => {
   });
 });
 
+describe('A46 template values in the stage model', () => {
+  const project = (values: Record<string, string | number> = { title: 'World', bar: '#00FF00' }) =>
+    makeProject({
+      tracks: [
+        makeTrack({
+          id: 'trk_v',
+          clips: [makeClip({ id: 'clp_inst', assetId: null, compId: 'cmp_title', templateValues: values })],
+        }),
+      ],
+      compositions: [
+        {
+          id: 'cmp_title',
+          name: 'Title',
+          tracks: [
+            makeTrack({
+              id: 'trk_c',
+              clips: [
+                makeClip({ id: 'clp_title', assetId: null, text: { value: 'AAAA', color: '#FFFFFF', fontSize: 64 } as never }),
+                makeClip({
+                  id: 'clp_bar',
+                  assetId: null,
+                  shape: {
+                    shapes: [
+                      {
+                        kind: 'rect',
+                        center: { x: 0.5, y: 0.8 },
+                        size: { w: 0.6, h: 0.08 },
+                        fill: { enabled: true, color: '#FF0000', opacity: 1, gradient: null },
+                      },
+                    ],
+                  } as never,
+                }),
+              ],
+            }),
+          ],
+        },
+      ],
+      templates: [
+        {
+          id: 'tpl_title',
+          name: 'Title package',
+          compId: 'cmp_title',
+          properties: [
+            { id: 'title', label: 'Title', target: { clipId: 'clp_title', property: 'text' }, default: 'AAAA' },
+            { id: 'bar', label: 'Bar', target: { clipId: 'clp_bar', property: 'fill' }, default: '#FF0000' },
+            { id: 'length', label: 'Length', target: { clipId: 'clp_bar', property: 'duration' }, default: 2, minimum: 0.5, maximum: 10 },
+          ],
+        },
+      ],
+    });
+
+  it('previews a template instance with its own exposed values', () => {
+    const model = stageModel(project(), 0.5, { width: 320, height: 180 });
+    expect(model.compCaptions[0]!.cues[0]!.text).toBe('World');
+    const bar = model.layers.find((layer) => layer.clipId === 'clp_inst/clp_bar');
+    expect(bar?.shape?.shapes[0]?.fill.color).toBe('#00FF00');
+    /* Without values the instance previews the template defaults. */
+    const defaults = stageModel(project({}), 0.5, { width: 320, height: 180 });
+    expect(defaults.compCaptions[0]!.cues[0]!.text).toBe('AAAA');
+    expect(defaults.layers.find((layer) => layer.clipId === 'clp_inst/clp_bar')?.shape?.shapes[0]?.fill.color).toBe('#FF0000');
+  });
+
+  it('shortens the previewed instance when the exposed duration is overridden', () => {
+    const model = stageModel(project({ title: 'World', bar: '#00FF00', length: 1 }), 1.5, { width: 320, height: 180 });
+    expect(model.layers).toHaveLength(0);
+    expect(model.compCaptions[0]!.cues[0]!.text).toBe('World');
+    expect(stageModel(project({ title: 'World', bar: '#00FF00', length: 1 }), 0.5, { width: 320, height: 180 }).layers).toHaveLength(1);
+  });
+});
+
 describe('stageAudio', () => {
   const sound = { id: 'ast_a', kind: 'audio' as const, path: 'assets/ast_a.m4a', duration: 10, width: null, height: null };
   const project = makeProject({
