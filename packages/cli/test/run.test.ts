@@ -1357,7 +1357,41 @@ describe('run', () => {
 
     const unknown: Lines = { out: [], err: [] };
     expect(await run(['render', dir, '-o', join(root, 'bad.mp4'), '--format', 'av1', '--json'], makeIo(unknown))).toBe(2);
-    expect(unknown.err.join('\n')).toContain('unknown format "av1"; use h264, h265, prores, dnxhr, png');
+    expect(unknown.err.join('\n')).toContain('unknown format "av1"; use h264, h265, prores, prores4444, dnxhr, webm, png');
+  }, 120_000);
+
+  it('renders alpha-channel ProRes 4444, WebM and PNG with --alpha and starts a transparent project with --transparent', async () => {
+    const clearDir = join(root, 'clear');
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['new', clearDir, '--size', '320x180', '--fps', '10', '--transparent', '--json'], makeIo(lines))).toBe(0);
+    const created = JSON.parse(await readFile(join(clearDir, 'project.json'), 'utf8')) as { transparentBackground: boolean };
+    expect(created.transparentBackground).toBe(true);
+    expect(await run(['add', clearDir, '--asset', fixture, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const pixFmt = (file: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        execFile(
+          'ffprobe',
+          ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=pix_fmt', '-of', 'csv=p=0', file],
+          (error, stdout) => (error ? reject(error) : resolve(String(stdout).trim())),
+        );
+      });
+    const mov = join(root, 'alpha.mov');
+    expect(await run(['render', clearDir, '-o', mov, '--format', 'prores4444', '--alpha', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await pixFmt(mov)).toBe('yuva444p12le');
+    const webm = join(root, 'alpha.webm');
+    expect(await run(['render', clearDir, '-o', webm, '--format', 'webm', '--alpha', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await pixFmt(webm)).toBe('yuv420p');
+    const frames = join(root, 'alpha-frames');
+    expect(await run(['render', clearDir, '-o', frames, '--format', 'png', '--alpha', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const files = (await readdir(frames)).filter((name) => name.endsWith('.png')).sort();
+    expect(await pixFmt(join(frames, files[0]!))).toBe('rgba');
+    const still = join(root, 'alpha-still.png');
+    expect(await run(['still', clearDir, '--at', '0.5', '-o', still, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await pixFmt(still)).toBe('rgba');
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['render', clearDir, '-o', join(root, 'bad.mp4'), '--format', 'h264', '--alpha', '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    expect(refused.out.at(-1)!).toContain('Format h264 has no alpha channel; use prores4444, webm, png.');
   }, 120_000);
 
   it('renders only a --range span of the film and refuses a malformed range', async () => {
