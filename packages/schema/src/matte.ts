@@ -66,6 +66,7 @@ export interface MatteClipLike {
   assetId?: string | null;
   compId?: string | null;
   text?: unknown;
+  shape?: unknown;
   adjustment?: boolean;
   matte?: Matte | null;
 }
@@ -98,7 +99,7 @@ export function matteTargetsOf<T extends MatteClipLike>(tracks: readonly { clips
 
 /** Whether a clip can serve as a matte layer: a video or image clip, not text, adjustment or a comp. */
 export function canBeMatteSource(clip: MatteClipLike): boolean {
-  return clip.assetId != null && clip.text == null && clip.adjustment !== true && clip.compId == null;
+  return (clip.assetId != null || clip.shape != null) && clip.text == null && clip.adjustment !== true && clip.compId == null;
 }
 
 /**
