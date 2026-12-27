@@ -36,7 +36,7 @@ export const linkAddArgs = z
     id: z.string().min(1).optional().describe('Optional link id; a fresh lnk_… id is minted when omitted.'),
     target: LinkTargetSchema.describe('The property to drive: {kind:"clip", clipId, property} or {kind:"group", groupId, property}.'),
     source: LinkSourceSchema.describe(
-      'What drives it: {kind:"clip"|"group", id, property, delay?} or a generator {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}.',
+      'What drives it: {kind:"clip"|"group", id, property, delay?} or a generator {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data", ...}.',
     ),
     map: LinkMapSchema.optional().describe('Map the source value: {scale, offset, min?, max?, clamp?} (default ×1 +0, clamped to the property range).'),
     enabled: z.boolean().optional().describe('Start enabled (default true); a disabled link leaves the property to its own value.'),
@@ -54,7 +54,7 @@ export type LinkAddArgs = z.infer<typeof linkAddArgs>;
 export const linkAdd = defineOp<LinkAddArgs>({
   name: 'link.add',
   description:
-    'Link a clip or layer-group property to another property or a generator. Targets: clip x, y, scale, rotation, opacity, volume; group x, y, scale, rotation, opacity. Sources: another clip or group property (with optional delay in seconds) or a generator — wiggle {frequency, amplitude, seed, octaves}, loop {period, from, to, ease}, oscillate {frequency, amplitude, phase, waveform}, ramp {from, to, start, end, ease}, random {seed, min, max, hold}. Map {scale, offset, min?, max?, clamp?} transforms the source value and clamps it to the property range by default. One link per target property, no cycles, chains up to 8 deep, root-film clips and groups only. While enabled the link replaces the target property\'s own value (base, keyframes and motion).',
+    'Link a clip or layer-group property to another property or a generator. Targets: clip x, y, scale, rotation, opacity, volume; group x, y, scale, rotation, opacity. Sources: another clip or group property (with optional delay in seconds) or a generator — wiggle {frequency, amplitude, seed, octaves}, loop {period, from, to, ease}, oscillate {frequency, amplitude, phase, waveform}, ramp {from, to, start, end, ease}, random {seed, min, max, hold}, counter {from, to, start, end, step, ease}, data {key, hold, loop} (reads a project data series). Map {scale, offset, min?, max?, clamp?} transforms the source value and clamps it to the property range by default. One link per target property, no cycles, chains up to 8 deep, root-film clips and groups only. While enabled the link replaces the target property\'s own value (base, keyframes and motion).',
   schema: linkAddArgs,
   readOnly: false,
   destructive: false,
