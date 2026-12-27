@@ -447,8 +447,8 @@ describe('Stage', () => {
   it('injects an @font-face rule for each bundled project font', () => {
     const project = projectWithCaption();
     project.fonts = [
-      { id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc' },
-      { id: 'fnt_b', family: 'Qiwo', path: 'fonts/fnt_b.otf', sha256: 'def' },
+      { id: 'fnt_a', family: 'Zmpct', path: 'fonts/fnt_a.ttf', sha256: 'abc', axes: [] },
+      { id: 'fnt_b', family: 'Qiwo', path: 'fonts/fnt_b.otf', sha256: 'def', axes: [] },
     ];
     const { unmount } = render(<Stage store={storeWith(project)} dir="trip" />);
     const style = document.head.querySelector('style[data-xuemint-fonts]');
