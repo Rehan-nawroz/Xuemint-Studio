@@ -213,6 +213,27 @@ describe('render jobs', () => {
     expect(await videoCodec(webmDone.path)).toEqual({ codec: 'vp9', pixFmt: 'yuv420p' });
   }, 120_000);
 
+  it('renders a managed-colour float PNG sequence and refuses HDR10 on H.264 through the render route', async () => {
+    await projectWithClip();
+    const ops = await call(studio, 'POST', 'api/projects/trip/ops', {
+      ops: [{ op: 'project.update', args: { color: { workingSpace: 'acescg', output: 'hdr10', float: true } } }],
+    });
+    expect(ops.status).toBe(200);
+    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.code).toBe('INVALID_ARGS');
+    expect(refused.body.error.message).toContain('Output hdr10 needs a 10-bit or 16-bit format');
+    const png = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'png' });
+    expect(png.status).toBe(202);
+    const events = await collectEvents(`${studio.studio.url}api/jobs/${png.body.jobId}/events`, studio.cookie);
+    const done = events.at(-1);
+    expect(done).toMatchObject({ type: 'done' });
+    if (done?.type !== 'done') throw new Error('no done event');
+    const frames = (await readdir(done.path)).sort();
+    expect(frames.length).toBeGreaterThan(0);
+    expect(await videoCodec(join(done.path, frames[0]!))).toEqual({ codec: 'png', pixFmt: 'rgb48be' });
+  }, 120_000);
+
   it('refuses an unknown export format or a bad alpha request before queueing', async () => {
     await projectWithClip();
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
