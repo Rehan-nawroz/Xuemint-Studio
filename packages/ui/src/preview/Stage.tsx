@@ -1250,7 +1250,7 @@ export function Stage({
       }
       active.add(sound.clipId);
       const target = audioTimeAt(sound, at);
-      element.volume = Math.min(1, Math.max(0, audioVolumeAt(sound, at)));
+      element.volume = Math.min(1, Math.max(0, audioVolumeAt(sound, at, project)));
       element.playbackRate = audioRateAt(sound, at);
       if ('preservesPitch' in element) element.preservesPitch = true;
       syncTo(element, target, !playing || Math.abs(element.currentTime - target) > 0.15, playing);
