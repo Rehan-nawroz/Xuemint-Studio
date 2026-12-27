@@ -19,6 +19,7 @@ import './timeline.js';
 import './track.js';
 import './stabilize.js';
 import './subject.js';
+import './template.js';
 import './warp.js';
 import './tracking.js';
 
@@ -43,6 +44,7 @@ export * from './timeline.js';
 export * from './track.js';
 export * from './stabilize.js';
 export * from './subject.js';
+export * from './template.js';
 export * from './warp.js';
 export * from './tracking.js';
 export * from './types.js';
