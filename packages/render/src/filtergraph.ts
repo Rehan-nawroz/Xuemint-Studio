@@ -76,6 +76,7 @@ import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
+import type { InpaintFile } from './inpaint.js';
 import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
@@ -156,6 +157,8 @@ export type CompileOptions = {
   sceneFiles?: Record<string, SceneFile>;
   /* Stabilised picture sequences keyed by clip id; stabilised clips read them like media. */
   stabilizeFiles?: Record<string, StabilizeFile>;
+  /* Content-aware filled picture sequences keyed by clip id; inpainted clips read them like media. */
+  inpaintFiles?: Record<string, InpaintFile>;
   /* Subject mask sequences keyed by clip id; isolated clips multiply their alpha by them. */
   subjectFiles?: Record<string, SubjectFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
@@ -867,6 +870,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const inpaintFiles = opts.inpaintFiles ?? {};
+  /* Content-aware filled clips join the asset table under `inpaint:<clipId>`: a canvas-sized PNG
+     sequence at the project frame rate with the inpaint masks already filled. */
+  for (const [clipId, inpaint] of Object.entries(inpaintFiles)) {
+    assets.set(`inpaint:${clipId}`, {
+      id: `inpaint:${clipId}`,
+      kind: 'video',
+      path: inpaint.file,
+      duration: inpaint.duration,
+      width: inpaint.width,
+      height: inpaint.height,
+      hasAudio: false,
+    });
+  }
+
   const subjectFiles = opts.subjectFiles ?? {};
   /* Isolated clips carry a mask PNG sequence under `subject:<clipId>` (white = subject) that the
      visual chain multiplies into the clip's alpha. */
@@ -914,6 +932,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('stabilize:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('inpaint:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('subject:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('shape:')) {
@@ -946,7 +966,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
     const sourceId =
-      stabilizeFiles[clip.id] !== undefined
+      inpaintFiles[clip.id] !== undefined
+        ? `inpaint:${clip.id}`
+        : stabilizeFiles[clip.id] !== undefined
         ? `stabilize:${clip.id}`
         : sceneFiles[clip.id] !== undefined
         ? `scene:${clip.id}`
@@ -965,7 +987,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.model !== null ||
       clip.particles !== null ||
       sceneFiles[clip.id] !== undefined ||
-      stabilizeFiles[clip.id] !== undefined
+      stabilizeFiles[clip.id] !== undefined ||
+      inpaintFiles[clip.id] !== undefined
     ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
@@ -1140,7 +1163,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const maskH = Math.max(2, Math.round((maskW * boxH) / boxW));
     const lowRes = maskW < boxW;
     clip.mask.forEach((mask, i) => {
-      if (mask.opacity <= 0) return;
+      if (mask.opacity <= 0 || mask.mode === 'inpaint') return;
       emitted += 1;
       const next = `[rt${tag}${emitted}]`;
       const { setup, cov } = rotoCoverageExpr(mask, clip, boxW, boxH);
@@ -1289,7 +1312,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const effects = gradeEffectFilters(clip);
     const hasVfx = !isNeutralEffects(clip.effects);
     const hasMasks = !isNeutralMasks(clip.masks);
-    const hasRoto = !isNeutralRoto(clip.mask);
+    const hasRoto = !isNeutralRoto(clip.mask) && clip.mask.some((mask) => mask.mode !== 'inpaint' && mask.opacity > 0);
     const subjectFile = subjectFiles[clip.id];
     const hasSubject = subjectFile !== undefined;
     const masked = hasMasks || hasRoto || hasSubject;
@@ -2126,7 +2149,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             motionEdge: 'none',
             keyframes: { ...clip.keyframes, x: undefined, y: undefined, scale: undefined, rotation: undefined, speed: undefined },
           }
-        : stabilizeFiles[clip.id] !== undefined
+        : stabilizeFiles[clip.id] !== undefined || inpaintFiles[clip.id] !== undefined
           ? {
               ...clip,
               speed: 1,
