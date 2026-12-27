@@ -14,6 +14,7 @@ import {
   childrenOf,
   findComp,
   groupProblem,
+  linkTableProblem,
   matteProblem,
   matteTargetsOf,
   parentProblem,
@@ -267,6 +268,31 @@ export function assertGroup(project: Project, track: Track, clip: Clip): void {
   }
   const problem = groupProblem(project, clip, track.kind);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: clip.id, groupId: clip.groupId });
+}
+
+/** Drop every link that targets or reads a removed clip or layer group so the rest stays valid. */
+export function clearLinkReferences(
+  project: Project,
+  removedClipIds: ReadonlySet<string>,
+  removedGroupIds: ReadonlySet<string> = new Set(),
+): Project {
+  const links = project.links.filter((link) => {
+    const targetGone = link.target.kind === 'clip' ? removedClipIds.has(link.target.clipId) : removedGroupIds.has(link.target.groupId);
+    const sourceGone =
+      link.source.kind === 'clip'
+        ? removedClipIds.has(link.source.clipId)
+        : link.source.kind === 'group'
+          ? removedGroupIds.has(link.source.groupId)
+          : false;
+    return !targetGone && !sourceGone;
+  });
+  return links.length === project.links.length ? project : { ...project, links };
+}
+
+/** Refuse a change that would leave a link pointing at nothing or at an unlinkable clip. */
+export function assertLinksValid(project: Project): void {
+  const problem = linkTableProblem(project);
+  if (problem !== null) throw new XuemintError('INVALID_ARGS', problem);
 }
 
 /** Drop every matte reference to a removed clip so the rest of the timeline stays valid. */
