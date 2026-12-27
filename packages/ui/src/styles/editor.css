@@ -1605,3 +1605,14 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .group-chip__toggle:hover, .group-chip__remove:hover { background: var(--surface-raised); color: var(--text); }
 .clip__badge--group { border-color: var(--accent); color: var(--accent); }
 .clip__badge--comp + .clip__badge--group, .clip__badge--matte + .clip__badge--group, .clip__badge--matte-source + .clip__badge--group, .clip__badge--null + .clip__badge--group, .clip__badge--parent + .clip__badge--group, .clip__badge--parent-source + .clip__badge--group { left: 22px; }
+
+/* A26 property links: the inspector list and add form, and the timeline L badge. */
+.link-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.link-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-sunken); }
+.link-row__toggle { display: flex; align-items: center; }
+.link-row__text { flex: 1 1 auto; min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+.link-row__remove { padding: 0 6px; line-height: 1.4; }
+.link-form { display: flex; flex-direction: column; gap: 6px; }
+.link-form__field { min-width: 0; }
+.clip__badge--link { border-color: #8b7ae8; color: #8b7ae8; }
+.group-chip__badge--link { border-color: #8b7ae8; color: #8b7ae8; }
