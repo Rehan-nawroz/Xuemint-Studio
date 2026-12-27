@@ -39,4 +39,5 @@ export * from './text.js';
 export * from './time.js';
 export * from './tracking.js';
 export * from './transitions.js';
+export * from './vfx-plugin.js';
 export * from './wire.js';
