@@ -147,16 +147,18 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     moved: boolean;
   } | null>(null);
   const graphRef = useRef<SVGSVGElement | null>(null);
-  if (clip.text !== null || clip.assetId === null) return null;
+  if (clip.text !== null || (clip.assetId === null && !clip.nullObject)) return null;
 
   const locked = track.locked;
   const picture = track.kind === 'video';
   const blend = clip.blend !== 'normal';
   /* Blend layers scale to fill the canvas, so only rotation, speed and volume are animatable there. */
   const properties: KeyframeProperty[] = picture
-    ? blend
-      ? ['rotation', 'speed', 'volume']
-      : ['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume']
+    ? clip.nullObject
+      ? ['scale', 'x', 'y', 'rotation', 'opacity']
+      : blend
+        ? ['rotation', 'speed', 'volume']
+        : ['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume']
     : ['speed', 'volume'];
   if (properties.length === 0) return null;
 
