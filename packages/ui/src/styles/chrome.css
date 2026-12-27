@@ -604,6 +604,9 @@
 .settings-preset small { color: var(--faint); font: 10px/1.4 var(--font-mono); }
 .settings-colour { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 6px; }
 .settings-colour input[type='color'] { width: 42px; height: 32px; padding: 3px; }
+.settings-colour-group { display: grid; gap: 9px; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.settings-colour-group legend { padding: 0 6px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.settings-colour-group .dialog__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 560px) {
   .settings-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
