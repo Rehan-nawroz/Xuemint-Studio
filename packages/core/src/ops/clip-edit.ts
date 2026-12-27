@@ -2,6 +2,7 @@ import {
   ClipSchema,
   ClipTextSchema,
   ClipTextStyleSchema,
+  ShapeLayerSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
   TextRunSchema,
@@ -12,6 +13,7 @@ import {
   newId,
   remapRuns,
   runsProblem,
+  shapeItemProblem,
   sliceKeyframes,
   sliceRotoMasks,
   speedSourceSpan,
@@ -410,6 +412,54 @@ export const clipSetText = defineOp<ClipSetTextArgs>({
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, text: parsed.data } : other)),
+    }));
+  },
+});
+
+export const clipSetShapeArgs = z
+  .object({
+    clipId: z.string().min(1).describe('The shape clip to change.'),
+    shape: ShapeLayerSchema.describe(
+      'The whole shape layer: {shapes: [...]} (1..16 shapes, bottom to top), each with geometry (rect/ellipse center+size, polygon points, path nodes), fill (solid or linear/radial gradient), stroke, operators (trim, repeater, round, offset, wiggle, merge) and path keys.',
+    ),
+  })
+  .strict();
+
+export type ClipSetShapeArgs = z.infer<typeof clipSetShapeArgs>;
+
+/** Replace the vector shape layer of a shape clip; timing, transform, keyframes and links stay. */
+export const clipSetShape = defineOp<ClipSetShapeArgs>({
+  name: 'clip.setShape',
+  description:
+    'Replace the vector shape layer of a shape clip: up to 16 shapes (rect, ellipse, polygon, bezier path) with fills (solid or linear/radial gradient), strokes and path operators (trim paths, repeater, round corners, offset path, wiggle path, boolean merge) plus path keyframes. The clip keeps its timing, transform, keyframes and links.',
+  schema: clipSetShapeArgs,
+  readOnly: false,
+  destructive: false,
+  expose: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
+    if (clip.shape === null) {
+      throw new XuemintError('NOT_SHAPE_CLIP', `Clip ${clip.id} has no shape layer; only shape clips can be edited.`, {
+        clipId: clip.id,
+      });
+    }
+    const parsed = ShapeLayerSchema.safeParse(args.shape);
+    if (!parsed.success) {
+      throw new XuemintError('INVALID_ARGS', `Invalid shape layer: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    for (const [index, item] of parsed.data.shapes.entries()) {
+      const problem = shapeItemProblem(item, clip.duration);
+      if (problem !== null) {
+        throw new XuemintError('INVALID_ARGS', `Invalid shape layer: ${problem}`, { clipId: clip.id, index });
+      }
+    }
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, shape: parsed.data } : other)),
     }));
   },
 });
