@@ -6,6 +6,10 @@ import {
   blendIdentityColor,
   buildGradeLut,
   ClipSchema,
+  colorInputFilter,
+  colorOutputFilter,
+  colorWorkingBackFilter,
+  type ColorGradeSpec,
   duckRatio,
   GLITCH_CUT_STEPS,
   gradeCubeFor,
@@ -170,6 +174,11 @@ export type CompileOptions = {
   /* True for an alpha render: the base plate is transparent (black@0 RGBA) and the output ends
      in RGBA so the encoder receives the layers' alpha (A42). */
   alpha?: boolean;
+  /* Managed colour plan (A43): the working space, output space and float flag; null or omitted
+     keeps the default sRGB/Rec.709 8-bit pipeline. */
+  color?: ColorGradeSpec | null;
+  /* The pixel format the graph ends in when `color` is set (exportPixFmt). */
+  pixFmt?: string;
 };
 
 /**
@@ -403,26 +412,42 @@ function speedAudioChunks(keys: Keys, speed: number, duration: number): { sFrom:
   return chunks;
 }
 
+/** The colour plan a grade chain needs: the sRGB → working transform, the working → sRGB transform and the float flag. */
+type GradeColor = { input: string | null; back: string | null; float: boolean };
+
 /**
  * The same grade the monitor draws, expressed as ffmpeg's colour operators.
  * `eq` is absent from the LGPL build we ship, so brightness and contrast are one
- * per-channel lut and saturation is `hue`, which every build carries.
+ * per-channel lut and saturation is `hue`, which every build carries. With managed colour the
+ * chain first converts the sRGB source into the working space and, when float is on, switches
+ * to 32-bit float (`gbrapf32le`) so the grade and the LUT keep their precision.
  */
-function gradeChain(clip: Clip): string | null {
+function gradeChain(clip: Clip, color?: GradeColor | null): string | null {
   const grade = resolveGrade(clip);
-  if (isNeutralGrade(grade)) return null;
   const parts: string[] = [];
-  if (grade.brightness !== 0 || grade.contrast !== 0) {
-    const contrast = num(1 + grade.contrast);
-    const lift = num(grade.brightness * 255);
-    const channel = `clip((val-128)*${contrast}+128+${lift},0,255)`;
-    parts.push(`lutrgb=r='${channel}':g='${channel}':b='${channel}'`);
+  if (color?.float === true) parts.push('format=gbrapf32le');
+  if (color?.input !== null && color?.input !== undefined) {
+    parts.push(color.input);
+    /* Pin the RGB family after the transform: a downstream overlay would otherwise negotiate a YUV format. */
+    parts.push(color.float ? 'format=gbrapf32le' : 'format=rgba');
   }
-  if (grade.saturation !== 0) parts.push(`hue=s=${num(1 + grade.saturation)}`);
-  if (grade.temperature !== 0) {
-    parts.push(`colorbalance=rm=${num(grade.temperature * 0.15)}:bm=${num(-grade.temperature * 0.15)}`);
+  if (!isNeutralGrade(grade)) {
+    if (grade.brightness !== 0 || grade.contrast !== 0) {
+      const contrast = num(1 + grade.contrast);
+      const lift = num(grade.brightness * 255);
+      /* lutrgb evaluates its expression in the 16-bit domain (0..65535) for float formats. */
+      const channel =
+        color?.float === true
+          ? `clip((val-32896)*${contrast}+32896+${lift}*257,0,65535)`
+          : `clip((val-128)*${contrast}+128+${lift},0,255)`;
+      parts.push(`lutrgb=r='${channel}':g='${channel}':b='${channel}'`);
+    }
+    if (grade.saturation !== 0) parts.push(`hue=s=${num(1 + grade.saturation)}`);
+    if (grade.temperature !== 0) {
+      parts.push(`colorbalance=rm=${num(grade.temperature * 0.15)}:bm=${num(-grade.temperature * 0.15)}`);
+    }
   }
-  return parts.join(',');
+  return parts.length > 0 ? parts.join(',') : null;
 }
 
 /** A synthetic clip carrying a group's effect fields so the clip grade/effect chain runs on the composite. */
@@ -787,6 +812,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const native = sameAspect(project.width, project.height, outWidth, outHeight);
   const width = native ? outWidth : project.width;
   const height = native ? outHeight : project.height;
+  /* Managed colour: per-clip chains convert sRGB → working space; adjustment layers and group
+     composites already sit in the working space, so they only take the float flag. */
+  const color = opts.color ?? null;
+  const gradeInput = color === null ? null : colorInputFilter(color.working.id);
+  const gradeBack = color === null ? null : colorWorkingBackFilter(color.working.id);
+  const clipColor: GradeColor | null = color === null ? null : { input: gradeInput, back: gradeBack, float: color.float };
+  const compositeColor: GradeColor | null = clipColor;
   const assets = new Map<string, Asset>(project.assets.map((asset) => [asset.id, asset]));
   /* Rendered compositions join the asset table under their comp id, so every media path works. */
   for (const [compId, comp] of Object.entries(opts.compFiles ?? {})) {
@@ -1106,23 +1138,25 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       cubePaths.set(hash, path);
       advancedCubes.push({ path, text });
     }
-    return `format=rgba,lut3d=file='${ffPath(onDisk(path))}':interp=tetrahedral`;
+    return `${color?.float === true ? 'format=gbrapf32le' : 'format=rgba'},lut3d=file='${ffPath(onDisk(path))}':interp=tetrahedral`;
   }
 
   /** The non-glow spatial effects in the order the stage canvas draws them. */
   function gradeEffectFilters(clip: Clip): string[] {
     const effects = clip.grade.effects;
     const parts: string[] = [];
+    /* In float mode the effects stay in gbrapf32le; otherwise they return to RGBA. */
+    const back = color?.float === true ? 'format=gbrapf32le' : 'format=rgba';
     if (effects.blur > 0) parts.push(`gblur=sigma=${num(Math.max(0.1, effects.blur * 6))}`);
     if (effects.sharpen > 0) {
       parts.push(`unsharp=5:5:${num(effects.sharpen * 1.2)}:5:5:0`);
       /* unsharp negotiates YUV, so restore full-range RGBA before the next effect. */
-      parts.push('format=rgba');
+      parts.push(back);
     }
     if (effects.vignette > 0) {
       parts.push(`vignette=angle=${num(effects.vignette * (Math.PI / 3))}`);
       /* vignette negotiates YUV too; return to RGBA so grain and the encoder keep the graded levels. */
-      parts.push('format=rgba');
+      parts.push(back);
     }
     if (effects.grain > 0) {
       const strength = Math.round(effects.grain * 60);
@@ -1336,6 +1370,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     rotateFilter: string | null = null,
   ): void {
     const clean = (parts: (string | null)[]): string[] => parts.filter((part): part is string => part !== null && part !== '');
+    const float = color?.float === true;
+    /* Managed colour grades return to sRGB (and float grades to RGBA) before the masks, the overlay and the rest of the composite. */
+    const back = color === null ? [] : [...(gradeBack === null ? [] : [gradeBack]), 'format=rgba'];
     const colour = gradeColourFilter(clip);
     const effects = gradeEffectFilters(clip);
     const hasVfx = !isNeutralEffects(clip.effects);
@@ -1376,13 +1413,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (glow <= 0 && !hasVfx) {
       if (!masked) {
         segments.push(
-          `${source}${clean([...prefix, colour, ...effects, ...preMasks, ...postMasks, ...turn, ...zoom]).join(',')}${outLabel}`,
+          `${source}${clean([...prefix, colour, ...effects, ...back, ...preMasks, ...postMasks, ...turn, ...zoom]).join(',')}${outLabel}`,
         );
         return;
       }
       const head = clean([...prefix, colour, ...effects]);
       const mid = `[mh${tag}]`;
-      segments.push(`${source}${[...head, 'format=rgba'].join(',')}${mid}`);
+      segments.push(`${source}${[...head, ...(back.length > 0 ? back : ['format=rgba'])].join(',')}${mid}`);
       finish(mid);
       return;
     }
@@ -1391,7 +1428,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const mid = `[p${tag}]`;
       const head = clean([...prefix, colour]);
       segments.push(`${source}${[...head, 'null'].join(',')}${mid}`);
-      segments.push(`${mid}format=gbrp,split[p${tag}a][p${tag}b]`);
+      segments.push(`${mid}${back.length > 0 ? `${back.join(',')},` : ''}format=gbrp,split[p${tag}a][p${tag}b]`);
       segments.push(`[p${tag}b]gblur=sigma=${num(Math.max(0.1, clip.grade.effects.glowRadius / 2))}[p${tag}l]`);
       segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}m]`);
       const postGlow = clean(['format=rgba', ...effects]);
@@ -1408,7 +1445,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         return;
       }
     } else {
-      const preVfx = clean([...prefix, colour, ...effects, 'format=rgba']);
+      const preVfx = clean([...prefix, colour, ...effects, ...(back.length > 0 ? back : ['format=rgba'])]);
       stage = `[p${tag}v]`;
       segments.push(`${source}${preVfx.join(',')}${stage}`);
     }
@@ -2050,7 +2087,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
           ]),
-      gradeChain(clip),
+      gradeChain(clip, clipColor),
     ];
     const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
     const chainSuffix = [
@@ -2141,7 +2178,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       emitVisual(
         `[adfeed${index}]`,
         `ad${index}`,
-        ['format=rgba', gradeChain(clip)],
+        ['format=rgba', gradeChain(clip, compositeColor)],
         clip,
         [selectiveChain(clip), invertChain(clip)],
         [],
@@ -2275,7 +2312,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? `scale=${fullW}:${fullH}:force_original_aspect_ratio=increase,crop=${fullW}:${fullH}`
           : null,
         'format=gbrp',
-        gradeChain(source),
+        gradeChain(source, clipColor),
       ];
       /* `blend` needs both sides in the same planar RGB format; masks sit after the key/invert in
          RGBA and the picture returns to planar RGB for the bars and the blend. */
@@ -2392,7 +2429,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(source.start)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(source.speed)}+${num(source.start)}/TB)`,
           ]),
-      gradeChain(source),
+      gradeChain(source, clipColor),
     ];
     /* Dip to white / black: the stage paints the incoming source with a tint that ramps to full at
        the midpoint and back (2p then 2(1-p)). ffmpeg's xfade fadewhite/fadeblack dips from the
@@ -2645,7 +2682,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     emitVisual(
       result,
       gtag,
-      ['format=rgba', gradeChain(gclip)],
+      ['format=rgba', gradeChain(gclip, compositeColor)],
       gclip,
       [selectiveChain(gclip), invertChain(gclip)],
       [gOpacity],
@@ -2716,16 +2753,29 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
     drawVisuals(over, under.length);
     const video = base;
-    if (native) {
-      segments.push(opts.alpha === true ? `${video}format=rgba[vout]` : `${video}null[vout]`);
-    } else if (opts.alpha === true) {
-      segments.push(
-        `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba[vout]`,
-      );
+    if (color === null) {
+      if (native) {
+        segments.push(opts.alpha === true ? `${video}format=rgba[vout]` : `${video}null[vout]`);
+      } else if (opts.alpha === true) {
+        segments.push(
+          `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba[vout]`,
+        );
+      } else {
+        segments.push(
+          `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
+        );
+      }
     } else {
-      segments.push(
-        `${video}scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)}[vout]`,
-      );
+      /* Managed colour: the canvas is scaled/padded first, then the working → output transform
+         runs (in 32-bit float when float is on) and the graph ends in the output pixel format. */
+      const canvas = native
+        ? 'null'
+        : `scale=${outWidth}:${outHeight}:force_original_aspect_ratio=decrease,pad=${outWidth}:${outHeight}:(ow-iw)/2:(oh-ih)/2:color=${opts.alpha === true ? 'black@0' : `0x${project.background.slice(1)}`}`;
+      const pixFmt = opts.pixFmt ?? (opts.alpha === true ? 'rgba' : 'rgb24');
+      /* The composite is RGBA (the base plate is RGBA when colour is managed); a blend clip may
+         have left it YUV, so pin the RGB family before the transform, in float when float is on. */
+      const toRgb = color.float ? 'format=gbrapf32le' : 'format=rgba';
+      segments.push(`${video}${canvas},${toRgb},${colorOutputFilter(color)},format=${pixFmt}[vout]`);
     }
   }
 
