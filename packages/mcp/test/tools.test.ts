@@ -359,6 +359,56 @@ describe('the MCP surface', () => {
     expect(tools).toHaveLength(43);
   });
 
+  it('stores data series through project_apply and links counter and data sources', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const clip = await call('clip_add', { project: dir, id: 'clp_gen', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(clip.isError).toBe(false);
+    const stored = await call('project_apply', {
+      project: dir,
+      ops: [{ op: 'data.set', args: { key: 'levels', values: [0.2, 0.8, 0.5, 1] } }],
+    });
+    expect(stored.isError).toBe(false);
+    expect((stored.body.data as { timeline: string }).timeline).toContain('data: levels [0.2, 0.8, 0.5, 1]');
+    const linked = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'link.add', args: { id: 'lnk_d', target: { kind: 'clip', clipId: 'clp_gen', property: 'opacity' }, source: { kind: 'data', key: 'levels', hold: 0.5, loop: true } } },
+        { op: 'link.add', args: { id: 'lnk_c', target: { kind: 'clip', clipId: 'clp_gen', property: 'scale' }, source: { kind: 'counter', from: 0, to: 100, start: 0, end: 2, step: 10, ease: 'ease-out' } } },
+      ],
+    });
+    expect(linked.isError).toBe(false);
+    const timeline = (linked.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('links: lnk_d clp_gen.opacity ← data levels hold 0.5s loop · lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
+    const refused = await call('project_apply', { project: dir, ops: [{ op: 'data.remove', args: { key: 'levels' } }] });
+    expect(refused.isError).toBe(true);
+    expect(refused.body.code).toBe('INVALID_ARGS');
+    expect(String(refused.body.message)).toContain('read by 1 link');
+    const missing = await call('project_apply', { project: dir, ops: [{ op: 'data.remove', args: { key: 'nope' } }] });
+    expect(missing.isError).toBe(true);
+    expect(missing.body.code).toBe('DATA_NOT_FOUND');
+    const badLink = await call('project_apply', {
+      project: dir,
+      ops: [{ op: 'link.add', args: { id: 'lnk_bad', target: { kind: 'clip', clipId: 'clp_gen', property: 'x' }, source: { kind: 'data', key: 'missing' } } }],
+    });
+    expect(badLink.isError).toBe(true);
+    const removed = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'link.remove', args: { linkId: 'lnk_d' } },
+        { op: 'data.remove', args: { key: 'levels' } },
+      ],
+    });
+    expect(removed.isError).toBe(false);
+    const after = (removed.body.data as { timeline: string }).timeline;
+    expect(after).not.toContain('data: levels');
+    expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+  });
+
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
