@@ -12,6 +12,8 @@ export type EditorState = {
   project: Project | null;
   history: HistorySummary[];
   selection: Selection | null;
+  /** The layer group whose editor is open in the inspector, or null when a clip (or nothing) is selected. */
+  selectedGroupId: string | null;
   playhead: number;
   playing: boolean;
   zoom: number;
@@ -27,6 +29,7 @@ export type EditorState = {
   undo(): Promise<void>;
   redo(): Promise<void>;
   select(trackId: string, clipId: string): void;
+  selectGroup(groupId: string | null): void;
   clearSelection(): void;
   seek(at: number): void;
   toggle(): void;
@@ -65,11 +68,14 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
         );
       const editing = get().editingComp;
       const editingExists = editing !== null && (payload.project.compositions ?? []).some((comp) => comp.id === editing);
+      const groupId = get().selectedGroupId;
+      const groupExists = groupId !== null && payload.project.groups.some((group) => group.id === groupId);
       set({
         project: payload.project,
         history: payload.history,
         status: 'ready',
         selection: exists ? selection : null,
+        selectedGroupId: groupExists ? groupId : null,
         editingComp: editingExists ? editing : null,
       });
     }
@@ -80,6 +86,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       project: null,
       history: [],
       selection: null,
+      selectedGroupId: null,
       playhead: 0,
       playing: false,
       zoom: 1,
@@ -97,6 +104,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
             history: payload.history,
             status: 'ready',
             selection: null,
+            selectedGroupId: null,
             playhead: 0,
             playing: false,
             editingComp: null,
@@ -150,7 +158,9 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
         try {
           const payload = await client.get<ProjectPayload>(path());
           if (payload.project.revision === project.revision) return;
-          set({ project: payload.project, history: payload.history });
+          const groupId = get().selectedGroupId;
+          const groupExists = groupId !== null && payload.project.groups.some((group) => group.id === groupId);
+          set({ project: payload.project, history: payload.history, selectedGroupId: groupExists ? groupId : null });
         } catch {
           // A poll is best-effort; the next one tries again.
         }
@@ -165,11 +175,15 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       },
 
       select(trackId, clipId) {
-        set({ selection: { trackId, clipId } });
+        set({ selection: { trackId, clipId }, selectedGroupId: null });
+      },
+
+      selectGroup(groupId) {
+        set(groupId === null ? { selectedGroupId: null } : { selectedGroupId: groupId, selection: null });
       },
 
       clearSelection() {
-        set({ selection: null });
+        set({ selection: null, selectedGroupId: null });
       },
 
       seek(at) {
@@ -193,7 +207,7 @@ export function createEditorStore(client: StudioApi): StoreApi<EditorState> {
       },
 
       setEditingComp(compId) {
-        set({ editingComp: compId, selection: null, playhead: 0 });
+        set({ editingComp: compId, selection: null, selectedGroupId: null, playhead: 0 });
       },
 
       notify(kind, message) {
