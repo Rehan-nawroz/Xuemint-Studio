@@ -22,6 +22,7 @@ export * from './motion.js';
 export * from './parenting.js';
 export * from './project.js';
 export * from './roto.js';
+export * from './shape.js';
 export * from './sample-rate.js';
 export * from './selective.js';
 export * from './skills.js';
