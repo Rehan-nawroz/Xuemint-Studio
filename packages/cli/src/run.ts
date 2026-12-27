@@ -32,6 +32,7 @@ import { importCommand } from './commands/import.js';
 import { compCommand } from './commands/comp.js';
 import { groupCommand } from './commands/group.js';
 import { linkCommand } from './commands/link.js';
+import { dataCommand } from './commands/data.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -80,6 +81,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'link <dir> list | link <dir> add --target clip:<clipId>:<property>|group:<groupId>:<property> --source <json> [--map <json>] [--id <id>] [--disabled] | link <dir> update <linkId> [--target ...] [--source <json>] [--map <json>] [--enabled|--disabled] | link <dir> rm <linkId>',
     ops: ['link.add', 'link.update', 'link.remove'],
+  },
+  data: {
+    summary: 'Store, list or remove named numeric series for data-driven links',
+    usage: 'data <dir> list | data <dir> set <key> \'[0.2, 0.8, 0.5]\' | data <dir> rm <key>',
+    ops: ['data.set', 'data.remove'],
   },
   text: {
     summary: 'Add a caption, or change one with --clip',
@@ -265,6 +271,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return groupCommand(context);
     case 'link':
       return linkCommand(context);
+    case 'data':
+      return dataCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
