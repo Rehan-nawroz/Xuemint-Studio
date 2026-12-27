@@ -72,6 +72,72 @@ function ttf(family: string): Buffer {
   return Buffer.concat([directory, nameTable]);
 }
 
+/* Minimal sfnt with a Windows UTF-16BE `name` table and an `fvar` table declaring wght 100..900. */
+function variableTtf(family: string): Buffer {
+  const strings: Array<{ id: number; text: string }> = [
+    { id: 1, text: family },
+    { id: 2, text: 'Regular' },
+    { id: 4, text: `${family} Regular` },
+    { id: 6, text: `${family}-Regular` },
+    { id: 256, text: 'Weight' },
+  ];
+  const encoded = strings.map((entry) => {
+    const bytes = Buffer.alloc(entry.text.length * 2);
+    for (let i = 0; i < entry.text.length; i += 1) bytes.writeUInt16BE(entry.text.charCodeAt(i), i * 2);
+    return { id: entry.id, bytes };
+  });
+  const nameHeader = Buffer.alloc(6 + encoded.length * 12);
+  nameHeader.writeUInt16BE(0, 0);
+  nameHeader.writeUInt16BE(encoded.length, 2);
+  nameHeader.writeUInt16BE(6 + encoded.length * 12, 4);
+  let offset = 0;
+  encoded.forEach((entry, index) => {
+    const at = 6 + index * 12;
+    nameHeader.writeUInt16BE(3, at);
+    nameHeader.writeUInt16BE(1, at + 2);
+    nameHeader.writeUInt16BE(0x0409, at + 4);
+    nameHeader.writeUInt16BE(entry.id, at + 6);
+    nameHeader.writeUInt16BE(entry.bytes.length, at + 8);
+    nameHeader.writeUInt16BE(offset, at + 10);
+    offset += entry.bytes.length;
+  });
+  const nameTable = Buffer.concat([nameHeader, ...encoded.map((entry) => entry.bytes)]);
+  const fvar = Buffer.alloc(36);
+  fvar.writeUInt16BE(1, 0);
+  fvar.writeUInt16BE(0, 2);
+  fvar.writeUInt16BE(16, 4);
+  fvar.writeUInt16BE(2, 6);
+  fvar.writeUInt16BE(1, 8);
+  fvar.writeUInt16BE(20, 10);
+  fvar.writeUInt16BE(0, 12);
+  fvar.writeUInt16BE(8, 14);
+  fvar.write('wght', 16, 'ascii');
+  fvar.writeInt32BE(100 * 65536, 20);
+  fvar.writeInt32BE(400 * 65536, 24);
+  fvar.writeInt32BE(900 * 65536, 28);
+  fvar.writeUInt16BE(0, 32);
+  fvar.writeUInt16BE(256, 34);
+  const tables = [
+    { tag: 'fvar', data: fvar },
+    { tag: 'name', data: nameTable },
+  ];
+  const directory = Buffer.alloc(12 + tables.length * 16);
+  directory.writeUInt32BE(0x00010000, 0);
+  directory.writeUInt16BE(tables.length, 4);
+  let dataOffset = 12 + tables.length * 16;
+  const chunks: Buffer[] = [];
+  tables.forEach((table, index) => {
+    const at = 12 + index * 16;
+    directory.write(table.tag, at, 'ascii');
+    directory.writeUInt32BE(0, at + 4);
+    directory.writeUInt32BE(dataOffset, at + 8);
+    directory.writeUInt32BE(table.data.length, at + 12);
+    chunks.push(table.data);
+    dataOffset += table.data.length;
+  });
+  return Buffer.concat([directory, ...chunks]);
+}
+
 async function connect(deps: ServerDeps): Promise<Harness> {
   const server = await createServer(deps);
   const client = new Client({ name: 'xuemint-test', version: '0.0.0' });
@@ -1365,6 +1431,50 @@ describe('the MCP surface', () => {
     };
     expect(removedBody.data.project.fonts).toEqual([]);
     expect(removedBody.data.timeline).not.toContain('fonts:');
+  });
+
+  it('records variable-font axes on font_import and notes axis values on text clips', async () => {
+    const file = join(root, 'Var.ttf');
+    await writeFile(file, variableTtf('VarProbe'));
+    const imported = await harness.client.callTool({ name: 'font_import', arguments: { project: dir, file } });
+    expect(imported.isError).toBeFalsy();
+    const body = JSON.parse(text(imported)) as {
+      data: { font: { family: string; axes: Array<{ tag: string; min: number; default: number; max: number; name?: string }> } };
+    };
+    expect(body.data.font.family).toBe('VarProbe');
+    expect(body.data.font.axes).toEqual([{ tag: 'wght', min: 100, default: 400, max: 900, name: 'Weight' }]);
+
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: {
+        project: dir,
+        trackId: 'trk_v1',
+        start: 0,
+        duration: 1,
+        text: { value: 'Var', fontFamily: 'VarProbe', fontVariations: [{ axis: 'wght', value: 700 }] },
+      },
+    });
+    expect(added.isError).toBeFalsy();
+    const addedBody = JSON.parse(text(added)) as {
+      data: { timeline: string; project: { tracks: Array<{ clips: Array<{ id: string; text: { fontVariations: unknown } | null }> }> } };
+    };
+    const clip = addedBody.data.project.tracks[0]!.clips[0]!;
+    expect(clip.text!.fontVariations).toEqual([{ axis: 'wght', value: 700 }]);
+    expect(addedBody.data.timeline).toContain('var wght700');
+
+    const edited = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: clip.id, value: 'Var', fontVariations: [{ axis: 'wght', value: 300 }, { axis: 'wdth', value: 80 }] },
+    });
+    expect(edited.isError).toBeFalsy();
+    expect((JSON.parse(text(edited)) as { data: { timeline: string } }).data.timeline).toContain('var wght300,wdth80');
+
+    const cleared = await harness.client.callTool({
+      name: 'clip_set_text',
+      arguments: { project: dir, clipId: clip.id, value: 'Var', fontVariations: [] },
+    });
+    expect(cleared.isError).toBeFalsy();
+    expect((JSON.parse(text(cleared)) as { data: { timeline: string } }).data.timeline).not.toContain('var ');
   });
 
   it('imports a .cube LUT, grades a clip with it, reports the grade and removes the LUT', async () => {
