@@ -145,7 +145,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   beats: {
     summary: 'Detect tempo, beats and onsets in audio',
-    usage: 'beats <dir> --file <audio> [--start <s>] [--end <s>] [--json]',
+    usage: 'beats <dir> (--file <audio> | --asset <id>) [--start <s>] [--end <s>] [--store] [--json]',
     ops: [],
   },
   clear: {
