@@ -1947,6 +1947,39 @@ describe('the MCP surface', () => {
     expect(JSON.parse(text(again))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
 
+  it('creates and updates managed colour through project_create and project.update, and notes it in the timeline', async () => {
+    const target = join(root, 'colour-film');
+    const created = await harness.client.callTool({
+      name: 'project_create',
+      arguments: { project: target, color: { workingSpace: 'acescg', output: 'hdr10', float: true, hdr: { maxCll: 2000 } } },
+    });
+    expect(created.isError).toBeFalsy();
+    const body = JSON.parse(text(created)) as {
+      data: { project: { color: { workingSpace: string; output: string; float: boolean; hdr: { maxCll: number; maxFall: number } } }; timeline: string };
+    };
+    expect(body.data.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+    expect(body.data.project.color.hdr).toMatchObject({ maxCll: 2000, maxFall: 400 });
+    expect(body.data.timeline).toContain('color: working acescg → output hdr10, float, MaxCLL 2000/400');
+
+    const updated = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'project.update', args: { color: { workingSpace: 'rec2020', output: 'rec709' } } }] },
+    });
+    expect(updated.isError).toBeFalsy();
+    const updatedBody = JSON.parse(text(updated)) as {
+      data: { project: { color: { workingSpace: string; output: string; float: boolean } }; timeline: string };
+    };
+    expect(updatedBody.data.project.color).toMatchObject({ workingSpace: 'rec2020', output: 'rec709', float: false });
+    expect(updatedBody.data.timeline).toContain('color: working rec2020 → output rec709');
+
+    const refused = await harness.client.callTool({
+      name: 'project_apply',
+      arguments: { project: dir, ops: [{ op: 'project.update', args: { color: { output: 'dolby' } } }] },
+    });
+    expect(refused.isError).toBe(true);
+    expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
   it('defaults the project name to the directory and honours allowDir', async () => {
     const target = join(root, 'default-name');
     const created = await harness.client.callTool({ name: 'project_create', arguments: { project: target } });
