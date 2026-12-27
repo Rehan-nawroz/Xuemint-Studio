@@ -199,6 +199,14 @@ export const en = {
   'projectSettings.errFps': 'Frame rate must be between 1 and 240.',
   'projectSettings.errBg': 'Background must be a six-digit hex colour.',
   'projectSettings.errUpdate': 'The project could not be updated. Check the notice for the server reason.',
+  'projectSettings.color': 'Colour management',
+  'projectSettings.workingSpace': 'Working space',
+  'projectSettings.outputSpace': 'Output space',
+  'projectSettings.float': '32-bit float processing',
+  'projectSettings.hdrMaxCll': 'MaxCLL (nits)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (nits)',
+  'projectSettings.masteringDisplay': 'Mastering display',
+  'projectSettings.errColor': 'HDR values must be whole numbers from 0 to 10000 and the mastering display must look like G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min).',
 
   // Settings page
   'settings.skip': 'Skip to settings',
