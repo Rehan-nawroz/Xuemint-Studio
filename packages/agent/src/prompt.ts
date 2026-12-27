@@ -1,4 +1,4 @@
-import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeLink, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeColor, describeLink, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralColor, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -237,6 +237,12 @@ function cameraLine(project: Project): string | null {
   return `Camera: ${parts.join(' ')}${lights}`;
 }
 
+/** Managed colour when it differs from the neutral sRGB pipeline. */
+function colorLine(project: Project): string | null {
+  if (isNeutralColor(project.color)) return null;
+  return `Color: ${describeColor(project.color)}`;
+}
+
 /** A bounded briefing: facts first, the cut itself next, then the playbook. */
 export function systemPrompt(input: PromptInput): string {
   const { project } = input;
@@ -262,6 +268,7 @@ export function systemPrompt(input: PromptInput): string {
     ...(project.links.length === 0 ? [] : [linksLine(project.links, project)]),
     ...(project.data.length === 0 ? [] : [dataLine(project.data)]),
     ...(cameraLine(project) === null ? [] : [cameraLine(project)!]),
+    ...(colorLine(project) === null ? [] : [colorLine(project)!]),
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
