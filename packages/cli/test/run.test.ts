@@ -1869,4 +1869,52 @@ describe('run', () => {
     expect(await run(['camera', dir, 'light', 'rm', 'nope'], makeIo(missing))).toBe(1);
     expect(missing.err.join('\n')).toContain('LIGHT_NOT_FOUND');
   });
+
+  it('imports a 3D model, places it as a model clip and edits it with the model command', async () => {
+    await newProject();
+    const objFile = join(root, 'cube.obj');
+    await writeFile(objFile, 'v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\nf 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n');
+    const imported: Lines = { out: [], err: [] };
+    expect(await run(['import', dir, objFile], makeIo(imported))).toBe(0);
+    expect(imported.out.join('\n')).toContain('model');
+    const placed: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--asset', objFile, '--at', '0', '--duration', '2'], makeIo(placed))).toBe(0);
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      assets: Array<{ id: string; kind: string }>;
+      tracks: Array<{ clips: Array<{ id: string; model: Record<string, unknown> | null }> }>;
+    };
+    expect(project.assets.some((asset) => asset.kind === 'model')).toBe(true);
+    const clip = project.tracks[0]!.clips[0]!;
+    expect(clip.model).toMatchObject({ yaw: 0, pitch: 0, roll: 0, spin: 0, size: 0.8, wireframe: false });
+
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'set', clip.id, '--yaw', '45', '--pitch', '10', '--spin', '90', '--size', '0.6', '--color', '#FF8800', '--wireframe'], makeIo(set))).toBe(0);
+    const afterSet = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect(afterSet.tracks[0]!.clips[0]!.model).toMatchObject({ yaw: 45, pitch: 10, spin: 90, size: 0.6, color: '#ff8800', wireframe: true });
+
+    const keyA: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'key', 'add', clip.id, '--at', '0', '--yaw', '0'], makeIo(keyA))).toBe(0);
+    const keyB: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'key', 'add', clip.id, '--at', '1', '--yaw', '90'], makeIo(keyB))).toBe(0);
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'show', clip.id], makeIo(shown))).toBe(0);
+    const shownModel = JSON.parse(shown.out.join('\n')) as { keys: Array<{ at: number; yaw: number }> };
+    expect(shownModel.keys).toHaveLength(2);
+    expect(shownModel.keys[1]).toMatchObject({ at: 1, yaw: 90 });
+
+    const removed: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'key', 'rm', clip.id, '0'], makeIo(removed))).toBe(0);
+    const afterRm = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof project;
+    expect((afterRm.tracks[0]!.clips[0]!.model as { keys: unknown[] }).keys).toHaveLength(1);
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['model', dir], makeIo(usage))).toBe(2);
+    const noFlags: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'set', clip.id], makeIo(noFlags))).toBe(2);
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'show', 'clp_nope'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('CLIP_NOT_FOUND');
+    const badKey: Lines = { out: [], err: [] };
+    expect(await run(['model', dir, 'key', 'rm', clip.id, '9'], makeIo(badKey))).toBe(2);
+  });
 });
