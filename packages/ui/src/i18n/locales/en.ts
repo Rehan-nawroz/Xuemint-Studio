@@ -1889,7 +1889,26 @@ export const en = {
   'inspector.stabilizeNone': "Not stabilised",
   'inspector.stabilizeStatus': "{method} · smooth {smoothness} · crop {crop} · {count} samples",
 
+  'inspector.subject': "Subject",
+  'inspector.subjectHint': "Isolate the subject from the background across the clip; the cutout can drive mattes and the subject-reveal transition.",
+  'inspector.subjectSeedX': "Seed X",
+  'inspector.subjectSeedY': "Seed Y",
+  'inspector.subjectTolerance': "Tolerance",
+  'inspector.subjectFeather': "Feather",
+  'inspector.subjectEdgeSnap': "Edge snap",
+  'inspector.subjectPoints': "Outline points",
+  'inspector.subjectMode': "Mode",
+  'inspector.subjectModeShow': "Keep subject",
+  'inspector.subjectModeHide': "Remove subject",
+  'inspector.subjectIsolate': "Isolate subject",
+  'inspector.subjectBusy': "Isolating…",
+  'inspector.subjectDone': "Isolated {count} samples.",
+  'inspector.subjectRemove': "Remove isolation",
+  'inspector.subjectNone': "Not isolated",
+  'inspector.subjectStatus': "{mode} · {count} samples · {coverage}% area · {points} points",
+
 } as const;
+
 
 
 
