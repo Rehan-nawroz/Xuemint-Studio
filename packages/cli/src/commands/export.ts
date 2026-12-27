@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { PluginHost, vfxRegistry } from '@xuemint/plugins';
 import { exportStill, subtitles } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -9,12 +10,15 @@ export async function stillCommand(context: CommandContext): Promise<CommandResu
   const at = number(parsed, 'at');
   const outPath = resolve(io.cwd, required(parsed, 'out'));
   const width = value(parsed, 'width') === undefined ? undefined : number(parsed, 'width');
+  const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
+  const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
   const still = await exportStill(project, {
     projectDir: store.dir,
     at,
     outPath,
     ...(width === undefined ? {} : { width }),
     cache: !parsed.switches.has('no-cache'),
+    vfxPlugins,
   });
   return { project, note: `Wrote the still at ${at}s to ${still.outPath}${still.cached === true ? ' (cached)' : ''}.` };
 }
