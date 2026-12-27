@@ -13,11 +13,12 @@ export const projectUpdateArgs = z
     fps: z.number().finite().positive().max(240).optional(),
     background: z.string().regex(COLOR).optional(),
     transparentBackground: z.boolean().optional(),
+    proxies: z.boolean().optional(),
     color: ColorSettingsUpdateSchema.optional(),
   })
   .strict()
   .refine((args) => Object.values(args).some((value) => value !== undefined), {
-    message: 'pass at least one of name, width, height, fps, background, transparentBackground, color',
+    message: 'pass at least one of name, width, height, fps, background, transparentBackground, proxies, color',
   });
 
 export type ProjectUpdateArgs = z.infer<typeof projectUpdateArgs>;
@@ -25,7 +26,7 @@ export type ProjectUpdateArgs = z.infer<typeof projectUpdateArgs>;
 /** Film settings only: clip times are timeline seconds and do not move when the canvas changes. */
 export const projectUpdate = defineOp<ProjectUpdateArgs>({
   name: 'project.update',
-  description: 'Change the film settings: name, canvas size, frame rate, background, transparent background or managed colour (workingSpace, output, float, hdr).',
+  description: 'Change the film settings: name, canvas size, frame rate, background, transparent background, proxy media or managed colour (workingSpace, output, float, hdr).',
   schema: projectUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -37,6 +38,7 @@ export const projectUpdate = defineOp<ProjectUpdateArgs>({
     if (args.fps !== undefined) next.fps = args.fps;
     if (args.background !== undefined) next.background = args.background;
     if (args.transparentBackground !== undefined) next.transparentBackground = args.transparentBackground;
+    if (args.proxies !== undefined) next.proxies = args.proxies;
     if (args.color !== undefined) next.color = mergeColor(project.color, args.color);
     const parsed = ProjectSchema.safeParse(next);
     if (!parsed.success) {
