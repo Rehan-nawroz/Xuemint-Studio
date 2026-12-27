@@ -14,6 +14,7 @@ import './font.js';
 import './lut.js';
 import './marker.js';
 import './project.js';
+import './scene3d.js';
 import './timeline.js';
 import './track.js';
 
@@ -32,6 +33,7 @@ export * from './font.js';
 export * from './lut.js';
 export * from './marker.js';
 export * from './project.js';
+export * from './scene3d.js';
 export * from './registry.js';
 export * from './timeline.js';
 export * from './track.js';
