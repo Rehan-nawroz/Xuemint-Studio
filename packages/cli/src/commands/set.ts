@@ -274,6 +274,28 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (masks !== undefined) args.masks = masks;
     const mask = maskArg(context);
     if (mask !== undefined) args.mask = mask;
+    const matte = value(parsed, 'matte');
+    const matteMode = value(parsed, 'matte-mode');
+    if (matte !== undefined || matteMode !== undefined) {
+      if (matteMode !== undefined && !['alpha', 'alpha-inverted', 'luma', 'luma-inverted'].includes(matteMode)) {
+        throw new UsageError('--matte-mode must be alpha, alpha-inverted, luma or luma-inverted');
+      }
+      if (matte === 'none' || matte === 'null') {
+        if (matteMode !== undefined) throw new UsageError('--matte-mode needs a matte layer; drop --matte none');
+        args.matte = null;
+      } else if (matte !== undefined) {
+        args.matte = { clipId: matte, mode: matteMode ?? 'alpha' };
+      } else {
+        const current = store.read();
+        const found = [...current.tracks, ...current.compositions.flatMap((comp) => comp.tracks)]
+          .flatMap((track) => track.clips)
+          .find((clip) => clip.id === id);
+        if (!found || found.matte === null) {
+          throw new UsageError(`clip ${id} has no matte layer; pass --matte <clipId> with --matte-mode`);
+        }
+        args.matte = { ...found.matte, mode: matteMode };
+      }
+    }
     const eq = eqArg(context);
     if (eq !== undefined) args.eq = eq;
     const duck = duckArg(context);
@@ -286,7 +308,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-adjustment')) args.adjustment = false;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
