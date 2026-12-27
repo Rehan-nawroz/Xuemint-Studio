@@ -19,6 +19,7 @@ import { MatteSchema, matteProblem } from './matte.js';
 import { parentProblem } from './parenting.js';
 import { LayerGroupSchema, groupProblem, groupTableProblem } from './groups.js';
 import { LinkSchema, linkTableProblem } from './links.js';
+import { MotionTrackSchema, trackTableProblem } from './tracking.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
@@ -930,6 +931,8 @@ export const ProjectSchema = z
     audio: z.array(AudioAnalysisSchema).default([]),
     /** Named numeric series read by data-driven links (A30). */
     data: z.array(DataSeriesSchema).default([]),
+    /** Motion tracks measured from media: point, planar, face and camera paths (A36). */
+    motionTracks: z.array(MotionTrackSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
@@ -954,6 +957,10 @@ export const ProjectSchema = z
     const dataIssue = dataTableProblem(project);
     if (dataIssue !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: dataIssue });
+    }
+    const trackIssue = trackTableProblem(project);
+    if (trackIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['motionTracks'], message: trackIssue });
     }
     /* Root tracks keep their historical tolerance for repeated ids; a composition's tracks and
        clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
