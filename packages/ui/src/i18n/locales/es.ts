@@ -1876,5 +1876,21 @@ export const es: Messages = {
   'inspector.linkTrack': 'Pista',
   'inspector.linkTrackProperty': 'Propiedad de pista',
   'inspector.linkTrackNone': 'Aún no hay pistas de movimiento; sigue un clip en la sección Seguimiento primero.',
+  'inspector.stabilize': "Estabilizar",
+  'inspector.stabilizeHint': "Mide el temblor de cámara de este clip, suaviza el movimiento y amplía un poco para cubrir los bordes.",
+  'inspector.stabilizeSmoothness': "Suavizado",
+  'inspector.stabilizeCrop': "Zoom de recorte",
+  'inspector.stabilizeMethod': "Método",
+  'inspector.stabilizeMethod_position': "Posición",
+  'inspector.stabilizeMethod_similarity': "Similitud",
+  'inspector.stabilizeRollingShutter': "Obturador móvil",
+  'inspector.stabilizeClip': "Estabilizar",
+  'inspector.stabilizeBusy': "Estabilizando…",
+  'inspector.stabilizeDone': "Se estabilizaron {count} muestras.",
+  'inspector.stabilizeRemove': "Quitar estabilización",
+  'inspector.stabilizeNone': "Sin estabilizar",
+  'inspector.stabilizeStatus': "{method} · suavizado {smoothness} · recorte {crop} · {count} muestras",
+
 };
+
 
