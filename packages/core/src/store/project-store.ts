@@ -94,6 +94,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       height: 1080,
       fps: 30,
       background: '#0F1F1B',
+      transparentBackground: false,
       tracks: [],
       assets: [],
       fonts: [],
