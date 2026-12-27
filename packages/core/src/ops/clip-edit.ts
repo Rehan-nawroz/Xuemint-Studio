@@ -6,6 +6,8 @@ import {
   TEXT_ANCHOR_Y_HINT,
   TextRunSchema,
   XuemintError,
+  compOfTrack,
+  matteTargetsOf,
   newId,
   remapRuns,
   runsProblem,
@@ -26,6 +28,8 @@ import {
   findClip,
   findTrack,
   reconcileTransitions,
+  assertMatte,
+  containerTracks,
   withTrack,
 } from './lookup.js';
 import { defineOp } from './registry.js';
@@ -62,6 +66,23 @@ export const clipMove = defineOp<ClipMoveArgs>({
     const start = snapToMarkerTimes(project, args.start, args.snap);
     const moved: Clip = { ...clip, start, transition: start === clip.start && target.id === source.id ? clip.transition : null };
     assertClipFitsTrack(project, target, moved);
+    const sourceComp = compOfTrack(project, source.id);
+    const targetComp = compOfTrack(project, target.id);
+    if ((sourceComp?.id ?? null) !== (targetComp?.id ?? null)) {
+      const targets = matteTargetsOf(containerTracks(project, source), clip.id);
+      if (clip.matte !== null) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a matte and cannot move between the film and a composition; remove the matte first.`, {
+          clipId: clip.id,
+        });
+      }
+      if (targets.length > 0) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is used as a matte layer by ${targets.length} clip(s) and cannot move between the film and a composition; remove the matte first.`, {
+          clipId: clip.id,
+          targets: targets.map((target) => target.id),
+        });
+      }
+    }
+    assertMatte(project, target, moved);
     assertDuck(project, target, moved);
 
     if (target.id === source.id) {
@@ -177,6 +198,14 @@ export const clipSplit = defineOp<ClipSplitArgs>({
   apply(project, args) {
     const { clip, track } = findClip(project, args.clipId);
     assertTrackEditable(track);
+    const matteTargets = matteTargetsOf(containerTracks(project, track), clip.id);
+    if (matteTargets.length > 0) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        `Clip ${clip.id} is used as a matte layer by ${matteTargets.length} clip(s); remove the matte before splitting it.`,
+        { clipId: clip.id, targets: matteTargets.map((target) => target.id) },
+      );
+    }
     const end = clip.start + clip.duration;
     if (!(args.at > clip.start && args.at < end)) {
       throw new XuemintError('SPLIT_OUTSIDE_CLIP', `Split point ${args.at}s must sit strictly inside clip ${clip.id} [${clip.start}, ${end})s.`, {
@@ -371,6 +400,7 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
       });
     }
     assertClipFitsTrack(project, track, parsed.data);
+    assertMatte(project, track, parsed.data);
     assertFades(parsed.data);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
