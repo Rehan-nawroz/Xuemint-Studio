@@ -1191,7 +1191,7 @@ export function Stage({
   }, [box]);
 
   /* Bundled project fonts become @font-face rules, so a family not installed here still previews. */
-  const fontKey = project === null ? '' : project.fonts.map((font) => `${font.id}:${font.sha256}`).join(',');
+  const fontKey = project === null ? '' : project.fonts.map((font) => `${font.id}:${font.sha256}:${font.axes.length}`).join(',');
   useEffect(() => {
     if (dir === undefined || project === null || project.fonts.length === 0) return;
     const style = document.createElement('style');
@@ -1200,7 +1200,9 @@ export function Stage({
       .map((font) => {
         const format = font.path.toLowerCase().endsWith('.otf') ? 'opentype' : 'truetype';
         const url = `api/projects/${encodeURIComponent(dir)}/fonts/${font.id}`;
-        return `@font-face{font-family:${JSON.stringify(font.family)};src:url(${JSON.stringify(url)}) format(${JSON.stringify(format)});font-display:block;}`;
+        /* A variable font declares its weight and width ranges so CSS can select any instance. */
+        const ranges = font.axes.length > 0 ? 'font-weight:100 900;font-stretch:50% 200%;' : '';
+        return `@font-face{font-family:${JSON.stringify(font.family)};src:url(${JSON.stringify(url)}) format(${JSON.stringify(format)});${ranges}font-display:block;}`;
       })
       .join('\n');
     document.head.appendChild(style);
