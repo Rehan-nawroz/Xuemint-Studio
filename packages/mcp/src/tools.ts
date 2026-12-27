@@ -36,6 +36,18 @@ import {
   STABILIZE_ROLLING_SHUTTER_DEFAULT,
   STABILIZE_SMOOTHNESS_DEFAULT,
   SUBJECT_MODES,
+  LiquifyStrokeSchema,
+  WARP_KEYS_MAX,
+  WARP_MESH_MAX,
+  WARP_MESH_MIN,
+  WARP_PINS_MAX,
+  WARP_STROKES_MAX,
+  WarpMeshKeySchema,
+  WarpPinSchema,
+  WarpPointSchema,
+  WarpSchema,
+  regularMeshPoints,
+  warpProblem,
   StabilizeSchema,
   SubjectSeedSchema,
   TRACK_KINDS,
@@ -45,6 +57,7 @@ import {
   type CameraSample,
   type Clip,
   type Stabilize,
+  type Warp,
   DEFAULT_SAMPLE_RATE,
   defaultOutForFormat,
   LOUDNESS_RANGE,
@@ -327,6 +340,13 @@ export function timelineOf(project: Project): string {
       }
       if (clip.subject !== null) {
         notes.push(`subject ${clip.subject.mode} ${clip.subject.sampleCount} samples ${Math.round(clip.subject.coverage * 100)}%`);
+      }
+      if (clip.warp !== null) {
+        const parts: string[] = [];
+        if (clip.warp.pins.length > 0) parts.push(`pins ${clip.warp.pins.length}`);
+        if (clip.warp.mesh !== null) parts.push(`mesh ${clip.warp.mesh.cols}x${clip.warp.mesh.rows}`);
+        if (clip.warp.liquify.length > 0) parts.push(`liquify ${clip.warp.liquify.length}`);
+        if (parts.length > 0) notes.push(`warp ${parts.join(' ')}`);
       }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
@@ -1292,6 +1312,147 @@ function subjectTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const WARP_MESH = z
+  .object({
+    cols: z.number().int().min(WARP_MESH_MIN).max(WARP_MESH_MAX).describe('Grid columns 2..8.'),
+    rows: z.number().int().min(WARP_MESH_MIN).max(WARP_MESH_MAX).describe('Grid rows 2..8.'),
+    points: z
+      .array(WarpPointSchema)
+      .min(WARP_MESH_MIN * WARP_MESH_MIN)
+      .max(WARP_MESH_MAX * WARP_MESH_MAX)
+      .optional()
+      .describe('Rest grid points in row-major order (cols × rows); omit for a regular grid.'),
+    keyframes: z
+      .array(WarpMeshKeySchema)
+      .max(WARP_KEYS_MAX)
+      .default([])
+      .describe('Moved grid points on the clip-local clock: [{at, points}].'),
+  })
+  .strict();
+
+const WARP = z
+  .object({
+    project: z.string().min(1).describe('Project directory name.'),
+    baseRevision: z.number().int().nonnegative().optional().describe('Revision the edit is based on; refuses a stale edit.'),
+    clipId: z.string().min(1).describe('The picture clip to warp.'),
+    pins: z
+      .array(WarpPinSchema)
+      .max(WARP_PINS_MAX)
+      .optional()
+      .describe('Puppet pins: [{x, y, keyframes: [{at, x, y}]}] — rest position plus keyframed moved positions (empty keyframes anchor the pin).'),
+    mesh: WARP_MESH.nullable()
+      .optional()
+      .describe('Control mesh: {cols, rows, points?, keyframes: [{at, points}]} — a cols×rows grid of rest points with keyframed moved points.'),
+    liquify: z
+      .array(LiquifyStrokeSchema)
+      .max(WARP_STROKES_MAX)
+      .optional()
+      .describe('Liquify strokes: [{mode push|pinch|bulge|twirl, x, y, radius, strength, dx, dy, keyframes}] — local pushes, pinches, bulges and twirls.'),
+    store: z.boolean().default(true).describe('Save the warp on the clip (warp.set); false only returns it.'),
+  })
+  .strict();
+
+function warpTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'warp',
+    title: 'warp',
+    description:
+      'Warp a picture clip with control points: puppet pins [{x, y, keyframes: [{at, x, y}]}] (moving-least-squares similarity), a control mesh {cols, rows, points?, keyframes: [{at, points}]} (triangular grid warp) and liquify strokes [{mode push|pinch|bulge|twirl, x, y, radius, strength, dx, dy, keyframes}] — all keyframed on the clip-local clock. Stores the warp on the clip (warp.set); the renderer bakes the deformation into the clip\'s source frames and the Stage previews it; warp.remove clears it. Returns the stored warp, the project and the timeline.',
+    inputSchema: WARP,
+    annotations: { title: 'warp', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = WARP.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+        let clip: Clip | undefined;
+        for (const track of tracks) {
+          const found = track.clips.find((candidate) => candidate.id === parsed.clipId);
+          if (found !== undefined) {
+            clip = found;
+            break;
+          }
+        }
+        if (clip === undefined) {
+          throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.clipId} in this project.`, { clipId: parsed.clipId });
+        }
+        if (
+          clip.adjustment ||
+          clip.nullObject ||
+          clip.text !== null ||
+          clip.shape !== null ||
+          clip.model !== null ||
+          clip.particles !== null ||
+          clip.compId !== null ||
+          clip.assetId === null
+        ) {
+          throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no source media to warp; warp is for asset picture clips.`, {
+            clipId: clip.id,
+          });
+        }
+        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+        if (asset === undefined) {
+          throw new XuemintError('ASSET_NOT_FOUND', `No asset ${clip.assetId} in this project.`, { assetId: clip.assetId });
+        }
+        if (asset.kind !== 'video' && asset.kind !== 'image') {
+          throw new XuemintError('INVALID_ARGS', `Asset ${asset.id} is not picture media; warp deforms video or image assets.`, {
+            assetId: asset.id,
+          });
+        }
+        const parsedWarp = WarpSchema.safeParse({
+          pins: parsed.pins ?? [],
+          mesh:
+            parsed.mesh === null || parsed.mesh === undefined
+              ? null
+              : {
+                  cols: parsed.mesh.cols,
+                  rows: parsed.mesh.rows,
+                  points: parsed.mesh.points ?? regularMeshPoints(parsed.mesh.cols, parsed.mesh.rows),
+                  keyframes: parsed.mesh.keyframes,
+                },
+          liquify: parsed.liquify ?? [],
+        });
+        if (!parsedWarp.success) {
+          throw new XuemintError('INVALID_ARGS', `Invalid warp: ${parsedWarp.error.issues.map((issue) => issue.message).join('; ')}`, {
+            clipId: parsed.clipId,
+            issues: parsedWarp.error.issues,
+          });
+        }
+        const warp: Warp = parsedWarp.data;
+        const problem = warpProblem(warp, clip.duration);
+        if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: parsed.clipId });
+        if (!parsed.store) {
+          return { ok: true, revision: project.revision, data: { clipId: parsed.clipId, warp, stored: false } };
+        }
+        const outcome = await store.apply({
+          ops: [
+            {
+              op: 'warp.set',
+              args: { clipId: parsed.clipId, pins: warp.pins, mesh: warp.mesh, liquify: warp.liquify },
+            },
+          ],
+          baseRevision: parsed.baseRevision,
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        const storedClip = [...outcome.project.tracks, ...outcome.project.compositions.flatMap((comp) => comp.tracks)]
+          .flatMap((track) => track.clips)
+          .find((candidate) => candidate.id === parsed.clipId);
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: {
+            clipId: parsed.clipId,
+            warp: storedClip?.warp ?? warp,
+            stored: true,
+            project: outcome.project,
+            timeline: timelineOf(outcome.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 function getDefinition(name: string) {
   const definition = registry.get(name);
   if (definition === undefined) {
@@ -1648,6 +1809,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
+    warpTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
   ];
