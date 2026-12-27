@@ -54,6 +54,10 @@ export function addPluginRoutes(router: Router, routes: PluginRoutes): void {
     sendJson(res, 200, { plugins: await host.list() });
   });
 
+  router.add('GET', '/api/vfx', async ({ res }) => {
+    sendJson(res, 200, { vfx: await host.vfx() });
+  });
+
   router.add('POST', '/api/plugins', async ({ res, body }) => {
     const payload = record(await body(), 'The install request');
     if (typeof payload.path !== 'string' || payload.path.trim() === '') {
