@@ -1,4 +1,4 @@
-import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, MotionTrack, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -433,6 +433,19 @@ function mergeLight(base: Light, ours: Light, theirs: Light, path: string, confl
   };
 }
 
+function mergeMotionTrack(base: MotionTrack, ours: MotionTrack, theirs: MotionTrack, path: string, conflicts: Conflict[]): MotionTrack {
+  return {
+    id: ours.id,
+    name: mergeScalar(base.name, ours.name, theirs.name, `${path}/name`, conflicts),
+    kind: mergeScalar(base.kind, ours.kind, theirs.kind, `${path}/kind`, conflicts),
+    assetId: mergeScalar(base.assetId, ours.assetId, theirs.assetId, `${path}/assetId`, conflicts),
+    start: mergeScalar(base.start, ours.start, theirs.start, `${path}/start`, conflicts),
+    duration: mergeScalar(base.duration, ours.duration, theirs.duration, `${path}/duration`, conflicts),
+    region: mergeScalar(base.region, ours.region, theirs.region, `${path}/region`, conflicts),
+    samples: mergeScalar(base.samples, ours.samples, theirs.samples, `${path}/samples`, conflicts),
+  };
+}
+
 function mergeMarker(base: Marker, ours: Marker, theirs: Marker, path: string, conflicts: Conflict[]): Marker {
   return {
     id: ours.id,
@@ -480,6 +493,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
         id: o.key,
       }), conflicts),
     ),
+    motionTracks: mergeKeyed(base.motionTracks, ours.motionTracks, theirs.motionTracks, 'motionTracks', mergeMotionTrack, conflicts),
     revision: ours.revision,
     updatedAt: ours.updatedAt,
   };
