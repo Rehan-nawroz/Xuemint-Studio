@@ -1238,6 +1238,8 @@ export const es: Messages = {
   'text.projectFonts': 'Fuentes del proyecto',
   'text.addFont': 'Añadir fuente',
   'text.removeFont': 'Quitar {family}',
+  'text.variableAxes': 'Ejes variables',
+  'text.variableAxesReset': 'Restablecer ejes',
   'text.fontError': 'No se pudo añadir la fuente.',
   'text.fillStyle': 'Estilo de relleno',
   'text.fillSolid': 'Sólido',
