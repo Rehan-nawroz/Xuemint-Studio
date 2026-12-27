@@ -1213,6 +1213,8 @@ export const ar: Messages = {
   'text.projectFonts': 'خطوط المشروع',
   'text.addFont': 'إضافة خط',
   'text.removeFont': 'إزالة {family}',
+  'text.variableAxes': 'محاور الخط المتغير',
+  'text.variableAxesReset': 'إعادة تعيين المحاور',
   'text.fontError': 'تعذّرت إضافة الخط.',
   'text.fillStyle': 'نمط التعبئة',
   'text.fillSolid': 'صلب',
