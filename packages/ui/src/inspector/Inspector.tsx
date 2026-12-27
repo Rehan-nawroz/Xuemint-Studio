@@ -6,6 +6,7 @@ import { ClipSection } from './ClipSection.js';
 import { CompSection } from './CompSection.js';
 import { FinishingSection } from './FinishingSection.js';
 import { KeyframeSection } from './KeyframeSection.js';
+import { MatteSection } from './MatteSection.js';
 import { RotoSection } from './RotoSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
@@ -50,6 +51,7 @@ export function Inspector({
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           )}
+          <MatteSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.adjustment ? null : (
             <>
               <AudioSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
