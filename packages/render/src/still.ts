@@ -6,6 +6,7 @@ import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { prepareShapes } from './shape-art.js';
+import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -50,10 +51,12 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const cubes = await readImportedCubes(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
+  const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
     ffmpeg,
     shapeFiles: shapes.files,
+    ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
   });
   const fps = project.fps;
   const film = filmLength(project, fps);
@@ -66,6 +69,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     cubes,
     compFiles: prepared.files,
     shapeFiles: shapes.files,
+    ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     window: { start: at, duration: 1 / fps },
   });
   const seek = at - graph.windowStart;
@@ -118,5 +122,6 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     await removeCubes(graph.cubes);
     await prepared.cleanup();
     await shapes.cleanup();
+    await fonts.cleanup();
   }
 }
