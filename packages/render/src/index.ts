@@ -21,3 +21,4 @@ export * from './sticker-art.js';
 export * from './still.js';
 export * from './subtitles.js';
 export * from './timeline-duration.js';
+export * from './tracking.js';
