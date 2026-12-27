@@ -102,7 +102,7 @@ afterAll(async () => {
 
 describe('the streamable HTTP surface', () => {
   it('lists every tool and reads a project', async () => {
-    expect((await client.listTools()).tools).toHaveLength(46);
+    expect((await client.listTools()).tools).toHaveLength(47);
     const response = await client.callTool({ name: 'project_read', arguments: { project: dir } });
     expect(JSON.parse(text(response))).toMatchObject({
       ok: true,
@@ -156,7 +156,7 @@ describe('the streamable HTTP surface', () => {
   it('serves a health check without the token', async () => {
     const response = await fetch(new URL('/healthz', server.url));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, tools: 46 });
+    expect(await response.json()).toEqual({ ok: true, tools: 47 });
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
