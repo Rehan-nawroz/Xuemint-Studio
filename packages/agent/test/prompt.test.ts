@@ -958,4 +958,35 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 subject hide 2 samples 16%');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs the control-point warp and notes it in the cut list', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_a',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              warp: {
+                pins: [{ x: 0.5, y: 0.5, keyframes: [{ at: 0, x: 0.6, y: 0.5 }] }],
+                mesh: { cols: 3, rows: 3, points: [{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }, { x: 0.5, y: 1 }, { x: 1, y: 1 }], keyframes: [] },
+                liquify: [{ mode: 'push', x: 0.5, y: 0.5, radius: 0.2, strength: 0.5, dx: 0.1, dy: 0, keyframes: [] }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Warp: warp {clipId, pins [{x,y,keyframes [{at,x,y}]}], mesh {cols,rows,points,keyframes}, liquify [{mode push|pinch|bulge|twirl,x,y,radius,strength,dx,dy}]}');
+    expect(prompt).toContain('warp.remove clears');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 warp pins 1 mesh 3x3 liquify 1');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
