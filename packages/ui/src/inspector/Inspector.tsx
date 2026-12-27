@@ -18,6 +18,7 @@ import { ShapeSection } from './ShapeSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
+import { TrackingSection } from './TrackingSection.js';
 import { ProjectInfo } from './ProjectInfo.js';
 
 export function Inspector({
@@ -80,6 +81,9 @@ export function Inspector({
           )}
           {selectedClip.particles === null ? null : (
             <ParticleSection clip={selectedClip} track={selectedTrack} store={store} />
+          )}
+          {selectedClip.assetId === null ? null : (
+            <TrackingSection clip={selectedClip} track={selectedTrack} project={project} store={store} dir={dir} />
           )}
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
