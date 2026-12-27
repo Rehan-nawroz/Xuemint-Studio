@@ -1891,6 +1891,25 @@ export const fr: Messages = {
   'inspector.stabilizeNone': "Non stabilisé",
   'inspector.stabilizeStatus': "{method} · lissage {smoothness} · recadrage {crop} · {count} échantillons",
 
+  'inspector.subject': "Sujet",
+  'inspector.subjectHint': "Isolez le sujet de l’arrière-plan sur tout le clip ; le détourage peut piloter les mattes et la transition de révélation du sujet.",
+  'inspector.subjectSeedX': "Point de départ X",
+  'inspector.subjectSeedY': "Point de départ Y",
+  'inspector.subjectTolerance': "Tolérance",
+  'inspector.subjectFeather': "Adoucissement",
+  'inspector.subjectEdgeSnap': "Accroche des bords",
+  'inspector.subjectPoints': "Points du contour",
+  'inspector.subjectMode': "Mode",
+  'inspector.subjectModeShow': "Garder le sujet",
+  'inspector.subjectModeHide': "Retirer le sujet",
+  'inspector.subjectIsolate': "Isoler le sujet",
+  'inspector.subjectBusy': "Isolation…",
+  'inspector.subjectDone': "{count} échantillons isolés.",
+  'inspector.subjectRemove': "Retirer l’isolation",
+  'inspector.subjectNone': "Non isolé",
+  'inspector.subjectStatus': "{mode} · {count} échantillons · {coverage}% surface · {points} points",
+
 };
+
 
 
