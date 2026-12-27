@@ -247,3 +247,15 @@ export function defaultOutForFormat(format: ExportFormat): string {
   const spec = EXPORT_FORMAT_SPECS[format];
   return spec.sequence ? 'film-frames' : `film${spec.extension}`;
 }
+
+/** Most parallel frame workers a render accepts (Multi-Frame Rendering, A44). */
+export const MAX_RENDER_WORKERS = 8;
+
+/** Validate the render workers option: a whole number from 1 to MAX_RENDER_WORKERS. */
+export function renderWorkersProblem(workers: unknown): string | null {
+  if (workers === undefined) return null;
+  if (typeof workers !== 'number' || !Number.isInteger(workers) || workers < 1 || workers > MAX_RENDER_WORKERS) {
+    return `Render workers must be a whole number from 1 to ${MAX_RENDER_WORKERS}.`;
+  }
+  return null;
+}
