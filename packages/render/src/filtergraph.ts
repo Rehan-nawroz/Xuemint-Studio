@@ -77,6 +77,7 @@ import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import type { StabilizeFile } from './stabilize.js';
+import type { SubjectFile } from './subject.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
 
 export type CompiledRender = {
@@ -155,6 +156,8 @@ export type CompileOptions = {
   sceneFiles?: Record<string, SceneFile>;
   /* Stabilised picture sequences keyed by clip id; stabilised clips read them like media. */
   stabilizeFiles?: Record<string, StabilizeFile>;
+  /* Subject mask sequences keyed by clip id; isolated clips multiply their alpha by them. */
+  subjectFiles?: Record<string, SubjectFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
      the project's own `fonts` folder. */
   fontsDir?: string;
@@ -864,6 +867,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const subjectFiles = opts.subjectFiles ?? {};
+  /* Isolated clips carry a mask PNG sequence under `subject:<clipId>` (white = subject) that the
+     visual chain multiplies into the clip's alpha. */
+  for (const [clipId, subject] of Object.entries(subjectFiles)) {
+    assets.set(`subject:${clipId}`, {
+      id: `subject:${clipId}`,
+      kind: 'video',
+      path: subject.file,
+      duration: subject.duration,
+      width: subject.width,
+      height: subject.height,
+      hasAudio: false,
+    });
+  }
+
   const audioOnly = opts.audioOnly === true;
   const inputs: string[] = [];
   if (!audioOnly) {
@@ -895,6 +913,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (assetId.startsWith('scene:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('stabilize:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('subject:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('shape:')) {
       const shape = shapeFiles[assetId.slice('shape:'.length)];
@@ -1216,6 +1236,35 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
 
 
   /**
+   * Cut a clip's picture with its A38 subject mask: the mask PNG sequence (`subject:<clipId>`,
+   * white = subject) is retimed onto the clip's film clock with the same setpts as the picture,
+   * scaled to the clip box, negated for `mode: 'hide'`, and multiplied into the picture's alpha
+   * (so roto masks and the picture's own alpha stay intact).
+   */
+  function emitSubjectSegment(input: string, tag: string, clip: Clip, boxW: number, boxH: number, subject: SubjectFile): string {
+    const index = ensureInput(`subject:${clip.id}`);
+    const speedKeys = activeKeys(clip.keyframes.speed);
+    const head = clipWindowInfo(clip)?.head ?? 0;
+    const sourceHead = head > 0 ? speedSourceSpan(clip.speed, clip.keyframes.speed, 0, head) : 0;
+    const span = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
+    const retime = speedKeys
+      ? `setpts=PTS-STARTPTS,setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`
+      : clip.speed === 1
+        ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
+        : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`;
+    const mask = `[sb${tag}]`;
+    const alpha = `[sa${tag}]`;
+    const prod = `[sp${tag}]`;
+    const out = `[so${tag}]`;
+    segments.push(`[${index}:v]trim=start=${num(sourceHead)}:duration=${num(span)},${retime},format=gray,scale=${boxW}:${boxH}:flags=bilinear${subject.mode === 'hide' ? ',negate' : ''}${mask}`);
+    segments.push(`${input}format=rgba,split[spa${tag}][spb${tag}]`);
+    segments.push(`[spb${tag}]alphaextract${alpha}`);
+    segments.push(`${alpha}${mask}blend=all_expr='A*B/255'${prod}`);
+    segments.push(`[spa${tag}]${prod}alphamerge${out}`);
+    return out;
+  }
+
+  /**
    * Emit one picture clip's filter graph from `source` to `outLabel`. Without glow it is a single
    * chain; glow splits the graded picture, blurs one copy and screens it back over the other.
    * `preMasks` run before the clip's masks (selective key, invert), `postMasks` after them
@@ -1241,7 +1290,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const hasVfx = !isNeutralEffects(clip.effects);
     const hasMasks = !isNeutralMasks(clip.masks);
     const hasRoto = !isNeutralRoto(clip.mask);
-    const masked = hasMasks || hasRoto;
+    const subjectFile = subjectFiles[clip.id];
+    const hasSubject = subjectFile !== undefined;
+    const masked = hasMasks || hasRoto || hasSubject;
     const glow = clip.grade.effects.glow;
     /* The per-frame zoom runs LAST, directly before the overlay. Any filter placed after the
        dynamic `scale` either freezes the growing frame at frame 0 (`format`, `lutrgb`,
@@ -1267,6 +1318,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       let picture = prop;
       if (hasMasks) picture = emitMaskSegments(prop, tag, clip);
       if (hasRoto) picture = emitRotoSegments(picture, tag, clip, boxW, boxH);
+      if (hasSubject) picture = emitSubjectSegment(picture, tag, clip, boxW, boxH, subjectFile);
       const tail = clean([...postMasks, ...turn, ...zoom]);
       segments.push(`${picture}${tail.length > 0 ? tail.join(',') : 'null'}${outLabel}`);
     };
