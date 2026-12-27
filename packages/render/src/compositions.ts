@@ -17,6 +17,7 @@ import {
   type Track,
 } from '@xuemint/schema';
 import { compile, type CompFile } from './filtergraph.js';
+import type { ShapeFile } from './shape-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -35,6 +36,8 @@ export type PrepareCompositionsOptions = {
   signal?: AbortSignal;
   /** Keep rendered mezzanines under `.xuemint/comps/` for later renders; defaults to true. */
   cache?: boolean;
+  /** Rasterised shape layers keyed by clip id (comps may hold shape clips too). */
+  shapeFiles?: Record<string, ShapeFile>;
 };
 
 /* Bump when the mezzanine encoding or graph changes so stale cache files are never reused. */
@@ -223,10 +226,16 @@ async function renderComp(
   childFiles: Record<string, CompFile>,
   target: string,
   signal?: AbortSignal,
+  shapeFiles?: Record<string, ShapeFile>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
-  const graph = compile(inner, { projectDir, cubes, compFiles: childFiles });
+  const graph = compile(inner, {
+    projectDir,
+    cubes,
+    compFiles: childFiles,
+    ...(shapeFiles === undefined ? {} : { shapeFiles }),
+  });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
   if (graph.ass !== null) {
     await mkdir(join(projectDir, '.xuemint'), { recursive: true });
@@ -372,7 +381,17 @@ export async function prepareCompositions(
     for (const child of compChildIds(comp)) {
       if (files[child] !== undefined) childFiles[child] = files[child]!;
     }
-    const rendered = await renderComp(project, opts.projectDir, opts.ffmpeg, comp, renderDuration, childFiles, target, opts.signal);
+    const rendered = await renderComp(
+      project,
+      opts.projectDir,
+      opts.ffmpeg,
+      comp,
+      renderDuration,
+      childFiles,
+      target,
+      opts.signal,
+      opts.shapeFiles,
+    );
     files[comp.id] = rendered;
     created.push(target);
   }
