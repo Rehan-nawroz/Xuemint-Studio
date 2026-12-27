@@ -201,6 +201,14 @@ export const ru: Messages = {
   'projectSettings.errFps': 'Частота кадров должна быть от 1 до 240.',
   'projectSettings.errBg': 'Фон должен быть шестизначным HEX-цветом.',
   'projectSettings.errUpdate': 'Не удалось обновить проект. Причина указана в уведомлении сервера.',
+  'projectSettings.color': 'Управление цветом',
+  'projectSettings.workingSpace': 'Рабочее пространство',
+  'projectSettings.outputSpace': 'Выходное пространство',
+  'projectSettings.float': '32-битная обработка с плавающей точкой',
+  'projectSettings.hdrMaxCll': 'MaxCLL (нит)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (нит)',
+  'projectSettings.masteringDisplay': 'Мастеринг-дисплей',
+  'projectSettings.errColor': 'Значения HDR должны быть целыми числами от 0 до 10000, а мастеринг-дисплей — в формате G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min).',
 
   // Settings page
   'settings.skip': 'Перейти к настройкам',
