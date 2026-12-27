@@ -11,6 +11,7 @@ import {
   compGraphProblem,
   compHasAudio,
   findComp,
+  scene3dActive,
   speedSourceSpan,
   type Composition,
   type Project,
@@ -18,6 +19,7 @@ import {
 } from '@xuemint/schema';
 import { compile, type CompFile } from './filtergraph.js';
 import type { ShapeFile } from './shape-art.js';
+import type { SceneFile } from './scene3d.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -38,6 +40,8 @@ export type PrepareCompositionsOptions = {
   cache?: boolean;
   /** Rasterised shape layers keyed by clip id (comps may hold shape clips too). */
   shapeFiles?: Record<string, ShapeFile>;
+  /** 3D-warped picture sequences keyed by clip id (comps may hold 3D clips too). */
+  sceneFiles?: Record<string, SceneFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
   fontsDir?: string;
 };
@@ -162,6 +166,7 @@ async function compHash(
     luts: project.luts.map((lut) => `${lut.id}:${lut.sha256}`).sort(),
     children,
     renderDuration,
+    ...(scene3dActive(project) ? { scene: { camera: project.camera, lights: project.lights } } : {}),
   });
   return createHash('sha256').update(payload).digest('hex').slice(0, 24);
 }
@@ -230,6 +235,7 @@ async function renderComp(
   signal?: AbortSignal,
   shapeFiles?: Record<string, ShapeFile>,
   fontsDir?: string,
+  sceneFiles?: Record<string, SceneFile>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -238,6 +244,7 @@ async function renderComp(
     cubes,
     compFiles: childFiles,
     ...(shapeFiles === undefined ? {} : { shapeFiles }),
+    ...(sceneFiles === undefined ? {} : { sceneFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
@@ -396,6 +403,7 @@ export async function prepareCompositions(
       opts.signal,
       opts.shapeFiles,
       opts.fontsDir,
+      opts.sceneFiles,
     );
     files[comp.id] = rendered;
     created.push(target);
