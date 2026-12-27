@@ -10,6 +10,7 @@ import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './
 import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
 import { MatteSchema, matteProblem } from './matte.js';
+import { parentProblem } from './parenting.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
@@ -298,6 +299,8 @@ export const ClipSchema = z
     aboveText: z.boolean().default(false),
     /** An adjustment layer: no media of its own; its grade/effects/selective/invert filter the composite of every layer beneath it for its duration. */
     adjustment: z.boolean().default(false),
+    /** A null object: an invisible controller layer with no picture or sound; its transform, keyframes and motion drive every clip that names it as parent. */
+    nullObject: z.boolean().default(false),
     fadeIn: z.number().finite().min(0).max(600).default(0),
     fadeOut: z.number().finite().min(0).max(600).default(0),
     /** Sound fades on their own clock: 0 keeps them on the picture's fades. */
@@ -336,6 +339,8 @@ export const ClipSchema = z
     mask: RotoMasksSchema,
     /** Track matte: another picture clip on the same timeline whose alpha or luminance masks this clip. */
     matte: MatteSchema.nullable().default(null),
+    /** Parent clip on the same timeline whose transform (position, scale, rotation) this clip inherits; null for none. */
+    parentId: z.string().min(1).nullable().default(null),
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -378,6 +383,73 @@ export const ClipSchema = z
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.motion !== 'none') refuse('motion', 'An adjustment layer edits the composite; motion is for picture clips.');
       if (clip.matte !== null) refuse('matte', 'An adjustment layer has no picture of its own; mattes are for picture clips.');
+    }
+    if (clip.nullObject) {
+      const refuse = (path: string, message: string): void => {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      };
+      if (clip.adjustment) refuse('nullObject', 'A clip is either an adjustment layer or a null object, not both.');
+      if (clip.assetId !== null) refuse('assetId', 'A null object has no media; it is an invisible controller layer.');
+      if (clip.compId !== null) refuse('compId', 'A null object has no composition; it is an invisible controller layer.');
+      if (clip.text !== null) refuse('text', 'A null object has no text; it is an invisible controller layer.');
+      if (clip.transition !== null) refuse('transition', 'A null object has no cut; transitions attach to picture clips.');
+      if (clip.blend !== 'normal') refuse('blend', 'A null object has no picture; blend modes are for picture clips.');
+      if (clip.aboveText) refuse('aboveText', 'A null object has no picture; aboveText is for picture clips.');
+      if (clip.crop.left !== 0 || clip.crop.top !== 0 || clip.crop.right !== 0 || clip.crop.bottom !== 0) {
+        refuse('crop', 'A null object has no picture; crop is for picture clips.');
+      }
+      if (!isNeutralBars(clip.bars)) refuse('bars', 'A null object has no picture; frame bars are for picture clips.');
+      if (!isNeutralMasks(clip.masks)) refuse('masks', 'A null object has no picture; rectangular masks are for picture clips.');
+      if (!isNeutralRoto(clip.mask)) refuse('mask', 'A null object has no picture; shape masks are for picture clips.');
+      if (clip.flipH) refuse('flipH', 'A null object has no picture; flips are for picture clips.');
+      if (clip.flipV) refuse('flipV', 'A null object has no picture; flips are for picture clips.');
+      if (clip.in !== 0) refuse('in', 'A null object has no source media; in stays 0.');
+      if (clip.speed !== 1) refuse('speed', 'A null object has no source media; speed stays 1.');
+      if (clip.volume !== 1) refuse('volume', 'A null object has no sound; sound controls are for media clips.');
+      if (!isNeutralEq(clip.eq)) refuse('eq', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.pitch !== 0) refuse('pitch', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.duck !== null) refuse('duck', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.fadeIn !== 0) refuse('fadeIn', 'A null object has no picture or sound; fades are for media clips.');
+      if (clip.fadeOut !== 0) refuse('fadeOut', 'A null object has no picture or sound; fades are for media clips.');
+      if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A null object has no picture or sound; fades are for media clips.');
+      if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A null object has no picture or sound; fades are for media clips.');
+      if (clip.matte !== null) refuse('matte', 'A null object has no picture of its own; mattes are for picture clips.');
+      if (!isNeutralEffects(clip.effects)) refuse('effects', 'A null object has no picture; visual effects are for picture clips.');
+      if (clip.look !== 'none') refuse('look', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.lookStrength !== 1) refuse('lookStrength', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.brightness !== 0) refuse('brightness', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.contrast !== 0) refuse('contrast', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.saturation !== 0) refuse('saturation', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.temperature !== 0) refuse('temperature', 'A null object has no picture; colour grading is for picture clips.');
+      if (!isNeutralAdvancedGrade(clip.grade)) refuse('grade', 'A null object has no picture; colour grading is for picture clips.');
+      if (clip.invert !== 0) refuse('invert', 'A null object has no picture; invert is for picture clips.');
+      if (clip.selective !== null) refuse('selective', 'A null object has no picture; a colour key is for picture clips.');
+      if (clip.motionEdge !== 'none') refuse('motionEdge', 'A null object has no picture; edge fill is for picture clips.');
+      if ((clip.keyframes.speed?.length ?? 0) > 0) {
+        refuse('keyframes', 'A null object has no source media; speed keyframes are for media clips.');
+      }
+      if ((clip.keyframes.volume?.length ?? 0) > 0) {
+        refuse('keyframes', 'A null object has no sound; volume keyframes are for media clips.');
+      }
+    }
+    if (clip.parentId !== null) {
+      if (clip.parentId === clip.id) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['parentId'], message: 'A clip cannot be its own parent.' });
+      }
+      if (clip.text !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['parentId'],
+          message: 'A parent is for picture, composition and null layers; text layers keep their own animation.',
+        });
+      }
+      if (clip.adjustment) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['parentId'],
+          message: 'An adjustment layer has no transform of its own; parenting is for picture, composition and null layers.',
+        });
+      }
     }
     if (clip.compId !== null) {
       if (clip.assetId !== null) {
@@ -609,6 +681,20 @@ export const TrackSchema = z
           message: `Clip ${clip.id} has a matte and can only sit on a video track, not a ${track.kind} track.`,
         });
       }
+      if (clip.nullObject) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'nullObject'],
+          message: `Clip ${clip.id} is a null object and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
+      if (clip.parentId !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'parentId'],
+          message: `Clip ${clip.id} has a parent and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
     });
   });
 
@@ -696,6 +782,10 @@ export const ProjectSchema = z
         if (problem !== null) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: problem });
         }
+        const parentIssue = parentProblem(project.tracks, clip);
+        if (parentIssue !== null) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: parentIssue });
+        }
       }
     }
     for (const comp of project.compositions) {
@@ -704,6 +794,10 @@ export const ProjectSchema = z
           const problem = matteProblem(comp.tracks, clip);
           if (problem !== null) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: problem });
+          }
+          const parentIssue = parentProblem(comp.tracks, clip);
+          if (parentIssue !== null) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: parentIssue });
           }
         }
       }
