@@ -165,13 +165,20 @@ export const trackRemove = defineOp<TrackRemoveArgs>({
         { trackId: track.id, clips: track.clips.length },
       );
     }
-    /* Ducks aimed at the removed track would point at nothing; clear them so the rest stays valid. */
+    /* Ducks aimed at the removed track and mattes pointing at its clips would point at nothing; clear them so the rest stays valid. */
+    const removedClips = new Set(track.clips.map((clip) => clip.id));
     const clean = (tracks: Track[]): Track[] =>
       tracks
         .filter((candidate) => candidate.id !== track.id)
         .map((candidate) =>
-          candidate.clips.some((clip) => clip.duck?.by === track.id)
-            ? { ...candidate, clips: candidate.clips.map((clip) => (clip.duck?.by === track.id ? { ...clip, duck: null } : clip)) }
+          candidate.clips.some((clip) => clip.duck?.by === track.id || (clip.matte !== null && removedClips.has(clip.matte.clipId)))
+            ? {
+                ...candidate,
+                clips: candidate.clips.map((clip) => {
+                  const next = clip.duck?.by === track.id ? { ...clip, duck: null } : clip;
+                  return next.matte !== null && removedClips.has(next.matte.clipId) ? { ...next, matte: null } : next;
+                }),
+              }
             : candidate,
         );
     return {
