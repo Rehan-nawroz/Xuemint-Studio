@@ -6,6 +6,7 @@ import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { prepareShapes } from './shape-art.js';
+import { prepareScene3d } from './scene3d.js';
 import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
@@ -52,12 +53,21 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
+  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const prepared = await prepareCompositions(project, {
     projectDir: opts.projectDir,
     ffmpeg,
     shapeFiles: shapes.files,
+    sceneFiles: scene.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
   });
+  const sceneComps = await prepareScene3d(project, {
+    projectDir: opts.projectDir,
+    fps: project.fps,
+    ffmpeg,
+    compFiles: prepared.files,
+  });
+  const sceneFiles = { ...scene.files, ...sceneComps.files };
   const fps = project.fps;
   const film = filmLength(project, fps);
   /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
@@ -69,6 +79,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     cubes,
     compFiles: prepared.files,
     shapeFiles: shapes.files,
+    sceneFiles,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     window: { start: at, duration: 1 / fps },
   });
@@ -121,6 +132,8 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
     await prepared.cleanup();
+    await sceneComps.cleanup();
+    await scene.cleanup();
     await shapes.cleanup();
     await fonts.cleanup();
   }
