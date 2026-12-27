@@ -47,6 +47,7 @@ export function makeClip(overrides: Partial<Clip> = {}): Clip {
     model: null,
     particles: null,
     stabilize: null,
+    subject: null,
     x: 0.5,
     y: 0.5,
     scale: 1,
