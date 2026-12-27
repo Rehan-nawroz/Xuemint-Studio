@@ -54,6 +54,7 @@ import {
   matteSourceIds,
   newId,
   parentIdsOf,
+  resolveParticleLayer,
   type Project,
 } from '@xuemint/schema';
 import {
@@ -280,6 +281,9 @@ export function timelineOf(project: Project): string {
         notes.push(
           `model ${m.yaw}/${m.pitch}/${m.roll}${m.spin !== 0 ? ` spin ${m.spin}` : ''}${m.size !== 0.8 ? ` size ${m.size}` : ''}${m.wireframe ? ' wire' : ''}${m.keys.length > 0 ? ` keys ${m.keys.length}` : ''}`,
         );
+      }
+      if (clip.particles !== null) {
+        notes.push(`particles ${clip.particles.preset} x${resolveParticleLayer(clip.particles).count}`);
       }
       if (clip.fadeIn !== 0 || clip.audioFadeIn !== 0) notes.push(`fade↑${seconds(clip.fadeIn)}/${seconds(clip.audioFadeIn)}`);
       if (clip.fadeOut !== 0 || clip.audioFadeOut !== 0) notes.push(`fade↓${seconds(clip.fadeOut)}/${seconds(clip.audioFadeOut)}`);
