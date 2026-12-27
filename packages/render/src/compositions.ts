@@ -38,6 +38,8 @@ export type PrepareCompositionsOptions = {
   cache?: boolean;
   /** Rasterised shape layers keyed by clip id (comps may hold shape clips too). */
   shapeFiles?: Record<string, ShapeFile>;
+  /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
+  fontsDir?: string;
 };
 
 /* Bump when the mezzanine encoding or graph changes so stale cache files are never reused. */
@@ -227,6 +229,7 @@ async function renderComp(
   target: string,
   signal?: AbortSignal,
   shapeFiles?: Record<string, ShapeFile>,
+  fontsDir?: string,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -235,6 +238,7 @@ async function renderComp(
     cubes,
     compFiles: childFiles,
     ...(shapeFiles === undefined ? {} : { shapeFiles }),
+    ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
   if (graph.ass !== null) {
@@ -391,6 +395,7 @@ export async function prepareCompositions(
       target,
       opts.signal,
       opts.shapeFiles,
+      opts.fontsDir,
     );
     files[comp.id] = rendered;
     created.push(target);
