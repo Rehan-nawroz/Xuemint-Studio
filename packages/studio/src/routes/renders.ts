@@ -4,6 +4,7 @@ import type { ProjectStore } from '@xuemint/core';
 import {
   XuemintError,
   alphaProblem,
+  colorProblem,
   exportFormatProblem,
   masteringProblem,
   resolveExportFormat,
@@ -44,8 +45,12 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
   }
   const formatError = exportFormatProblem(body.format);
   if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: body.format });
-  const alphaError = alphaProblem(resolveExportFormat(body.format as ExportFormat | undefined), body.alpha);
+  const format = resolveExportFormat(body.format as ExportFormat | undefined);
+  const alphaError = alphaProblem(format, body.alpha);
   if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format: body.format, alpha: body.alpha });
+  const project = store.read();
+  const colorError = colorProblem(project.color, format);
+  if (colorError !== null) throw new XuemintError('INVALID_ARGS', colorError, { format: body.format, color: project.color });
   const masteringFields = [
     ['loudness', 'Loudness must be a number in LUFS.'],
     ['truePeak', 'True peak must be a number in dBTP.'],
@@ -92,7 +97,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
       ? basename(body.filename).replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
       : '';
   const job = queue.add({
-    project: store.read(),
+    project,
     projectDir,
     name: requested === '' ? name : requested,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
