@@ -1437,6 +1437,62 @@ describe('run', () => {
     expect(refused.out.at(-1)!).toContain('Output hdr10 needs a 10-bit or 16-bit format');
   }, 120_000);
 
+  it('builds, lists and clears proxies and the render cache, and renders with workers and --no-cache', async () => {
+    const proxyDir = join(root, 'proxy-cli');
+    expect(await run(['new', proxyDir, '--size', '320x180', '--fps', '10', '--proxies', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const created = JSON.parse(await readFile(join(proxyDir, 'project.json'), 'utf8')) as { proxies: boolean };
+    expect(created.proxies).toBe(true);
+    expect(await run(['add', proxyDir, '--asset', fixture, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const build: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'build'], makeIo(build))).toBe(0);
+    expect(build.out.join('\n')).toContain('Built 1 proxy');
+    const show: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'show'], makeIo(show))).toBe(0);
+    expect(show.out.join('\n')).toContain('ast_');
+    const again: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'build'], makeIo(again))).toBe(0);
+    expect(again.out.join('\n')).toContain('Built 0 proxies (1 reused)');
+    const badProxy: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'shrink'], makeIo(badProxy))).toBe(2);
+    expect(badProxy.err.join('\n')).toContain('proxy needs build, show or clear');
+    const clearProxies: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'clear'], makeIo(clearProxies))).toBe(0);
+    const empty: Lines = { out: [], err: [] };
+    expect(await run(['proxy', proxyDir, 'show'], makeIo(empty))).toBe(0);
+    expect(empty.out.join('\n')).toContain('No proxies.');
+
+    const first = join(root, 'cache-a.mp4');
+    const second = join(root, 'cache-b.mp4');
+    expect(await run(['render', proxyDir, '-o', first, '--workers', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cached: Lines = { out: [], err: [] };
+    expect(await run(['render', proxyDir, '-o', second], makeIo(cached))).toBe(0);
+    expect(cached.out.join('\n')).toContain('(cached)');
+    const stats: Lines = { out: [], err: [] };
+    expect(await run(['cache', proxyDir, 'show'], makeIo(stats))).toBe(0);
+    expect(stats.out.join('\n')).toContain('renders: 1');
+    const fresh: Lines = { out: [], err: [] };
+    expect(await run(['render', proxyDir, '-o', join(root, 'cache-c.mp4'), '--no-cache'], makeIo(fresh))).toBe(0);
+    expect(fresh.out.join('\n')).not.toContain('(cached)');
+    const still: Lines = { out: [], err: [] };
+    expect(await run(['still', proxyDir, '--at', '0.5', '-o', join(root, 'cache-still.png'), '--json'], makeIo(still))).toBe(0);
+    const stillAgain: Lines = { out: [], err: [] };
+    expect(await run(['still', proxyDir, '--at', '0.5', '-o', join(root, 'cache-still-2.png')], makeIo(stillAgain))).toBe(0);
+    expect(stillAgain.out.join('\n')).toContain('(cached)');
+    const withStill: Lines = { out: [], err: [] };
+    expect(await run(['cache', proxyDir, 'show'], makeIo(withStill))).toBe(0);
+    expect(withStill.out.join('\n')).toContain('stills: 1');
+    const cleared: Lines = { out: [], err: [] };
+    expect(await run(['cache', proxyDir, 'clear'], makeIo(cleared))).toBe(0);
+    const after: Lines = { out: [], err: [] };
+    expect(await run(['cache', proxyDir, 'show'], makeIo(after))).toBe(0);
+    expect(after.out.join('\n')).toContain('renders: 0');
+    const badCache: Lines = { out: [], err: [] };
+    expect(await run(['cache', proxyDir, 'wipe'], makeIo(badCache))).toBe(2);
+    const badWorkers: Lines = { out: [], err: [] };
+    expect(await run(['render', proxyDir, '-o', join(root, 'bad-workers.mp4'), '--workers', '9', '--json'], makeIo(badWorkers))).toBe(2);
+    expect(badWorkers.err.join('\n')).toContain('Render workers must be a whole number from 1 to 8.');
+  }, 120_000);
+
   it('renders only a --range span of the film and refuses a malformed range', async () => {
     await newProject();
     await placeFixture('0', '2');
