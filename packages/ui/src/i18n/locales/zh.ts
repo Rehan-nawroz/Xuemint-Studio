@@ -1672,4 +1672,12 @@ export const zh: Messages = {
   'text.animatorUnit.chars': '不含空格',
   'text.animatorUnit.words': '单词',
   'text.animatorUnit.lines': '行',
+  'inspector.linkSourceCounter': '计数器',
+  'inspector.linkSourceData': '数据',
+  'inspector.linkStep': '步长',
+  'inspector.linkEase': '缓动',
+  'inspector.linkDataSeries': '数据序列',
+  'inspector.linkDataHold': '保持 (秒)',
+  'inspector.linkDataLoop': '循环',
+  'inspector.linkDataNone': '尚无数据序列。',
 };
