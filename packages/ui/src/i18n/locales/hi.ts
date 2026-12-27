@@ -1670,4 +1670,12 @@ export const hi: Messages = {
   'text.animatorUnit.chars': 'बिना स्पेस',
   'text.animatorUnit.words': 'शब्द',
   'text.animatorUnit.lines': 'पंक्तियाँ',
+  'inspector.linkSourceCounter': 'काउंटर',
+  'inspector.linkSourceData': 'डेटा',
+  'inspector.linkStep': 'चरण',
+  'inspector.linkEase': 'ईज़िंग',
+  'inspector.linkDataSeries': 'डेटा श्रृंखला',
+  'inspector.linkDataHold': 'होल्ड (सेकंड)',
+  'inspector.linkDataLoop': 'लूप',
+  'inspector.linkDataNone': 'अभी कोई डेटा श्रृंखला नहीं।',
 } as const;
