@@ -9,12 +9,15 @@ import {
   compChildIds,
   compDuration,
   compGraphProblem,
+  applyTemplateValues,
   compHasAudio,
   findComp,
   scene3dActive,
   speedSourceSpan,
   type Composition,
   type Project,
+  type Template,
+  type TemplateValues,
   type Track,
 } from '@xuemint/schema';
 import { compile, type CompFile } from './filtergraph.js';
@@ -29,6 +32,7 @@ import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import type { VfxKernelFile, VfxPluginRegistry } from './vfx-plugin.js';
 import { filterComplexArgs } from './filter-script.js';
+import { prepareShapes } from './shape-art.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
 
@@ -37,6 +41,8 @@ export type { CompFile } from './filtergraph.js';
 export type PreparedCompositions = {
   /** One rendered mezzanine file per referenced composition, keyed by comp id. */
   files: Record<string, CompFile>;
+  /** Per-instance mezzanines for template comp clips, keyed by clip id (A46). */
+  clipCompFiles: Record<string, CompFile>;
   cleanup(): Promise<void>;
 };
 
@@ -176,6 +182,7 @@ async function compHash(
   childHashes: Record<string, string>,
   renderDuration: number,
   vfx?: VfxPluginRegistry,
+  template?: { id: string; values: TemplateValues },
 ): Promise<string> {
   const assetIds = new Set<string>();
   for (const track of comp.tracks) {
@@ -194,6 +201,7 @@ async function compHash(
     children,
     renderDuration,
     vfx: vfxFingerprint(vfx),
+    ...(template === undefined ? {} : { template }),
     ...(scene3dActive(project) ? { scene: { camera: project.camera, lights: project.lights } } : {}),
   });
   return createHash('sha256').update(payload).digest('hex').slice(0, 24);
@@ -273,6 +281,7 @@ async function renderComp(
   proxyFiles?: Record<string, string>,
   vfxPlugins?: VfxPluginRegistry,
   vfxKernelFiles?: Record<string, VfxKernelFile>,
+  clipCompFiles?: Record<string, CompFile>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -291,6 +300,7 @@ async function renderComp(
     ...(proxyFiles === undefined ? {} : { proxyFiles }),
     ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
     ...(vfxKernelFiles === undefined ? {} : { vfxKernelFiles }),
+    ...(clipCompFiles === undefined ? {} : { clipCompFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
@@ -385,18 +395,45 @@ async function pruneCache(dir: string, keep: Set<string>): Promise<void> {
   }
 }
 
+type TemplateInstance = { clipId: string; compId: string; template: Template; values: TemplateValues };
+
+/** Every clip (root or nested) whose composition has a template, with its template and values. */
+function templateInstances(project: Project): TemplateInstance[] {
+  const templates = project.templates ?? [];
+  const instances: TemplateInstance[] = [];
+  const collect = (tracks: Track[]): void => {
+    for (const track of tracks) {
+      for (const clip of track.clips) {
+        if (clip.compId === null) continue;
+        const template = templates.find((candidate) => candidate.compId === clip.compId);
+        if (template === undefined) continue;
+        instances.push({ clipId: clip.id, compId: clip.compId, template, values: clip.templateValues ?? {} });
+      }
+    }
+  };
+  collect(project.tracks);
+  for (const comp of project.compositions) collect(comp.tracks);
+  return instances;
+}
+
+function variantKey(values: TemplateValues): string {
+  return JSON.stringify(Object.keys(values).sort().map((key) => [key, values[key]]));
+}
+
 /**
  * Render every composition the film references, bottom-up, into a lossless FFV1 mezzanine under
  * `<project>/.xuemint/comps/<hash>.mkv` (content-addressed, so an unchanged comp is reused and a
  * changed comp, asset or child comp gets a new file). The returned `files` map is what `compile`
- * reads for `compId` clips; nested comps resolve through the same map.
+ * reads for `compId` clips; nested comps resolve through the same map. A comp clip that plays a
+ * template's composition gets its own effective comp (the template's exposed values applied) as
+ * `clipCompFiles[clipId]`, so two instances of one template can differ (A46).
  */
 export async function prepareCompositions(
   project: Project,
   opts: PrepareCompositionsOptions,
 ): Promise<PreparedCompositions> {
   const comps = referencedComps(project);
-  if (comps.length === 0) return { files: {}, cleanup: async () => undefined };
+  if (comps.length === 0) return { files: {}, clipCompFiles: {}, cleanup: async () => undefined };
   const problem = compGraphProblem(project);
   if (problem !== null) {
     throw new XuemintError('IO_FAILED', `Compositions cannot be rendered: ${problem}`, { problem });
@@ -404,41 +441,35 @@ export async function prepareCompositions(
   const cacheDir = join(opts.projectDir, '.xuemint', 'comps');
   const keepCache = opts.cache !== false;
   const created: string[] = [];
+  const createdDirs: string[] = [];
   const files: Record<string, CompFile> = {};
+  const clipCompFiles: Record<string, CompFile> = {};
   const hashes: Record<string, string> = {};
-  for (const comp of comps) {
-    if (opts.signal?.aborted) throw cancelled();
-    await assertCompAssetsReadable(project, opts.projectDir, comp);
-    const renderDuration = Math.max(compDuration(comp), longestSpan(project, comp.id), 1 / project.fps);
-    const hash = await compHash(project, opts.projectDir, comp, hashes, renderDuration, opts.vfxPlugins);
-    hashes[comp.id] = hash;
-    const target = join(cacheDir, `${hash}.mkv`);
-    let existing: CompFile | null = null;
+  const instances = templateInstances(project);
+  const reuse = async (target: string, comp: Composition, renderDuration: number): Promise<CompFile | null> => {
     try {
       const info = await stat(target);
-      if (info.size > 0) {
-        const inner = compProject(project, comp, renderDuration);
-        const length = filmLength(inner).duration;
-        existing = {
-          file: target,
-          duration: length,
-          width: project.width,
-          height: project.height,
-          hasAudio: compHasAudio(project, comp.id),
-        };
-      }
+      if (info.size <= 0) return null;
+      const inner = compProject(project, comp, renderDuration);
+      return {
+        file: target,
+        duration: filmLength(inner).duration,
+        width: project.width,
+        height: project.height,
+        hasAudio: compHasAudio(project, comp.id),
+      };
     } catch {
-      existing = null;
+      return null;
     }
-    if (existing !== null) {
-      files[comp.id] = existing;
-      continue;
-    }
-    const childFiles: Record<string, CompFile> = {};
-    for (const child of compChildIds(comp)) {
-      if (files[child] !== undefined) childFiles[child] = files[child]!;
-    }
-    const rendered = await renderComp(
+  };
+  const render = (
+    comp: Composition,
+    renderDuration: number,
+    childFiles: Record<string, CompFile>,
+    target: string,
+    shapeFiles?: Record<string, ShapeFile>,
+  ): Promise<CompFile> =>
+    renderComp(
       project,
       opts.projectDir,
       opts.ffmpeg,
@@ -447,7 +478,7 @@ export async function prepareCompositions(
       childFiles,
       target,
       opts.signal,
-      opts.shapeFiles,
+      shapeFiles ?? opts.shapeFiles,
       opts.fontsDir,
       opts.sceneFiles,
       opts.stabilizeFiles,
@@ -459,16 +490,70 @@ export async function prepareCompositions(
       opts.proxyFiles,
       opts.vfxPlugins,
       opts.vfxKernelFiles,
+      clipCompFiles,
     );
-    files[comp.id] = rendered;
-    created.push(target);
+  for (const comp of comps) {
+    if (opts.signal?.aborted) throw cancelled();
+    await assertCompAssetsReadable(project, opts.projectDir, comp);
+    const renderDuration = Math.max(compDuration(comp), longestSpan(project, comp.id), 1 / project.fps);
+    const hash = await compHash(project, opts.projectDir, comp, hashes, renderDuration, opts.vfxPlugins);
+    hashes[comp.id] = hash;
+    const target = join(cacheDir, `${hash}.mkv`);
+    const childFiles: Record<string, CompFile> = {};
+    for (const child of compChildIds(comp)) {
+      if (files[child] !== undefined) childFiles[child] = files[child]!;
+    }
+    const existing = await reuse(target, comp, renderDuration);
+    if (existing !== null) {
+      files[comp.id] = existing;
+    } else {
+      files[comp.id] = await render(comp, renderDuration, childFiles, target);
+      created.push(target);
+    }
+    const variants = new Map<string, CompFile>();
+    for (const instance of instances) {
+      if (instance.compId !== comp.id) continue;
+      const key = `${instance.template.id}:${variantKey(instance.values)}`;
+      let file = variants.get(key);
+      if (file === undefined) {
+        const effective = applyTemplateValues(comp, instance.template, instance.values);
+        const variantDuration = Math.max(compDuration(effective), longestSpan(project, comp.id), 1 / project.fps);
+        const variantHash = await compHash(project, opts.projectDir, effective, hashes, variantDuration, opts.vfxPlugins, {
+          id: instance.template.id,
+          values: instance.values,
+        });
+        const variantTarget = join(cacheDir, `${variantHash}.mkv`);
+        const cached = await reuse(variantTarget, effective, variantDuration);
+        if (cached !== null) {
+          file = cached;
+        } else {
+          /* A template may recolour a shape clip: rasterise the variant's shapes beside the base ones. */
+          const hasShape = effective.tracks.some((track) => track.clips.some((clip) => clip.shape !== null));
+          let variantShapes: Record<string, ShapeFile> | undefined;
+          if (hasShape) {
+            const prepared = await prepareShapes(
+              { ...project, tracks: effective.tracks, compositions: [] },
+              { projectDir: opts.projectDir, fps: project.fps, suffix: `-${variantHash}` },
+            );
+            variantShapes = { ...(opts.shapeFiles ?? {}), ...prepared.files };
+            for (const track of effective.tracks) for (const clip of track.clips) if (clip.shape !== null) createdDirs.push(join(opts.projectDir, '.xuemint', 'shapes', `${clip.id}-${variantHash}`));
+          }
+          file = await render(effective, variantDuration, childFiles, variantTarget, variantShapes);
+          created.push(variantTarget);
+        }
+        variants.set(key, file);
+      }
+      clipCompFiles[instance.clipId] = file;
+    }
   }
-  await pruneCache(cacheDir, new Set(Object.values(files).map((entry) => entry.file)));
+  await pruneCache(cacheDir, new Set([...Object.values(files), ...Object.values(clipCompFiles)].map((entry) => entry.file)));
   return {
     files,
+    clipCompFiles,
     cleanup: async () => {
       if (keepCache) return;
       for (const path of created) await rm(path, { force: true });
+      for (const dir of createdDirs) await rm(dir, { recursive: true, force: true });
     },
   };
 }
