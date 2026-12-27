@@ -61,6 +61,18 @@ describe('export format', () => {
     expect(exportPixFmt('png')).toBe('rgb24');
     expect(exportPixFmt('png', true)).toBe('rgba');
     expect(exportPixFmt('h264', true)).toBe('yuv420p');
+  });
+
+  it('upgrades PNG to 16-bit and H.265/WebM to 10-bit when float processing is on', () => {
+    expect(exportPixFmt('png', false, true)).toBe('rgb48be');
+    expect(exportPixFmt('png', true, true)).toBe('rgba64be');
+    expect(exportPixFmt('h265', false, true)).toBe('yuv420p10le');
+    expect(exportPixFmt('webm', false, true)).toBe('yuv420p10le');
+    expect(exportPixFmt('webm', true, true)).toBe('yuva420p');
+    expect(exportPixFmt('h264', false, true)).toBe('yuv420p');
+    expect(exportPixFmt('prores', false, true)).toBe('yuv422p10le');
+    expect(exportPixFmt('prores4444', false, true)).toBe('yuv444p10le');
+    expect(exportPixFmt('dnxhr', false, true)).toBe('yuv422p');
     expect(exportCodecArgs('prores4444', true)).toEqual(['-profile:v', '4']);
     expect(exportCodecArgs('prores4444', false)).toEqual([]);
     expect(exportCodecArgs('webm', true)).toEqual(['-auto-alt-ref', '0']);
