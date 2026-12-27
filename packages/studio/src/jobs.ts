@@ -12,8 +12,10 @@ export type RenderRequest = {
   projectDir: string;
   name: string;
   preset?: PresetName;
-  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, DNxHR MOV or a PNG frame folder. */
+  /** Delivery format: H.264 MP4 (default), H.265 MP4, ProRes MOV, ProRes 4444 MOV, DNxHR MOV, WebM VP9 or a PNG frame folder. */
   format?: ExportFormat;
+  /** Write an alpha channel (ProRes 4444, WebM VP9, PNG); defaults to the project's transparent background. */
+  alpha?: boolean;
   loudness?: number;
   truePeak?: number;
   masterGain?: number;
@@ -141,6 +143,7 @@ export class RenderQueue {
         outPath: job.outPath,
         ...(request.preset === undefined ? {} : { preset: request.preset }),
         ...(request.format === undefined ? {} : { format: request.format }),
+        ...(request.alpha === undefined ? {} : { alpha: request.alpha }),
         ...(request.loudness === undefined ? {} : { loudness: request.loudness }),
         ...(request.truePeak === undefined ? {} : { truePeak: request.truePeak }),
         ...(request.masterGain === undefined ? {} : { masterGain: request.masterGain }),
