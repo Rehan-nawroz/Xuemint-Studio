@@ -28,6 +28,7 @@ const MODE_KEYS: Record<RotoMode, MessageKey> = {
   show: 'inspector.rotoModeShow',
   paint: 'inspector.rotoModePaint',
   blur: 'inspector.rotoModeBlur',
+  inpaint: 'inspector.rotoModeInpaint',
 };
 
 function round(value: number, places: number): number {
@@ -107,6 +108,7 @@ export function RotoSection({
         merged.feather = clamp(merged.feather, 0, 0.5);
         merged.opacity = clamp(merged.opacity, 0, 1);
         merged.blurRadius = clamp(merged.blurRadius, 1, 100);
+        merged.inpaintRadius = clamp(merged.inpaintRadius, 0.01, 0.5);
         merged.color = merged.color.toLowerCase();
         return merged;
       }),
@@ -126,6 +128,7 @@ export function RotoSection({
         mode: 'paint',
         color: '#ffcc00',
         blurRadius: 12,
+        inpaintRadius: 0.1,
         keyframes: [],
       },
     ]);
@@ -285,6 +288,16 @@ export function RotoSection({
               value={mask.blurRadius}
               disabled={locked || mask.mode !== 'blur'}
               onCommit={(blurRadius) => setMask(index, { blurRadius: Number(blurRadius) })}
+            />
+            <Field
+              label={t('inspector.rotoInpaintRadius')}
+              type="number"
+              min={0.01}
+              max={0.5}
+              step={0.01}
+              value={mask.inpaintRadius}
+              disabled={locked || mask.mode !== 'inpaint'}
+              onCommit={(inpaintRadius) => setMask(index, { inpaintRadius: Number(inpaintRadius) })}
             />
           </div>
           <label className="finishing__toggle">
