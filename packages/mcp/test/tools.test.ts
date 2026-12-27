@@ -2218,4 +2218,28 @@ describe('the MCP surface', () => {
     expect(refused.isError).toBe(true);
     expect(refused.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
+
+  it('places a particle clip, edits it with clip.setParticles and notes it in the timeline', async () => {
+    const particleDir = join(root, 'particle-project');
+    await writeProject(particleDir, document());
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+    expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
+    const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
+    expect(added.isError).toBe(false);
+    expect((added.body.data as { timeline: string }).timeline).toContain('clp_p 0→2 in 0 [particles snow x140]');
+    const edited = await call('project_apply', {
+      project: particleDir,
+      ops: [{ op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { preset: 'sparks', count: 40, seed: 7, shape: 'spark', blend: 'add' } } }],
+    });
+    expect(edited.isError).toBe(false);
+    expect((edited.body.data as { timeline: string }).timeline).toContain('particles sparks x40');
+    const refused = await call('clip_add', { project: particleDir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 1, particles: {} });
+    expect(refused.isError).toBe(true);
+    expect(refused.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
 });
