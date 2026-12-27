@@ -543,6 +543,32 @@ export const en = {
   'inspector.compEdit': 'Edit composition',
   'inspector.compHint': 'Trim, speed, grade, effects, keyframes and transitions work on a composition clip just like on media.',
   'inspector.compMissing': 'Composition {id} is missing.',
+
+  'inspector.matte': 'Track matte',
+
+  'inspector.matteLayer': 'Matte layer',
+
+  'inspector.matteNone': 'None',
+
+  'inspector.matteMode': 'Matte mode',
+
+  'inspector.matteAlpha': 'Alpha',
+
+  'inspector.matteAlphaInverted': 'Alpha inverted',
+
+  'inspector.matteLuma': 'Luma',
+
+  'inspector.matteLumaInverted': 'Luma inverted',
+
+  'inspector.matteHint': 'The matte layer is hidden from the picture and masks this clip by its alpha or luminance. Put a roto mask in Show mode on the matte layer to cut out a subject.',
+
+  'inspector.matteEdit': 'Edit matte layer',
+
+  'inspector.matteClear': 'Clear matte',
+
+  'inspector.matteSourceNote': 'Used as a matte layer by {count} clip(s); hidden from the picture.',
+
+  'inspector.matteMissing': 'Matte layer {id} is missing.',
   'inspector.start': 'Start',
   'inspector.x': 'X',
   'inspector.y': 'Y',
