@@ -64,6 +64,9 @@ import {
   alphaProblem,
   describeColor,
   describePluginVfx,
+  describeTemplate,
+  describeTemplateClip,
+  templateOfComp,
   isNeutralColor,
   vfxKey,
   defaultOutForFormat,
@@ -189,6 +192,10 @@ export function timelineOf(project: Project): string {
         })
         .join(' · ')}`,
     );
+  }
+  /* Templates travel with their exposed property ids, so an instance can be placed or edited. */
+  if (project.templates.length > 0) {
+    lines.push(`templates: ${project.templates.map(describeTemplate).join(' · ')}`);
   }
   /* The 2.5D camera and its lights travel so a step can check or change them without guessing. */
   if (project.camera.enabled || cameraMoved(project.camera) || project.lights.length > 0) {
@@ -372,6 +379,10 @@ export function timelineOf(project: Project): string {
       if (clip.rotateX !== 0 || clip.rotateY !== 0) notes.push(`tilt ${clip.rotateX}/${clip.rotateY}`);
       if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
       if (clip.pluginEffects.length > 0) notes.push(`plugin ${clip.pluginEffects.map(describePluginVfx).join('+')}`);
+      if (clip.compId !== null) {
+        const template = templateOfComp(project, clip.compId);
+        if (template !== undefined) notes.push(describeTemplateClip(clip, template));
+      }
       if (clip.blend !== 'normal') notes.push(`blend ${clip.blend}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
       if (clip.matte !== null) notes.push(`matte→${clip.matte.clipId} ${clip.matte.mode}`);
