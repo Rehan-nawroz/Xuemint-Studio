@@ -842,6 +842,8 @@ export const en = {
   'inspector.rotoOpacity': 'Opacity',
   'inspector.rotoColor': 'Paint colour',
   'inspector.rotoBlurRadius': 'Blur radius',
+  'inspector.rotoModeInpaint': "Inpaint",
+  'inspector.rotoInpaintRadius': "Inpaint radius",
   'inspector.rotoKey': 'Key here',
   'inspector.rotoTrack': 'Track 1s',
   'inspector.rotoClearKeys': 'Clear keys',
