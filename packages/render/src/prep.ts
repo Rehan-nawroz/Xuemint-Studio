@@ -58,6 +58,7 @@ const OUTPUT_EXTENSIONS: Record<MediaProbe['kind'], string[]> = {
   video: ['.mp4', '.mov', '.mkv'],
   audio: ['.m4a', '.aac', '.mp4', '.wav'],
   image: ['.png', '.jpg', '.jpeg', '.webp'],
+  model: ['.obj', '.gltf', '.glb'],
 };
 
 function runCommand(bin: string, args: string[]): Promise<{ code: number; stderr: string }> {
@@ -242,6 +243,9 @@ function resolveReframe(
  */
 export async function prepMedia(input: string, output: string, options: PrepMediaOptions = {}): Promise<PreparedMedia> {
   const probe = await probeMedia(input, options.ffprobePath === undefined ? {} : { ffprobePath: options.ffprobePath });
+  if (probe.kind === 'model') {
+    throw new XuemintError('INVALID_ARGS', 'A 3D model file cannot be trimmed or reframed; import it as is.');
+  }
   const trim = resolveTrim(options.trim, probe);
   const reframe = resolveReframe(options.reframe, probe);
   if (trim === null && reframe === null) {
