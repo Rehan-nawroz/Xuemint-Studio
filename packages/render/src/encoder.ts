@@ -7,6 +7,7 @@ import {
   XuemintError,
   encodersForFormat,
   exportFormatSpec,
+  exportPixFmt,
   type ExportFormat,
 } from '@xuemint/schema';
 
@@ -16,17 +17,22 @@ const BITRATE = '12M';
 
 /**
  * Encoder options for one delivery format. H.264/H.265 pick a rate target (or CRF for the
- * libx264/libx265 development encoders), ProRes and DNxHR select their HQ profile, and PNG needs none.
- * libx264/libx265 are development overrides only; they are GPL and never a shipped choice.
+ * libx264/libx265 development encoders), ProRes and DNxHR select their HQ profile, ProRes 4444
+ * selects profile 4, WebM VP9 runs constant quality (and turns alt-ref off for alpha), and PNG
+ * needs none. libx264/libx265 are development overrides only; they are GPL and never a shipped choice.
  */
-export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_EXPORT_FORMAT): string[] {
+export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_EXPORT_FORMAT, alpha = false): string[] {
   switch (format) {
     case 'h265':
       return encoder === 'libx265' ? ['-crf', '20'] : ['-b:v', BITRATE];
     case 'prores':
       return encoder === 'prores_ks' ? ['-profile:v', '3', '-vendor', 'apl0'] : ['-profile:v', '3'];
+    case 'prores4444':
+      return encoder === 'prores_ks' ? ['-profile:v', '4', '-vendor', 'apl0'] : ['-profile:v', '4'];
     case 'dnxhr':
       return ['-profile:v', 'dnxhr_hq'];
+    case 'webm':
+      return [...(alpha ? ['-auto-alt-ref', '0'] : []), '-crf', '32', '-b:v', '0'];
     case 'png':
       return [];
     case 'h264':
@@ -36,7 +42,7 @@ export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_E
   }
 }
 
-export type EncoderInput = { platform: NodeJS.Platform; available: string[]; format?: ExportFormat };
+export type EncoderInput = { platform: NodeJS.Platform; available: string[]; format?: ExportFormat; alpha?: boolean };
 
 /**
  * Pick a platform encoder from the encoders this ffmpeg reports. A caller may set
@@ -53,7 +59,7 @@ export function selectEncoder(input: EncoderInput, env: Record<string, string | 
         tried: [override],
       });
     }
-    return { encoder: override, args: argsForEncoder(override, format) };
+    return { encoder: override, args: argsForEncoder(override, format, input.alpha === true) };
   }
   const tried = encodersForFormat(format, input.platform);
   const encoder = tried.find((name) => input.available.includes(name));
@@ -64,7 +70,7 @@ export function selectEncoder(input: EncoderInput, env: Record<string, string | 
       { platform: input.platform, tried },
     );
   }
-  return { encoder, args: argsForEncoder(encoder, format) };
+  return { encoder, args: argsForEncoder(encoder, format, input.alpha === true) };
 }
 
 let cache: Promise<string[]> | undefined;
@@ -107,6 +113,7 @@ export type EncoderProbe = (
   ffmpegPath: string,
   encoder: string,
   format?: ExportFormat,
+  alpha?: boolean,
 ) => Promise<{ ok: boolean; error: string }>;
 
 /**
@@ -119,8 +126,8 @@ export function probeEncoder(
   ffmpegPath: string,
   encoder: string,
   format: ExportFormat = DEFAULT_EXPORT_FORMAT,
+  alpha = false,
 ): Promise<{ ok: boolean; error: string }> {
-  const spec = exportFormatSpec(format);
   return new Promise((resolve, reject) => {
     const child = spawn(
       ffmpegPath,
@@ -136,9 +143,9 @@ export function probeEncoder(
         '2',
         '-c:v',
         encoder,
-        ...argsForEncoder(encoder, format),
+        ...argsForEncoder(encoder, format, alpha),
         '-pix_fmt',
-        spec.pixFmt,
+        exportPixFmt(format, alpha),
         '-f',
         'null',
         '-',
@@ -168,26 +175,27 @@ export async function resolveEncoder(
   ffmpegPath = 'ffmpeg',
   probe: EncoderProbe = probeEncoder,
   format: ExportFormat = DEFAULT_EXPORT_FORMAT,
+  alpha = false,
 ): Promise<EncoderChoice> {
   const spec = exportFormatSpec(format);
-  const key = `${ffmpegPath}\u0000${format}\u0000${process.env.XUEMINT_ENCODER?.trim() ?? ''}`;
+  const key = `${ffmpegPath}\u0000${format}\u0000${alpha ? 'alpha' : 'opaque'}\u0000${process.env.XUEMINT_ENCODER?.trim() ?? ''}`;
   const remembered = resolved.get(key);
   if (remembered !== undefined) return remembered;
   const available = await availableEncoders(ffmpegPath);
   const override = process.env.XUEMINT_ENCODER?.trim();
   let candidates: string[];
   if (override !== undefined && override !== '') {
-    if (!available.includes(override)) return selectEncoder({ platform: process.platform, available, format });
+    if (!available.includes(override)) return selectEncoder({ platform: process.platform, available, format, alpha });
     candidates = [override];
   } else {
     candidates = encodersForFormat(format, process.platform).filter((name) => available.includes(name));
-    if (candidates.length === 0) return selectEncoder({ platform: process.platform, available, format });
+    if (candidates.length === 0) return selectEncoder({ platform: process.platform, available, format, alpha });
   }
   const failures: { encoder: string; error: string }[] = [];
   for (const encoder of candidates) {
-    const result = await probe(ffmpegPath, encoder, format);
+    const result = await probe(ffmpegPath, encoder, format, alpha);
     if (result.ok) {
-      const choice: EncoderChoice = { encoder, args: argsForEncoder(encoder, format) };
+      const choice: EncoderChoice = { encoder, args: argsForEncoder(encoder, format, alpha) };
       resolved.set(key, choice);
       return choice;
     }
