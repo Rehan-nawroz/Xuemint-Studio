@@ -24,7 +24,7 @@ import {
   renderCacheStats,
   type PresetName,
 } from '@xuemint/render';
-import type { RenderResult } from '@xuemint/render';
+import type { RenderResult, VfxPluginRegistry } from '@xuemint/render';
 import type { JobStatus, RenderQueue } from '../jobs.js';
 
 const STUDIO = 'default-src \'none\'; img-src \'self\' data:; media-src \'self\' blob:; style-src \'self\' \'unsafe-inline\'; script-src \'self\'; connect-src \'self\''; 
@@ -37,7 +37,7 @@ function isPreset(value: unknown): value is PresetName {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, value);
 }
 
-export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: string, name: string, input: unknown): string {
+export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: string, name: string, input: unknown, vfxPlugins?: VfxPluginRegistry): string {
   const body = (input ?? {}) as {
     preset?: unknown;
     format?: unknown;
@@ -126,11 +126,12 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     ...(range === undefined ? {} : { range }),
     ...(body.workers === undefined ? {} : { workers: body.workers as number }),
     cache: body.cache !== false,
+    ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
   });
   return job.id;
 }
 
-export async function addStill(projectDir: string, store: ProjectStore, input: unknown): Promise<string> {
+export async function addStill(projectDir: string, store: ProjectStore, input: unknown, vfxPlugins?: VfxPluginRegistry): Promise<string> {
   const body = (input ?? {}) as { at?: unknown; cache?: unknown };
   if (typeof body.at !== 'number' || !Number.isFinite(body.at) || body.at < 0) {
     throw new XuemintError('INVALID_ARGS', 'A poster needs a non-negative time in seconds.', { at: body.at });
@@ -139,7 +140,7 @@ export async function addStill(projectDir: string, store: ProjectStore, input: u
     throw new XuemintError('INVALID_ARGS', 'Cache must be true or false.', { cache: body.cache });
   }
   const outPath = join(projectDir, 'out', `still-${Date.now()}.png`);
-  await exportStill(store.read(), { projectDir, outPath, at: body.at, cache: body.cache !== false });
+  await exportStill(store.read(), { projectDir, outPath, at: body.at, cache: body.cache !== false, ...(vfxPlugins === undefined ? {} : { vfxPlugins }) });
   return outPath;
 }
 
