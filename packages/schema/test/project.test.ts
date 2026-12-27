@@ -163,3 +163,8 @@ it('makes collision-free ids with the right shape', () => {
   expect(ids.size).toBe(1000);
   for (const id of ids) expect(id).toMatch(/^clp_[0-9a-z]{8}$/);
 });
+
+it('defaults transparentBackground to false and keeps it when set', () => {
+  expect(parseProject(doc).transparentBackground).toBe(false);
+  expect(parseProject({ ...doc, transparentBackground: true }).transparentBackground).toBe(true);
+});
