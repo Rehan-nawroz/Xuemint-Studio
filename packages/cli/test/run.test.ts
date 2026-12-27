@@ -1394,6 +1394,49 @@ describe('run', () => {
     expect(refused.out.at(-1)!).toContain('Format h264 has no alpha channel; use prores4444, webm, png.');
   }, 120_000);
 
+  it('sets managed colour with the color verb and new --color-working/--color-output/--float, and renders float and HDR outputs', async () => {
+    const colourDir = join(root, 'colour');
+    const lines: Lines = { out: [], err: [] };
+    expect(
+      await run(['new', colourDir, '--size', '320x180', '--fps', '10', '--color-working', 'acescg', '--color-output', 'hdr10', '--float', '--json'], makeIo(lines)),
+    ).toBe(0);
+    const created = JSON.parse(await readFile(join(colourDir, 'project.json'), 'utf8')) as { color: { workingSpace: string; output: string; float: boolean } };
+    expect(created.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+    expect(await run(['add', colourDir, '--asset', fixture, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const pixFmt = (file: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        execFile(
+          'ffprobe',
+          ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=pix_fmt', '-of', 'csv=p=0', file],
+          (error, stdout) => (error ? reject(error) : resolve(String(stdout).trim())),
+        );
+      });
+    const show: Lines = { out: [], err: [] };
+    expect(await run(['color', colourDir, 'show'], makeIo(show))).toBe(0);
+    expect(show.out.join('\n')).toContain('color: working acescg → output hdr10, float, MaxCLL 1000/400');
+    const still = join(root, 'colour-still.png');
+    expect(await run(['still', colourDir, '--at', '0.5', '-o', still, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await pixFmt(still)).toBe('rgb48be');
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['color', colourDir, '--working', 'rec2020', '--output', 'rec709', '--no-float', '--max-cll', '2000', '--json'], makeIo(set))).toBe(0);
+    const updated = JSON.parse(await readFile(join(colourDir, 'project.json'), 'utf8')) as {
+      color: { workingSpace: string; output: string; float: boolean; hdr: { maxCll: number } };
+    };
+    expect(updated.color).toMatchObject({ workingSpace: 'rec2020', output: 'rec709', float: false });
+    expect(updated.color.hdr.maxCll).toBe(2000);
+    const plain = join(root, 'colour-plain.png');
+    expect(await run(['still', colourDir, '--at', '0.5', '-o', plain, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await pixFmt(plain)).toBe('rgb24');
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['color', colourDir, '--output', 'dolby'], makeIo(bad))).toBe(2);
+    expect(bad.err.join('\n')).toContain('--output must be one of');
+    expect(await run(['color', colourDir, '--output', 'hdr10', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['render', colourDir, '-o', join(root, 'hdr-h264.mp4'), '--format', 'h264', '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    expect(refused.out.at(-1)!).toContain('Output hdr10 needs a 10-bit or 16-bit format');
+  }, 120_000);
+
   it('renders only a --range span of the film and refuses a malformed range', async () => {
     await newProject();
     await placeFixture('0', '2');
