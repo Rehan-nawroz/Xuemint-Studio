@@ -14,6 +14,7 @@ import {
   isNeutralBars,
   isNeutralEffects,
   isNeutralRoto,
+  linkValueAt,
   matteSourceIds,
   MIN_TRANSITION_DURATION,
   motionEdgePad,
@@ -34,6 +35,7 @@ import {
   type Grade,
   type GradeSource,
   type Keyframe,
+  type LayerGroup,
   type LayerTransform,
   type MatteMode,
   type MotionEdge,
@@ -358,16 +360,18 @@ export function audioRateAt(sound: StageAudio, at: number): number {
   return playbackRateAt(evaluateKeyframes(sound.speedKeys, sound.speed, local));
 }
 
-/** Gain for a sound clip at film time `at`, following volume keyframes when present. */
-export function audioVolumeAt(sound: StageAudio, at: number): number {
+/** Gain for a sound clip at film time `at`, following a volume link or its volume keyframes. */
+export function audioVolumeAt(sound: StageAudio, at: number, project?: Project): number {
   const local = Math.min(sound.duration, Math.max(0, at - sound.start));
-  return Math.max(0, evaluateKeyframes(sound.volumeKeys, sound.volume, local));
+  const linked = project === undefined ? null : linkValueAt(project, { kind: 'clip', clipId: sound.clipId, property: 'volume' }, at);
+  return Math.max(0, linked ?? evaluateKeyframes(sound.volumeKeys, sound.volume, local));
 }
 
 /* The stage shows the same fade the film will, so review does not promise a harder cut. */
-function opacityAt(clip: Clip, at: number): number {
+function opacityAt(project: Project, clip: Clip, at: number): number {
   const local = at - clip.start;
-  let opacity = evaluateKeyframes(clip.keyframes.opacity, clip.opacity, local);
+  const linked = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'opacity' }, at);
+  let opacity = linked ?? evaluateKeyframes(clip.keyframes.opacity, clip.opacity, local);
   if (clip.fadeIn > 0 && local < clip.fadeIn) opacity *= Math.max(0, local) / clip.fadeIn;
   const tail = clip.duration - local;
   if (clip.fadeOut > 0 && tail < clip.fadeOut) opacity *= Math.max(0, tail) / clip.fadeOut;
@@ -494,16 +498,30 @@ type LayerBox = {
   tint: { color: string | null; opacity: number };
 };
 
-/** A clip's own transform at film time: keyframed fields on its clock plus camera motion. */
-function ownTransform(clip: Clip, at: number, frozen: boolean): LayerTransform {
+/** A clip's own transform at film time: a link, else keyframed fields on its clock plus camera motion. */
+function ownTransform(project: Project, clip: Clip, at: number, frozen: boolean): LayerTransform {
   const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
   const local = at - clip.start;
+  const linkX = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'x' }, at);
+  const linkY = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'y' }, at);
+  const linkScale = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'scale' }, at);
+  const linkRotation = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'rotation' }, at);
   return {
-    x: evaluateKeyframes(clip.keyframes.x, clip.x, local) + motion.dx,
-    y: evaluateKeyframes(clip.keyframes.y, clip.y, local) + motion.dy,
-    scale: evaluateKeyframes(clip.keyframes.scale, clip.scale, local) * motion.zoom,
-    rotation: evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg,
+    x: linkX ?? evaluateKeyframes(clip.keyframes.x, clip.x, local) + motion.dx,
+    y: linkY ?? evaluateKeyframes(clip.keyframes.y, clip.y, local) + motion.dy,
+    scale: linkScale ?? evaluateKeyframes(clip.keyframes.scale, clip.scale, local) * motion.zoom,
+    rotation: linkRotation ?? evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg,
   };
+}
+
+/** A layer group's transform at film time, with any linked x/y/scale/rotation replacing its own. */
+function groupTransformWithLinks(project: Project, group: LayerGroup, span: { start: number; duration: number }, at: number): LayerTransform {
+  const base = groupTransformAt(group, span, at);
+  const x = linkValueAt(project, { kind: 'group', groupId: group.id, property: 'x' }, at);
+  const y = linkValueAt(project, { kind: 'group', groupId: group.id, property: 'y' }, at);
+  const scale = linkValueAt(project, { kind: 'group', groupId: group.id, property: 'scale' }, at);
+  const rotation = linkValueAt(project, { kind: 'group', groupId: group.id, property: 'rotation' }, at);
+  return { x: x ?? base.x, y: y ?? base.y, scale: scale ?? base.scale, rotation: rotation ?? base.rotation };
 }
 
 /**
@@ -512,13 +530,13 @@ function ownTransform(clip: Clip, at: number, frozen: boolean): LayerTransform {
  * active or visible; opacity is not inherited.
  */
 function worldTransform(project: Project, clip: Clip, at: number, frozen: boolean): LayerTransform {
-  const own = ownTransform(clip, at, frozen);
+  const own = ownTransform(project, clip, at, frozen);
   const ancestors = parentChain(project.tracks, clip);
   const aspect = project.width / project.height;
-  const parents = ancestors.map((parent) => ownTransform(parent, at, false));
+  const parents = ancestors.map((parent) => ownTransform(project, parent, at, false));
   /* A layer group is the outermost ancestor: its transform wraps the clip and its parent chain. */
   const group = groupOf(project, clip.groupId);
-  if (group !== undefined) parents.push(groupTransformAt(group, groupSpan(project.tracks, group.id), at));
+  if (group !== undefined) parents.push(groupTransformWithLinks(project, group, groupSpan(project.tracks, group.id), at));
   if (parents.length === 0) return own;
   return resolveParentTransform(own, parents, aspect);
 }
@@ -535,12 +553,15 @@ function layerBox(
   const motion = frozen ? { zoom: 1, dx: 0, dy: 0, rotateDeg: 0 } : motionAt(clip, at);
   /* Keyframed fields ride on the clip's own clock; absent tracks fall back to the base field. */
   const local = at - clip.start;
-  const ownScale = evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
-  const ownRotation = evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
+  const ownScale =
+    linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'scale' }, at) ??
+    evaluateKeyframes(clip.keyframes.scale, clip.scale, local);
+  const linkedRotation = linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'rotation' }, at);
+  const ownRotation = linkedRotation ?? evaluateKeyframes(clip.keyframes.rotation, clip.rotation, local) + motion.rotateDeg;
   /* Rotation motions auto-cover the same way the renderer's motion zoom does, so the stage
      never shows background corners the export fills (or vice versa). */
   const autoCover =
-    !frozen && clip.motionStrength > 0 && motionUsesRotate(clip.motion)
+    !frozen && linkedRotation === null && clip.motionStrength > 0 && motionUsesRotate(clip.motion)
       ? rotationCoverZoom(ownRotation, project.width, project.height, motion.zoom, ownScale, motion.dx, motion.dy)
       : 1;
   const world = worldTransform(project, clip, at, frozen);
@@ -551,7 +572,10 @@ function layerBox(
      opacity and VFX per member (the renderer applies them once to the composite). */
   const group = groupOf(project, clip.groupId);
   const groupSpanInfo = group === undefined ? null : groupSpan(project.tracks, group.id);
-  const groupOpacity = group === undefined || groupSpanInfo === null ? 1 : groupOpacityAt(group, groupSpanInfo, at);
+  const groupOpacity =
+    group === undefined || groupSpanInfo === null
+      ? 1
+      : (linkValueAt(project, { kind: 'group', groupId: group.id, property: 'opacity' }, at) ?? groupOpacityAt(group, groupSpanInfo, at));
   const clipTint = tintFor(clip);
   const groupTint = group === undefined ? { color: null, opacity: 0 } : tintFor(group);
   const tint = clipTint.color !== null ? clipTint : groupTint;
@@ -587,7 +611,7 @@ function layerBox(
     /* The renderer centres the box on the world centre of the canvas; the stage does the same. */
     left: canvas.width * world.x - width / 2,
     top: canvas.height * world.y - height / 2,
-    opacity: opacityAt(clip, at) * groupOpacity,
+    opacity: opacityAt(project, clip, at) * groupOpacity,
     edgeFill,
     baseFilter,
     vfx,
@@ -622,7 +646,11 @@ function makeLayer(
     opacity: box.opacity,
     blend: clip.blend,
     blendCss: blendToCss(clip.blend),
-    volume: Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local)),
+    volume: Math.max(
+      0,
+      linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'volume' }, at) ??
+        evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local),
+    ),
     src: `media/${asset.id}`,
     filter: box.baseFilter,
     canvasFilter: null,
