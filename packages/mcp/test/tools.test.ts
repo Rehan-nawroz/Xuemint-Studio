@@ -248,6 +248,95 @@ describe('the MCP surface', () => {
     expect(bad.body.code).toBe('INVALID_ARGS');
   });
 
+  it('adds a vector shape layer through clip_add, edits it through project_apply and notes it in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const added = await call('clip_add', {
+      project: dir,
+      id: 'clp_shape',
+      trackId: 'trk_v1',
+      start: 0,
+      duration: 2,
+      shape: {
+        shapes: [
+          {
+            kind: 'rect',
+            center: { x: 0.5, y: 0.5 },
+            size: { w: 0.4, h: 0.4 },
+            fill: { enabled: true, color: '#FF0000', opacity: 1, gradient: null },
+            operators: [{ kind: 'repeater', copies: 3, offsetX: 0.2, offsetY: 0, rotation: 0, scale: 1, opacity: 1 }],
+          },
+        ],
+      },
+    });
+    expect(added.isError).toBe(false);
+    const timeline = (added.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('shape rect ops repeater');
+    const applied = await call('project_apply', {
+      project: dir,
+      ops: [
+        {
+          op: 'clip.setShape',
+          args: {
+            clipId: 'clp_shape',
+            shape: {
+              shapes: [
+                {
+                  kind: 'ellipse',
+                  center: { x: 0.5, y: 0.5 },
+                  size: { w: 0.3, h: 0.3 },
+                  fill: { enabled: true, color: '#00FF00', opacity: 1, gradient: null },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(applied.isError).toBe(false);
+    expect((applied.body.data as { timeline: string }).timeline).toContain('shape ellipse');
+    const bad = await call('project_apply', {
+      project: dir,
+      ops: [
+        {
+          op: 'clip.setShape',
+          args: {
+            clipId: 'clp_shape',
+            shape: {
+              shapes: [
+                {
+                  kind: 'rect',
+                  center: { x: 0.5, y: 0.5 },
+                  size: { w: 0.3, h: 0.3 },
+                  points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(bad.isError).toBe(true);
+    const media = await call('clip_add', { project: dir, id: 'clp_media', trackId: 'trk_v1', assetId: 'ast_a', start: 2, duration: 2 });
+    expect(media.isError).toBe(false);
+    const refused = await call('project_apply', {
+      project: dir,
+      ops: [
+        {
+          op: 'clip.setShape',
+          args: {
+            clipId: 'clp_media',
+            shape: { shapes: [{ kind: 'rect', center: { x: 0.5, y: 0.5 }, size: { w: 0.3, h: 0.3 } }] },
+          },
+        },
+      ],
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.body.code).toBe('NOT_SHAPE_CLIP');
+  });
+
   it('creates a null object, parents clips through clip_add/clip_update and notes them in the timeline', async () => {
     const call = async (name: string, args: Record<string, unknown>) => {
       const response = await harness.client.callTool({ name, arguments: args });
