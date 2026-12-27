@@ -20,6 +20,7 @@ export * from './score.js';
 export * from './inpaint.js';
 export * from './stabilize.js';
 export * from './subject.js';
+export * from './warp.js';
 export * from './sticker-art.js';
 export * from './still.js';
 export * from './subtitles.js';
