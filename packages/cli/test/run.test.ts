@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { opNames } from '@xuemint/core';
-import { probeMedia } from '@xuemint/render';
+import { probeMedia, resolveFfmpeg } from '@xuemint/render';
 import { CLI_VERBS, run } from '../src/run.js';
 
 type Lines = { out: string[]; err: string[] };
@@ -2044,5 +2044,75 @@ describe('run', () => {
     expect(noClip.err.join('\n')).toContain('CLIP_NOT_FOUND');
     const noAction: Lines = { out: [], err: [] };
     expect(await run(['stabilize', dir], makeIo(noAction))).toBe(2);
+  });
+
+  it('isolates a subject on a clip, shows and removes the isolation', async () => {
+    await newProject();
+    expect(CLI_VERBS.subject?.ops).toEqual(['subject.set', 'subject.remove']);
+    expect(CLI_VERBS.subject?.usage).toContain('--mode show|hide');
+    const subjectFile = join(root, 'subject.mp4');
+    const { ffmpeg } = await resolveFfmpeg();
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'lavfi', '-i', 'color=c=0x202020:s=64x36:r=5:d=2',
+          '-f', 'lavfi', '-i', 'color=c=red:s=16x16:r=5:d=2',
+          '-filter_complex', "[0:v][1:v]overlay=x='10+12*t':y='10':shortest=1",
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', subjectFile,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--asset', subjectFile, '--at', '0', '--duration', '2', '--json'], makeIo(added))).toBe(0);
+    const doc0 = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: Array<{ id: string }> }> };
+    const clipId = doc0.tracks[0]!.clips[0]!.id;
+    const applied: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        ['subject', dir, 'apply', clipId, '--seed', '0.3,0.5', '--tolerance', '0.15', '--feather', '0.02', '--edge-snap', '0.5', '--mode', 'show', '--points', '12', '--json'],
+        makeIo(applied),
+      ),
+    ).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ id: string; subject: { mode: string; points: number; sampleCount: number; coverage: number; path: Array<{ at: number; points: Array<{ x: number; y: number }> }> } | null }> }>;
+    };
+    const clip = doc.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!;
+    expect(clip.subject).not.toBeNull();
+    expect(clip.subject!.mode).toBe('show');
+    expect(clip.subject!.points).toBe(12);
+    expect(clip.subject!.sampleCount).toBeGreaterThanOrEqual(5);
+    expect(clip.subject!.coverage).toBeGreaterThan(0.01);
+    expect(clip.subject!.path).toHaveLength(clip.subject!.sampleCount);
+    expect(clip.subject!.path[0]!.points).toHaveLength(12);
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'show', clipId], makeIo(shown))).toBe(0);
+    const printed = JSON.parse(shown.out.join('\n')) as { mode: string; sampleCount: number };
+    expect(printed.mode).toBe('show');
+    expect(printed.sampleCount).toBe(clip.subject!.sampleCount);
+    const dry: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'apply', clipId, '--mode', 'hide', '--no-store', '--json'], makeIo(dry))).toBe(0);
+    const dryPrinted = JSON.parse(dry.out.join('\n')) as { mode: string; sampleCount: number };
+    expect(dryPrinted.mode).toBe('hide');
+    expect(dryPrinted.sampleCount).toBeGreaterThanOrEqual(5);
+    const afterDry = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof doc;
+    expect(afterDry.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!.subject!.mode).toBe('show');
+    expect(await run(['subject', dir, 'rm', clipId], makeIo({ out: [], err: [] }))).toBe(0);
+    const removed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof doc;
+    expect(removed.tracks[0]!.clips.find((candidate) => candidate.id === clipId)!.subject).toBeNull();
+    const notIsolated: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'show', clipId], makeIo(notIsolated))).toBe(0);
+    expect(notIsolated.out.join('\n')).toContain('is not isolated');
+    const badMode: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'apply', clipId, '--mode', 'blur'], makeIo(badMode))).toBe(2);
+    const badSeed: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'apply', clipId, '--seed', '0.5'], makeIo(badSeed))).toBe(2);
+    const noClip: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir, 'apply', 'clp_none'], makeIo(noClip))).toBe(1);
+    expect(noClip.err.join('\n')).toContain('CLIP_NOT_FOUND');
+    const noAction: Lines = { out: [], err: [] };
+    expect(await run(['subject', dir], makeIo(noAction))).toBe(2);
   });
 });
