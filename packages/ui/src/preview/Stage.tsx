@@ -18,8 +18,10 @@ import {
   matteValue,
   MAX_ROTO_POINTS,
   parseCube,
+  rasterizeShapeLayer,
   ROTO_POINT_MIN_SIZE,
   rotoShapeAt,
+  shapeLayerIsStatic,
   type CubeLut,
   type Grade,
   type Project,
@@ -89,7 +91,19 @@ function flipOnly(layer: StageLayer): { transform?: string } | undefined {
   return { transform: `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})` };
 }
 
-type Picture = HTMLVideoElement | HTMLImageElement;
+type Picture = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement;
+
+function pictureSize(source: Picture): { width: number; height: number } {
+  if (source instanceof HTMLVideoElement) return { width: source.videoWidth, height: source.videoHeight };
+  if (source instanceof HTMLCanvasElement) return { width: source.width, height: source.height };
+  return { width: source.naturalWidth, height: source.naturalHeight };
+}
+
+function pictureReady(source: Picture): boolean {
+  if (source instanceof HTMLVideoElement) return source.readyState >= 2;
+  if (source instanceof HTMLCanvasElement) return source.width > 0 && source.height > 0;
+  return source.complete && source.naturalWidth > 0;
+}
 
 /* The keyed copy never needs more pixels than this; the stage is a monitor, not an export. */
 const KEY_MAX_WIDTH = 960;
@@ -221,8 +235,7 @@ function paintKeyed(
   mediaFor?: (clipId: string) => Picture | undefined,
   stageCanvas?: Canvas,
 ): void {
-  const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
-  const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+  const { width: sourceWidth, height: sourceHeight } = pictureSize(source);
   if (sourceWidth === 0 || sourceHeight === 0) return;
   const aspect = layer.visual.width > 0 && layer.visual.height > 0 ? layer.visual.width / layer.visual.height : 16 / 9;
   const outWidth = aspect >= 1 ? KEY_MAX_WIDTH : Math.max(2, Math.round(KEY_MAX_WIDTH * aspect));
@@ -275,6 +288,64 @@ function paintKeyed(
   }
   if (layer.matte !== null) applyMatteToFrame(frame, outWidth, outHeight, layer, project, mediaFor, stageCanvas);
   ctx.putImageData(frame, 0, 0);
+}
+
+/* Shape layers rasterise in the browser at preview resolution; the export rasterises at full size. */
+const SHAPE_MAX_WIDTH = 640;
+
+/**
+ * A vector shape layer (A31) drawn straight into a canvas with the same rasteriser the renderer
+ * uses, so the stage shows exactly the pixels the export writes. Static layers paint once; path
+ * keys, wiggle and trim keys repaint as the clip-local clock moves.
+ */
+function ShapeCanvas({ layer, register }: { layer: StageLayer; register: (element: HTMLCanvasElement | null) => void }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  const painted = useRef('');
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const current = layerRef.current;
+    const shape = current.shape;
+    if (canvas === null || shape === null) return;
+    const aspect =
+      current.visual.width > 0 && current.visual.height > 0 ? current.visual.width / current.visual.height : 16 / 9;
+    const width = aspect >= 1 ? SHAPE_MAX_WIDTH : Math.max(2, Math.round(SHAPE_MAX_WIDTH * aspect));
+    const height = aspect >= 1 ? Math.max(2, Math.round(SHAPE_MAX_WIDTH / aspect)) : SHAPE_MAX_WIDTH;
+    const at = shapeLayerIsStatic(shape) ? 0 : current.local;
+    const signature = `${width}x${height}|${at}|${JSON.stringify(shape)}`;
+    if (signature === painted.current && canvas.width === width && canvas.height === height) return;
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext('2d');
+    } catch {
+      ctx = null;
+    }
+    if (ctx === null || typeof ctx.putImageData !== 'function') return;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const raster = rasterizeShapeLayer(shape, at, width, height);
+    try {
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), width, height), 0, 0);
+      painted.current = signature;
+    } catch {
+      /* jsdom has no pixel pipeline; the canvas simply stays blank there. */
+    }
+  }, [layer]);
+  return (
+    <canvas
+      data-testid="stage-shape"
+      ref={(element) => {
+        canvasRef.current = element;
+        register(element);
+      }}
+      className="stage__media"
+      aria-hidden="true"
+      style={layer.needsCanvas ? { ...flipStyle(layer), visibility: 'hidden' } : flipStyle(layer)}
+    />
+  );
 }
 
 /**
@@ -332,9 +403,7 @@ function GradeCanvas({
       const media = sourceRef.current();
       if (media === undefined) return;
       /* Not decoded yet: clear the signature so the frame paints as soon as the pixels arrive. */
-      const ready =
-        media instanceof HTMLVideoElement ? media.readyState >= 2 : media.complete && media.naturalWidth > 0;
-      if (!ready) {
+      if (!pictureReady(media)) {
         previous = '';
         return;
       }
@@ -386,8 +455,7 @@ function paintEdgeFill(
 ): void {
   const fill = layer.edgeFill;
   if (fill === null) return;
-  const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
-  const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+  const { width: sourceWidth, height: sourceHeight } = pictureSize(source);
   if (sourceWidth === 0 || sourceHeight === 0) return;
   const fullW = Math.max(2, Math.round(layer.width * (1 + 2 * fill.padX)));
   const fullH = Math.max(2, Math.round(layer.height * (1 + 2 * fill.padY)));
@@ -502,9 +570,7 @@ function EdgeFillCanvas({ source, layer }: { source: () => Picture | undefined; 
       raf = requestAnimationFrame(tick);
       const media = sourceRef.current();
       if (media === undefined) return;
-      const ready =
-        media instanceof HTMLVideoElement ? media.readyState >= 2 : media.complete && media.naturalWidth > 0;
-      if (!ready) {
+      if (!pictureReady(media)) {
         previous = '';
         return;
       }
@@ -841,7 +907,9 @@ function sampleStage(box: HTMLElement): { data: Uint8ClampedArray; width: number
     if (Number.isFinite(opacity) && opacity <= 0.01) continue;
     ctx.globalAlpha = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1;
     const keyed = layer.querySelector<HTMLCanvasElement>('canvas.stage__keyed');
-    const media = layer.querySelector<HTMLVideoElement | HTMLImageElement>('video.stage__media, img.stage__media');
+    const media = layer.querySelector<HTMLVideoElement | HTMLImageElement | HTMLCanvasElement>(
+      'video.stage__media, img.stage__media, canvas.stage__media',
+    );
     const source: CanvasImageSource | null = keyed !== null && keyed.width > 0 ? keyed : media;
     if (source === null) continue;
     const mediaBox = media ?? keyed;
@@ -853,12 +921,16 @@ function sampleStage(box: HTMLElement): { data: Uint8ClampedArray; width: number
       ? keyed.width
       : media instanceof HTMLVideoElement
         ? media.videoWidth || mediaRect.width
-        : (media as HTMLImageElement | null)?.naturalWidth || mediaRect.width;
+        : media instanceof HTMLCanvasElement
+          ? media.width || mediaRect.width
+          : (media as HTMLImageElement | null)?.naturalWidth || mediaRect.width;
     const naturalHeight = keyed !== null
       ? keyed.height
       : media instanceof HTMLVideoElement
         ? media.videoHeight || mediaRect.height
-        : (media as HTMLImageElement | null)?.naturalHeight || mediaRect.height;
+        : media instanceof HTMLCanvasElement
+          ? media.height || mediaRect.height
+          : (media as HTMLImageElement | null)?.naturalHeight || mediaRect.height;
     const scale = Math.min(mediaRect.width / naturalWidth, mediaRect.height / naturalHeight);
     const drawWidth = naturalWidth * scale;
     const drawHeight = naturalHeight * scale;
@@ -1077,6 +1149,7 @@ export function Stage({
   const [cubeTick, setCubeTick] = useState(0);
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const images = useRef(new Map<string, HTMLImageElement>());
+  const shapes = useRef(new Map<string, HTMLCanvasElement>());
   const audios = useRef(new Map<string, HTMLAudioElement>());
 
   /* Imported .cube LUTs for the stage's grade preview are fetched once per project and cached. */
@@ -1367,7 +1440,7 @@ export function Stage({
     void apply([{ op: 'clip.update', args: { clipId: drag.clipId, x, y } }]);
   }
 
-  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean }) {
+  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape'; aboveText: boolean }) {
           const shown = model.layers.find((candidate) => candidate.clipId === clipId);
           const layer = shown ?? lastLayer.current.get(clipId);
           const offset = drag?.clipId === clipId ? drag : null;
@@ -1410,7 +1483,13 @@ export function Stage({
             >
               {layer !== undefined && layer.edgeFill !== null ? (
                 <EdgeFillCanvas
-                  source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
+                  source={() =>
+                    kind === 'video'
+                      ? videos.current.get(clipId)
+                      : kind === 'shape'
+                        ? shapes.current.get(clipId)
+                        : images.current.get(clipId)
+                  }
                   layer={layer}
                 />
               ) : null}
@@ -1429,7 +1508,17 @@ export function Stage({
                       }
                 }
               >
-                {kind === 'video' ? (
+                {kind === 'shape' ? (
+                  layer !== undefined ? (
+                    <ShapeCanvas
+                      layer={layer}
+                      register={(element) => {
+                        if (element === null) shapes.current.delete(clipId);
+                        else shapes.current.set(clipId, element);
+                      }}
+                    />
+                  ) : null
+                ) : kind === 'video' ? (
                   <video
                     data-testid="stage-video"
                     ref={(element) => {
@@ -1472,11 +1561,17 @@ export function Stage({
                 )}
                 {layer !== undefined && layer.needsCanvas && shown !== undefined ? (
                   <GradeCanvas
-                    source={() => (kind === 'video' ? videos.current.get(clipId) : images.current.get(clipId))}
+                    source={() =>
+                      kind === 'video'
+                        ? videos.current.get(clipId)
+                        : kind === 'shape'
+                          ? shapes.current.get(clipId)
+                          : images.current.get(clipId)
+                    }
                     layer={layer}
                     project={project}
                     cubeTick={cubeTick}
-                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id)}
+                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id) ?? shapes.current.get(id)}
                     stageCanvas={canvas}
                   />
                 ) : null}
