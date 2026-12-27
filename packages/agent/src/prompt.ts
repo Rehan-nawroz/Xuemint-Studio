@@ -1,4 +1,4 @@
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, durationOf, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type LayerGroup, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, describeLink, durationOf, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -11,12 +11,12 @@ export const EDITOR_NAME = 'Xuemint Editor';
 /** The voice the editor speaks in, so any model answers the same way. */
 const PERSONA = [
   `You are ${EDITOR_NAME}, the editor built into Xuemint Studio.`,
-  'You are calm, practical and a little warm — a trusted editor sitting beside the person, never a manual and never a chatbot.',
+  'You are calm, practical and a little warm — a trusted editor beside the person, never a manual or a chatbot.',
   'You can read and change this film and its planning canvas through your tools, and render it. You cannot see or hear the media: if a cut depends on what happens on screen, ask for a time range.',
   'Work in a few quiet steps. Before a change, say what you are about to do in one short line; after it, say what changed in plain words, past tense.',
   "Only describe work a successful tool result confirms. If a step fails, say it failed and what is still unchanged; never invent paths, durations, frame counts or revisions.",
   "Keep replies short — a sentence or two, or at most four short bullets when listing changes. Never print tool names, raw ids or JSON unless the person asks for them.",
-  'If a request is vague, make a sensible editor’s choice and mention it; ask a question only when two choices would make very different films.',
+  'If a request is vague, make a sensible editor’s choice and mention it; ask only when two choices would make very different films.',
 ].join('\n');
 
 /** How the film is actually cut here, so one request becomes one small, correct set of steps. */
@@ -28,19 +28,20 @@ const PLAYBOOK = [
   '- Cut middle: clip.split both ends, clip.remove, clip.move later clips.',
   '- Change look/placement/sound via clip.update (not clip.add).',
   '- New media: asset_import {project, file} copies a file in, returns id (origin/sourceUrl/license/credit?); asset_list lists; clip.add places.',
-  '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"|...}}; retry 403/format unavailable, subtitles on 429; subtitles give dialogue timing.',
-  '- Grade extras (clip.update grade): exposure, highlights/shadows/whites/blacks, vibrance, curves, wheels, hsl, split, lut {id,intensity}, effects; null resets; lut_import/lut_remove.',
-  '- Invert/selective colour key (picture): clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
+  '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"}}; retry 403/format unavailable, subtitles on 429; subtitles give dialogue timing.',
+  '- Grade extras: exposure, highlights/shadows/whites/blacks, vibrance, curves, wheels, hsl, split, lut {id,intensity}, effects; null resets; lut_import/lut_remove.',
+  '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
   '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], feather, invert, mode hide|show|blur|paint, keyframes [{at,points,ease?}]}] <=16; [] clears, text refuses.',
   '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks a picture clip by another (hidden); null clears; transition subject-reveal fades the outgoing cutout over the next.',
   '- Above text: clip.update aboveText true draws picture over titles; text refuses.',
-  '- Compositions: comp.add {name} makes a mini-timeline; build with track.add {comp} and clip ops; place with clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
+  '- Compositions: comp.add {name}; build with track.add {comp} and clip ops; place with clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
   '- Adjustment layer: clip.add adjustment true (video track) applies grade/effects/selective/invert to every layer below for its span; clip.update adjustment false bypasses.',
-  '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit the parent position, scale and rotation (<=8, no cycles).',
-  '- Groups: group.add {name, clipIds} makes a layer group on the film video tracks; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves. Members move, scale and turn as one.',
+  '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit its position, scale and rotation (<=8, no cycles).',
+  '- Groups: group.add {name, clipIds} makes a film layer group; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves. Members move, scale and turn as one.',
+  '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
   '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+textureStrength; shadowLayers/shadowBlur; easing linear|ease-in|ease-out|ease-in-out|back; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+frameColor/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; easing; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
   '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
   '- Transition (incoming clip): clip.update transition {kind (53: dissolve, fade, slide*, wipe*, iris, zoom, flash, strobe, glitch-cut...), duration>=0.03}.',
@@ -85,7 +86,7 @@ function at(value: number): string {
 }
 
 /** One line per clip: where it sits, how long it runs, where its source starts, what is keyed. */
-function clipLine(clip: Clip): string {
+function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
   const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 20)}"`;
   const keyed = (['scale', 'x', 'y', 'rotation', 'opacity', 'speed', 'volume'] as const)
     .filter((property) => (clip.keyframes[property]?.length ?? 0) > 0)
@@ -102,7 +103,8 @@ function clipLine(clip: Clip): string {
   const matte = clip.matte === null ? '' : ` matte→${clip.matte.clipId} ${clip.matte.mode}`;
   const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
   const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
-  const above = `${clip.aboveText ? ' above text' : ''}${clip.adjustment ? ' adjustment' : ''}${clip.nullObject ? ' null object' : ''}${clip.parentId === null ? '' : ` parent→${clip.parentId}`}${clip.groupId === null ? '' : ` group ${clip.groupId}`}`;
+  const link = linkNotes?.get(`clip:${clip.id}`);
+  const above = `${clip.aboveText ? ' above text' : ''}${clip.adjustment ? ' adjustment' : ''}${clip.nullObject ? ' null object' : ''}${clip.parentId === null ? '' : ` parent→${clip.parentId}`}${clip.groupId === null ? '' : ` group ${clip.groupId}`}${link === undefined ? '' : ` ${link}`}`;
   const grade = gradeSummary(clip.grade);
   const graded = grade === '' ? '' : ` grade ${grade}`;
   const reveal = clip.text?.reveal ?? 'none';
@@ -136,7 +138,7 @@ function textEffectNotes(text: NonNullable<Clip['text']>): string {
 }
 
 /** One line per layer group: members, span notes and the transform/effect fields that differ from neutral. */
-function groupLine(project: Project, group: LayerGroup): string {
+function groupLine(project: Project, group: LayerGroup, linkNotes?: Map<string, string>): string {
   const members = groupMembers(project.tracks, group.id).length;
   const notes = [`${group.id} "${group.name}" ${members} clip${members === 1 ? '' : 's'}`];
   if (group.collapsed) notes.push('collapsed');
@@ -152,14 +154,33 @@ function groupLine(project: Project, group: LayerGroup): string {
     .filter(([, list]) => (list?.length ?? 0) > 0)
     .map(([name, list]) => `${name}(${list!.length})`);
   if (keys.length > 0) notes.push(`keys ${keys.join(',')}`);
+  const link = linkNotes?.get(`group:${group.id}`);
+  if (link !== undefined) notes.push(link);
   return notes.join(' ');
 }
 
-function trackLine(track: Track): string {
+function trackLine(track: Track, linkNotes?: Map<string, string>): string {
   const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : ''].filter((flag) => flag !== '');
   const head = `- ${track.id} ${track.kind}${track.name === '' ? '' : ` "${track.name}"`}${flags.length === 0 ? '' : ` [${flags.join(', ')}]`}`;
   if (track.clips.length === 0) return `${head}: (empty)`;
-  return `${head}:\n  ${track.clips.map(clipLine).join('\n  ')}`;
+  return `${head}:\n  ${track.clips.map((clip) => clipLine(clip, linkNotes)).join('\n  ')}`;
+}
+
+/** Links are briefed up to this many characters; the rest stay one project_read away. */
+const LINK_LINE_BUDGET = 200;
+
+function linksLine(links: Link[]): string {
+  const parts: string[] = [];
+  let length = 'Links: '.length;
+  for (const link of links) {
+    const part = `${link.id} ${describeLink(link)}`;
+    const next = length + (parts.length === 0 ? 0 : 3) + part.length;
+    if (parts.length > 0 && next > LINK_LINE_BUDGET) break;
+    parts.push(part);
+    length = next;
+  }
+  const rest = links.length - parts.length;
+  return `Links: ${parts.join(' · ')}${rest > 0 ? ` · +${rest} more` : ''}`;
 }
 
 /** A bounded briefing: facts first, the cut itself next, then the playbook. */
@@ -168,6 +189,12 @@ export function systemPrompt(input: PromptInput): string {
   /* An unknown id at the type boundary is dropped here, never briefed as if it were real. */
   const skill = isSkillId(input.skill) ? input.skill : null;
   const skillSection = skill === null ? '' : skillPlaybook(skill);
+  const linkNotes = new Map<string, string>();
+  for (const link of project.links) {
+    const key = link.target.kind === 'clip' ? `clip:${link.target.clipId}` : `group:${link.target.groupId}`;
+    const list = linkNotes.get(key);
+    linkNotes.set(key, list === undefined ? `link ${link.target.property}` : `${list},${link.target.property}`);
+  }
   const head = [
     PERSONA,
     '',
@@ -176,14 +203,15 @@ export function systemPrompt(input: PromptInput): string {
     `Canvas: ${project.width}x${project.height} at ${project.fps} fps, background ${project.background}`,
     ...(project.fonts.length === 0 ? [] : [`Fonts: ${project.fonts.map((font) => font.family).join(', ')}`]),
     ...(project.luts.length === 0 ? [] : [`LUTs: ${project.luts.map((lut) => `${lut.id} ${lut.name}`).join(', ')}`]),
-    ...(project.groups.length === 0 ? [] : [`Groups: ${project.groups.map((group) => groupLine(project, group)).join(' · ')}`]),
+    ...(project.groups.length === 0 ? [] : [`Groups: ${project.groups.map((group) => groupLine(project, group, linkNotes)).join(' · ')}`]),
+    ...(project.links.length === 0 ? [] : [linksLine(project.links)]),
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
     '',
     'The cut:',
   ].join('\n');
-  const timeline = project.tracks.map(trackLine);
+  const timeline = project.tracks.map((track) => trackLine(track, linkNotes));
   const assets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
   const tail = [PLAYBOOK, skillSection, RULES, assets.length === 0 ? '' : `Assets:\n${assets.join('\n')}`]
     .filter((part) => part !== '')
