@@ -6,6 +6,7 @@ import {
   TEXT_ANCHOR_Y_HINT,
   TextRunSchema,
   XuemintError,
+  childrenOf,
   compOfTrack,
   matteTargetsOf,
   newId,
@@ -29,6 +30,7 @@ import {
   findTrack,
   reconcileTransitions,
   assertMatte,
+  assertParent,
   containerTracks,
   withTrack,
 } from './lookup.js';
@@ -81,8 +83,21 @@ export const clipMove = defineOp<ClipMoveArgs>({
           targets: targets.map((target) => target.id),
         });
       }
+      const children = childrenOf(containerTracks(project, source), clip.id);
+      if (clip.parentId !== null) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a parent and cannot move between the film and a composition; clear its parent first.`, {
+          clipId: clip.id,
+        });
+      }
+      if (children.length > 0) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is a parent of ${children.length} clip(s) and cannot move between the film and a composition; clear their parent first.`, {
+          clipId: clip.id,
+          children: children.map((child) => child.id),
+        });
+      }
     }
     assertMatte(project, target, moved);
+    assertParent(project, target, moved);
     assertDuck(project, target, moved);
 
     if (target.id === source.id) {
@@ -401,6 +416,7 @@ export const clipDuplicate = defineOp<ClipDuplicateArgs>({
     }
     assertClipFitsTrack(project, track, parsed.data);
     assertMatte(project, track, parsed.data);
+    assertParent(project, track, parsed.data);
     assertFades(parsed.data);
     return withTrack(project, track.id, (candidate) =>
       reconcileTransitions({
