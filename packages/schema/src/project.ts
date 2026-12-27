@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { COLOR_DEFAULTS, ColorSettingsSchema } from './color.js';
 import { compGraphProblem } from './compositions.js';
+import { TemplateSchema, TemplateValuesSchema, templateProblem } from './template.js';
 import { FontAxisSchema, FontVariationsSchema } from './font.js';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
@@ -298,6 +299,8 @@ export const ClipSchema = z
     assetId: z.string().min(1).nullable().default(null),
     /** A project composition played in place of an asset; `in` is the comp-local offset. */
     compId: z.string().min(1).nullable().default(null),
+    /** Exposed template values for a comp clip whose composition has a template (A46); missing keys fall back to the template defaults. */
+    templateValues: TemplateValuesSchema,
     start: z.number().finite().nonnegative(),
     duration: z.number().finite().nonnegative(),
     in: z.number().finite().nonnegative().default(0),
@@ -1035,6 +1038,8 @@ export const ProjectSchema = z
     markers: z.array(MarkerSchema).default([]),
     /** Reusable nested compositions, each played as a clip through `compId`. */
     compositions: z.array(CompositionSchema).default([]),
+    /** Reusable templates: a composition plus the clip properties it exposes as editable controls (A46). */
+    templates: z.array(TemplateSchema).default([]),
     /** Virtual 2.5D camera: position, tilt, field of view, focus and keyframed moves (A33). */
     camera: CameraSchema.default(CAMERA_DEFAULTS),
     /** Point lights that shade 3D layers (A33); at most four. */
@@ -1057,6 +1062,10 @@ export const ProjectSchema = z
     const problem = compGraphProblem(project);
     if (problem !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: problem });
+    }
+    const templateIssue = templateProblem(project);
+    if (templateIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['templates'], message: templateIssue });
     }
     const groupIssue = groupTableProblem(project.groups);
     if (groupIssue !== null) {
