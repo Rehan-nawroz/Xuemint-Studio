@@ -70,6 +70,15 @@ describe('createProjectAt', () => {
     expect(parseProject(clear).transparentBackground).toBe(true);
   });
 
+  it('starts a managed-colour project when asked and defaults to the neutral sRGB pipeline', async () => {
+    const plain = await createProjectAt(join(root, 'plain-colour'));
+    expect(plain.color).toMatchObject({ workingSpace: 'srgb', output: 'srgb', float: false });
+    const managed = await createProjectAt(join(root, 'managed-colour'), { color: { workingSpace: 'acescg', output: 'hdr10', float: true, hdr: { maxCll: 2000 } } });
+    expect(managed.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+    expect(managed.color.hdr).toMatchObject({ maxCll: 2000, maxFall: 400 });
+    expect(parseProject(managed).color.output).toBe('hdr10');
+  });
+
   it('refuses a directory that already holds a project.json', async () => {
     const dir = join(root, 'taken');
     await createProjectAt(dir);
