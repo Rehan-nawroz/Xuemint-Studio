@@ -13,6 +13,7 @@ import {
   canBeParentLayer,
   childrenOf,
   findComp,
+  groupProblem,
   matteProblem,
   matteTargetsOf,
   parentProblem,
@@ -231,6 +232,41 @@ export function assertParent(project: Project, track: Track, clip: Clip): void {
       { clipId: clip.id, children: children.map((child) => child.id) },
     );
   }
+}
+
+/**
+ * A group membership points at a layer group on the film timeline: a picture, composition or
+ * null object clip on a root video track. Text, adjustment, comp-internal and non-video clips
+ * cannot join a group.
+ */
+export function assertGroup(project: Project, track: Track, clip: Clip): void {
+  if (clip.groupId === null) return;
+  if (compOfTrack(project, track.id) !== null) {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `Clip ${clip.id} is inside a composition; layer groups hold clips on the film timeline (group the comp clip instead).`,
+      { clipId: clip.id, groupId: clip.groupId },
+    );
+  }
+  if (track.kind !== 'video') {
+    throw new XuemintError(
+      'INVALID_ARGS',
+      `Clip ${clip.id} belongs to a layer group and can only sit on a video track, not a ${track.kind} track.`,
+      { clipId: clip.id, trackId: track.id },
+    );
+  }
+  if (clip.text !== null) {
+    throw new XuemintError('INVALID_ARGS', 'A layer group holds picture, composition and null object clips; text layers keep their own animation.', {
+      clipId: clip.id,
+    });
+  }
+  if (clip.adjustment) {
+    throw new XuemintError('INVALID_ARGS', 'An adjustment layer has no transform; it cannot join a layer group.', {
+      clipId: clip.id,
+    });
+  }
+  const problem = groupProblem(project, clip, track.kind);
+  if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, { clipId: clip.id, groupId: clip.groupId });
 }
 
 /** Drop every matte reference to a removed clip so the rest of the timeline stays valid. */
