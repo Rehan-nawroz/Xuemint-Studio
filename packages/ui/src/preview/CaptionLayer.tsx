@@ -15,6 +15,7 @@ import {
   textEntranceSeconds,
   textExitFadeSeconds,
   textureGlyph,
+  type FontVariation,
   type Project,
 } from '@xuemint/schema';
 import {
@@ -32,6 +33,12 @@ import {
 } from './caption-animation.js';
 import { rotationFrom, scaleFrom, turnOrigin } from './caption-transform.js';
 import type { CaptionCue } from './model.js';
+
+/** CSS `font-variation-settings` for a style's axis values; undefined keeps the default instance. */
+function variationSettings(variations: readonly FontVariation[]): string | undefined {
+  if (variations.length === 0) return undefined;
+  return variations.map((entry) => `"${entry.axis}" ${entry.value}`).join(', ');
+}
 
 type CaptionDrag = {
   clipId: string;
@@ -340,6 +347,7 @@ export function CaptionLayer({
                   fontSize: (run?.fontSize ?? style.fontSize) * textScale,
                   fontWeight: (run?.bold ?? style.bold) ? 800 : 400,
                   fontStyle: (run?.italic ?? style.italic) ? 'italic' : 'normal',
+                  fontVariationSettings: (run?.fontFamily ?? style.fontFamily) === style.fontFamily ? variationSettings(style.fontVariations) : undefined,
                   textDecoration: (run?.underline ?? style.underline) ? 'underline' : 'none',
                   textDecorationThickness: '0.055em',
                   color: colour,
@@ -566,6 +574,7 @@ export function CaptionLayer({
                       fontSize: style.fontSize * textScale,
                       fontWeight: style.bold ? 800 : 400,
                       fontStyle: style.italic ? 'italic' : 'normal',
+                      fontVariationSettings: variationSettings(style.fontVariations),
                       textDecoration: style.underline ? 'underline' : 'none',
                       textDecorationThickness: '0.055em',
                       letterSpacing: style.letterSpacing * textScale,
@@ -632,6 +641,7 @@ export function CaptionLayer({
                   fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
                   fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
                   fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
+                  fontVariationSettings: run?.fontFamily !== undefined && run.fontFamily !== style.fontFamily ? 'normal' : undefined,
                   textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
                   color: chunkColour,
                   WebkitTextFillColor: chunkColour,
@@ -669,6 +679,7 @@ export function CaptionLayer({
                   fontSize: run?.fontSize === undefined ? undefined : run.fontSize * textScale,
                   fontWeight: run?.bold === undefined ? undefined : run.bold ? 800 : 400,
                   fontStyle: run?.italic === undefined ? undefined : run.italic ? 'italic' : 'normal',
+                  fontVariationSettings: run?.fontFamily !== undefined && run.fontFamily !== style.fontFamily ? 'normal' : undefined,
                   textDecoration: run?.underline === undefined ? undefined : run.underline ? 'underline' : 'none',
                   color: chunkColour,
                   WebkitTextFillColor: chunkColour,
@@ -766,6 +777,7 @@ export function CaptionLayer({
                 fontSize: style.fontSize * textScale,
                 fontWeight: style.bold ? 800 : 400,
                 fontStyle: style.italic ? 'italic' : 'normal',
+                fontVariationSettings: variationSettings(style.fontVariations),
                 textDecoration: style.underline ? 'underline' : 'none',
                 textDecorationThickness: '0.055em',
                 textUnderlineOffset: '0.12em',
