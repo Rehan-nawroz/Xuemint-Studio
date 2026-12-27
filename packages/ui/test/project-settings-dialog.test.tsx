@@ -48,4 +48,54 @@ describe('ProjectSettingsDialog', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /save settings/i }));
     expect(fake.ops).toEqual([]);
   });
+
+  it('saves the managed colour settings as one project.update op and shows HDR fields only for HDR outputs', async () => {
+    const project = makeProject();
+    const fake = fakeClient(project);
+    const store = createEditorStore(fake.client);
+    store.setState({ status: 'ready', project });
+    render(<ProjectSettingsDialog project={project} store={store} onClose={() => {}} />);
+    const user = userEvent.setup();
+    expect(screen.getByLabelText('Working space')).toHaveValue('srgb');
+    expect(screen.getByLabelText('Output space')).toHaveValue('srgb');
+    expect(screen.getByLabelText('32-bit float processing')).not.toBeChecked();
+    expect(screen.queryByLabelText('MaxCLL (nits)')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Working space'), 'acescg');
+    await user.selectOptions(screen.getByLabelText('Output space'), 'hdr10');
+    await user.click(screen.getByLabelText('32-bit float processing'));
+    expect(screen.getByLabelText('MaxCLL (nits)')).toHaveValue(1000);
+    expect(screen.getByLabelText('MaxFALL (nits)')).toHaveValue(400);
+    expect(screen.getByLabelText('Mastering display')).toHaveValue('G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)');
+    await user.clear(screen.getByLabelText('MaxCLL (nits)'));
+    await user.type(screen.getByLabelText('MaxCLL (nits)'), '4000');
+    await user.click(screen.getByRole('button', { name: /save settings/i }));
+    expect(fake.ops).toEqual([
+      {
+        op: 'project.update',
+        args: {
+          color: {
+            workingSpace: 'acescg',
+            output: 'hdr10',
+            float: true,
+            hdr: { maxCll: 4000, maxFall: 400, masteringDisplay: 'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)' },
+          },
+        },
+      },
+    ]);
+  });
+
+  it('refuses an out-of-range MaxCLL before saving', async () => {
+    const project = makeProject();
+    const fake = fakeClient(project);
+    const store = createEditorStore(fake.client);
+    store.setState({ status: 'ready', project });
+    render(<ProjectSettingsDialog project={project} store={store} onClose={() => {}} />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Output space'), 'hlg');
+    await user.clear(screen.getByLabelText('MaxCLL (nits)'));
+    await user.type(screen.getByLabelText('MaxCLL (nits)'), '20000');
+    await user.click(screen.getByRole('button', { name: /save settings/i }));
+    expect(screen.getByRole('alert').textContent).toContain('HDR values must be whole numbers from 0 to 10000');
+    expect(fake.ops).toEqual([]);
+  });
 });
