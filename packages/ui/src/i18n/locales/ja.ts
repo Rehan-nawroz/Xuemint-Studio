@@ -844,6 +844,8 @@ export const ja: Messages = {
   'inspector.rotoOpacity': '不透明度',
   'inspector.rotoColor': '塗り色',
   'inspector.rotoBlurRadius': 'ぼかし半径',
+  'inspector.rotoModeInpaint': "インペイント",
+  'inspector.rotoInpaintRadius': "インペイント半径",
   'inspector.rotoKey': 'ここにキー',
   'inspector.rotoTrack': '1秒トラック',
   'inspector.rotoClearKeys': 'キーを消去',
