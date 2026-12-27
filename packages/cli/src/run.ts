@@ -34,6 +34,7 @@ import { groupCommand } from './commands/group.js';
 import { linkCommand } from './commands/link.js';
 import { dataCommand } from './commands/data.js';
 import { shapeCommand } from './commands/shape.js';
+import { cameraCommand } from './commands/camera.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -83,6 +84,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
       'link <dir> list | link <dir> add --target clip:<clipId>:<property>|group:<groupId>:<property> --source <json> [--map <json>] [--id <id>] [--disabled] | link <dir> update <linkId> [--target ...] [--source <json>] [--map <json>] [--enabled|--disabled] | link <dir> rm <linkId>',
     ops: ['link.add', 'link.update', 'link.remove'],
   },
+  camera: {
+    summary: 'Set the 2.5D camera, show it, or manage its point lights',
+    usage:
+      'camera <dir> [--enabled|--disabled] [--x 0.5] [--y 0.5] [--z 1] [--rotate-x 0] [--rotate-y 0] [--rotate-z 0] [--fov 53.13] [--focus 1] [--aperture 0] [--keys \'[{"at":0,"x":0.2},{"at":2,"x":0.8}]\' | --keys-file <file.json>] [--reset] | camera <dir> show | camera <dir> light add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--id <id>] | camera <dir> light update <lightId> [--x 0.5] [--y 0.5] [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] | camera <dir> light rm <lightId>',
+    ops: ['camera.set', 'light.add', 'light.update', 'light.remove'],
+  },
   data: {
     summary: 'Store, list or remove named numeric series for data-driven links',
     usage: 'data <dir> list | data <dir> set <key> \'[0.2, 0.8, 0.5]\' | data <dir> rm <key>',
@@ -122,7 +129,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--z 0] [--rotate-x 0] [--rotate-y 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -282,6 +289,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return linkCommand(context);
     case 'data':
       return dataCommand(context);
+    case 'camera':
+      return cameraCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
