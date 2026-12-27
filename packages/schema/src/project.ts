@@ -12,6 +12,7 @@ import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
+import { CAMERA_DEFAULTS, CameraSchema, LightsSchema } from './scene3d.js';
 import { MatteSchema, matteProblem } from './matte.js';
 import { parentProblem } from './parenting.js';
 import { LayerGroupSchema, groupProblem, groupTableProblem } from './groups.js';
@@ -308,6 +309,12 @@ export const ClipSchema = z
     y: z.number().finite().min(0).max(1).default(0.5),
     scale: z.number().finite().min(0.05).max(10).default(1),
     rotation: z.number().finite().min(-360).max(360).default(0),
+    /** Depth in canvas heights: 0 sits on the canvas plane, positive moves toward the viewer, negative away. */
+    z: z.number().finite().min(-4).max(0.9).default(0),
+    /** Tilt around the layer's horizontal axis, in degrees (positive tips the top away). */
+    rotateX: z.number().finite().min(-180).max(180).default(0),
+    /** Tilt around the layer's vertical axis, in degrees (positive turns the right edge away). */
+    rotateY: z.number().finite().min(-180).max(180).default(0),
     opacity: z.number().finite().min(0).max(1).default(1),
     /** How this layer mixes with the picture under it; non-normal layers fill the canvas. */
     blend: BlendSchema.default('normal'),
@@ -835,6 +842,10 @@ export const ProjectSchema = z
     markers: z.array(MarkerSchema).default([]),
     /** Reusable nested compositions, each played as a clip through `compId`. */
     compositions: z.array(CompositionSchema).default([]),
+    /** Virtual 2.5D camera: position, tilt, field of view, focus and keyframed moves (A33). */
+    camera: CameraSchema.default(CAMERA_DEFAULTS),
+    /** Point lights that shade 3D layers (A33); at most four. */
+    lights: LightsSchema.default([]),
     /** Selectable layer groups: shared transform, collapse state and group-level effect for their member clips. */
     groups: z.array(LayerGroupSchema).default([]),
     /** Declarative property links and generators driving clip and group properties. */
