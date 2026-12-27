@@ -2178,4 +2178,44 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body).toMatchObject({ ok: false, code: 'LIGHT_NOT_FOUND' });
   });
+
+  it('places a 3D model clip, edits it with clip.setModel and notes it in the timeline', async () => {
+    const modelDir = join(root, 'model-project');
+    const withModel = parseProject({
+      ...document(),
+      assets: [
+        { id: 'ast_a', kind: 'video', path: 'assets/ast_a.mp4', duration: 10, width: 320, height: 180 },
+        { id: 'ast_m', kind: 'model', path: 'assets/ast_m.obj', duration: null, width: null, height: null },
+      ],
+    });
+    await writeProject(modelDir, withModel);
+    await writeFile(join(modelDir, 'assets', 'ast_m.obj'), 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+    expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
+    const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
+    expect(added.isError).toBe(false);
+    expect((added.body.data as { timeline: string }).timeline).toContain('clp_m 0→2 in 0 [model 0/0/0]');
+    const edited = await call('project_apply', {
+      project: modelDir,
+      ops: [
+        {
+          op: 'clip.setModel',
+          args: {
+            clipId: 'clp_m',
+            model: { yaw: 45, pitch: 10, spin: 90, size: 0.6, wireframe: true, keys: [{ at: 0, yaw: 0 }, { at: 1, yaw: 90 }] },
+          },
+        },
+      ],
+    });
+    expect(edited.isError).toBe(false);
+    expect((edited.body.data as { timeline: string }).timeline).toContain('model 45/10/0 spin 90 size 0.6 wire keys 2');
+    const refused = await call('clip_add', { project: modelDir, trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 1, model: {} });
+    expect(refused.isError).toBe(true);
+    expect(refused.body).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
 });
