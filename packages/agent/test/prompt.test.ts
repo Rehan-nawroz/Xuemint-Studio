@@ -1034,4 +1034,50 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 plugin acme.fx/red-gain x0.5 gain=2');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs templates and notes template instances on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      compositions: [
+        {
+          id: 'cmp_title',
+          name: 'Title',
+          tracks: [
+            {
+              id: 'trk_title',
+              kind: 'video',
+              clips: [{ id: 'clp_title', start: 0, duration: 2, text: { value: 'Title', color: '#FFFFFF', fontSize: 64 } }],
+            },
+          ],
+        },
+      ],
+      templates: [
+        {
+          id: 'tpl_title',
+          name: 'Title package',
+          compId: 'cmp_title',
+          properties: [
+            { id: 'title', label: 'Title', target: { clipId: 'clp_title', property: 'text' }, default: 'Title' },
+            { id: 'accent', label: 'Accent', target: { clipId: 'clp_title', property: 'textColor' }, default: '#FFCC00' },
+          ],
+        },
+      ],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_inst', compId: 'cmp_title', start: 0, duration: 2, templateValues: { title: 'Hello', accent: '#00FF00' } },
+            { id: 'clp_plain', compId: 'cmp_title', start: 2, duration: 2 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Templates: template.add {name, comp, properties [{id, label, target {clipId, property}}]}; clip.add/update templateValues.');
+    expect(prompt).toContain('Templates: tpl_title "Title package" comp cmp_title [title, accent]');
+    expect(prompt).toContain('clp_inst 0.00→2.00 in 0.00 template Title package [title=Hello, accent=#00FF00]');
+    expect(prompt).toContain('clp_plain 2.00→4.00 in 0.00 template Title package\n');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
