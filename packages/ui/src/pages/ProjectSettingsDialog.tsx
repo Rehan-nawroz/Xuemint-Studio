@@ -16,7 +16,7 @@ import { FILM_FORMATS } from '../app/film-formats.js';
 import { en, useT } from '../i18n/index.js';
 import type { EditorState, Op } from '../store/editor.js';
 
-type Draft = { name: string; width: number; height: number; fps: number; background: string; transparentBackground: boolean; color: ColorSettings };
+type Draft = { name: string; width: number; height: number; fps: number; background: string; transparentBackground: boolean; proxies: boolean; color: ColorSettings };
 
 function draftOf(project: Project): Draft {
   return {
@@ -26,6 +26,7 @@ function draftOf(project: Project): Draft {
     fps: project.fps,
     background: project.background,
     transparentBackground: project.transparentBackground,
+    proxies: project.proxies,
     color: project.color,
   };
 }
@@ -100,7 +101,7 @@ export function ProjectSettingsDialog({
     const current = draftOf(project);
     const next = { ...draft, name: draft.name.trim() };
     const ops: Op[] = [];
-    for (const key of ['name', 'width', 'height', 'fps', 'background', 'transparentBackground'] as const) {
+    for (const key of ['name', 'width', 'height', 'fps', 'background', 'transparentBackground', 'proxies'] as const) {
       if (next[key] !== current[key]) ops.push({ op: 'project.update', args: { [key]: next[key] } });
     }
     if (JSON.stringify(next.color) !== JSON.stringify(current.color)) {
@@ -174,6 +175,15 @@ export function ProjectSettingsDialog({
             type="checkbox"
             checked={draft.transparentBackground}
             onChange={(event) => patch({ transparentBackground: event.target.checked })}
+          />
+        </label>
+        <label className="field" htmlFor="settings-proxies">
+          <span>{translate('projectSettings.proxies')}</span>
+          <input
+            id="settings-proxies"
+            type="checkbox"
+            checked={draft.proxies}
+            onChange={(event) => patch({ proxies: event.target.checked })}
           />
         </label>
         <fieldset className="settings-colour-group">
