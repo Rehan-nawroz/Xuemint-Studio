@@ -799,4 +799,26 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_3d 0.00→2.00 in 0.00 z 0.5 tilt 0/20');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs 3D model layers and notes a model clip on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      assets: [
+        { id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 },
+        { id: 'ast_m', kind: 'model', path: 'assets/ast_m.obj', duration: null, width: null, height: null },
+      ],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_m', assetId: 'ast_m', start: 0, duration: 2, model: { yaw: 45, pitch: 10, roll: 0, size: 0.6 } }],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Models: asset_import .obj/.gltf/.glb');
+    expect(prompt).toContain('clip.setModel replaces');
+    expect(prompt).toContain('clp_m 0.00→2.00 in 0.00 model 45/10/0');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
