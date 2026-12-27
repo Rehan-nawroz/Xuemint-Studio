@@ -1261,20 +1261,27 @@ describe('the MCP surface', () => {
             color: '#ffcc00',
             invert: true,
           },
+          {
+            shape: 'rect',
+            points: [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.3 }],
+            mode: 'inpaint',
+            inpaintRadius: 0.25,
+          },
         ],
       },
     });
     expect(updated.isError).toBeFalsy();
-    type Shape = { shape: string; mode: string; color: string; invert: boolean; feather: number; opacity: number; blurRadius: number; keyframes: unknown[] };
+    type Shape = { shape: string; mode: string; color: string; invert: boolean; feather: number; opacity: number; blurRadius: number; inpaintRadius: number; keyframes: unknown[] };
     const body = JSON.parse(text(updated)) as {
       data: { timeline: string; project: { tracks: Array<{ clips: Array<{ mask: Shape[] }> }> } };
     };
     const shapes = body.data.project.tracks[0]!.clips[0]!.mask;
-    expect(shapes).toHaveLength(2);
+    expect(shapes).toHaveLength(3);
     expect(shapes[0]).toMatchObject({ shape: 'ellipse', mode: 'blur', blurRadius: 20, feather: 0.04, invert: false, opacity: 1 });
     expect(shapes[0]!.keyframes).toHaveLength(2);
     expect(shapes[1]).toMatchObject({ shape: 'polygon', mode: 'paint', color: '#ffcc00', invert: true });
-    expect(body.data.timeline).toContain('mask ellipse blur k2, polygon paint invert');
+    expect(shapes[2]).toMatchObject({ shape: 'rect', mode: 'inpaint', inpaintRadius: 0.25 });
+    expect(body.data.timeline).toContain('mask ellipse blur k2, polygon paint invert, rect inpaint');
 
     const bad = await harness.client.callTool({
       name: 'clip_update',
