@@ -30,6 +30,7 @@ import { lutCommand } from './commands/lut.js';
 import { applyCommand, clearCommand } from './commands/timeline.js';
 import { importCommand } from './commands/import.js';
 import { compCommand } from './commands/comp.js';
+import { groupCommand } from './commands/group.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -67,6 +68,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'comp <dir> add <name> | comp <dir> list | comp <dir> rename <id> <name> | comp <dir> rm <id> [--force]',
     ops: ['comp.add', 'comp.update', 'comp.remove'],
   },
+  group: {
+    summary: 'Create, list, update, assign or remove layer groups',
+    usage:
+      'group <dir> list | group <dir> add [--name <name>] [--clips <id,id>] [--collapsed] | group <dir> update <groupId> [--name <name>] [--collapsed|--expanded] [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--motion <id>] [--motion-strength 1] [--look <look>] [--look-strength 1] [--brightness 0] [--contrast 0] [--saturation 0] [--temperature 0] [--invert 0] [--grade <json>] [--effects <json>] [--keyframes <json>] | group <dir> assign <groupId>|none <clipId>... | group <dir> rm <groupId>',
+    ops: ['group.add', 'group.update', 'group.assign', 'group.remove'],
+  },
   text: {
     summary: 'Add a caption, or change one with --clip',
     usage:
@@ -95,7 +102,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   set: {
     summary: 'Change placement, fades, keyframes, colour, bars, VFX, transitions, blend, sound or track flags',
     usage:
-      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
+      'set <dir> clip <id> [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--fade-in 0] [--fade-out 0] [--speed 1] [--volume 1] [--invert 0] [--pitch 0] [--motion <id>] [--motion-strength 1] [--motion-edge none|mirror|tile|stretch] [--blend overlay] [--effects \'[{"id":"rgb-split","strength":1}]\' | --effects-file <file.json>] [--transition \'{"kind":"wipe-left","duration":0.4}\' | none] [--keyframes \'{"scale":[...]}\' | --keyframes-file <file.json>] [--selective \'{"target":"#0000ff","hue":-120}\' | --selective-file <file.json>] [--bars \'{"top":0.12,"bottom":0.12,"color":"#ffffff"}\' | --bars-file <file.json>] [--masks \'[{"x":0.6,"y":0.8,"width":0.4,"height":0.15,"mode":"blur"}]\' | --masks-file <file.json>] [--mask \'[{"shape":"ellipse","points":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.7}],"mode":"blur"}]\' | --mask-file <file.json>] [--matte <clipId>|none] [--matte-mode alpha|alpha-inverted|luma|luma-inverted] [--eq \'{"low":6,"mid":-3,"high":2}\' | --eq-file <file.json>] [--duck \'{"by":"trk_voice","amount":12}\' | --duck-file <file.json>] [--grade \'{"exposure":0.5}\' | --grade-file <file.json>] [--comp-id <id>|none] [--above-text|--no-above-text] [--adjustment|--no-adjustment] [--parent <clipId>|none] [--null|--no-null] [--group <groupId>|none] | set <dir> track <id> [--name <name>] [--index 0] [--locked|--no-locked] [--hidden|--no-hidden] [--muted|--no-muted]',
     ops: ['clip.update', 'track.update'],
   },
   dup: { summary: 'Duplicate a clip after itself', usage: 'dup <dir> <clipId> [--at <s>]', ops: ['clip.duplicate'] },
@@ -247,6 +254,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return trackCommand(context);
     case 'comp':
       return compCommand(context);
+    case 'group':
+      return groupCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
