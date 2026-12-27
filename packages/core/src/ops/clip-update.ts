@@ -22,7 +22,7 @@ import {
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertGroup, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
@@ -69,6 +69,14 @@ export const clipUpdateArgs = z
       .optional()
       .describe(
         "Parent clip on the same timeline (the film root tracks or the same composition): a picture, composition or null object clip on a video track whose transform (position, scale, rotation — not opacity) this clip inherits, through the whole chain. No self, cycles or chains deeper than 8. Send null to clear the parent.",
+      ),
+    groupId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        'Layer group on the film timeline this clip joins: a selectable group of picture, composition and null object clips that shares one transform (position, scale, rotation, opacity) and one group-level effect. Only root-film video-track picture/comp/null clips can join; send null to leave the group.',
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
@@ -189,6 +197,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.adjustment !== undefined) merged.adjustment = args.adjustment;
     if (args.nullObject !== undefined) merged.nullObject = args.nullObject;
     if (args.parentId !== undefined) merged.parentId = args.parentId;
+    if (args.groupId !== undefined) merged.groupId = args.groupId;
     if (args.fadeIn !== undefined) merged.fadeIn = args.fadeIn;
     if (args.fadeOut !== undefined) merged.fadeOut = args.fadeOut;
     if (args.audioFadeIn !== undefined) merged.audioFadeIn = args.audioFadeIn;
@@ -235,6 +244,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     }
     assertMatte(project, track, parsed.data);
     assertParent(project, track, parsed.data);
+    assertGroup(project, track, parsed.data);
     assertFades(parsed.data);
     assertDuck(project, track, parsed.data);
     assertTransition(project, track, parsed.data);
