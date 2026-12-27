@@ -11,6 +11,7 @@ import {
   mat3Multiply,
   projectWorld,
   compDuration,
+  applyTemplateValues,
   evaluateKeyframes,
   evaluateMotion,
   findComp,
@@ -40,11 +41,13 @@ import {
   strobeFlashAmount,
   subjectRotoMask,
   subjectRevealAmount,
+  templateOfComp,
   touchingBefore,
   transitionHoldsPrevious,
   type Asset,
   type Clip,
   type ClipText,
+  type Composition,
   type Grade,
   type GradeSource,
   type Keyframe,
@@ -279,6 +282,15 @@ function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
 }
 
+/** The comp a clip plays: its template's exposed values applied to this instance only. */
+function compFor(project: Project, clip: Clip): Composition | undefined {
+  if (clip.compId == null) return undefined;
+  const comp = findComp(project, clip.compId);
+  if (comp === undefined) return undefined;
+  const template = templateOfComp(project, clip.compId);
+  return template === undefined ? comp : applyTemplateValues(comp, template, clip.templateValues);
+}
+
 /**
  * Every picture element the stage keeps mounted for the film, including the clips inside
  * compositions (their ids are `<compClipId>/<innerClipId>` so they never collide with the film).
@@ -292,7 +304,7 @@ export function stageVisuals(project: Project): StageVisualEntry[] {
         if (clip.text !== null) continue;
         if (clip.compId != null) {
           if (depth >= MAX_COMP_DEPTH) continue;
-          const comp = findComp(project, clip.compId);
+          const comp = compFor(project, clip);
           if (comp !== undefined) visit(comp.tracks, `${prefix}${clip.id}/`, depth + 1, aboveText || clip.aboveText);
           continue;
         }
@@ -327,7 +339,7 @@ export function stageAudio(project: Project): StageAudio[] {
       for (const clip of track.clips) {
         if (clip.compId != null) {
           if (depth >= MAX_COMP_DEPTH) continue;
-          const comp = findComp(project, clip.compId);
+          const comp = compFor(project, clip);
           if (comp === undefined) continue;
           const speed = (offset?.speed ?? 1) * clip.speed;
           const start = offset === null ? clip.start : offset.start + (clip.start - offset.in) / offset.speed;
@@ -890,7 +902,7 @@ function compLayers(
 ): ClipLayers {
   const empty: ClipLayers = { layers: [], captions: [], compCaptions: [] };
   if (depth >= MAX_COMP_DEPTH || clip.compId == null) return empty;
-  const comp = findComp(project, clip.compId);
+  const comp = compFor(project, clip);
   if (comp === undefined) return empty;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
   const compTime = frozen ? Math.max(0, clip.in + sourceSpan(clip) - 0.001) : compLocalAt(clip, at);
