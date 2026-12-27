@@ -323,6 +323,42 @@ describe('the MCP surface', () => {
     expect(tools).toHaveLength(43);
   });
 
+  it('links properties through project_apply and notes links in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const clip = await call('clip_add', { project: dir, id: 'clp_link', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(clip.isError).toBe(false);
+    const added = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'link.add', args: { id: 'lnk_x', target: { kind: 'clip', clipId: 'clp_link', property: 'x' }, source: { kind: 'wiggle', frequency: 2, amplitude: 0.05, seed: 1 } } },
+      ],
+    });
+    expect(added.isError).toBe(false);
+    const timeline = (added.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('links: lnk_x clp_link.x ← wiggle 2Hz ±0.05 seed 1');
+    expect(timeline).toContain('link x');
+    const updated = await call('project_apply', {
+      project: dir,
+      ops: [{ op: 'link.update', args: { linkId: 'lnk_x', source: { kind: 'ramp', from: 0.2, to: 0.8, start: 0, end: 2 }, map: { scale: 1, offset: 0 } } }],
+    });
+    expect(updated.isError).toBe(false);
+    expect((updated.body.data as { timeline: string }).timeline).toContain('clp_link.x ← ramp 0.2→0.8 0→2s');
+    const bad = await call('project_apply', {
+      project: dir,
+      ops: [{ op: 'link.add', args: { target: { kind: 'clip', clipId: 'clp_link', property: 'x' }, source: { kind: 'oscillate' } } }],
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.body.code).toBe('INVALID_ARGS');
+    const removed = await call('project_apply', { project: dir, ops: [{ op: 'link.remove', args: { linkId: 'lnk_x' } }] });
+    expect(removed.isError).toBe(false);
+    expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+  });
+
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
