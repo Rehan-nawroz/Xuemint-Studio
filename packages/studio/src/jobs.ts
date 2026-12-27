@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ExportFormat, FilmRange, JobEvent, Project } from '@xuemint/schema';
 import { XuemintError, exportFormatSpec, resolveExportFormat } from '@xuemint/schema';
-import { renderProject, type PresetName, type RenderResult } from '@xuemint/render';
+import { renderProject, type PresetName, type RenderResult, type VfxPluginRegistry } from '@xuemint/render';
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled';
 
@@ -28,6 +28,8 @@ export type RenderRequest = {
   workers?: number;
   /** Reuse and fill the render cache (A44); the Studio turns it on unless the caller says false. */
   cache?: boolean;
+  /** Available VFX plug-in contributions keyed by pluginId/effectId (A45). */
+  vfxPlugins?: VfxPluginRegistry;
 };
 
 export type Job = {
@@ -167,6 +169,7 @@ export class RenderQueue {
         ...(request.range === undefined ? {} : { range: request.range }),
         ...(request.workers === undefined ? {} : { workers: request.workers }),
         ...(request.cache === undefined ? {} : { cache: request.cache }),
+        ...(request.vfxPlugins === undefined ? {} : { vfxPlugins: request.vfxPlugins }),
         signal: job.controller.signal,
         onProgress: (progress) => this.emit(job, { type: 'progress', ...progress }),
       });
