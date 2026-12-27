@@ -754,6 +754,62 @@ describe('run', () => {
     expect((await read()).tracks[0]!.clips.find((clip) => clip.id === nullId)!.nullObject).toBe(true);
   });
 
+  it('adds a vector shape layer, replaces its shapes and shows them', async () => {
+    await newProject();
+    expect(CLI_VERBS.shape?.ops).toEqual(['clip.add', 'clip.setShape', 'track.add']);
+    expect(CLI_VERBS.shape?.usage).toContain('--kind rect|ellipse|polygon|path');
+    type Doc = {
+      tracks: Array<{
+        id: string;
+        kind: string;
+        clips: Array<{
+          id: string;
+          assetId: string | null;
+          shape: { shapes: Array<{ kind: string; operators: Array<{ kind: string }> }> } | null;
+        }>;
+      }>;
+    };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['shape', dir, 'add', '--kind', 'ellipse', '--at', '1', '--duration', '2', '--json'], makeIo(added))).toBe(0);
+    const doc = await read();
+    const clip = doc.tracks.flatMap((track) => track.clips).find((candidate) => candidate.shape !== null)!;
+    expect(clip.assetId).toBeNull();
+    expect(clip.shape!.shapes[0]!.kind).toBe('ellipse');
+    const clipId = clip.id;
+
+    const layer = JSON.stringify({
+      shapes: [
+        {
+          kind: 'rect',
+          center: { x: 0.5, y: 0.5 },
+          size: { w: 0.4, h: 0.4 },
+          fill: { enabled: true, color: '#00FF00', opacity: 1, gradient: null },
+          operators: [{ kind: 'repeater', copies: 3, offsetX: 0.2, offsetY: 0, rotation: 0, scale: 1, opacity: 1 }],
+        },
+      ],
+    });
+    expect(await run(['shape', dir, 'set', clipId, '--shape', layer], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId)!.shape!.shapes[0]!.kind).toBe('rect');
+
+    const shown: Lines = { out: [], err: [] };
+    expect(await run(['shape', dir, 'show', clipId], makeIo(shown))).toBe(0);
+    const printed = JSON.parse(shown.out.join('\n')) as { shapes: Array<{ kind: string; operators: Array<{ kind: string }> }> };
+    expect(printed.shapes[0]!.kind).toBe('rect');
+    expect(printed.shapes[0]!.operators[0]!.kind).toBe('repeater');
+
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['shape', dir, 'set', clipId, '--shape', '{"shapes":[{"kind":"rect","center":{"x":0.5,"y":0.5}}]}'], makeIo(bad))).toBe(1);
+    expect(bad.err.join('\n')).toContain('ERROR INVALID_ARGS');
+
+    const media = await placeFixture('0', '1');
+    const notShape: Lines = { out: [], err: [] };
+    expect(await run(['shape', dir, 'set', media, '--shape', layer], makeIo(notShape))).toBe(1);
+    expect(notShape.err.join('\n')).toContain('NOT_SHAPE_CLIP');
+    expect(await run(['shape', dir, 'add', '--kind', 'star'], makeIo({ out: [], err: [] }))).toBe(2);
+  });
+
   it('adds, lists, updates and removes a property link', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
