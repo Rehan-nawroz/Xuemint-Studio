@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { opNames } from '@xuemint/core';
+import { PluginHost } from '@xuemint/plugins';
 import { probeMedia, resolveFfmpeg } from '@xuemint/render';
 import { CLI_VERBS, run } from '../src/run.js';
 
@@ -1491,6 +1492,55 @@ describe('run', () => {
     const badWorkers: Lines = { out: [], err: [] };
     expect(await run(['render', proxyDir, '-o', join(root, 'bad-workers.mp4'), '--workers', '9', '--json'], makeIo(badWorkers))).toBe(2);
     expect(badWorkers.err.join('\n')).toContain('Render workers must be a whole number from 1 to 8.');
+  }, 120_000);
+
+  it('lists plugin VFX, applies one with --plugin-effects and renders it through the plugin host', async () => {
+    const source = join(root, 'vfx-plugin');
+    await mkdir(source, { recursive: true });
+    await writeFile(
+      join(source, 'plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'acme.fx',
+        name: 'Acme FX',
+        version: '1.0.0',
+        main: 'index.mjs',
+        vfx: [
+          {
+            id: 'red-gain',
+            title: 'Red gain',
+            category: 'stylize',
+            kind: 'ffmpeg',
+            params: { gain: { type: 'number', default: 2, minimum: 0, maximum: 4 } },
+            graph: "{in}format=gbrp,lutrgb=r='clip(val*{gain},0,255)':g='val':b='val',format=rgba{out}",
+          },
+        ],
+      }),
+    );
+    await writeFile(join(source, 'index.mjs'), 'export function activate() { return {}; }\n');
+    const host = new PluginHost({ root });
+    await host.install(source, { enable: true });
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['vfx', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain('acme.fx/red-gain  ffmpeg  stylize  Red gain  gain (number, default 2, 0..4)');
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--plugin-effects', '[{"plugin":"acme.fx","effect":"red-gain","params":{"gain":2}}]'], makeIo(set))).toBe(0);
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: Array<{ pluginEffects: unknown[] }> }> };
+    expect(document.tracks[0]!.clips[0]!.pluginEffects).toEqual([{ plugin: 'acme.fx', effect: 'red-gain', strength: 1, params: { gain: 2 } }]);
+    const still = join(root, 'vfx-still.png');
+    expect(await run(['still', dir, '--at', '0.5', '-o', still, '--no-cache', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const out = join(root, 'vfx-render.mp4');
+    expect(await run(['render', dir, '-o', out, '--no-cache', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const probe = await probeMedia(out);
+    expect(probe.duration).not.toBeNull();
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['vfx', dir, 'show'], makeIo(bad))).toBe(2);
+    expect(bad.err.join('\n')).toContain('vfx needs list');
+    const badJson: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--plugin-effects', 'not-json'], makeIo(badJson))).toBe(2);
+    expect(badJson.err.join('\n')).toContain('--plugin-effects must be JSON');
   }, 120_000);
 
   it('renders only a --range span of the film and refuses a malformed range', async () => {
