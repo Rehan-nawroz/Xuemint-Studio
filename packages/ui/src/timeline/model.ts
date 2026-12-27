@@ -38,6 +38,10 @@ export type ClipBox = {
   parentSource: boolean;
   /** The layer group the clip belongs to, or null when it stands alone. */
   group: string | null;
+  /** A property link drives this clip. */
+  link: boolean;
+  /** A property link reads this clip. */
+  linkSource: boolean;
   compName?: string;
   groupName?: string;
   /* Clips that share time on one track sit in separate lanes, stacked inside the row. */
@@ -121,6 +125,12 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   const groups = comp === undefined ? (project.groups ?? []) : [];
   const collapsedGroups = new Set(groups.filter((group) => group.collapsed).map((group) => group.id));
   const groupNames = new Map(groups.map((group) => [group.id, group.name] as const));
+  const linkTargets = new Set<string>();
+  const linkSources = new Set<string>();
+  for (const link of project.links ?? []) {
+    if (link.target.kind === 'clip') linkTargets.add(link.target.clipId);
+    if (link.source.kind === 'clip') linkSources.add(link.source.clipId);
+  }
   const rows: TrackRow[] = tracks.map((track, index) => {
     /* A collapsed group hides its member clips in the timeline; the film is unchanged. */
     const visibleClips =
@@ -152,6 +162,8 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
           parent: clip.parentId != null,
           parentSource: parentSources.has(clip.id),
           group: clip.groupId,
+          link: linkTargets.has(clip.id),
+          linkSource: linkSources.has(clip.id),
           ...(clip.compId == null ? {} : { compName: findComp(project, clip.compId)?.name ?? clip.compId }),
           ...(clip.groupId === null ? {} : { groupName: groupNames.get(clip.groupId) ?? clip.groupId }),
           lane,
