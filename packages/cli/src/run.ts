@@ -33,6 +33,7 @@ import { compCommand } from './commands/comp.js';
 import { groupCommand } from './commands/group.js';
 import { linkCommand } from './commands/link.js';
 import { dataCommand } from './commands/data.js';
+import { shapeCommand } from './commands/shape.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -97,6 +98,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'Place an adjustment layer that grades or effects every layer beneath it',
     usage: 'adjust <dir> [--track <id>] [--at 0] [--duration 2] [--above-text]',
     ops: ['clip.add', 'track.add'],
+  },
+  shape: {
+    summary: 'Add a vector shape layer, replace its shapes, or show them',
+    usage:
+      "shape <dir> add [--kind rect|ellipse|polygon|path] [--track <id>] [--at 0] [--duration 3] | shape <dir> set <clipId> --shape '<shape layer JSON>' | --file <layer.json> | shape <dir> show <clipId>",
+    ops: ['clip.add', 'clip.setShape', 'track.add'],
   },
   null: {
     summary: 'Place a null object controller whose transform drives its children',
@@ -253,6 +260,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return textClip(context);
     case 'adjust':
       return adjustClip(context);
+    case 'shape':
+      return shapeCommand(context);
     case 'null':
       return nullClip(context);
     case 'mv':
