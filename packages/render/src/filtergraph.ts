@@ -70,6 +70,7 @@ import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 import type { ModelFile } from './model-art.js';
+import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
@@ -144,6 +145,8 @@ export type CompileOptions = {
   shapeFiles?: Record<string, ShapeFile>;
   /* Rasterised 3D model layers keyed by clip id; `model` clips read them like media. */
   modelFiles?: Record<string, ModelFile>;
+  /* Rasterised particle layers keyed by clip id; `particles` clips read them like media. */
+  particleFiles?: Record<string, ParticleFile>;
   /* 3D-warped picture sequences keyed by clip id; projected clips read them like media. */
   sceneFiles?: Record<string, SceneFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
@@ -215,7 +218,9 @@ function cutMap(project: Project): Map<string, Cut> {
     /* Clips on one track may overlap, so a cut's left side is the latest-starting picture clip
        ending at its start, and its right side the longest-transition clip starting at its end. */
     const pictures = track.clips.filter(
-      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null || clip.shape !== null || clip.model !== null),
+      (clip) =>
+        clip.text === null &&
+        (clip.assetId !== null || clip.compId !== null || clip.shape !== null || clip.model !== null || clip.particles !== null),
     );
     for (const clip of pictures) {
       const previous = touchingBefore(pictures, clip);
@@ -808,6 +813,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const particleFiles = opts.particleFiles ?? {};
+  /* Particle layers join the asset table under `particles:<clipId>`: a static layer is a looped
+     PNG, an animated one a numbered frame sequence at the project frame rate. */
+  for (const [clipId, particles] of Object.entries(particleFiles)) {
+    assets.set(`particles:${clipId}`, {
+      id: `particles:${clipId}`,
+      kind: particles.animated ? 'video' : 'image',
+      path: particles.file,
+      duration: particles.duration,
+      width: particles.width,
+      height: particles.height,
+      hasAudio: false,
+    });
+  }
+
   const sceneFiles = opts.sceneFiles ?? {};
   /* 3D-warped clips join the asset table under `scene:<clipId>`: a canvas-sized PNG sequence at
      the project frame rate, already projected through the camera. */
@@ -861,6 +881,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const model = modelFiles[assetId.slice('model:'.length)];
       if (model?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
       else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
+    } else if (assetId.startsWith('particles:')) {
+      const particles = particleFiles[assetId.slice('particles:'.length)];
+      if (particles?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+      else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
     } else if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
     else inputs.push('-i', path);
     return inputIndex.get(assetId)!;
@@ -881,13 +905,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const sourceId =
       sceneFiles[clip.id] !== undefined
         ? `scene:${clip.id}`
-        : clip.model !== null
-          ? `model:${clip.id}`
-          : clip.shape !== null
-            ? `shape:${clip.id}`
-            : clip.compId ?? clip.assetId!;
+        : clip.particles !== null
+          ? `particles:${clip.id}`
+          : clip.model !== null
+            ? `model:${clip.id}`
+            : clip.shape !== null
+              ? `shape:${clip.id}`
+              : clip.compId ?? clip.assetId!;
     const asset = assets.get(sourceId);
-    if (!asset || asset.kind === 'image' || clip.shape !== null || clip.model !== null || sceneFiles[clip.id] !== undefined) {
+    if (
+      !asset ||
+      asset.kind === 'image' ||
+      clip.shape !== null ||
+      clip.model !== null ||
+      clip.particles !== null ||
+      sceneFiles[clip.id] !== undefined
+    ) {
       return { index: ensureInput(sourceId), seeked: false };
     }
     const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
@@ -923,8 +956,15 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         visual.push({ clip, trackId: track.id });
         continue;
       }
-      if (!clip.assetId && !clip.compId && clip.shape === null && clip.model === null) continue;
-      const sourceId = clip.model !== null ? `model:${clip.id}` : clip.shape !== null ? `shape:${clip.id}` : clip.compId ?? clip.assetId!;
+      if (!clip.assetId && !clip.compId && clip.shape === null && clip.model === null && clip.particles === null) continue;
+      const sourceId =
+        clip.particles !== null
+          ? `particles:${clip.id}`
+          : clip.model !== null
+            ? `model:${clip.id}`
+            : clip.shape !== null
+              ? `shape:${clip.id}`
+              : clip.compId ?? clip.assetId!;
       const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
