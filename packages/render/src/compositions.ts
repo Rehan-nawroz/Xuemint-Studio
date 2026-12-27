@@ -18,6 +18,7 @@ import {
   type Track,
 } from '@xuemint/schema';
 import { compile, type CompFile } from './filtergraph.js';
+import { vfxFingerprint } from './cache.js';
 import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
@@ -26,6 +27,7 @@ import type { InpaintFile } from './inpaint.js';
 import type { WarpFile } from './warp.js';
 import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
+import type { VfxKernelFile, VfxPluginRegistry } from './vfx-plugin.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -64,6 +66,10 @@ export type PrepareCompositionsOptions = {
   fontsDir?: string;
   /** Proxy media keyed by video asset id (A44): comp clips read proxies too. */
   proxyFiles?: Record<string, string>;
+  /** Available VFX plug-in contributions (A45): comp clips may carry plugin effects too. */
+  vfxPlugins?: VfxPluginRegistry;
+  /** Kernel-processed picture sequences keyed by clip id (A45): comp clips may carry kernel effects too. */
+  vfxKernelFiles?: Record<string, VfxKernelFile>;
 };
 
 /* Bump when the mezzanine encoding or graph changes so stale cache files are never reused. */
@@ -169,6 +175,7 @@ async function compHash(
   comp: Composition,
   childHashes: Record<string, string>,
   renderDuration: number,
+  vfx?: VfxPluginRegistry,
 ): Promise<string> {
   const assetIds = new Set<string>();
   for (const track of comp.tracks) {
@@ -186,6 +193,7 @@ async function compHash(
     luts: project.luts.map((lut) => `${lut.id}:${lut.sha256}`).sort(),
     children,
     renderDuration,
+    vfx: vfxFingerprint(vfx),
     ...(scene3dActive(project) ? { scene: { camera: project.camera, lights: project.lights } } : {}),
   });
   return createHash('sha256').update(payload).digest('hex').slice(0, 24);
@@ -263,6 +271,8 @@ async function renderComp(
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
   proxyFiles?: Record<string, string>,
+  vfxPlugins?: VfxPluginRegistry,
+  vfxKernelFiles?: Record<string, VfxKernelFile>,
 ): Promise<CompFile> {
   const inner = compProject(project, comp, renderDuration);
   const cubes = await readImportedCubes(inner, projectDir);
@@ -279,6 +289,8 @@ async function renderComp(
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
     ...(proxyFiles === undefined ? {} : { proxyFiles }),
+    ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
+    ...(vfxKernelFiles === undefined ? {} : { vfxKernelFiles }),
     ...(fontsDir === undefined ? {} : { fontsDir }),
   });
   const captionsPath = join(projectDir, '.xuemint', 'captions.ass');
@@ -398,7 +410,7 @@ export async function prepareCompositions(
     if (opts.signal?.aborted) throw cancelled();
     await assertCompAssetsReadable(project, opts.projectDir, comp);
     const renderDuration = Math.max(compDuration(comp), longestSpan(project, comp.id), 1 / project.fps);
-    const hash = await compHash(project, opts.projectDir, comp, hashes, renderDuration);
+    const hash = await compHash(project, opts.projectDir, comp, hashes, renderDuration, opts.vfxPlugins);
     hashes[comp.id] = hash;
     const target = join(cacheDir, `${hash}.mkv`);
     let existing: CompFile | null = null;
@@ -445,6 +457,8 @@ export async function prepareCompositions(
       opts.modelFiles,
       opts.particleFiles,
       opts.proxyFiles,
+      opts.vfxPlugins,
+      opts.vfxKernelFiles,
     );
     files[comp.id] = rendered;
     created.push(target);
