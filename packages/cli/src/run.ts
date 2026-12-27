@@ -35,6 +35,7 @@ import { linkCommand } from './commands/link.js';
 import { dataCommand } from './commands/data.js';
 import { shapeCommand } from './commands/shape.js';
 import { cameraCommand } from './commands/camera.js';
+import { colorCommand } from './commands/color.js';
 import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
 import { stabilizeCommand } from './commands/stabilize.js';
@@ -65,7 +66,7 @@ export type CliVerb = { summary: string; usage: string; ops: string[] };
 
 /** The verb table is the CLI's whole surface, and every name here is a registry operation. */
 export const CLI_VERBS: Record<string, CliVerb> = {
-  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30] [--transparent]', ops: [] },
+  new: { summary: 'Create a project', usage: 'new <dir> [--name <name>] [--size 1920x1080] [--fps 30] [--transparent] [--color-working srgb|rec709|rec2020|p3|acescg] [--color-output srgb|rec709|rec2020|p3|hdr10|hlg] [--float]', ops: [] },
   status: { summary: 'Show a project', usage: 'status <dir> [--json]', ops: [] },
   add: {
     summary: 'Import an asset and place it, or place a composition',
@@ -89,6 +90,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'link <dir> list | link <dir> add --target clip:<clipId>:<property>|group:<groupId>:<property> --source <json> [--map <json>] [--id <id>] [--disabled] | link <dir> update <linkId> [--target ...] [--source <json>] [--map <json>] [--enabled|--disabled] | link <dir> rm <linkId>',
     ops: ['link.add', 'link.update', 'link.remove'],
+  },
+  color: {
+    summary: 'Set the managed colour settings (working space, output space, float, HDR metadata) or show them',
+    usage:
+      'color <dir> [--working srgb|rec709|rec2020|p3|acescg] [--output srgb|rec709|rec2020|p3|hdr10|hlg] [--float|--no-float] [--max-cll 1000] [--max-fall 400] [--mastering \'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)\'] | color <dir> show',
+    ops: ['project.update'],
   },
   camera: {
     summary: 'Set the 2.5D camera, show it, or manage its point lights',
@@ -333,6 +340,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return dataCommand(context);
     case 'camera':
       return cameraCommand(context);
+    case 'color':
+      return colorCommand(context);
     case 'model':
       return modelCommand(context);
     case 'particles':
