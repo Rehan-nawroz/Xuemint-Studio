@@ -11,6 +11,7 @@ import { ParentSection } from './ParentSection.js';
 import { ClipGroupSection, GroupSection } from './GroupSection.js';
 import { LinkSection } from './LinkSection.js';
 import { RotoSection } from './RotoSection.js';
+import { ShapeSection } from './ShapeSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -64,6 +65,9 @@ export function Inspector({
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+          {selectedClip.shape === null ? null : (
+            <ShapeSection clip={selectedClip} track={selectedTrack} store={store} />
+          )}
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           {selectedClip.text === null && !selectedClip.adjustment ? (
