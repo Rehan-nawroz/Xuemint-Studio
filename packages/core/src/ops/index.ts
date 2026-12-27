@@ -1,5 +1,6 @@
 /* Importing a module here is what registers its operations. */
 import './asset.js';
+import './audio.js';
 import './clip-add.js';
 import './clip-edit.js';
 import './clip-nudge.js';
@@ -16,6 +17,7 @@ import './timeline.js';
 import './track.js';
 
 export * from './asset.js';
+export * from './audio.js';
 export * from './clip-add.js';
 export * from './clip-edit.js';
 export * from './clip-nudge.js';
