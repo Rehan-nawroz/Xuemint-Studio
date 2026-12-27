@@ -168,7 +168,7 @@ describe('font.remove', () => {
   it('drops a bundled font and refuses an unknown id', () => {
     const doc: Project = {
       ...captionDoc(),
-      fonts: [{ id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64) }],
+      fonts: [{ id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64), axes: [] }],
     };
     const removed = applyBatch(doc, { author: A, ops: [{ op: 'font.remove', args: { fontId: 'fnt_1' } }] }).project;
     expect(removed.fonts).toEqual([]);
@@ -218,7 +218,7 @@ describe('mergeProjects with text effects and fonts', () => {
     const base = withClip();
     const ours: Project = {
       ...base,
-      fonts: [{ id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64) }],
+      fonts: [{ id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64), axes: [] }],
       tracks: [
         {
           ...base.tracks[0]!,
@@ -234,8 +234,8 @@ describe('mergeProjects with text effects and fonts', () => {
     const theirs: Project = {
       ...base,
       fonts: [
-        { id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64) },
-        { id: 'fnt_2', family: 'Second', path: 'fonts/fnt_2.otf', sha256: 'b'.repeat(64) },
+        { id: 'fnt_1', family: 'Zmpct', path: 'fonts/fnt_1.ttf', sha256: 'a'.repeat(64), axes: [] },
+        { id: 'fnt_2', family: 'Second', path: 'fonts/fnt_2.otf', sha256: 'b'.repeat(64), axes: [] },
       ],
       tracks: [
         {
