@@ -23,6 +23,7 @@ import {
 import type { PluginHost } from '@xuemint/plugins';
 import {
   AssetOriginSchema,
+  CAMERA_DEFAULTS,
   DEFAULT_EXPORT_FORMAT,
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
@@ -37,6 +38,7 @@ import {
   SAMPLE_RATES,
   TRUE_PEAK_RANGE,
   XuemintError,
+  cameraMoved,
   compDuration,
   describeLink,
   durationOf,
@@ -150,6 +152,25 @@ export function timelineOf(project: Project): string {
         .join(' · ')}`,
     );
   }
+  /* The 2.5D camera and its lights travel so a step can check or change them without guessing. */
+  if (project.camera.enabled || cameraMoved(project.camera) || project.lights.length > 0) {
+    const cam = project.camera;
+    const parts = [cam.enabled ? 'on' : 'off'];
+    if (cam.x !== 0.5 || cam.y !== 0.5) parts.push(`at ${cam.x},${cam.y}`);
+    if (cam.z !== 1) parts.push(`z ${cam.z}`);
+    if (cam.rotateX !== 0 || cam.rotateY !== 0 || cam.rotateZ !== 0) parts.push(`tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ}`);
+    if (Math.abs(cam.fov - CAMERA_DEFAULTS.fov) > 1e-6) parts.push(`fov ${Number(cam.fov.toFixed(2))}`);
+    if (cam.focus !== 1 || cam.aperture !== 0) parts.push(`focus ${cam.focus} aperture ${cam.aperture}`);
+    if (cam.keys.length > 0) parts.push(`keys ${cam.keys.length}`);
+    lines.push(`camera: ${parts.join(' ')}`);
+  }
+  if (project.lights.length > 0) {
+    lines.push(
+      `lights: ${project.lights
+        .map((light) => `${light.id} ${light.x},${light.y},${light.z} ${light.color} i${light.intensity} r${light.radius}`)
+        .join(' · ')}`,
+    );
+  }
   /* Property links travel with their ids and targets so a step can be checked or removed. */
   const linkTargets = new Map<string, string[]>();
   for (const link of project.links) {
@@ -259,6 +280,8 @@ export function timelineOf(project: Project): string {
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
       if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
       if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
+      if (clip.z !== 0) notes.push(`z ${clip.z}`);
+      if (clip.rotateX !== 0 || clip.rotateY !== 0) notes.push(`tilt ${clip.rotateX}/${clip.rotateY}`);
       if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
       if (clip.blend !== 'normal') notes.push(`blend ${clip.blend}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
