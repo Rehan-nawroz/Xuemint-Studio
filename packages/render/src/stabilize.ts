@@ -40,7 +40,7 @@ export type PrepareStabilizeOptions = {
   ffmpeg: string;
 };
 
-function runDecode(ffmpeg: string, args: string[]): Promise<Buffer> {
+export function runDecode(ffmpeg: string, args: string[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
@@ -70,7 +70,7 @@ function num(value: number): string {
 }
 
 /** The filter that turns a source into canvas-sized RGBA frames: flips, fit, crop, refit. */
-function sourceFilter(clip: Clip, width: number, height: number): string {
+export function sourceFilter(clip: Clip, width: number, height: number): string {
   const parts: string[] = [];
   if (clip.flipH) parts.push('hflip');
   if (clip.flipV) parts.push('vflip');
