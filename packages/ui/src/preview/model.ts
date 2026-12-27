@@ -10,6 +10,7 @@ import {
   isNeutralBars,
   isNeutralEffects,
   isNeutralRoto,
+  matteSourceIds,
   MIN_TRANSITION_DURATION,
   motionEdgePad,
   motionUsesRotate,
@@ -18,6 +19,7 @@ import {
   rotationCoverZoom,
   speedSourceSpan,
   strobeFlashAmount,
+  subjectRevealAmount,
   touchingBefore,
   transitionHoldsPrevious,
   type Asset,
@@ -25,6 +27,7 @@ import {
   type ClipText,
   type Grade,
   type Keyframe,
+  type MatteMode,
   type MotionEdge,
   type Project,
   type ResolvedTextStyle,
@@ -89,6 +92,13 @@ export type CompTiming = {
   rateAt: (at: number) => number;
 };
 
+/** A track matte as the stage previews it: the mode and the matte layer at this moment. */
+export type StageMatte = {
+  mode: MatteMode;
+  /* The matte layer at this moment, or null when it is hidden or not active (the target is hidden). */
+  source: StageLayer | null;
+};
+
 export type StageLayer = {
   clipId: string;
   assetId: string;
@@ -136,6 +146,8 @@ export type StageLayer = {
   compClipId?: string;
   /* Set when this layer comes from inside a composition: its source timing through the comp. */
   comp?: CompTiming;
+  /* Track matte on this layer: the matte layer's alpha or luma masks it on the pixel canvas. */
+  matte: StageMatte | null;
 };
 
 export type StageAudio = {
@@ -191,6 +203,8 @@ export type StageModel = {
   captions: CaptionCue[];
   adjustments: StageAdjustment[];
   compCaptions: CompCaptionGroup[];
+  /* Matte layers the stage keeps mounted and synced (hidden from the picture) for the layers above. */
+  matteLayers: StageLayer[];
 };
 
 export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image'; aboveText: boolean };
@@ -345,8 +359,8 @@ function round(value: number): number {
 }
 
 /** True when CSS alone cannot draw the clip: the advanced grade or the colour key needs pixels. */
-export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: Clip['mask'] }): boolean {
-  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade) || !isNeutralRoto(clip.mask);
+export function needsCanvas(clip: Pick<Clip, 'selective' | 'grade'> & { mask?: Clip['mask']; matte?: Clip['matte'] }): boolean {
+  return clip.selective !== null || !isNeutralAdvancedGrade(clip.grade) || !isNeutralRoto(clip.mask) || clip.matte != null;
 }
 
 /* CSS and ffmpeg receive the same grade numbers; only the spelling differs. */
@@ -565,7 +579,30 @@ function makeLayer(
     transition: null,
     frozen,
     edgeFill: box.edgeFill,
+    matte: null,
   };
+}
+
+/**
+ * The matte layer for a clip at film time `at`: the source clip must live in the same container
+ * (the film's root tracks or the same composition), be visible and active; otherwise the matte
+ * is transparent and the target is hidden.
+ */
+function matteFor(
+  project: Project,
+  canvas: StageCanvas,
+  fit: number,
+  tracks: Track[],
+  clip: Clip,
+  at: number,
+): StageMatte | null {
+  if (clip.matte == null) return null;
+  const sourceClip = tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.matte!.clipId);
+  if (sourceClip === undefined) return { mode: clip.matte.mode, source: null };
+  const sourceTrack = tracks.find((track) => track.clips.some((candidate) => candidate.id === sourceClip.id));
+  if (sourceTrack?.hidden || !active(sourceClip, at)) return { mode: clip.matte.mode, source: null };
+  const source = makeLayer(project, canvas, fit, sourceClip, at, false);
+  return { mode: clip.matte.mode, source };
 }
 
 /* Comp-local seconds a comp clip plays at film time `at`. */
@@ -630,6 +667,7 @@ function compLayers(
   const outerCrop =
     clip.crop.left !== 0 || clip.crop.top !== 0 || clip.crop.right !== 0 || clip.crop.bottom !== 0 ? clip.crop : null;
   const outerVolume = Math.max(0, evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local));
+  const outerMatte = matteFor(project, canvas, fit, project.tracks, clip, at);
 
   const layers: StageLayer[] = [];
   for (const innerLayer of inner.layers) {
@@ -653,17 +691,39 @@ function compLayers(
       };
     }
     const blend = clip.blend !== 'normal' ? clip.blend : innerLayer.blend;
-    layers.push({
-      ...innerLayer,
-      clipId: `${clip.id}/${innerLayer.clipId}`,
+    /* Map an inner layer's geometry into the comp clip's box; matte layers inside the comp use
+       the same mapping (without the outer clip's opacity or look) so they stay aligned. */
+    const mapGeometry = (source: StageLayer, opacity: number): StageLayer => ({
+      ...source,
+      clipId: `${clip.id}/${source.clipId}`,
       compClipId: clip.id,
       comp: timing,
-      left: originLeft + innerLayer.left * sx,
-      top: originTop + innerLayer.top * sy,
-      width: innerLayer.width * sx,
-      height: innerLayer.height * sy,
-      rotation: innerLayer.rotation + box.rotation,
-      opacity: innerLayer.opacity * box.opacity,
+      left: originLeft + source.left * sx,
+      top: originTop + source.top * sy,
+      width: source.width * sx,
+      height: source.height * sy,
+      rotation: source.rotation + box.rotation,
+      opacity,
+      visual: {
+        left: source.visual.left * sx,
+        top: source.visual.top * sy,
+        width: source.visual.width * sx,
+        height: source.visual.height * sy,
+      },
+      frozen: frozen || source.frozen,
+    });
+    const innerMatte: StageMatte | null =
+      innerLayer.matte === null
+        ? null
+        : {
+            mode: innerLayer.matte.mode,
+            source:
+              innerLayer.matte.source === null
+                ? null
+                : mapGeometry(innerLayer.matte.source, innerLayer.matte.source.opacity),
+          };
+    layers.push({
+      ...mapGeometry(innerLayer, innerLayer.opacity * box.opacity),
       blend,
       blendCss: blendToCss(blend),
       volume: innerLayer.volume * outerVolume,
@@ -674,23 +734,17 @@ function compLayers(
       invert: clip.invert !== 0 ? clip.invert : innerLayer.invert,
       grade: outerGrade ?? innerLayer.grade,
       mask: outerMask ?? innerLayer.mask,
-      needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas,
+      needsCanvas: innerLayer.needsCanvas || outerNeedsCanvas || outerMatte !== null,
       tint: box.tint.color ?? innerLayer.tint,
       tintOpacity: box.tint.color !== null ? box.tint.opacity : innerLayer.tintOpacity,
-      visual: {
-        left: innerLayer.visual.left * sx,
-        top: innerLayer.visual.top * sy,
-        width: innerLayer.visual.width * sx,
-        height: innerLayer.visual.height * sy,
-      },
       crop: outerCrop ?? innerLayer.crop,
       bars: outerBars ?? innerLayer.bars,
       masks: outerMasks ?? innerLayer.masks,
       aboveText: clip.aboveText || innerLayer.aboveText,
       flipH: innerLayer.flipH !== clip.flipH,
       flipV: innerLayer.flipV !== clip.flipV,
-      frozen: frozen || innerLayer.frozen,
       edgeFill: box.edgeFill ?? innerLayer.edgeFill,
+      matte: outerMatte ?? innerMatte,
     });
   }
 
@@ -769,6 +823,11 @@ function applyTransition(
   const spanW = canvas.width - layer.left + 24;
   const spanH = canvas.height - layer.top + 24;
   const tr: StageTransition = { kind: k, progress: p, slide: 0 };
+  /* Subject reveal draws the incoming clip at full strength; the outgoing cutout rides on top. */
+  if (k === 'subject-reveal') {
+    layer.transition = tr;
+    return;
+  }
   if (k === 'slide' || k === 'slide-left' || k === 'smooth-left' || k === 'cover-left') {
     tr.slide = spanW * q;
   } else if (k === 'slide-right' || k === 'smooth-right' || k === 'cover-right') {
@@ -853,19 +912,23 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
   const captions: CaptionCue[] = [];
   const compCaptions: CompCaptionGroup[] = [];
   const builtLayers = new Set<string>();
+  const matteSources = matteSourceIds(project.tracks);
 
   for (const track of project.tracks) {
     if (track.hidden) continue;
     const ordered = [...track.clips].sort((a, b) => a.start - b.start);
-    /* Clips may overlap on one track, so a transition's left side is found by the cut point. */
+    /* Clips may overlap on one track, so a transition's left side is found by the cut point.
+       A matte layer is consumed as a matte, never drawn as a picture or a cut neighbour. */
     const pictures = ordered.filter(
       (candidate) =>
         candidate.text === null &&
         !candidate.adjustment &&
+        !matteSources.has(candidate.id) &&
         (candidate.assetId !== null || candidate.compId != null),
     );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;
+      if (matteSources.has(clip.id)) continue;
       if (clip.text !== null) {
         captions.push({
           clipId: clip.id,
@@ -893,9 +956,12 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
         continue;
       }
       const incoming = transitionAt(clip, touchingBefore(pictures, clip), at);
+      const subjectReveal = incoming !== null && incoming.kind === 'subject-reveal' && incoming.progress < 1;
+      const revealAmount = subjectReveal ? subjectRevealAmount(incoming.progress) : 1;
       if (clip.compId != null) {
         if (
           incoming !== null &&
+          incoming.kind !== 'subject-reveal' &&
           transitionHoldsPrevious(incoming.kind) &&
           incoming.progress < 1 &&
           !builtLayers.has(incoming.previous.id)
@@ -921,10 +987,27 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
           pass.push({ kind: 'layer', layer });
         }
         for (const group of expanded.compCaptions) compCaptions.push(group);
+        if (subjectReveal && !builtLayers.has(incoming.previous.id)) {
+          const held = compLayers(
+            project,
+            canvas,
+            fit,
+            incoming.previous,
+            incoming.previous.start + incoming.previous.duration - 0.001,
+            true,
+            depth,
+          );
+          for (const layer of held.layers) {
+            builtLayers.add(layer.clipId);
+            layer.opacity *= revealAmount;
+            (incoming.previous.aboveText ? over : under).push({ kind: 'layer', layer });
+          }
+        }
         continue;
       }
       if (
         incoming !== null &&
+        incoming.kind !== 'subject-reveal' &&
         transitionHoldsPrevious(incoming.kind) &&
         incoming.progress < 1 &&
         !builtLayers.has(incoming.previous.id)
@@ -938,15 +1021,33 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
           true,
         );
         if (held !== null) {
+          held.matte = matteFor(project, canvas, fit, project.tracks, incoming.previous, incoming.previous.start + incoming.previous.duration - 0.001);
           builtLayers.add(held.clipId);
           (incoming.previous.aboveText ? over : under).push({ kind: 'layer', layer: held });
         }
       }
       const layer = makeLayer(project, canvas, fit, clip, at, false);
       if (layer === null) continue;
+      layer.matte = matteFor(project, canvas, fit, project.tracks, clip, at);
       builtLayers.add(layer.clipId);
       if (incoming !== null) applyTransition(layer, incoming, canvas);
       pass.push({ kind: 'layer', layer });
+      if (subjectReveal && !builtLayers.has(incoming.previous.id)) {
+        const held = makeLayer(
+          project,
+          canvas,
+          fit,
+          incoming.previous,
+          incoming.previous.start + incoming.previous.duration - 0.001,
+          true,
+        );
+        if (held !== null) {
+          held.matte = matteFor(project, canvas, fit, project.tracks, incoming.previous, incoming.previous.start + incoming.previous.duration - 0.001);
+          held.opacity *= revealAmount;
+          builtLayers.add(held.clipId);
+          (incoming.previous.aboveText ? over : under).push({ kind: 'layer', layer: held });
+        }
+      }
     }
   }
 
@@ -975,10 +1076,20 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
   const captionFilter = joinFilters(...overAdjustments.map((adjustment) => adjustment.cssFilter));
   const filteredCaptions =
     captionFilter === null ? captions : captions.map((cue) => ({ ...cue, filter: captionFilter }));
+  const matteLayers: StageLayer[] = [];
+  const seenMatte = new Set<string>();
+  for (const layer of [...underLayers, ...overLayers]) {
+    const source = layer.matte?.source ?? null;
+    if (source !== null && !seenMatte.has(source.clipId)) {
+      seenMatte.add(source.clipId);
+      matteLayers.push(source);
+    }
+  }
   return {
     layers: [...underLayers, ...overLayers],
     captions: filteredCaptions,
     adjustments: [...underAdjustments, ...overAdjustments],
     compCaptions,
+    matteLayers,
   };
 }
