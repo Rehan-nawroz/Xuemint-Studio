@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { XuemintError, colorFloat, colorGradeSpec, exportPixFmt, type Project } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { compile } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
+import { lookupStill, stillCacheKey, storeStill } from './cache.js';
+import { prepareProxies } from './proxy.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
@@ -25,6 +27,10 @@ export type StillOptions = {
   at: number;
   width?: number;
   ffmpegPath?: string;
+  /** Use proxy media for video assets (A44); defaults to the project's `proxies` flag. */
+  proxies?: boolean;
+  /** Reuse and fill the still cache under `.xuemint/cache/stills/` (A44); off by default in the library. */
+  cache?: boolean;
 };
 
 function run(bin: string, args: string[]): Promise<void> {
@@ -54,9 +60,26 @@ function run(bin: string, args: string[]): Promise<void> {
  * Only the requested frame's window is compiled: every clip input is seeked to that time and the
  * graph starts there, instead of compositing the whole film from frame 0 and seeking on output.
  */
-export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string }> {
+export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string; cached?: boolean }> {
   const cubes = await readImportedCubes(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  const useProxies = project.proxies || opts.proxies === true;
+  const proxies = useProxies ? await prepareProxies(project, { projectDir: opts.projectDir, ffmpeg }) : null;
+  const cacheKey = opts.cache === true
+    ? await stillCacheKey(project, opts.projectDir, {
+        at: opts.at,
+        ...(opts.width === undefined ? {} : { width: opts.width }),
+        proxies: useProxies,
+      })
+    : null;
+  if (cacheKey !== null) {
+    const hit = await lookupStill(opts.projectDir, cacheKey);
+    if (hit !== null) {
+      await mkdir(dirname(opts.outPath), { recursive: true });
+      await copyFile(hit.path, opts.outPath);
+      return { outPath: opts.outPath, cached: true };
+    }
+  }
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps });
   const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps });
@@ -78,6 +101,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+    ...(proxies === null ? {} : { proxyFiles: proxies.files }),
   });
   const sceneComps = await prepareScene3d(project, {
     projectDir: opts.projectDir,
@@ -108,6 +132,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+    ...(proxies === null ? {} : { proxyFiles: proxies.files }),
     ...(project.transparentBackground ? { alpha: true } : {}),
     ...(color === null ? {} : { color, pixFmt }),
     window: { start: at, duration: 1 / fps },
@@ -151,6 +176,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
       '1',
       opts.outPath,
     ]);
+    if (cacheKey !== null) await storeStill(opts.projectDir, cacheKey, opts.outPath).catch(() => undefined);
     return { outPath: opts.outPath };
   } catch (error) {
     await rm(opts.outPath, { force: true });
