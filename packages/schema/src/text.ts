@@ -916,3 +916,196 @@ export function parseTextPathData(value: string): TextPath | null {
   const parsed = TextPathSchema.safeParse(nodes);
   return parsed.success ? parsed.data : null;
 }
+
+/* ------------------------------------------------------------------------------------------------
+   A29 — composable text animators with range selectors
+   Each animator drives one numeric text property from `from` (weight 0) to `to` (weight 1) over a
+   selector window; several animators stack on the same characters (opacity and scale multiply,
+   rotation/x/y/blur/tracking add). The renderer and the preview read the same evaluator.
+   ------------------------------------------------------------------------------------------------ */
+
+export const TEXT_ANIMATOR_PROPERTIES = ['opacity', 'scale', 'rotation', 'x', 'y', 'blur', 'tracking'] as const;
+export type TextAnimatorProperty = (typeof TEXT_ANIMATOR_PROPERTIES)[number];
+export const TextAnimatorPropertySchema = z.enum(TEXT_ANIMATOR_PROPERTIES);
+
+export const TEXT_SELECTOR_TYPES = ['range', 'chars', 'words', 'lines'] as const;
+export type TextSelectorType = (typeof TEXT_SELECTOR_TYPES)[number];
+export const TextSelectorTypeSchema = z.enum(TEXT_SELECTOR_TYPES);
+
+export const TEXT_ANIMATORS_MAX = 16;
+
+/** Valid `from`/`to` range per animator property. */
+export const TEXT_ANIMATOR_RANGES: Record<TextAnimatorProperty, { min: number; max: number }> = {
+  opacity: { min: 0, max: 1 },
+  scale: { min: 0, max: 4 },
+  rotation: { min: -360, max: 360 },
+  x: { min: -2000, max: 2000 },
+  y: { min: -2000, max: 2000 },
+  blur: { min: 0, max: 40 },
+  tracking: { min: -20, max: 100 },
+};
+
+/**
+ * Which characters an animator reaches: `range` every character, `chars` non-space characters,
+ * `words` whole words, `lines` whole lines. `start`/`end` are percentages of the unit count and
+ * `offset` shifts the window (wrapping around the text); `advanced` ramps the weight across the
+ * window instead of switching it on.
+ */
+export const TextSelectorSchema = z
+  .object({
+    type: TextSelectorTypeSchema.default('range'),
+    start: z.number().finite().min(0).max(100).default(0),
+    end: z.number().finite().min(0).max(100).default(100),
+    offset: z.number().finite().min(-100).max(100).default(0),
+    advanced: z.boolean().default(false),
+  })
+  .strict()
+  .refine((selector) => selector.start <= selector.end, { message: 'selector start must not be greater than end' });
+export type TextSelector = z.infer<typeof TextSelectorSchema>;
+
+export const TextAnimatorSchema = z
+  .object({
+    property: TextAnimatorPropertySchema,
+    from: z.number().finite(),
+    to: z.number().finite(),
+    selector: TextSelectorSchema.default({ type: 'range', start: 0, end: 100, offset: 0, advanced: false }),
+  })
+  .strict()
+  .superRefine((animator, ctx) => {
+    const range = TEXT_ANIMATOR_RANGES[animator.property];
+    for (const key of ['from', 'to'] as const) {
+      if (animator[key] < range.min || animator[key] > range.max) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `${animator.property} ${key} must be ${range.min}..${range.max}`,
+        });
+      }
+    }
+  });
+export type TextAnimator = z.infer<typeof TextAnimatorSchema>;
+
+export const TextAnimatorsSchema = z.array(TextAnimatorSchema).max(TEXT_ANIMATORS_MAX);
+export type TextAnimators = z.infer<typeof TextAnimatorsSchema>;
+
+export type TextAnimatorState = {
+  opacity: number;
+  scale: number;
+  rotation: number;
+  x: number;
+  y: number;
+  blur: number;
+  tracking: number;
+};
+
+export const TEXT_ANIMATOR_IDENTITY: TextAnimatorState = { opacity: 1, scale: 1, rotation: 0, x: 0, y: 0, blur: 0, tracking: 0 };
+
+/** One character of a text value with its inline run and reveal token, shared by ASS and DOM. */
+export type TextChar = { text: string; index: number; run: TextRun | null; token: number };
+
+export function textChars(value: string, runs: readonly TextRun[], reveal: Reveal = 'none'): TextChar[] {
+  const tokens = revealTokens(value, reveal);
+  const chars: TextChar[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const run = runs.find((candidate) => candidate.start <= index && candidate.end > index) ?? null;
+    const token = tokens.find((candidate) => candidate.start <= index && candidate.end > index)?.index ?? 0;
+    chars.push({ text: value[index]!, index, run, token });
+  }
+  return chars;
+}
+
+/** The selector unit (index and count) a character belongs to; null when the unit skips it. */
+function selectorUnit(value: string, type: TextSelectorType, charIndex: number): { index: number; count: number } | null {
+  if (type === 'lines') {
+    const lines = value.split('\n');
+    let cursor = 0;
+    for (let line = 0; line < lines.length; line += 1) {
+      const length = lines[line]!.length;
+      if (charIndex <= cursor + length) return { index: line, count: lines.length };
+      cursor += length + 1;
+    }
+    return { index: lines.length - 1, count: lines.length };
+  }
+  if (type === 'words') {
+    const words: Array<{ start: number; end: number }> = [];
+    const pattern = /\S+/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(value)) !== null) words.push({ start: match.index, end: match.index + match[0].length });
+    if (words.length === 0) return null;
+    for (let word = 0; word < words.length; word += 1) {
+      if (charIndex >= words[word]!.start && charIndex < words[word]!.end) return { index: word, count: words.length };
+    }
+    /* Whitespace between words belongs to the word before it (leading space to the first word). */
+    let owner = 0;
+    for (let word = 0; word < words.length; word += 1) if (words[word]!.start <= charIndex) owner = word;
+    return { index: owner, count: words.length };
+  }
+  if (type === 'chars') {
+    if (/\s/.test(value[charIndex] ?? '')) return null;
+    let index = 0;
+    let count = 0;
+    for (let i = 0; i < value.length; i += 1) {
+      if (/\s/.test(value[i]!)) continue;
+      if (i < charIndex) index += 1;
+      count += 1;
+    }
+    return { index, count };
+  }
+  return { index: charIndex, count: value.length };
+}
+
+const wrap01 = (value: number): number => ((value % 1) + 1) % 1;
+
+/** Selector weight 0..1 for one unit: 1 inside the window, 0 outside, or a linear ramp when advanced. */
+export function textSelectorWeight(selector: TextSelector, unitIndex: number, unitCount: number): number {
+  if (unitCount <= 0) return 0;
+  const start = selector.start / 100;
+  const end = selector.end / 100;
+  const position = wrap01((unitIndex + 0.5) / unitCount - selector.offset / 100);
+  if (position < start || position >= end) return 0;
+  if (!selector.advanced) return 1;
+  const span = end - start;
+  if (span <= 1e-9) return 1;
+  return Math.max(0, Math.min(1, (position - start) / span));
+}
+
+/** The composed animator state for one character: opacity and scale multiply, the rest add. */
+export function textAnimatorStateAt(animators: readonly TextAnimator[], value: string, charIndex: number): TextAnimatorState {
+  const state: TextAnimatorState = { ...TEXT_ANIMATOR_IDENTITY };
+  if (animators.length === 0 || value.length === 0) return state;
+  for (const animator of animators) {
+    const unit = selectorUnit(value, animator.selector.type, charIndex);
+    if (unit === null) continue;
+    const weight = textSelectorWeight(animator.selector, unit.index, unit.count);
+    const raw = animator.from + (animator.to - animator.from) * weight;
+    switch (animator.property) {
+      case 'opacity':
+        state.opacity *= Math.max(0, Math.min(1, raw));
+        break;
+      case 'scale':
+        state.scale *= Math.max(0, raw);
+        break;
+      case 'rotation':
+        state.rotation += raw;
+        break;
+      case 'x':
+        state.x += raw;
+        break;
+      case 'y':
+        state.y += raw;
+        break;
+      case 'blur':
+        state.blur += Math.max(0, raw);
+        break;
+      case 'tracking':
+        state.tracking += raw;
+        break;
+    }
+  }
+  return state;
+}
+
+/** True when any animator moves characters horizontally or vertically (the renderer uses glyph events). */
+export function hasTextAnimatorOffsets(animators: readonly TextAnimator[]): boolean {
+  return animators.some((animator) => animator.property === 'x' || animator.property === 'y');
+}
