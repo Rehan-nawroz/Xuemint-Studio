@@ -340,6 +340,40 @@ describe('systemPrompt', () => {
     );
   });
 
+  it('briefs variable-font axis values and notes them in the cut list', () => {
+    const variable = parseProject({
+      ...project,
+      fonts: [
+        {
+          id: 'fnt_v',
+          family: 'VarProbe',
+          path: 'fonts/fnt_v.ttf',
+          sha256: 'a'.repeat(64),
+          axes: [{ tag: 'wght', min: 100, default: 400, max: 900, name: 'Weight' }],
+        },
+      ],
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [
+            {
+              id: 'clp_v',
+              start: 0,
+              duration: 2,
+              text: { value: 'Var', fontFamily: 'VarProbe', fontVariations: [{ axis: 'wght', value: 700 }, { axis: 'wdth', value: 80 }] },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: variable, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('fontVariations [{axis,value}] <=8');
+    expect(prompt).toContain('Fonts: VarProbe');
+    expect(prompt).toContain('var wght700,wdth80');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('briefs composable text animators and notes them in the cut list', () => {
     const animated = parseProject({
       ...project,
