@@ -16,6 +16,8 @@ export type CreateProjectOptions = {
   fps?: number;
   /** Canvas colour behind every clip; defaults to #0F1F1B. */
   background?: string;
+  /** True when the canvas has no background colour (transparent stills and alpha renders); defaults to false. */
+  transparentBackground?: boolean;
   /** Start with one empty video and one empty audio track, as the Studio's new-project route does. */
   starterTracks?: boolean;
 };
@@ -54,6 +56,7 @@ export async function createProjectAt(dir: string, options: CreateProjectOptions
     height: options.height ?? 1080,
     fps: options.fps ?? 30,
     background: options.background ?? DEFAULT_BACKGROUND,
+    transparentBackground: options.transparentBackground ?? false,
     tracks:
       options.starterTracks === true
         ? [
