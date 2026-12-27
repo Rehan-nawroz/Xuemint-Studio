@@ -1673,4 +1673,12 @@ export const de: Messages = {
   'text.animatorUnit.chars': 'Ohne Leerzeichen',
   'text.animatorUnit.words': 'Wörter',
   'text.animatorUnit.lines': 'Zeilen',
+  'inspector.linkSourceCounter': 'Zähler',
+  'inspector.linkSourceData': 'Daten',
+  'inspector.linkStep': 'Schritt',
+  'inspector.linkEase': 'Easing',
+  'inspector.linkDataSeries': 'Datenreihe',
+  'inspector.linkDataHold': 'Halten (s)',
+  'inspector.linkDataLoop': 'Schleife',
+  'inspector.linkDataNone': 'Noch keine Datenreihen.',
 };
