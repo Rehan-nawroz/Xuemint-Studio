@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { EXPORT_FORMATS, isExportFormat, type ExportFormat, type FilmRange } from '@xuemint/schema';
+import { EXPORT_FORMATS, isExportFormat, renderWorkersProblem, type ExportFormat, type FilmRange } from '@xuemint/schema';
 import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -36,6 +36,9 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
   const masterGain = value(parsed, 'master-gain') === undefined ? undefined : number(parsed, 'master-gain');
   const sampleRate = value(parsed, 'sample-rate') === undefined ? undefined : number(parsed, 'sample-rate');
   const loudnessRange = value(parsed, 'loudness-range') === undefined ? undefined : number(parsed, 'loudness-range');
+  const workers = value(parsed, 'workers') === undefined ? undefined : number(parsed, 'workers');
+  const workersError = renderWorkersProblem(workers);
+  if (workersError !== null) throw new UsageError(workersError);
   const rendered = await renderProject(project, {
     projectDir: store.dir,
     outPath,
@@ -48,11 +51,14 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(loudnessRange === undefined ? {} : { loudnessRange }),
     ...(range === undefined ? {} : { range }),
+    ...(workers === undefined ? {} : { workers }),
+    cache: !parsed.switches.has('no-cache'),
+    ...(parsed.switches.has('proxies') ? { proxies: true } : {}),
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
   const span = range === undefined ? '' : ` from ${range.start}s to ${range.end}s`;
   return {
     project,
-    note: `Rendered ${rendered.frames} frames (${rendered.duration}s)${target}${span} to ${rendered.outPath}.`,
+    note: `Rendered ${rendered.frames} frames (${rendered.duration}s)${target}${span} to ${rendered.outPath}${rendered.cached === true ? ' (cached)' : ''}.`,
   };
 }
