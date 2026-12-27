@@ -22,9 +22,11 @@ import {
   RotoMasksSchema,
   SelectiveSchema,
   ShapeLayerSchema,
+  TemplateValuesSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
   TransitionSchema,
+  clipTemplateValuesProblem,
   mergeGrade,
   newId,
   neutralGrade,
@@ -172,6 +174,9 @@ export const clipAddArgs = z
       .describe(
         'Ordered stack of up to 6 third-party VFX plug-in effects on picture clips (A45): [{plugin, effect, strength 0..2, params}]. The plugin must be installed and enabled; call vfx_list to see the available effects and their parameters. Omit or [] for none.',
       ),
+    templateValues: TemplateValuesSchema.optional().describe(
+      'Exposed template values for a comp clip whose composition has a template (A46): {propertyId: value}. Missing keys fall back to the template defaults; values must match the exposed property type and range.',
+    ),
     look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
     lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
@@ -317,6 +322,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       motionEdge: args.motionEdge,
       effects: args.effects,
       pluginEffects: args.pluginEffects,
+      templateValues: args.templateValues,
       transition: args.transition ?? null,
       keyframes: args.keyframes,
     });
@@ -331,6 +337,10 @@ export const clipAdd = defineOp<ClipAddArgs>({
     assertGroup(project, track, parsed.data);
     assertDuck(project, track, parsed.data);
     assertFades(parsed.data);
+    const templateIssue = clipTemplateValuesProblem(project, parsed.data.compId, parsed.data.templateValues);
+    if (templateIssue !== null) {
+      throw new XuemintError('INVALID_ARGS', templateIssue, { clipId: parsed.data.id });
+    }
 
     const clips = [...track.clips, parsed.data].sort((a, b) => a.start - b.start);
     return withTrack(project, track.id, (candidate) => reconcileTransitions({ ...candidate, clips }));
