@@ -45,6 +45,7 @@ import {
   isNeutralEq,
   isNeutralMasks,
   isNeutralRoto,
+  matteSourceIds,
   newId,
   type Project,
 } from '@xuemint/schema';
@@ -154,6 +155,7 @@ export function timelineOf(project: Project): string {
     const extra = project.markers.length > 24 ? ` (+${project.markers.length - 24} more)` : '';
     lines.push(`markers: ${shown.join(' · ')}${extra}`);
   }
+  const matteSources = matteSourceIds(project.tracks);
   for (const track of project.tracks) {
     const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : '']
       .filter((flag) => flag !== '')
@@ -171,6 +173,8 @@ export function timelineOf(project: Project): string {
       if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
       if (clip.blend !== 'normal') notes.push(`blend ${clip.blend}`);
       if (clip.transition !== null) notes.push(`arrives ${clip.transition.kind} ${seconds(clip.transition.duration)}`);
+      if (clip.matte !== null) notes.push(`matte→${clip.matte.clipId} ${clip.matte.mode}`);
+      if (matteSources.has(clip.id)) notes.push('matte layer');
       if (clip.invert > 0) notes.push(`invert ${clip.invert}`);
       if (clip.selective !== null) {
         const key = clip.selective;
@@ -772,7 +776,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* (212 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds, outros, glow, outline, shadow, extrude, chroma, texture, mask, blend and motion — the effect looks carry glow halos, double outlines, frames, 3D extrude, RGB split, textures, shadow stacks, masks, blend modes, easing and exits) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (52 transitions across fades, slides, wipes, zoom, energy) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (212 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds, outros, glow, outline, shadow, extrude, chroma, texture, mask, blend and motion — the effect looks carry glow halos, double outlines, frames, 3D extrude, RGB split, textures, shadow stacks, masks, blend modes, easing and exits) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (53 transitions across fades, slides, wipes, zoom, energy, matte) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
