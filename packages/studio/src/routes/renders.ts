@@ -7,13 +7,23 @@ import {
   colorProblem,
   exportFormatProblem,
   masteringProblem,
+  renderWorkersProblem,
   resolveExportFormat,
   sampleRateProblem,
   type ExportFormat,
   type FilmRange,
   type JobEvent,
 } from '@xuemint/schema';
-import { PRESETS, exportStill, type PresetName } from '@xuemint/render';
+import {
+  PRESETS,
+  clearProxies,
+  clearRenderCache,
+  exportStill,
+  listProxies,
+  prepareProxies,
+  renderCacheStats,
+  type PresetName,
+} from '@xuemint/render';
 import type { RenderResult } from '@xuemint/render';
 import type { JobStatus, RenderQueue } from '../jobs.js';
 
@@ -39,6 +49,8 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     loudnessRange?: unknown;
     filename?: unknown;
     range?: unknown;
+    workers?: unknown;
+    cache?: unknown;
   };
   if (body.preset !== undefined && !isPreset(body.preset)) {
     throw new XuemintError('INVALID_ARGS', `Unknown preset "${String(body.preset)}".`, { preset: body.preset });
@@ -92,6 +104,11 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     }
     range = { start: raw.start, end: raw.end };
   }
+  const workersError = renderWorkersProblem(body.workers);
+  if (workersError !== null) throw new XuemintError('INVALID_ARGS', workersError, { workers: body.workers });
+  if (body.cache !== undefined && typeof body.cache !== 'boolean') {
+    throw new XuemintError('INVALID_ARGS', 'Cache must be true or false.', { cache: body.cache });
+  }
   const requested =
     typeof body.filename === 'string'
       ? basename(body.filename).replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
@@ -100,29 +117,64 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     project,
     projectDir,
     name: requested === '' ? name : requested,
+    projectDirName: name,
     ...(body.preset === undefined ? {} : { preset: body.preset }),
     ...(body.format === undefined ? {} : { format: body.format as ExportFormat }),
     ...(body.alpha === undefined ? {} : { alpha: body.alpha as boolean }),
     ...mastering,
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(range === undefined ? {} : { range }),
+    ...(body.workers === undefined ? {} : { workers: body.workers as number }),
+    cache: body.cache !== false,
   });
   return job.id;
 }
 
 export async function addStill(projectDir: string, store: ProjectStore, input: unknown): Promise<string> {
-  const body = (input ?? {}) as { at?: unknown };
+  const body = (input ?? {}) as { at?: unknown; cache?: unknown };
   if (typeof body.at !== 'number' || !Number.isFinite(body.at) || body.at < 0) {
     throw new XuemintError('INVALID_ARGS', 'A poster needs a non-negative time in seconds.', { at: body.at });
   }
+  if (body.cache !== undefined && typeof body.cache !== 'boolean') {
+    throw new XuemintError('INVALID_ARGS', 'Cache must be true or false.', { cache: body.cache });
+  }
   const outPath = join(projectDir, 'out', `still-${Date.now()}.png`);
-  await exportStill(store.read(), { projectDir, outPath, at: body.at });
+  await exportStill(store.read(), { projectDir, outPath, at: body.at, cache: body.cache !== false });
   return outPath;
+}
+
+/** Render cache stats for a project (A44): how many stills and renders are cached and their size. */
+export async function cacheStats(projectDir: string): Promise<{ stills: { count: number; bytes: number }; renders: { count: number; bytes: number } }> {
+  return renderCacheStats(projectDir);
+}
+
+/** Empty the project's render cache (A44). */
+export async function clearCache(projectDir: string): Promise<{ stills: { count: number; bytes: number }; renders: { count: number; bytes: number } }> {
+  await clearRenderCache(projectDir);
+  return renderCacheStats(projectDir);
+}
+
+/** Build fresh proxies for every video asset the film uses (A44). */
+export async function buildProxies(projectDir: string, store: ProjectStore): Promise<{ files: Record<string, string>; built: string[] }> {
+  const prepared = await prepareProxies(store.read(), { projectDir });
+  return { files: prepared.files, built: prepared.built };
+}
+
+/** Proxy files currently on disk for a project (A44). */
+export async function proxiesList(projectDir: string): Promise<Array<{ assetId: string; file: string; bytes: number }>> {
+  return listProxies(projectDir);
+}
+
+/** Remove every generated proxy for a project (A44). */
+export async function proxiesClear(projectDir: string): Promise<void> {
+  await clearProxies(projectDir);
 }
 
 export type JobSnapshot = {
   id: string;
   status: JobStatus;
+  name: string;
+  project: string;
   outPath: string;
   result: RenderResult | null;
   progress: { frame: number; outTime: number } | null;
@@ -144,7 +196,15 @@ export function jobSnapshot(queue: RenderQueue, id: string): JobSnapshot {
     if (event.type === 'progress') progress = { frame: event.frame, outTime: event.outTime };
     else if (event.type === 'error') error = { code: event.code, message: event.message };
   }
-  return { id: job.id, status: job.status, outPath: job.outPath, result: job.result, progress, error };
+  return { id: job.id, status: job.status, name: job.name, project: job.project, outPath: job.outPath, result: job.result, progress, error };
+}
+
+/** Every retained job as plain JSON, newest first (the render queue list, A44). */
+export function listJobs(queue: RenderQueue): JobSnapshot[] {
+  return queue
+    .list()
+    .map((job) => jobSnapshot(queue, job.id))
+    .reverse();
 }
 
 export function sendJobEvents(
