@@ -28,6 +28,8 @@ const SWITCHES = new Set([
   'no-above-text',
   'adjustment',
   'no-adjustment',
+  'null',
+  'no-null',
   'cuts',
   'enable',
   'confirm',
