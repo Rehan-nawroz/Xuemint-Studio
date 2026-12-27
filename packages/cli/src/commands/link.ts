@@ -30,7 +30,7 @@ export async function linkCommand(context: CommandContext): Promise<CommandResul
   const action = parsed.positionals[1];
   if (action === 'list') {
     const project = store.read();
-    const lines = project.links.map((link) => `${link.id}: ${describeLink(link)}`);
+    const lines = project.links.map((link) => `${link.id}: ${describeLink(link, project)}`);
     return { project, note: '', raw: lines.length === 0 ? '(no links)' : lines.join('\n') };
   }
   if (action === 'add') {
@@ -47,7 +47,7 @@ export async function linkCommand(context: CommandContext): Promise<CommandResul
     const before = new Set(store.read().links.map((link) => link.id));
     const result = await store.apply({ author, ops: [{ op: 'link.add', args }] });
     const created = result.project.links.find((link) => !before.has(link.id));
-    return { project: result.project, note: `Added link ${created?.id ?? ''}: ${created === undefined ? '' : describeLink(created)}.` };
+    return { project: result.project, note: `Added link ${created?.id ?? ''}: ${created === undefined ? '' : describeLink(created, result.project)}.` };
   }
   if (action === 'update') {
     const linkId = parsed.positionals[2];
