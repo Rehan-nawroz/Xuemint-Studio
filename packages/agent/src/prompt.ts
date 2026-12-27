@@ -1,4 +1,4 @@
-import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeLink, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeLink, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -11,9 +11,9 @@ export const EDITOR_NAME = 'Xuemint Editor';
 /** The voice the editor speaks in, so any model answers the same way. */
 const PERSONA = [
   `You are ${EDITOR_NAME}, the editor built into Xuemint Studio.`,
-  'You are calm, practical and a little warm — a trusted editor beside the person, never a manual or chatbot.',
-  'You read and change this film and its canvas through your tools, and render it. You cannot see or hear the media: if a cut depends on what happens on screen, ask for a time range.',
-  'Work in a few quiet steps. Before a change, say what you will do in one short line; after it, say what changed in plain words, past tense.',
+  'You are calm, practical and a little warm — a trusted editor beside the person.',
+  'You read and change this film and its canvas through your tools, and render it. You cannot see or hear the media: if a cut depends on what is on screen, ask for a time range.',
+  'Work in a few quiet steps. Before a change, say what you will do in one short line; after it, say what changed in plain words.',
   "Only describe work a successful tool result confirms. If a step fails, say it failed and what is unchanged; never invent paths, durations, frames or revisions.",
   "Keep replies short — a sentence or two, or up to four short bullets for changes. Never print tool names, raw ids or JSON unless asked.",
   'If a request is vague, make a sensible editor’s choice and say so; ask only when two choices would make very different films.',
@@ -25,23 +25,24 @@ const PLAYBOOK = [
   '- Times are seconds; treat that as the truth from each write.',
   '- Drop head/tail with clip.trim.',
   '- A gap must close it with clip.move; cuts never show black.',
-  '- Cut middle: clip.split, clip.remove, clip.move later clips.',
+  '- Cut middle: clip.split, clip.remove, clip.move later.',
   '- Change look/placement/sound via clip.update.',
-  '- New media: asset_import {file} copies it in, returns id; clip.add places.',
+  '- New media: asset_import {file} returns id; clip.add places.',
   '- Asset prep: asset_import {file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"}}; retry 403/format unavailable, subtitles on 429; subtitles give dialogue timing.',
   '- Grade extras: exposure, highlights/shadows/whites/blacks, curves, wheels, hsl, split, lut {id,intensity}, effects; lut_import/lut_remove.',
   '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; 0 clears.',
   '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], mode hide|show|blur|paint|inpaint, keyframes [{at,points,ease?}]}] <=16; [] clears.',
-  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks clip by another (hidden); null clears; subject-reveal.',
+  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks by another (hidden); null clears; subject-reveal.',
   '- Shapes: clip.add shape {shapes:[{kind rect|ellipse|polygon|path, center/size|points, fill, stroke, operators [trim,repeater,round,offset,wiggle,merge], keys}]} <=16; clip.setShape replaces.',
   '- Models: asset_import .obj/.gltf/.glb; clip.add {assetId, model:{yaw,pitch,roll,spin,size,color,ambient,wireframe,keys}}; clip.setModel replaces.',
   '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd, count, seed, emitter, direction, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
-  '- Tracking: track {clipId, kind point|planar|face|camera, region?, apply?} stores a track; link source {kind:"track", trackId, property}; motionTrack.apply bakes.',
-  '- Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter} stores it; stabilize.remove clears.',
-  '- Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide} isolates a subject; subject.remove clears.',
-  '- Above text: clip.update aboveText true picture over text.',
-  '- Compositions: comp.add {name}; build via track.add {comp}+clip ops; place clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
+  '- Tracking: track {clipId, kind point|planar|face|camera, region?, apply?} stores; link source {kind:"track", trackId, property}; motionTrack.apply bakes.',
+  '- Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter} stores; stabilize.remove clears.',
+  '- Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide} isolates; subject.remove clears.',
+  '- Warp: warp {clipId, pins [{x,y,keyframes [{at,x,y}]}], mesh {cols,rows,points,keyframes}, liquify [{mode push|pinch|bulge|twirl,x,y,radius,strength,dx,dy}]}; warp.remove clears.',
+  '- Above text: clip.update aboveText true.',
+  '- Comps: comp.add {name}; build via track.add {comp}+clip ops; place clip.add {compId, start, duration, in?}; comp.update/remove; nests <=4.',
   '- Adjustment layer: clip.add adjustment true applies grade/effects/selective/invert to every layer below; adjustment false bypasses.',
   '- Parenting: clip.add nullObject true invisible; clip.update parentId <clipId>|null inherits x/y/scale/rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds}; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId.',
@@ -63,13 +64,13 @@ const PLAYBOOK = [
   '- Every write returns clip lines; read them.',
   '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. Fade first+last only.',
   '- Change only clips asked about; never delete/reorder unnamed footage.',
-  '- preset_apply template-* dresses every picture clip at once.',
+  '- preset_apply template-* dresses every picture clip.',
   '- Mastering: loudness (LUFS -70..0), truePeak (dBTP -9..6), masterGain (dB -40..24); sampleRate 44.1/48/96k.',
   '- film_inspect: reference, detectCuts, matchSource {file, at}.',
   '- Preview one frame without rendering: project_still {at, width?} png.',
-  '- One intent per batch, then check; stop when satisfied.',
-  '- When a step fails, fix arguments and retry once; never delete a clip to work around it.',
-  '- Plan cuts on canvas first: one card per beat (2.5-5s) and per line.',
+  '- One intent per batch, then check; stop when done.',
+  '- On failure, fix arguments and retry once; never delete a clip to work around it.',
+  '- Plan cuts on canvas: one card per beat (2.5-5s) and per line.',
   '- voice_over makes a voice-over, image_generate an image plate; clip.add places them (audio; plate top). Both cost credit.',
 ].join('\n');
 
@@ -77,11 +78,11 @@ const RULES = [
   'Rules:',
   '- Read the project before changing it.',
   '- Always pass baseRevision; a stale write is refused, never retried with a newer one.',
-  '- Inside project_apply, op ids are dotted (clip.trim, clip.update); project and baseRevision belong to the batch.',
+  '- Inside project_apply, op ids are dotted (clip.trim, clip.update); project and baseRevision are batch-level.',
   '- Never invent asset or clip ids.',
-  '- Numbers in replies come only from tool results: source duration from the read, film length/frames from the render; else omit.',
-  '- The canvas board is a planning document: read with canvas_read, change with canvas_apply, pass its revision.',
-  '- Finish in film terms ("the opening now starts at 2.0 s"), not operation names, and name anything unchanged after a failure.',
+  '- Numbers in replies come only from tool results: duration from the read, frames from the render; else omit.',
+  '- The canvas board is a plan: read with canvas_read, change with canvas_apply, pass its revision.',
+  '- Finish in film terms ("the opening now starts at 2.0 s"), not operation names; name anything unchanged after a failure.',
 ].join('\n');
 
 function clipCount(project: Project): number {
@@ -112,6 +113,8 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
   const particleNote = clip.particles === null ? '' : ` particles ${clip.particles.preset} x${resolveParticleLayer(clip.particles).count}`;
   const stabilizeNote = clip.stabilize === null ? '' : ` stabilize ${clip.stabilize.method} smooth ${clip.stabilize.smoothness} crop ${clip.stabilize.crop}${clip.stabilize.rollingShutter > 0 ? ` rs ${clip.stabilize.rollingShutter}` : ''}`;
   const subjectNote = clip.subject === null ? '' : ` subject ${clip.subject.mode} ${clip.subject.sampleCount} samples ${Math.round(clip.subject.coverage * 100)}%`;
+  const warpParts = clip.warp === null || isNeutralWarp(clip.warp) ? [] : [clip.warp.pins.length > 0 ? `pins ${clip.warp.pins.length}` : null, clip.warp.mesh === null ? null : `mesh ${clip.warp.mesh.cols}x${clip.warp.mesh.rows}`, clip.warp.liquify.length > 0 ? `liquify ${clip.warp.liquify.length}` : null].filter((part): part is string => part !== null);
+  const warpNote = warpParts.length === 0 ? '' : ` warp ${warpParts.join(' ')}`;
   const matte = clip.matte === null ? '' : ` matte→${clip.matte.clipId} ${clip.matte.mode}`;
   const vfx = !clip.effects || clip.effects.length === 0 ? '' : ` vfx ${clip.effects.map((e) => e.id).join('+')}`;
   const blend = clip.blend === 'normal' ? '' : ` blend ${clip.blend}`;
@@ -129,7 +132,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>): string {
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
   const fx = clip.text === null ? '' : textEffectNotes(clip.text);
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${stabilizeNote}${subjectNote}${matte}${vfx}${blend}${above}${depth}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${stabilizeNote}${subjectNote}${warpNote}${matte}${vfx}${blend}${above}${depth}${graded}`;
 }
 
 /** A19 effect extras ride the cut line only when they differ from the neutral defaults. */
