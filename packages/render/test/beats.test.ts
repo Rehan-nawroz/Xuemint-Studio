@@ -60,6 +60,32 @@ function toneWav(duration: number, rate = RATE): Buffer {
   return bytes;
 }
 
+/** Mono 16-bit WAV of a 440 Hz tone that is quiet for the first second and loud for the second. */
+function swellWav(rate = RATE): Buffer {
+  const samples = new Int16Array(Math.round(2 * rate));
+  for (let i = 0; i < samples.length; i += 1) {
+    const t = i / rate;
+    const gain = t < 1 ? 0.1 : 0.8;
+    samples[i] = Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * gain * 32767);
+  }
+  const bytes = Buffer.alloc(44 + samples.length * 2);
+  bytes.write('RIFF', 0, 'ascii');
+  bytes.writeUInt32LE(36 + samples.length * 2, 4);
+  bytes.write('WAVE', 8, 'ascii');
+  bytes.write('fmt ', 12, 'ascii');
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(rate, 24);
+  bytes.writeUInt32LE(rate * 2, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36, 'ascii');
+  bytes.writeUInt32LE(samples.length * 2, 40);
+  for (let i = 0; i < samples.length; i += 1) bytes.writeInt16LE(samples[i]!, 44 + i * 2);
+  return bytes;
+}
+
 describe('beat helpers', () => {
   it('finds an onset at the start of a sharp pulse train', () => {
     /* A 2 Hz pulse train over 4 seconds: 8 beats, 10 ms frames. */
@@ -100,6 +126,7 @@ describe('detectBeats', () => {
     await writeFile(join(root, 'click-90.wav'), click(90).wav);
     await writeFile(join(root, 'silence.wav'), clickWav(4, []));
     await writeFile(join(root, 'tone.wav'), toneWav(4));
+    await writeFile(join(root, 'swell.wav'), swellWav());
   });
 
   afterAll(async () => {
@@ -162,6 +189,24 @@ describe('detectBeats', () => {
       expect(report.beatInterval).toBeNull();
       expect(report.beats).toEqual([]);
     }
+  });
+
+  it('computes a normalised energy envelope when asked', async () => {
+    const plain = await detectBeats({ file: join(root, 'swell.wav') });
+    expect(plain.energy).toBeUndefined();
+    const report = await detectBeats({ file: join(root, 'swell.wav'), energy: true });
+    const energy = report.energy!;
+    expect(energy.start).toBe(0);
+    expect(energy.hop).toBe(0.05);
+    expect(energy.values.length).toBe(40);
+    expect(Math.max(...energy.values)).toBe(1);
+    expect(Math.max(...energy.values.slice(2, 18))).toBeLessThan(0.2);
+    expect(Math.min(...energy.values.slice(22, 38))).toBeGreaterThan(0.8);
+    const windowed = await detectBeats({ file: join(root, 'swell.wav'), start: 1, end: 2, energy: true });
+    expect(windowed.energy!.start).toBe(1);
+    expect(windowed.energy!.values.length).toBe(20);
+    expect(Math.min(...windowed.energy!.values)).toBeGreaterThan(0.8);
+    await expect(detectBeats({ file: join(root, 'swell.wav'), energy: true, energyHop: 0.001 })).rejects.toMatchObject({ code: 'INVALID_ARGS' });
   });
 
   it('refuses bad ranges and unreadable audio', async () => {
