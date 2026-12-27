@@ -418,6 +418,7 @@ export function TextPanel({
   const locked = track.locked;
   const projectFonts = store.getState().project?.fonts ?? [];
   const fontFamilies = [...FONTS, ...projectFonts.map((font) => font.family)];
+  const variableFont = projectFonts.find((font) => font.family === style.fontFamily && font.axes.length > 0) ?? null;
 
   function readSelection(): { start: number; end: number } {
     const element = areaRef.current;
@@ -750,6 +751,41 @@ export function TextPanel({
                 </p>
               ) : null}
             </div>
+
+            {variableFont !== null ? (
+              <div className="text-panel__axes" role="group" aria-label={t('text.variableAxes')}>
+                <div className="text-panel__axes-head">
+                  <span className="field__label">{t('text.variableAxes')}</span>
+                  <button
+                    type="button"
+                    className="button text-panel__axes-reset"
+                    disabled={locked || style.fontVariations.length === 0}
+                    onClick={() => commit({ fontVariations: [] })}
+                  >
+                    {t('text.variableAxesReset')}
+                  </button>
+                </div>
+                {variableFont.axes.map((axis) => {
+                  const current = style.fontVariations.find((entry) => entry.axis.toLowerCase() === axis.tag.toLowerCase());
+                  return (
+                    <Field
+                      key={axis.tag}
+                      label={axis.name === undefined ? axis.tag : `${axis.name} (${axis.tag})`}
+                      type="number"
+                      value={current?.value ?? axis.default}
+                      min={axis.min}
+                      max={axis.max}
+                      step={1}
+                      onCommit={(next) => {
+                        const value = Math.min(axis.max, Math.max(axis.min, Number(next)));
+                        const rest = style.fontVariations.filter((entry) => entry.axis.toLowerCase() !== axis.tag.toLowerCase());
+                        commit({ fontVariations: [...rest, { axis: axis.tag, value }] });
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
 
             <div className="text-panel__tools">
               <div className="text-panel__segmented" role="group" aria-label={t('text.styleAria')}>
