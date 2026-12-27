@@ -16,6 +16,7 @@ export interface ParentClipLike {
   assetId?: string | null;
   compId?: string | null;
   text?: unknown;
+  shape?: unknown;
   adjustment?: boolean;
   matte?: unknown;
 }
@@ -27,7 +28,7 @@ export interface ParentTrackLike<T extends ParentClipLike = ParentClipLike> {
 
 /** A clip that can take a parent or be one: a picture, composition or null object layer. */
 export function canBeParentLayer(clip: ParentClipLike): boolean {
-  return clip.nullObject === true || clip.assetId != null || clip.compId != null;
+  return clip.nullObject === true || clip.assetId != null || clip.compId != null || clip.shape != null;
 }
 
 export type ParentLookup<T extends ParentClipLike> = readonly (T | ParentTrackLike<T>)[] | ReadonlyMap<string, T>;
