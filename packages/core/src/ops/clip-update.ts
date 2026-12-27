@@ -4,6 +4,8 @@ import {
   BlendSchema,
   ClipEffectsSchema,
   ClipKeyframesSchema,
+  MAX_CLIP_EFFECTS,
+  PluginVfxRefSchema,
   ClipMasksSchema,
   ClipSchema,
   CropSchema,
@@ -95,6 +97,14 @@ export const clipUpdateArgs = z
     effects: ClipEffectsSchema.nullable().optional().describe(
       'Replace the clip\'s visual effect stack (up to 6 items, picture clips only): [{id, strength 0..2}]. Send [] or null to clear.',
     ),
+    pluginEffects: z
+      .array(PluginVfxRefSchema)
+      .max(MAX_CLIP_EFFECTS)
+      .nullable()
+      .optional()
+      .describe(
+        'Replace the clip\'s third-party VFX plug-in effect stack (up to 6 items, picture clips only, A45): [{plugin, effect, strength 0..2, params}]. The plugin must be installed and enabled; call vfx_list to see the available effects and their parameters. Send [] or null to clear.',
+      ),
     speed: z.number().finite().positive().optional().describe('Playback rate; 2 is double speed, 0.5 is half.'),
     volume: z.number().finite().min(0).max(4).optional().describe('Sound level of the clip; 1 is the source level, up to 4 boosts.'),
     eq: AudioEqSchema.optional().describe(
@@ -212,6 +222,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
     if (args.motionEdge !== undefined) merged.motionEdge = args.motionEdge;
     if (args.effects !== undefined) merged.effects = args.effects ?? [];
+    if (args.pluginEffects !== undefined) merged.pluginEffects = args.pluginEffects ?? [];
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
     if (args.eq !== undefined) merged.eq = args.eq;
