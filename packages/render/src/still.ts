@@ -105,6 +105,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
+    ...(project.transparentBackground ? { alpha: true } : {}),
     window: { start: at, duration: 1 / fps },
   });
   const seek = at - graph.windowStart;
