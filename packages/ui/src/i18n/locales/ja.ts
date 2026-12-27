@@ -1673,4 +1673,12 @@ export const ja: Messages = {
   'text.animatorUnit.chars': '空白を除く',
   'text.animatorUnit.words': '単語',
   'text.animatorUnit.lines': '行',
+  'inspector.linkSourceCounter': 'カウンター',
+  'inspector.linkSourceData': 'データ',
+  'inspector.linkStep': 'ステップ',
+  'inspector.linkEase': 'イージング',
+  'inspector.linkDataSeries': 'データ系列',
+  'inspector.linkDataHold': '保持 (秒)',
+  'inspector.linkDataLoop': 'ループ',
+  'inspector.linkDataNone': 'データ系列はまだありません。',
 };
