@@ -1,9 +1,13 @@
 import {
+  defaultShapeItem,
   newId,
+  XuemintError,
   type CaptionStyle,
   type GradePatch,
   type Look,
   type Project,
+  type ShapeKind,
+  type Track,
 } from '@xuemint/schema';
 import {
   EFFECT_CATEGORY_ORDER,
@@ -335,6 +339,40 @@ export function titlePlacementOps(project: Project, playhead: number, duration =
     },
   });
   return { ops, trackId, clipId, start };
+}
+
+export type ShapePlacement = { ops: PresetOp[]; trackId: string; clipId: string; start: number };
+
+/** Put a three-second vector shape layer on the first free video track, creating one when needed. */
+export function shapePlacementOps(
+  project: Project,
+  playhead: number,
+  duration = 3,
+  kind: ShapeKind = 'rect',
+  trackId?: string,
+): ShapePlacement {
+  let existing: Track | undefined;
+  if (trackId === undefined) {
+    existing = project.tracks.find((track) => track.kind === 'video' && !track.locked);
+  } else {
+    existing = project.tracks.find((track) => track.id === trackId);
+    if (existing === undefined) {
+      throw new XuemintError('TRACK_NOT_FOUND', `No track ${trackId} in this project.`, { trackId });
+    }
+    if (existing.kind !== 'video') {
+      throw new XuemintError('INVALID_ARGS', `Shape layers need a video track; ${trackId} is ${existing.kind}.`, { trackId });
+    }
+  }
+  const targetId = existing?.id ?? newId('trk');
+  const clipId = newId('clp');
+  const ops: PresetOp[] = [];
+  if (existing === undefined) ops.push({ op: 'track.add', args: { id: targetId, kind: 'video' } });
+  const start = freeStart(project, targetId, playhead, duration);
+  ops.push({
+    op: 'clip.add',
+    args: { id: clipId, trackId: targetId, assetId: null, start, duration, shape: { shapes: [defaultShapeItem(kind)] } },
+  });
+  return { ops, trackId: targetId, clipId, start };
 }
 
 export type AdjustmentPlacement = { ops: PresetOp[]; trackId: string; clipId: string; start: number };
