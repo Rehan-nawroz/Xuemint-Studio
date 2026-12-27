@@ -1655,6 +1655,22 @@ export const en = {
   'inspector.linkAudioAnalyze': 'Analyze audio',
   'inspector.linkAudioAnalyzing': 'Analyzing…',
   'inspector.linkAudioNone': 'No audio clips in this film.',
+  'text.animators': 'Animators',
+  'text.animatorsNone': 'No animators yet.',
+  'text.animatorAdd': 'Add animator',
+  'text.animatorRemove': 'Remove',
+  'text.animatorProperty': 'Property',
+  'text.animatorFrom': 'From',
+  'text.animatorTo': 'To',
+  'text.animatorSelector': 'Selector',
+  'text.animatorStart': 'Start %',
+  'text.animatorEnd': 'End %',
+  'text.animatorOffset': 'Offset %',
+  'text.animatorAdvanced': 'Ramp',
+  'text.animatorUnit.range': 'Characters',
+  'text.animatorUnit.chars': 'No spaces',
+  'text.animatorUnit.words': 'Words',
+  'text.animatorUnit.lines': 'Lines',
 } as const;
 
 export type MessageKey = keyof typeof en;
