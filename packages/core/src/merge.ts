@@ -1,4 +1,4 @@
-import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, MotionTrack, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, ColorSettings, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, MotionTrack, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -21,6 +21,20 @@ function same(a: unknown, b: unknown): boolean {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
   for (const key of keys) if (!same(left[key], right[key])) return false;
   return true;
+}
+
+/* Managed colour merges field by field so a working-space change and an HDR metadata change from two sides both survive. */
+function mergeColor(base: ColorSettings, ours: ColorSettings, theirs: ColorSettings, conflicts: Conflict[]): ColorSettings {
+  return {
+    workingSpace: mergeScalar(base.workingSpace, ours.workingSpace, theirs.workingSpace, 'color/workingSpace', conflicts),
+    output: mergeScalar(base.output, ours.output, theirs.output, 'color/output', conflicts),
+    float: mergeScalar(base.float, ours.float, theirs.float, 'color/float', conflicts),
+    hdr: {
+      maxCll: mergeScalar(base.hdr.maxCll, ours.hdr.maxCll, theirs.hdr.maxCll, 'color/hdr/maxCll', conflicts),
+      maxFall: mergeScalar(base.hdr.maxFall, ours.hdr.maxFall, theirs.hdr.maxFall, 'color/hdr/maxFall', conflicts),
+      masteringDisplay: mergeScalar(base.hdr.masteringDisplay, ours.hdr.masteringDisplay, theirs.hdr.masteringDisplay, 'color/hdr/masteringDisplay', conflicts),
+    },
+  };
 }
 
 /* A field only theirs touched takes their value; both touching it keeps ours and says so. */
@@ -475,6 +489,7 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     fps: mergeScalar(base.fps, ours.fps, theirs.fps, 'fps', conflicts),
     background: mergeScalar(base.background, ours.background, theirs.background, 'background', conflicts),
     transparentBackground: mergeScalar(base.transparentBackground, ours.transparentBackground, theirs.transparentBackground, 'transparentBackground', conflicts),
+    color: mergeColor(base.color, ours.color, theirs.color, conflicts),
     tracks: mergeKeyed(base.tracks, ours.tracks, theirs.tracks, 'tracks', mergeTrack, conflicts),
     assets: mergeKeyed(base.assets, ours.assets, theirs.assets, 'assets', mergeAsset, conflicts),
     fonts: mergeKeyed(base.fonts, ours.fonts, theirs.fonts, 'fonts', mergeFont, conflicts),
