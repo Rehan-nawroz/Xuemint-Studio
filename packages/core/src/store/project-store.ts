@@ -5,6 +5,7 @@ import { basename, extname, join, resolve } from 'node:path';
 import {
   XuemintError,
   SCHEMA_VERSION,
+  CAMERA_DEFAULTS,
   createBoard,
   newId,
   AssetSchema,
@@ -99,6 +100,8 @@ async function loadOrCreate(root: string): Promise<Project> {
       luts: [],
       markers: [],
       compositions: [],
+      camera: { ...CAMERA_DEFAULTS, keys: [] },
+      lights: [],
       groups: [],
       links: [],
       audio: [],
