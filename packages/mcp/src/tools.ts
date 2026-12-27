@@ -59,7 +59,10 @@ import {
   type Stabilize,
   type Warp,
   DEFAULT_SAMPLE_RATE,
+  ColorSettingsUpdateSchema,
   alphaProblem,
+  describeColor,
+  isNeutralColor,
   defaultOutForFormat,
   LOUDNESS_RANGE,
   LRA_RANGE,
@@ -202,6 +205,10 @@ export function timelineOf(project: Project): string {
         .map((light) => `${light.id} ${light.x},${light.y},${light.z} ${light.color} i${light.intensity} r${light.radius}`)
         .join(' · ')}`,
     );
+  }
+  /* Managed colour travels when it differs from the neutral sRGB pipeline. */
+  if (!isNeutralColor(project.color)) {
+    lines.push(`color: ${describeColor(project.color)}`);
   }
   /* Property links travel with their ids and targets so a step can be checked or removed. */
   const linkTargets = new Map<string, string[]>();
@@ -736,7 +743,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}).`,
+    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}). Managed colour comes from the project's color block: the grade runs in the working space, the output transform converts to the output space (HDR10/HLG write colour tags and libx265 mastering-display/MaxCLL metadata), and float processing writes 16-bit PNG and 10-bit H.265/WebM.`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1641,6 +1648,7 @@ const CREATE_PROJECT = z
     fps: z.number().finite().positive().max(240).optional().describe('Frame rate; defaults to 30.'),
     background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().describe('Six-digit hex canvas colour behind every clip; defaults to #0F1F1B.'),
     transparentBackground: z.boolean().optional().describe('True when the canvas has no background colour: the Stage shows a checkerboard, stills are RGBA PNGs and alpha-capable renders carry a transparent plate. Defaults to false.'),
+    color: ColorSettingsUpdateSchema.optional().describe('Managed colour: workingSpace (srgb, rec709, rec2020, p3, acescg), output (srgb, rec709, rec2020, p3, hdr10, hlg), float (32-bit float processing) and hdr { maxCll, maxFall, masteringDisplay }. Defaults to the neutral sRGB pipeline.'),
   })
   .strict();
 
@@ -1670,6 +1678,7 @@ function projectCreateTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
           ...(parsed.background === undefined ? {} : { background: parsed.background }),
           ...(parsed.transparentBackground === undefined ? {} : { transparentBackground: parsed.transparentBackground }),
+          ...(parsed.color === undefined ? {} : { color: parsed.color }),
           starterTracks: true,
         });
         return { ok: true, revision: project.revision, data: changed(project) };
