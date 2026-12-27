@@ -1,21 +1,21 @@
 /**
  * Output export format for a render: the default H.264 MP4, or professional delivery formats
- * (H.265 MP4, ProRes MOV, DNxHR MOV) and a PNG image sequence. The schema holds the ids,
- * defaults, validation and encoder candidates so the renderer, Studio route, Export panel,
- * CLI and MCP tool all agree.
+ * (H.265 MP4, ProRes MOV, ProRes 4444 MOV, DNxHR MOV, WebM VP9) and a PNG image sequence. The
+ * schema holds the ids, defaults, validation, alpha capability and encoder candidates so the
+ * renderer, Studio route, Export panel, CLI and MCP tool all agree.
  */
 
 /** Delivery formats a render accepts. */
-export const EXPORT_FORMATS = ['h264', 'h265', 'prores', 'dnxhr', 'png'] as const;
+export const EXPORT_FORMATS = ['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png'] as const;
 
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 /** H.264 MP4 is the default: the everyday, everywhere-playable delivery. */
 export const DEFAULT_EXPORT_FORMAT: ExportFormat = 'h264';
 
-export type ExportAudioCodec = 'aac' | 'pcm_s16le' | 'none';
+export type ExportAudioCodec = 'aac' | 'pcm_s16le' | 'opus' | 'none';
 
-export type ExportMuxer = 'mp4' | 'mov' | 'image2';
+export type ExportMuxer = 'mp4' | 'mov' | 'webm' | 'image2';
 
 export type EncoderCandidates = {
   /** Fallback list for platforms with no entry of their own. */
@@ -38,6 +38,12 @@ export type ExportFormatSpec = {
   audio: ExportAudioCodec;
   muxer: ExportMuxer;
   pixFmt: string;
+  /** True when the format can carry an alpha channel (ProRes 4444, WebM VP9, PNG). */
+  alpha: boolean;
+  /** Pixel format used when alpha is on; null when the format has no alpha channel. */
+  alphaPixFmt: string | null;
+  /** Extra codec arguments used when alpha is on (profile, alt-ref). */
+  alphaArgs: string[];
   encoders: EncoderCandidates;
 };
 
@@ -65,6 +71,9 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     audio: 'aac',
     muxer: 'mp4',
     pixFmt: 'yuv420p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
     encoders: H264_ENCODERS,
   },
   h265: {
@@ -76,6 +85,9 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     audio: 'aac',
     muxer: 'mp4',
     pixFmt: 'yuv420p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
     encoders: H265_ENCODERS,
   },
   prores: {
@@ -87,7 +99,24 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     audio: 'pcm_s16le',
     muxer: 'mov',
     pixFmt: 'yuv422p10le',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
     encoders: { default: ['prores_ks', 'prores_aw', 'prores'] },
+  },
+  prores4444: {
+    id: 'prores4444',
+    label: 'ProRes 4444',
+    summary: 'ProRes 4444 in MOV with 16-bit PCM audio; carries an alpha channel when alpha is on.',
+    extension: '.mov',
+    sequence: false,
+    audio: 'pcm_s16le',
+    muxer: 'mov',
+    pixFmt: 'yuv444p10le',
+    alpha: true,
+    alphaPixFmt: 'yuva444p10le',
+    alphaArgs: ['-profile:v', '4'],
+    encoders: { default: ['prores_ks'] },
   },
   dnxhr: {
     id: 'dnxhr',
@@ -98,17 +127,37 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     audio: 'pcm_s16le',
     muxer: 'mov',
     pixFmt: 'yuv422p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
     encoders: { default: ['dnxhd'] },
+  },
+  webm: {
+    id: 'webm',
+    label: 'WebM VP9',
+    summary: 'WebM with VP9 and Opus audio; carries an alpha channel (yuva420p) when alpha is on.',
+    extension: '.webm',
+    sequence: false,
+    audio: 'opus',
+    muxer: 'webm',
+    pixFmt: 'yuv420p',
+    alpha: true,
+    alphaPixFmt: 'yuva420p',
+    alphaArgs: ['-auto-alt-ref', '0'],
+    encoders: { default: ['libvpx-vp9'] },
   },
   png: {
     id: 'png',
     label: 'PNG',
-    summary: 'PNG image sequence in a folder (frame-000001.png, frame-000002.png, ...), no audio.',
+    summary: 'PNG image sequence in a folder (frame-000001.png, frame-000002.png, ...), no audio; RGBA when alpha is on.',
     extension: '',
     sequence: true,
     audio: 'none',
     muxer: 'image2',
     pixFmt: 'rgb24',
+    alpha: true,
+    alphaPixFmt: 'rgba',
+    alphaArgs: [],
     encoders: { default: ['png'] },
   },
 };
@@ -138,6 +187,42 @@ export function resolveExportFormat(value: ExportFormat | undefined): ExportForm
 /** The delivery details for a format. */
 export function exportFormatSpec(format: ExportFormat): ExportFormatSpec {
   return EXPORT_FORMAT_SPECS[format];
+}
+
+/** True when the format can carry an alpha channel (ProRes 4444, WebM VP9, PNG). */
+export function formatHasAlpha(format: ExportFormat): boolean {
+  return EXPORT_FORMAT_SPECS[format].alpha;
+}
+
+/** A plain-language problem with an alpha request for a format, or null when it is valid. */
+export function alphaProblem(format: ExportFormat, alpha: unknown): string | null {
+  if (alpha === undefined) return null;
+  if (typeof alpha !== 'boolean') return 'Alpha must be true or false.';
+  if (alpha && !formatHasAlpha(format)) {
+    const capable = EXPORT_FORMATS.filter((id) => EXPORT_FORMAT_SPECS[id].alpha);
+    return `Format ${format} has no alpha channel; use ${capable.join(', ')}.`;
+  }
+  return null;
+}
+
+/**
+ * Whether a render writes an alpha channel: the explicit `alpha` flag when given, otherwise the
+ * project's transparent background when the format can carry alpha.
+ */
+export function resolveAlpha(format: ExportFormat, alpha: boolean | undefined, transparentBackground: boolean): boolean {
+  if (alpha !== undefined) return alpha && formatHasAlpha(format);
+  return transparentBackground && formatHasAlpha(format);
+}
+
+/** The pixel format a render writes: the alpha pixel format when alpha is on, else the format's own. */
+export function exportPixFmt(format: ExportFormat, alpha = false): string {
+  const spec = EXPORT_FORMAT_SPECS[format];
+  return alpha && spec.alphaPixFmt !== null ? spec.alphaPixFmt : spec.pixFmt;
+}
+
+/** Extra codec arguments for alpha (ProRes 4444 profile, VP9 alt-ref off); empty when alpha is off. */
+export function exportCodecArgs(format: ExportFormat, alpha = false): string[] {
+  return alpha ? [...EXPORT_FORMAT_SPECS[format].alphaArgs] : [];
 }
 
 /** Encoder names worth trying for a format on a platform, best first. */
