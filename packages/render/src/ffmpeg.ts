@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { XuemintError } from '@xuemint/schema';
+import { XuemintError, modelFormatOf, parseModel } from '@xuemint/schema';
 
 export type FfmpegPaths = { ffmpeg: string; ffprobe: string };
 
 /** What a probe reports about one file; the store's `AssetProbe` has the same shape. */
 export type MediaProbe = {
-  kind: 'video' | 'audio' | 'image';
+  kind: 'video' | 'audio' | 'image' | 'model';
   duration: number | null;
   width: number | null;
   height: number | null;
@@ -78,6 +79,13 @@ export function parseFrameRate(value: string | undefined): number | null {
  * a png as a one-frame video stream, and everything else falls out of the streams themselves.
  */
 export async function probeMedia(file: string, opts: { ffprobePath?: string } = {}): Promise<MediaProbe> {
+  /* 3D models are not media ffprobe can read: validate the geometry with the pure-JS parser. */
+  const modelFormat = modelFormatOf(file);
+  if (modelFormat !== null) {
+    const buffer = await readFile(file);
+    parseModel(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength), modelFormat);
+    return { kind: 'model', duration: null, width: null, height: null, fps: null, hasAudio: false };
+  }
   const ffprobe = opts.ffprobePath ?? (await resolveFfmpeg()).ffprobe;
   const args = ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file];
   const stdout = await new Promise<string>((resolve, reject) => {
