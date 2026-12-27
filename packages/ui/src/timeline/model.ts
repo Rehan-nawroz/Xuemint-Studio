@@ -129,7 +129,7 @@ export function timelineLayout(project: Project, view: TimelineView): TimelineLa
   const linkSources = new Set<string>();
   for (const link of project.links ?? []) {
     if (link.target.kind === 'clip') linkTargets.add(link.target.clipId);
-    if (link.source.kind === 'clip') linkSources.add(link.source.clipId);
+    if (link.source.kind === 'clip' || link.source.kind === 'audio') linkSources.add(link.source.clipId);
   }
   const rows: TrackRow[] = tracks.map((track, index) => {
     /* A collapsed group hides its member clips in the timeline; the film is unchanged. */
