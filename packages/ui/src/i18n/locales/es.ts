@@ -844,6 +844,8 @@ export const es: Messages = {
   'inspector.rotoOpacity': 'Opacidad',
   'inspector.rotoColor': 'Color de pintura',
   'inspector.rotoBlurRadius': 'Radio de desenfoque',
+  'inspector.rotoModeInpaint': "Relleno inteligente",
+  'inspector.rotoInpaintRadius': "Radio de relleno",
   'inspector.rotoKey': 'Clave aquí',
   'inspector.rotoTrack': 'Seguir 1 s',
   'inspector.rotoClearKeys': 'Borrar claves',
