@@ -11,6 +11,7 @@ import { ParentSection } from './ParentSection.js';
 import { ClipGroupSection, GroupSection } from './GroupSection.js';
 import { LinkSection } from './LinkSection.js';
 import { RotoSection } from './RotoSection.js';
+import { CameraSection, Scene3dSection } from './Scene3dSection.js';
 import { ShapeSection } from './ShapeSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
@@ -62,9 +63,13 @@ export function Inspector({
     <div className="inspector">
       <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
       <FilmSection project={project} store={store} />
+      <CameraSection project={project} store={store} />
       {selectedTrack === undefined || selectedClip === undefined ? null : (
         <>
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+          {selectedClip.text === null && !selectedClip.adjustment && !selectedClip.nullObject && (selectedClip.assetId !== null || selectedClip.compId != null || selectedClip.shape !== null) ? (
+            <Scene3dSection clip={selectedClip} track={selectedTrack} store={store} />
+          ) : null}
           {selectedClip.shape === null ? null : (
             <ShapeSection clip={selectedClip} track={selectedTrack} store={store} />
           )}
