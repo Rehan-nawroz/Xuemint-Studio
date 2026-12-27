@@ -31,6 +31,7 @@ import { applyCommand, clearCommand } from './commands/timeline.js';
 import { importCommand } from './commands/import.js';
 import { compCommand } from './commands/comp.js';
 import { groupCommand } from './commands/group.js';
+import { linkCommand } from './commands/link.js';
 
 export type CliIo = {
   out(line: string): void;
@@ -73,6 +74,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       'group <dir> list | group <dir> add [--name <name>] [--clips <id,id>] [--collapsed] | group <dir> update <groupId> [--name <name>] [--collapsed|--expanded] [--x 0.5] [--y 0.5] [--scale 1] [--rotation 0] [--opacity 1] [--motion <id>] [--motion-strength 1] [--look <look>] [--look-strength 1] [--brightness 0] [--contrast 0] [--saturation 0] [--temperature 0] [--invert 0] [--grade <json>] [--effects <json>] [--keyframes <json>] | group <dir> assign <groupId>|none <clipId>... | group <dir> rm <groupId>',
     ops: ['group.add', 'group.update', 'group.assign', 'group.remove'],
+  },
+  link: {
+    summary: 'Create, list, update or remove property links and generators',
+    usage:
+      'link <dir> list | link <dir> add --target clip:<clipId>:<property>|group:<groupId>:<property> --source <json> [--map <json>] [--id <id>] [--disabled] | link <dir> update <linkId> [--target ...] [--source <json>] [--map <json>] [--enabled|--disabled] | link <dir> rm <linkId>',
+    ops: ['link.add', 'link.update', 'link.remove'],
   },
   text: {
     summary: 'Add a caption, or change one with --clip',
@@ -256,6 +263,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return compCommand(context);
     case 'group':
       return groupCommand(context);
+    case 'link':
+      return linkCommand(context);
     case 'set':
       return setCommand(context);
     case 'dup':
