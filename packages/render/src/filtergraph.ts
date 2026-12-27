@@ -69,6 +69,7 @@ import { BLEND_MODE, emitMotionEdgePlate, emitVfxStack, type MotionEdgePlate } f
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
+import type { ShapeFile } from './shape-art.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
 
 export type CompiledRender = {
@@ -137,6 +138,8 @@ export type CompileOptions = {
   window?: WindowSpec;
   /* Rendered composition mezzanines keyed by comp id; `compId` clips read them like media. */
   compFiles?: Record<string, CompFile>;
+  /* Rasterised shape layers keyed by clip id; `shape` clips read them like media. */
+  shapeFiles?: Record<string, ShapeFile>;
 };
 
 /**
@@ -203,7 +206,7 @@ function cutMap(project: Project): Map<string, Cut> {
     /* Clips on one track may overlap, so a cut's left side is the latest-starting picture clip
        ending at its start, and its right side the longest-transition clip starting at its end. */
     const pictures = track.clips.filter(
-      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null),
+      (clip) => clip.text === null && (clip.assetId !== null || clip.compId !== null || clip.shape !== null),
     );
     for (const clip of pictures) {
       const previous = touchingBefore(pictures, clip);
@@ -766,6 +769,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const shapeFiles = opts.shapeFiles ?? {};
+  /* Shape layers join the asset table under `shape:<clipId>`: a static layer is a looped PNG, an
+     animated one a numbered frame sequence at the project frame rate. */
+  for (const [clipId, shape] of Object.entries(shapeFiles)) {
+    assets.set(`shape:${clipId}`, {
+      id: `shape:${clipId}`,
+      kind: shape.animated ? 'video' : 'image',
+      path: shape.file,
+      duration: shape.duration,
+      width: shape.width,
+      height: shape.height,
+      hasAudio: false,
+    });
+  }
+
   const audioOnly = opts.audioOnly === true;
   const inputs: string[] = [];
   if (!audioOnly) {
@@ -794,7 +812,11 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* Still frames run on the project clock: the overlay evaluates motion expressions at
        project timestamps, so a 25 fps image2 default would leave content and position a frame
        apart on fast translating rotation motions. */
-    if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
+    if (assetId.startsWith('shape:')) {
+      const shape = shapeFiles[assetId.slice('shape:'.length)];
+      if (shape?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+      else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
+    } else if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
     else inputs.push('-i', path);
     return inputIndex.get(assetId)!;
   }
@@ -811,9 +833,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const visualInputs = new Map<string, { index: number; seeked: boolean }>();
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
-    const sourceId = clip.compId ?? clip.assetId!;
+    const sourceId = clip.shape !== null ? `shape:${clip.id}` : clip.compId ?? clip.assetId!;
     const asset = assets.get(sourceId);
-    if (!asset || asset.kind === 'image') return { index: ensureInput(sourceId), seeked: false };
+    if (!asset || asset.kind === 'image' || clip.shape !== null) return { index: ensureInput(sourceId), seeked: false };
     const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
     const index = nextInput;
     nextInput += 1;
@@ -847,8 +869,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         visual.push({ clip, trackId: track.id });
         continue;
       }
-      if (!clip.assetId && !clip.compId) continue;
-      const sourceId = clip.compId ?? clip.assetId!;
+      if (!clip.assetId && !clip.compId && clip.shape === null) continue;
+      const sourceId = clip.shape !== null ? `shape:${clip.id}` : clip.compId ?? clip.assetId!;
       const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
