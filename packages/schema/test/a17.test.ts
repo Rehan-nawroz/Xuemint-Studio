@@ -20,9 +20,9 @@ import {
 } from '../src/index.js';
 
 describe('A17 schemas: transitions, VFX & blend modes', () => {
-  it('keeps the 4 legacy transitions and ships 52 distinct kinds', () => {
-    expect(TRANSITIONS.length).toBe(52);
-    expect(new Set(TRANSITIONS).size).toBe(52);
+  it('keeps the 4 legacy transitions and ships 53 distinct kinds', () => {
+    expect(TRANSITIONS.length).toBe(53);
+    expect(new Set(TRANSITIONS).size).toBe(53);
     for (const legacy of ['dissolve', 'fade', 'slide', 'flash'] as const) {
       expect(TransitionKindSchema.parse(legacy)).toBe(legacy);
     }
@@ -31,7 +31,7 @@ describe('A17 schemas: transitions, VFX & blend modes', () => {
       expect(typeof transitionHoldsPrevious(kind)).toBe('boolean');
       const xf = xfadeNameFor(kind);
       if (xf === null) {
-        expect(['fade', 'slide', 'flash', 'flash-black', 'strobe', 'glitch-cut']).toContain(kind);
+        expect(['fade', 'slide', 'flash', 'flash-black', 'strobe', 'glitch-cut', 'subject-reveal']).toContain(kind);
       } else {
         expect(xf.length).toBeGreaterThan(0);
       }
