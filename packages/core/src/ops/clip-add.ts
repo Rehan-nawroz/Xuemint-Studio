@@ -27,7 +27,7 @@ import {
   type ClipText,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertMatte, assertParent, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertClipIdFree, assertDuck, assertFades, assertGroup, assertMatte, assertParent, assertTrackEditable, findTrack, reconcileTransitions, withTrack } from './lookup.js';
 import { SnapSchema, snapToMarkerTimes } from './marker.js';
 import { defineOp } from './registry.js';
 
@@ -115,6 +115,14 @@ export const clipAddArgs = z
       .optional()
       .describe(
         'Parent clip on the same timeline (the film root tracks or the same composition): a picture, composition or null object clip on a video track whose transform (position, scale, rotation — not opacity) this clip inherits, through the whole chain. No self, cycles or chains deeper than 8. Null or omit for no parent.',
+      ),
+    groupId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        'Layer group on the film timeline this clip joins: a selectable group of picture, composition and null object clips that shares one transform (position, scale, rotation, opacity) and one group-level effect. Only root-film video-track picture/comp/null clips can join; null or omit for none.',
       ),
     fadeIn: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade in.'),
     fadeOut: z.number().finite().min(0).max(600).optional().describe('Seconds the clip takes to fade out.'),
@@ -244,6 +252,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       adjustment: args.adjustment,
       nullObject: args.nullObject,
       parentId: args.parentId ?? null,
+      groupId: args.groupId ?? null,
       look: args.look,
       lookStrength: args.lookStrength,
       brightness: args.brightness,
@@ -279,6 +288,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
     assertClipFitsTrack(project, track, parsed.data);
     assertMatte(project, track, parsed.data);
     assertParent(project, track, parsed.data);
+    assertGroup(project, track, parsed.data);
     assertDuck(project, track, parsed.data);
     assertFades(parsed.data);
 
