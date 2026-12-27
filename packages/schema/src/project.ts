@@ -1017,6 +1017,8 @@ export const ProjectSchema = z
     height: z.number().int().positive(),
     fps: z.number().finite().positive().max(240),
     background: z.string().regex(COLOR),
+    /** True when the canvas has no background colour: the Stage shows a checkerboard, stills are RGBA PNGs and alpha-capable renders carry a transparent plate (A42). */
+    transparentBackground: z.boolean().default(false),
     tracks: z.array(TrackSchema).default([]),
     assets: z.array(AssetSchema).default([]),
     fonts: z.array(FontSchema).default([]),
