@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import type { StudioApi } from '../api/client.js';
 import { useStore } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { AudioSection } from './AudioSection.js';
@@ -28,10 +29,12 @@ export function Inspector({
   store,
   dir = '',
   onSettings,
+  client,
 }: {
   store: StoreApi<EditorState>;
   dir?: string;
   onSettings?: () => void;
+  client?: StudioApi;
 }) {
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
@@ -117,7 +120,7 @@ export function Inspector({
               <KeyframeSection clip={selectedClip} track={selectedTrack} store={store} />
             </>
           )}
-          <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} />
+          <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} client={client} />
           <TrackSection track={selectedTrack} store={store} />
         </>
       )}
