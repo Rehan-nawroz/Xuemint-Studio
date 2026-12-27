@@ -201,6 +201,14 @@ export const es: Messages = {
   'projectSettings.errFps': 'Los fotogramas por segundo deben estar entre 1 y 240.',
   'projectSettings.errBg': 'El fondo debe ser un color hexadecimal de seis dígitos.',
   'projectSettings.errUpdate': 'No se pudo actualizar el proyecto. Consulta el aviso para conocer el motivo del servidor.',
+  'projectSettings.color': 'Gestión de color',
+  'projectSettings.workingSpace': 'Espacio de trabajo',
+  'projectSettings.outputSpace': 'Espacio de salida',
+  'projectSettings.float': 'Procesamiento en coma flotante de 32 bits',
+  'projectSettings.hdrMaxCll': 'MaxCLL (nits)',
+  'projectSettings.hdrMaxFall': 'MaxFALL (nits)',
+  'projectSettings.masteringDisplay': 'Monitor de masterizado',
+  'projectSettings.errColor': 'Los valores HDR deben ser números enteros de 0 a 10000 y el monitor de masterizado debe tener el formato G(x,y)B(x,y)R(x,y)WP(x,y)L(max,min).',
 
   // Settings page
   'settings.skip': 'Saltar a los ajustes',
