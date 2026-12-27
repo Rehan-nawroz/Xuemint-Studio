@@ -9,11 +9,17 @@ import { createEditorStore } from '../src/store/editor.js';
 import type { StudioApi } from '../src/api/client.js';
 import { makeProject } from './project-fixtures.js';
 
-function fakeClient(project = makeProject()) {
+type CacheStats = { stills: { count: number; bytes: number }; renders: { count: number; bytes: number } };
+
+function fakeClient(project = makeProject(), options: { jobs?: unknown[]; cache?: CacheStats } = {}) {
   const calls: Array<{ method: string; path: string; body?: unknown }> = [];
   let listener: ((event: JobEvent) => void) | null = null;
   const client = {
-    get: async () => ({ project, history: [] }),
+    get: async (path: string) => {
+      if (path === 'api/jobs') return { jobs: options.jobs ?? [] };
+      if (path.endsWith('/cache')) return options.cache ?? { stills: { count: 0, bytes: 0 }, renders: { count: 0, bytes: 0 } };
+      return { project, history: [] };
+    },
     post: async (path: string, body?: unknown) => {
       calls.push({ method: 'POST', path, body });
       if (path.endsWith('/stills')) return { path: 'out/poster.png' };
@@ -24,6 +30,8 @@ function fakeClient(project = makeProject()) {
     },
     del: async (path: string) => {
       calls.push({ method: 'DELETE', path });
+      if (path.endsWith('/cache')) return { stills: { count: 0, bytes: 0 }, renders: { count: 0, bytes: 0 } };
+      return undefined;
     },
     sse: (path: string, onEvent: (event: JobEvent) => void) => {
       calls.push({ method: 'SSE', path });
@@ -41,8 +49,8 @@ function fakeClient(project = makeProject()) {
   };
 }
 
-function renderExport(project = makeProject()) {
-  const fake = fakeClient(project);
+function renderExport(project = makeProject(), options: { jobs?: unknown[]; cache?: CacheStats } = {}) {
+  const fake = fakeClient(project, options);
   const store = createEditorStore(fake.client);
   store.setState({ status: 'ready', project, playhead: 1 });
   render(<ExportPanel store={store} dir="trip" />);
@@ -219,5 +227,39 @@ describe('ExportPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /poster/i }));
     expect(fake.calls[0]).toMatchObject({ method: 'POST', path: 'api/projects/trip/stills', body: { at: 1 } });
     expect(await screen.findByText(/out\/poster\.png/)).toBeInTheDocument();
+  });
+
+  it('offers render workers and sends them only when more than one is chosen', async () => {
+    const fake = renderExport();
+    const select = screen.getByLabelText('Render workers');
+    expect(select).toHaveValue('1');
+    expect(Array.from(select.querySelectorAll('option')).map((option) => option.value)).toEqual(['1', '2', '4', '8']);
+    fireEvent.change(select, { target: { value: '4' } });
+    await userEvent.setup().click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({ method: 'POST', path: 'api/projects/trip/renders', body: { workers: 4 } });
+  });
+
+  it('adds a render to the queue and lists only this project jobs', async () => {
+    const jobs = [
+      { id: 'job_9', status: 'running', name: 'trip', project: 'trip', outPath: 'out/a.mp4', progress: { frame: 12, outTime: 0.4 }, error: null },
+      { id: 'job_8', status: 'done', name: 'other', project: 'other', outPath: 'out/b.mp4', progress: null, error: null },
+    ];
+    const fake = renderExport(makeProject(), { jobs });
+    expect(await screen.findByText('Rendering')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.queryByText('other')).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /add to queue/i }));
+    expect(fake.calls.some((entry) => entry.method === 'POST' && entry.path === 'api/projects/trip/renders')).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', { name: /cancel/i }));
+    expect(fake.calls.some((entry) => entry.method === 'DELETE' && entry.path === 'api/jobs/job_9')).toBe(true);
+  });
+
+  it('shows cache stats and clears the render cache', async () => {
+    const fake = renderExport(makeProject(), { cache: { stills: { count: 2, bytes: 100 }, renders: { count: 1, bytes: 200 } } });
+    expect(await screen.findByText('Cache: 2 stills, 1 renders')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /clear cache/i }));
+    expect(fake.calls.some((entry) => entry.method === 'DELETE' && entry.path === 'api/projects/trip/cache')).toBe(true);
+    expect(await screen.findByText('Render cache cleared.')).toBeInTheDocument();
+    expect(await screen.findByText('Cache: 0 stills, 0 renders')).toBeInTheDocument();
   });
 });
