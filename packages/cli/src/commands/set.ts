@@ -253,6 +253,17 @@ function pluginEffectsArg(context: CommandContext): unknown {
   }
 }
 
+/** Exposed template values for a comp clip whose composition has a template (A46); `{}` or null clears. */
+function templateValuesArg(context: CommandContext): unknown {
+  const text = value(context.parsed, 'template-values');
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new UsageError('--template-values must be JSON, for example \'{"title":"Hello","accent":"#ffcc00"}\'');
+  }
+}
+
 /** `set` is the field-by-field edit: numeric clip fields, motion, blend, effects, transition, keyframes, the colour key, grade, frame bars, rectangular masks, shape masks and sound extras, and booleans for the track itself. */
 export async function setCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed } = context;
@@ -279,6 +290,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (effects !== undefined) args.effects = effects;
     const pluginEffects = pluginEffectsArg(context);
     if (pluginEffects !== undefined) args.pluginEffects = pluginEffects;
+    const templateValues = templateValuesArg(context);
+    if (templateValues !== undefined) args.templateValues = templateValues;
     const transition = value(parsed, 'transition');
     if (transition !== undefined) {
       if (transition === 'none' || transition === 'null') args.transition = null;
@@ -340,7 +353,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
