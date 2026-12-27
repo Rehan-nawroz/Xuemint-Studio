@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { EXPORT_FORMATS, isExportFormat, renderWorkersProblem, type ExportFormat, type FilmRange } from '@xuemint/schema';
+import { PluginHost, vfxRegistry } from '@xuemint/plugins';
 import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -39,6 +40,8 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
   const workers = value(parsed, 'workers') === undefined ? undefined : number(parsed, 'workers');
   const workersError = renderWorkersProblem(workers);
   if (workersError !== null) throw new UsageError(workersError);
+  const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
+  const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
   const rendered = await renderProject(project, {
     projectDir: store.dir,
     outPath,
@@ -54,6 +57,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(workers === undefined ? {} : { workers }),
     cache: !parsed.switches.has('no-cache'),
     ...(parsed.switches.has('proxies') ? { proxies: true } : {}),
+    vfxPlugins,
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
   const span = range === undefined ? '' : ` from ${range.start}s to ${range.end}s`;
