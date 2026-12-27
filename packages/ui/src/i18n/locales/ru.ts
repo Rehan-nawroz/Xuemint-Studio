@@ -545,6 +545,32 @@ export const ru: Messages = {
   'inspector.compEdit': 'Изменить композицию',
   'inspector.compHint': 'Обрезка, скорость, цвет, эффекты, ключевые кадры и переходы работают для клипа композиции так же, как для медиа.',
   'inspector.compMissing': 'Композиция {id} отсутствует.',
+
+  'inspector.matte': 'Маска дорожки',
+
+  'inspector.matteLayer': 'Слой маски',
+
+  'inspector.matteNone': 'Нет',
+
+  'inspector.matteMode': 'Режим маски',
+
+  'inspector.matteAlpha': 'Альфа',
+
+  'inspector.matteAlphaInverted': 'Альфа инвертированная',
+
+  'inspector.matteLuma': 'Яркость',
+
+  'inspector.matteLumaInverted': 'Яркость инвертированная',
+
+  'inspector.matteHint': 'Слой маски скрыт из изображения и маскирует этот клип по альфе или яркости. Добавьте фигурную маску в режиме «Показать» на слой маски, чтобы вырезать объект.',
+
+  'inspector.matteEdit': 'Изменить слой маски',
+
+  'inspector.matteClear': 'Убрать маску',
+
+  'inspector.matteSourceNote': 'Используется как слой маски для {count} клип(ов); скрыт из изображения.',
+
+  'inspector.matteMissing': 'Слой маски {id} отсутствует.',
   'inspector.start': 'Начало',
   'inspector.x': 'X',
   'inspector.y': 'Y',
