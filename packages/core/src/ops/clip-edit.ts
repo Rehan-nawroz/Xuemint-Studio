@@ -2,6 +2,7 @@ import {
   ClipSchema,
   ClipTextSchema,
   ClipTextStyleSchema,
+  ModelLayerSchema,
   ShapeLayerSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
@@ -12,6 +13,7 @@ import {
   matteTargetsOf,
   newId,
   remapRuns,
+  modelKeyProblem,
   runsProblem,
   shapeItemProblem,
   sliceKeyframes,
@@ -461,6 +463,52 @@ export const clipSetShape = defineOp<ClipSetShapeArgs>({
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, shape: parsed.data } : other)),
+    }));
+  },
+});
+
+export const clipSetModelArgs = z
+  .object({
+    clipId: z.string().min(1).describe('The model clip to change.'),
+    model: ModelLayerSchema.describe(
+      'The whole model layer: {yaw, pitch, roll (degrees), spin (degrees per second), size (fit height as a fraction of the canvas height), color (#rrggbb), ambient (0..1), wireframe, keys [{at, yaw?, pitch?, roll?, ease}]}.',
+    ),
+  })
+  .strict();
+
+export type ClipSetModelArgs = z.infer<typeof clipSetModelArgs>;
+
+/** Replace the 3D model layer settings of a model clip; asset, timing, transform, keyframes and links stay. */
+export const clipSetModel = defineOp<ClipSetModelArgs>({
+  name: 'clip.setModel',
+  description:
+    'Replace the 3D model layer settings of a model clip: yaw, pitch, roll (degrees), spin (degrees per second), size (fit height as a fraction of the canvas height), color (#rrggbb), ambient (0..1), wireframe and rotation keyframes (at, yaw?, pitch?, roll?, ease). The clip keeps its asset, timing, transform, keyframes and links.',
+  schema: clipSetModelArgs,
+  readOnly: false,
+  destructive: false,
+  expose: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
+    if (clip.model === null) {
+      throw new XuemintError('NOT_MODEL_CLIP', `Clip ${clip.id} has no model layer; only model clips can be edited.`, {
+        clipId: clip.id,
+      });
+    }
+    const parsed = ModelLayerSchema.safeParse(args.model);
+    if (!parsed.success) {
+      throw new XuemintError('INVALID_ARGS', `Invalid model layer: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    const problem = modelKeyProblem(parsed.data, clip.duration);
+    if (problem !== null) {
+      throw new XuemintError('INVALID_ARGS', `Invalid model layer: ${problem}`, { clipId: clip.id });
+    }
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, model: parsed.data } : other)),
     }));
   },
 });
