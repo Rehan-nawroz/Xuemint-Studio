@@ -88,6 +88,8 @@ export function ClipView({
       data-lane={box.lane}
       data-adjustment={clip.adjustment ? 'true' : undefined}
       data-comp={clip.compId != null ? 'true' : undefined}
+      data-matte={clip.matte != null ? 'true' : undefined}
+      data-matte-source={box.matteSource ? 'true' : undefined}
       role="group"
       tabIndex={0}
       aria-label={`${label}${box.selected ? ', selected' : ''}${track.locked ? ', locked' : ''}${clip.transition ? `, ${clip.transition.kind} transition in` : ''}`}
@@ -140,6 +142,8 @@ export function ClipView({
       {flavor === 'caption' ? <span className="clip__badge" aria-hidden="true">Tr</span> : null}
       {clip.adjustment ? <span className="clip__badge clip__badge--adjustment" aria-hidden="true">Ad</span> : null}
       {clip.compId != null ? <span className="clip__badge clip__badge--comp" aria-hidden="true">C</span> : null}
+      {clip.matte != null ? <span className="clip__badge clip__badge--matte" aria-hidden="true">M</span> : null}
+      {box.matteSource ? <span className="clip__badge clip__badge--matte-source" aria-hidden="true">M</span> : null}
       {flavor === 'audio' ? (
         <span className="clip__badge clip__badge--glyph" aria-hidden="true">
           <Icon name="music" size={9} />
