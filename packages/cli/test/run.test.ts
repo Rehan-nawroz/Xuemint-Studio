@@ -725,6 +725,66 @@ describe('run', () => {
     expect((await read()).tracks[0]!.clips.find((clip) => clip.id === nullId)!.nullObject).toBe(true);
   });
 
+  it('creates a layer group, updates it, assigns clips and removes it', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(CLI_VERBS.group?.ops).toEqual(['group.add', 'group.update', 'group.assign', 'group.remove']);
+    expect(CLI_VERBS.group?.usage).toContain('--collapsed');
+    type Doc = {
+      groups: Array<{ id: string; name: string; collapsed: boolean; x: number; opacity: number; look: string; motion: string; keyframes: { x?: unknown[] } }>;
+      tracks: Array<{ clips: Array<{ id: string; groupId: string | null }> }>;
+    };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['group', dir, 'add', '--name', 'Rig', '--clips', clipId, '--json'], makeIo(added))).toBe(0);
+    const doc = await read();
+    expect(doc.groups).toHaveLength(1);
+    const group = doc.groups[0]!;
+    expect(group).toMatchObject({ name: 'Rig', collapsed: false, x: 0.5, opacity: 1, look: 'none', motion: 'none' });
+    expect(doc.tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBe(group.id);
+
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['group', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain('Rig');
+    expect(listed.out.join('\n')).toContain('1 clip(s)');
+
+    expect(
+      await run(
+        ['group', dir, 'update', group.id, '--name', 'Hero rig', '--x', '0.3', '--opacity', '0.5', '--look', 'warm', '--motion', 'pan-right', '--collapsed', '--keyframes', '{"x":[{"at":0,"value":0.3},{"at":2,"value":0.7}]}', '--json'],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    const updated = (await read()).groups[0]!;
+    expect(updated).toMatchObject({ name: 'Hero rig', collapsed: true, x: 0.3, opacity: 0.5, look: 'warm', motion: 'pan-right' });
+    expect(updated.keyframes.x).toHaveLength(2);
+
+    expect(await run(['set', dir, 'clip', clipId, '--group', 'none', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBeNull();
+    expect(await run(['set', dir, 'clip', clipId, '--group', group.id, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBe(group.id);
+
+    expect(await run(['group', dir, 'assign', 'none', clipId, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBeNull();
+    expect(await run(['group', dir, 'assign', group.id, clipId, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBe(group.id);
+
+    const badGroup: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--group', 'grp_nope'], makeIo(badGroup))).toBe(1);
+    expect(badGroup.err.join('\n')).toContain('was not found');
+    const badUpdate: Lines = { out: [], err: [] };
+    expect(await run(['group', dir, 'update', 'grp_nope', '--x', '0.4'], makeIo(badUpdate))).toBe(1);
+    expect(badUpdate.err.join('\n')).toContain('was not found');
+    const noFlags: Lines = { out: [], err: [] };
+    expect(await run(['group', dir, 'update', group.id], makeIo(noFlags))).toBe(2);
+    expect(noFlags.err.join('\n')).toContain('group update needs one of');
+
+    expect(await run(['group', dir, 'rm', group.id, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const removed = await read();
+    expect(removed.groups).toEqual([]);
+    expect(removed.tracks[0]!.clips.find((clip) => clip.id === clipId)!.groupId).toBeNull();
+  });
+
   it('places an adjustment layer, grades it, bypasses it and refuses bad targets', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
