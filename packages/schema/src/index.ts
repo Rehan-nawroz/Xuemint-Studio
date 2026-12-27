@@ -25,6 +25,7 @@ export * from './project.js';
 export * from './roto.js';
 export * from './shape.js';
 export * from './sample-rate.js';
+export * from './scene3d.js';
 export * from './selective.js';
 export * from './skills.js';
 export * from './text.js';
