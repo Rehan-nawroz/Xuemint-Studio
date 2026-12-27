@@ -169,6 +169,11 @@ it('defaults transparentBackground to false and keeps it when set', () => {
   expect(parseProject({ ...doc, transparentBackground: true }).transparentBackground).toBe(true);
 });
 
+it('defaults proxies to false and keeps it when set', () => {
+  expect(parseProject(doc).proxies).toBe(false);
+  expect(parseProject({ ...doc, proxies: true }).proxies).toBe(true);
+});
+
 it('defaults color to the neutral sRGB pipeline and keeps managed colour settings', () => {
   expect(parseProject(doc).color).toEqual({
     workingSpace: 'srgb',
