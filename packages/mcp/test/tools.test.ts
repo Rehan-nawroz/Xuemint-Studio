@@ -2141,4 +2141,41 @@ describe('the MCP surface', () => {
     expect(refused.isError).toBe(true);
     expect(JSON.parse(text(refused))).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
+
+  it('sets the 2.5D camera and lights through project_apply and notes them in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const added = await call('clip_add', { project: dir, id: 'clp_3d', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, z: 0.5, rotateY: 20 });
+    expect(added.isError).toBe(false);
+    expect((added.body.data as { timeline: string }).timeline).toContain('clp_3d 0→2 in 0 [z 0.5 tilt 0/20]');
+    const applied = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'camera.set', args: { enabled: true, x: 0.4, aperture: 0.5 } },
+        { op: 'light.add', args: { id: 'key', x: 0.5, y: 0.5, z: 1, color: '#FFD0A0', intensity: 1.5, radius: 3 } },
+      ],
+    });
+    expect(applied.isError).toBe(false);
+    const timeline = (applied.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('camera: on at 0.4,0.5 focus 1 aperture 0.5');
+    expect(timeline).toContain('lights: key 0.5,0.5,1 #FFD0A0 i1.5 r3');
+    const updated = await call('project_apply', {
+      project: dir,
+      ops: [
+        { op: 'camera.set', args: { keys: [{ at: 0, x: 0.2 }, { at: 2, x: 0.8 }] } },
+        { op: 'light.update', args: { lightId: 'key', intensity: 0.5 } },
+      ],
+    });
+    expect(updated.isError).toBe(false);
+    expect((updated.body.data as { timeline: string }).timeline).toContain('keys 2');
+    expect((updated.body.data as { timeline: string }).timeline).toContain('i0.5 r3');
+    const removed = await call('project_apply', { project: dir, ops: [{ op: 'light.remove', args: { lightId: 'key' } }] });
+    expect(removed.isError).toBe(false);
+    expect((removed.body.data as { timeline: string }).timeline).not.toContain('lights:');
+    const bad = await call('project_apply', { project: dir, ops: [{ op: 'light.remove', args: { lightId: 'key' } }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.body).toMatchObject({ ok: false, code: 'LIGHT_NOT_FOUND' });
+  });
 });
