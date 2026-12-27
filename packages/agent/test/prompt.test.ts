@@ -603,6 +603,31 @@ describe('systemPrompt', () => {
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
 
+  it('briefs property links and notes linked properties on the cut and group lines', () => {
+    const film = parseProject({
+      ...project,
+      groups: [{ id: 'grp_rig', name: 'Rig' }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [{ id: 'clp_child', assetId: 'ast_a', start: 0, duration: 2, groupId: 'grp_rig' }],
+        },
+      ],
+      links: [
+        { id: 'lnk_w', target: { kind: 'clip', clipId: 'clp_child', property: 'x' }, source: { kind: 'wiggle', frequency: 2, amplitude: 0.05, seed: 1 } },
+        { id: 'lnk_g', target: { kind: 'group', groupId: 'grp_rig', property: 'opacity' }, source: { kind: 'ramp', from: 0.2, to: 0.8, start: 0, end: 2 } },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Links: link.add');
+    expect(prompt).toContain('Links: lnk_w clp_child.x ← wiggle 2Hz ±0.05 seed 1');
+    expect(prompt).toContain('lnk_g grp_rig.opacity ← ramp 0.2→0.8 0→2s');
+    expect(prompt).toContain('link x');
+    expect(prompt).toContain('link opacity');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
+
   it('ignores an unknown skill id instead of guessing a playbook', () => {
     const prompt = systemPrompt({ project, dir: 'trip', revision: 0, skill: 'made-up' as never });
     expect(prompt).not.toContain('Active skill');
