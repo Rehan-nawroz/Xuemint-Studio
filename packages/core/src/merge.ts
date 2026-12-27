@@ -1,4 +1,4 @@
-import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
+import type { Asset, AudioAnalysis, CaptionStyle, Clip, ClipText, Composition, DataSeries, Font, LayerGroup, Light, Link, Lut, Marker, Project, Track } from '@xuemint/schema';
 
 export type ConflictKind = 'both-modified' | 'modified-deleted';
 
@@ -255,6 +255,9 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     y: mergeScalar(base.y, ours.y, theirs.y, `${path}/y`, conflicts),
     scale: mergeScalar(base.scale, ours.scale, theirs.scale, `${path}/scale`, conflicts),
     rotation: mergeScalar(base.rotation, ours.rotation, theirs.rotation, `${path}/rotation`, conflicts),
+    z: mergeScalar(base.z, ours.z, theirs.z, `${path}/z`, conflicts),
+    rotateX: mergeScalar(base.rotateX, ours.rotateX, theirs.rotateX, `${path}/rotateX`, conflicts),
+    rotateY: mergeScalar(base.rotateY, ours.rotateY, theirs.rotateY, `${path}/rotateY`, conflicts),
     opacity: mergeScalar(base.opacity, ours.opacity, theirs.opacity, `${path}/opacity`, conflicts),
     blend: mergeScalar(base.blend, ours.blend, theirs.blend, `${path}/blend`, conflicts),
     aboveText: mergeScalar(base.aboveText, ours.aboveText, theirs.aboveText, `${path}/aboveText`, conflicts),
@@ -416,6 +419,18 @@ function mergeLut(base: Lut, ours: Lut, theirs: Lut, path: string, conflicts: Co
   };
 }
 
+function mergeLight(base: Light, ours: Light, theirs: Light, path: string, conflicts: Conflict[]): Light {
+  return {
+    id: ours.id,
+    x: mergeScalar(base.x, ours.x, theirs.x, `${path}/x`, conflicts),
+    y: mergeScalar(base.y, ours.y, theirs.y, `${path}/y`, conflicts),
+    z: mergeScalar(base.z, ours.z, theirs.z, `${path}/z`, conflicts),
+    color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
+    intensity: mergeScalar(base.intensity, ours.intensity, theirs.intensity, `${path}/intensity`, conflicts),
+    radius: mergeScalar(base.radius, ours.radius, theirs.radius, `${path}/radius`, conflicts),
+  };
+}
+
 function mergeMarker(base: Marker, ours: Marker, theirs: Marker, path: string, conflicts: Conflict[]): Marker {
   return {
     id: ours.id,
@@ -447,6 +462,8 @@ export function mergeProjects(base: Project, ours: Project, theirs: Project): Me
     luts: mergeKeyed(base.luts, ours.luts, theirs.luts, 'luts', mergeLut, conflicts),
     markers: mergeKeyed(base.markers, ours.markers, theirs.markers, 'markers', mergeMarker, conflicts),
     compositions: mergeKeyed(base.compositions, ours.compositions, theirs.compositions, 'compositions', mergeComposition, conflicts),
+    camera: mergeScalar(base.camera, ours.camera, theirs.camera, 'camera', conflicts),
+    lights: mergeKeyed(base.lights, ours.lights, theirs.lights, 'lights', mergeLight, conflicts),
     groups: mergeKeyed(base.groups, ours.groups, theirs.groups, 'groups', mergeGroup, conflicts),
     links: mergeKeyed(base.links, ours.links, theirs.links, 'links', mergeLink, conflicts),
     audio: unkeyAudio(
