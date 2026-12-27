@@ -340,6 +340,35 @@ describe('systemPrompt', () => {
     );
   });
 
+  it('briefs composable text animators and notes them in the cut list', () => {
+    const animated = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_c',
+          kind: 'caption',
+          clips: [
+            {
+              id: 'clp_a',
+              start: 0,
+              duration: 2,
+              text: {
+                value: 'AB CD',
+                animators: [
+                  { property: 'opacity', from: 0, to: 1, selector: { type: 'chars', end: 50 } },
+                  { property: 'x', from: 0, to: 40, selector: { type: 'words', start: 50 } },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: animated, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 "AB CD" animators 2');
+  });
+
   it('briefs the A19 text effects and marks them in the cut list', () => {
     const fx = parseProject({
       ...project,
