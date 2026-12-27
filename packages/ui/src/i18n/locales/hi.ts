@@ -842,6 +842,8 @@ export const hi: Messages = {
   'inspector.rotoOpacity': 'अपारदर्शिता',
   'inspector.rotoColor': 'रंग',
   'inspector.rotoBlurRadius': 'ब्लर त्रिज्या',
+  'inspector.rotoModeInpaint': "इनपेंट",
+  'inspector.rotoInpaintRadius': "इनपेंट त्रिज्या",
   'inspector.rotoKey': 'यहाँ की बनाएँ',
   'inspector.rotoTrack': '1 सेकंड ट्रैक करें',
   'inspector.rotoClearKeys': 'की हटाएँ',
