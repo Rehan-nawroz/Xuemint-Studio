@@ -22,6 +22,7 @@ import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
+import type { InpaintFile } from './inpaint.js';
 import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import { filterComplexArgs } from './filter-script.js';
@@ -52,6 +53,8 @@ export type PrepareCompositionsOptions = {
   sceneFiles?: Record<string, SceneFile>;
   /** Stabilised picture sequences keyed by clip id (comps may hold stabilised clips too). */
   stabilizeFiles?: Record<string, StabilizeFile>;
+  /** Content-aware filled picture sequences keyed by clip id (comps may hold inpainted clips too). */
+  inpaintFiles?: Record<string, InpaintFile>;
   /** Subject mask sequences keyed by clip id (comps may hold isolated clips too). */
   subjectFiles?: Record<string, SubjectFile>;
   /** Fonts directory libass reads (bundled fonts plus variable-font instances). */
@@ -249,6 +252,7 @@ async function renderComp(
   fontsDir?: string,
   sceneFiles?: Record<string, SceneFile>,
   stabilizeFiles?: Record<string, StabilizeFile>,
+  inpaintFiles?: Record<string, InpaintFile>,
   subjectFiles?: Record<string, SubjectFile>,
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
@@ -262,6 +266,7 @@ async function renderComp(
     ...(shapeFiles === undefined ? {} : { shapeFiles }),
     ...(sceneFiles === undefined ? {} : { sceneFiles }),
     ...(stabilizeFiles === undefined ? {} : { stabilizeFiles }),
+    ...(inpaintFiles === undefined ? {} : { inpaintFiles }),
     ...(subjectFiles === undefined ? {} : { subjectFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
@@ -425,6 +430,7 @@ export async function prepareCompositions(
       opts.fontsDir,
       opts.sceneFiles,
       opts.stabilizeFiles,
+      opts.inpaintFiles,
       opts.subjectFiles,
       opts.modelFiles,
       opts.particleFiles,
