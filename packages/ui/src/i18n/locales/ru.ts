@@ -1238,6 +1238,8 @@ export const ru: Messages = {
   'text.projectFonts': 'Шрифты проекта',
   'text.addFont': 'Добавить шрифт',
   'text.removeFont': 'Удалить {family}',
+  'text.variableAxes': 'Вариативные оси',
+  'text.variableAxesReset': 'Сбросить оси',
   'text.fontError': 'Не удалось добавить шрифт.',
   'text.fillStyle': 'Стиль заливки',
   'text.fillSolid': 'Сплошная',
