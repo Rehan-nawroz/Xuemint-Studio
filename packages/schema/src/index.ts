@@ -19,6 +19,7 @@ export * from './masks.js';
 export * from './markers.js';
 export * from './matte.js';
 export * from './mastering.js';
+export * from './model.js';
 export * from './motion.js';
 export * from './parenting.js';
 export * from './project.js';
