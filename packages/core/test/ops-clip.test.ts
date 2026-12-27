@@ -180,6 +180,13 @@ it('updates the canvas', () => {
   expect(out.project).toMatchObject({ width: 640, height: 360, background: '#D6336C', fps: 10 });
 });
 
+it('toggles the transparent background through project.update', () => {
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { transparentBackground: true } }] });
+  expect(out.project.transparentBackground).toBe(true);
+  const back = applyBatch(out.project, { author: A, ops: [{ op: 'project.update', args: { transparentBackground: false } }] });
+  expect(back.project.transparentBackground).toBe(false);
+});
+
 it('refuses an update with no fields', () => {
   expect(() => applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: {} }] })).toThrowError(
     expect.objectContaining({ code: 'INVALID_ARGS' }),
