@@ -187,6 +187,21 @@ it('toggles the transparent background through project.update', () => {
   expect(back.project.transparentBackground).toBe(false);
 });
 
+it('updates managed colour through project.update, merging partial fields', () => {
+  const out = applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { color: { workingSpace: 'acescg', output: 'hdr10', float: true } } }] });
+  expect(out.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+  expect(out.project.color.hdr).toMatchObject({ maxCll: 1000, maxFall: 400 });
+  const next = applyBatch(out.project, { author: A, ops: [{ op: 'project.update', args: { color: { hdr: { maxCll: 4000, maxFall: 800 } } } }] });
+  expect(next.project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
+  expect(next.project.color.hdr).toMatchObject({ maxCll: 4000, maxFall: 800 });
+  expect(() => applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { color: { output: 'dolby' } } }] })).toThrowError(
+    expect.objectContaining({ code: 'INVALID_ARGS' }),
+  );
+  expect(() => applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: { color: { hdr: { maxCll: 20000 } } } }] })).toThrowError(
+    expect.objectContaining({ code: 'INVALID_ARGS' }),
+  );
+});
+
 it('refuses an update with no fields', () => {
   expect(() => applyBatch(fixture(), { author: A, ops: [{ op: 'project.update', args: {} }] })).toThrowError(
     expect.objectContaining({ code: 'INVALID_ARGS' }),
