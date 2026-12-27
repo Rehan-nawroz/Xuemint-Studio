@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_EXPORT_FORMAT,
   EXPORT_FORMATS,
+  MAX_RENDER_WORKERS,
   EXPORT_FORMAT_SPECS,
   alphaProblem,
   defaultOutForFormat,
@@ -10,6 +11,7 @@ import {
   exportFormatProblem,
   exportFormatSpec,
   exportPixFmt,
+  renderWorkersProblem,
   formatHasAlpha,
   isExportFormat,
   resolveAlpha,
@@ -109,6 +111,17 @@ describe('export format', () => {
     expect(encodersForFormat('dnxhr', 'linux')).toEqual(['dnxhd']);
     expect(encodersForFormat('webm', 'linux')).toEqual(['libvpx-vp9']);
     expect(encodersForFormat('png', 'win32')).toEqual(['png']);
+  });
+
+  it('validates render workers from 1 to MAX_RENDER_WORKERS', () => {
+    expect(MAX_RENDER_WORKERS).toBe(8);
+    expect(renderWorkersProblem(undefined)).toBeNull();
+    expect(renderWorkersProblem(1)).toBeNull();
+    expect(renderWorkersProblem(8)).toBeNull();
+    expect(renderWorkersProblem(0)).toBe('Render workers must be a whole number from 1 to 8.');
+    expect(renderWorkersProblem(9)).toBe('Render workers must be a whole number from 1 to 8.');
+    expect(renderWorkersProblem(1.5)).toBe('Render workers must be a whole number from 1 to 8.');
+    expect(renderWorkersProblem('4')).toBe('Render workers must be a whole number from 1 to 8.');
   });
 
   it('names default outputs: film<ext> for files, film-frames for PNG sequences', () => {
