@@ -248,6 +248,47 @@ describe('the MCP surface', () => {
     expect(bad.body.code).toBe('INVALID_ARGS');
   });
 
+  it('creates a null object, parents clips through clip_add/clip_update and notes them in the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const controller = await call('clip_add', {
+      project: dir,
+      id: 'clp_null',
+      trackId: 'trk_v1',
+      nullObject: true,
+      start: 0,
+      duration: 2,
+      x: 0.3,
+      keyframes: { x: [{ at: 0, value: 0.3 }, { at: 2, value: 0.7 }] },
+    });
+    expect(controller.isError).toBe(false);
+    const timeline = (controller.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('null object');
+    const child = await call('clip_add', {
+      project: dir,
+      id: 'clp_child',
+      trackId: 'trk_v1',
+      assetId: 'ast_a',
+      start: 0,
+      duration: 2,
+      parentId: 'clp_null',
+    });
+    expect(child.isError).toBe(false);
+    const childTimeline = (child.body.data as { timeline: string }).timeline;
+    expect(childTimeline).toContain('parent→clp_null');
+    expect(childTimeline).toContain('parent of 1');
+    const bad = await call('clip_update', { project: dir, clipId: 'clp_null', parentId: 'clp_child' });
+    expect(bad.isError).toBe(true);
+    expect(bad.body.code).toBe('INVALID_ARGS');
+    const cleared = await call('clip_update', { project: dir, clipId: 'clp_child', parentId: null });
+    expect(cleared.isError).toBe(false);
+    expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
+    const tools = (await harness.client.listTools()).tools;
+    expect(tools).toHaveLength(43);
+  });
+
   it('marks only the deletions and the replacement as destructive', async () => {
     const tools = (await harness.client.listTools()).tools;
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
