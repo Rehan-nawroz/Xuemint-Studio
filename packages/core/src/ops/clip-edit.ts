@@ -31,6 +31,7 @@ import {
   reconcileTransitions,
   assertMatte,
   assertGroup,
+  assertLinksValid,
   assertParent,
   containerTracks,
   withTrack,
@@ -90,6 +91,17 @@ export const clipMove = defineOp<ClipMoveArgs>({
           groupId: clip.groupId,
         });
       }
+      const linked = project.links.filter(
+        (link) =>
+          (link.target.kind === 'clip' && link.target.clipId === clip.id) ||
+          (link.source.kind === 'clip' && link.source.clipId === clip.id),
+      );
+      if (linked.length > 0) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is used by ${linked.length} link(s) and cannot move between the film and a composition; remove the link first.`, {
+          clipId: clip.id,
+          links: linked.map((link) => link.id),
+        });
+      }
       const children = childrenOf(containerTracks(project, source), clip.id);
       if (clip.parentId !== null) {
         throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has a parent and cannot move between the film and a composition; clear its parent first.`, {
@@ -110,14 +122,18 @@ export const clipMove = defineOp<ClipMoveArgs>({
 
     if (target.id === source.id) {
       const clips = sorted(source.clips.map((candidate) => (candidate.id === clip.id ? moved : candidate)));
-      return withTrack(project, target.id, (track) => reconcileTransitions({ ...track, clips }));
+      const next = withTrack(project, target.id, (track) => reconcileTransitions({ ...track, clips }));
+      assertLinksValid(next);
+      return next;
     }
     const removed = withTrack(project, source.id, (track) =>
       reconcileTransitions({ ...track, clips: track.clips.filter((candidate) => candidate.id !== clip.id) }),
     );
-    return withTrack(removed, target.id, (track) =>
+    const next = withTrack(removed, target.id, (track) =>
       reconcileTransitions({ ...track, clips: sorted([...track.clips, moved]) }),
     );
+    assertLinksValid(next);
+    return next;
   },
 });
 
