@@ -881,4 +881,40 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 track x');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs warp stabilisation and notes a stabilised clip on its cut line', () => {
+    const film = parseProject({
+      ...project,
+      assets: [{ id: 'ast_a', kind: 'video', path: 'assets/a.mp4', duration: 10, width: 320, height: 180 }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_a',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              stabilize: {
+                smoothness: 0.5,
+                crop: 0.1,
+                method: 'similarity',
+                rollingShutter: 0.5,
+                path: [
+                  { at: 0, x: 0.02, y: 0, scale: 1.25, rotation: 0, shear: 0 },
+                  { at: 2, x: -0.02, y: 0, scale: 1.25, rotation: 0, shear: 0 },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter}');
+    expect(prompt).toContain('stabilize.remove clears');
+    expect(prompt).toContain('clp_a 0.00→2.00 in 0.00 stabilize similarity smooth 0.5 crop 0.1 rs 0.5');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
