@@ -37,7 +37,7 @@ export async function linkCommand(context: CommandContext): Promise<CommandResul
     const target = targetArg(parsed);
     if (target === undefined) throw new UsageError('link add needs --target clip:<clipId>:<property> or group:<groupId>:<property>');
     const source = jsonArg(parsed, 'source');
-    if (source === undefined) throw new UsageError('link add needs --source <json> (a clip/group property or a wiggle/loop/oscillate/ramp/random generator)');
+    if (source === undefined) throw new UsageError('link add needs --source <json> (a clip/group property or a wiggle/loop/oscillate/ramp/random/counter/data generator)');
     const args: Record<string, unknown> = { target, source };
     const id = value(parsed, 'id');
     if (id !== undefined) args.id = id;
