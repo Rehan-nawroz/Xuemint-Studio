@@ -129,6 +129,6 @@ export const linkRemove = defineOp<LinkRemoveArgs>({
 });
 
 /** One-line summary of a link for CLI output and tool results. */
-export function linkSummary(link: Link): string {
-  return `${link.id}: ${describeLink(link)}`;
+export function linkSummary(link: Link, project?: Project): string {
+  return `${link.id}: ${describeLink(link, project)}`;
 }
