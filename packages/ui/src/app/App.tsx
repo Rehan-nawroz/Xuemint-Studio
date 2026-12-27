@@ -43,6 +43,7 @@ import { useTheme } from './theme.js';
 import { usePlural, useT } from '../i18n/index.js';
 import { clipFor, trackOfClip, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
 import { CompsPanel } from '../comps/CompsPanel.js';
+import { TemplatesPanel } from '../templates/TemplatesPanel.js';
 import { closeGapOps, pasteClipArgs, rippleDeleteOps } from './edit-actions.js';
 import { readRecentProjects, rememberRecentProject, type RecentProject } from './recent.js';
 import { createFilm, DEFAULT_FILM_FORMAT } from './film-formats.js';
@@ -110,6 +111,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [dialog, setDialog] = useState<'open' | 'settings' | null>(null);
   const [compsOpen, setCompsOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [clipboard, setClipboard] = useState<{ clip: Clip; trackId: string } | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>(() => readRecentProjects());
@@ -164,7 +166,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const canPaste = project !== null && clipboard !== null && pasteTrackFor(project, clipboard.trackId, clipboard.clip) !== undefined;
   const canCloseGap = project !== null && clip !== undefined && !locked && closeGapOps(project, clip.id).length > 0;
   const clips = project?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
-  const overlayOpen = dialog !== null || help !== null || pendingMedia !== null || compsOpen;
+  const overlayOpen = dialog !== null || help !== null || pendingMedia !== null || compsOpen || templatesOpen;
 
   function currentSelection(): { clip: Clip; trackId: string } | null {
     const state = store.getState();
@@ -745,6 +747,10 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           <Icon name="film" />
           <span className="toolbar__label">{t('editor.comps')}</span>
         </button>
+        <button type="button" className="toolbar__button" disabled={project === null} onClick={() => setTemplatesOpen(true)} title={t('editor.templatesTitle')}>
+          <Icon name="canvas" />
+          <span className="toolbar__label">{t('editor.templates')}</span>
+        </button>
         <button type="button" className="toolbar__button" disabled={project === null} onClick={importMedia} title={t('editor.addAudioTitle')}>
           <Icon name="music" />
           <span className="toolbar__label">{t('editor.audio')}</span>
@@ -907,6 +913,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       ) : null}
       {help === null ? null : <HelpDialog kind={help} onClose={() => setHelp(null)} />}
       {compsOpen && project !== null ? <CompsPanel store={store} onClose={() => setCompsOpen(false)} /> : null}
+      {templatesOpen && project !== null ? <TemplatesPanel store={store} onClose={() => setTemplatesOpen(false)} /> : null}
       {pendingMedia !== null && project !== null ? (
         <MediaMismatchDialog
           asset={pendingMedia.asset}
