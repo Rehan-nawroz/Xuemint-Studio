@@ -121,6 +121,14 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
       throw new UsageError(`--animators must be JSON, for example '[{"property":"opacity","from":0,"to":1,"selector":{"type":"words","start":0,"end":50}}]'`);
     }
   }
+  const fontVariations = value(parsed, 'font-variations');
+  if (fontVariations !== undefined) {
+    try {
+      args.fontVariations = JSON.parse(fontVariations) as unknown;
+    } catch {
+      throw new UsageError(`--font-variations must be JSON, for example '[{"axis":"wght","value":700}]'`);
+    }
+  }
   const highlight = value(parsed, 'highlight-color');
   if (highlight !== undefined) args.highlightColor = highlight;
   if (value(parsed, 'curve') !== undefined) args.curve = number(parsed, 'curve');
