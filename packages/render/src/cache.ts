@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFile, cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import type { ExportFormat, FilmRange, Project } from '@xuemint/schema';
+import type { ExportFormat, FilmRange, Project, VfxContribution } from '@xuemint/schema';
 
 /**
  * Render cache (A44): finished outputs and stills keyed by a content hash of everything that
@@ -31,12 +31,16 @@ export type RenderCacheInput = {
   sampleRate: number;
   encoder?: string;
   proxies?: boolean;
+  /** Available VFX plug-in contributions (A45); a plugin update changes the key. */
+  vfx?: Record<string, VfxContribution>;
 };
 
 export type StillCacheInput = {
   at: number;
   width?: number;
   proxies?: boolean;
+  /** Available VFX plug-in contributions (A45); a plugin update changes the key. */
+  vfx?: Record<string, VfxContribution>;
 };
 
 export type RenderCacheStats = {
@@ -80,6 +84,17 @@ function contentOf(project: Project): Record<string, unknown> {
   return rest;
 }
 
+/* The plugin VFX definitions a project may reference, sorted so the hash is stable. */
+export function vfxFingerprint(vfx: Record<string, VfxContribution> | undefined): string[] {
+  if (vfx === undefined) return [];
+  return Object.keys(vfx)
+    .sort()
+    .map((key) => {
+      const contribution = vfx[key]!;
+      return `${key}:${contribution.kind}:${contribution.graph ?? ''}:${contribution.source ?? ''}:${JSON.stringify(contribution.params)}`;
+    });
+}
+
 async function basePayload(project: Project, projectDir: string): Promise<Record<string, unknown>> {
   return {
     version: CACHE_VERSION,
@@ -107,6 +122,7 @@ export async function renderCacheKey(project: Project, projectDir: string, input
       sampleRate: input.sampleRate,
       encoder: input.encoder ?? null,
       proxies: input.proxies === true,
+      vfx: vfxFingerprint(input.vfx),
     },
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 24);
@@ -121,6 +137,7 @@ export async function stillCacheKey(project: Project, projectDir: string, input:
       at: Number(input.at.toFixed(6)),
       width: input.width ?? null,
       proxies: input.proxies === true,
+      vfx: vfxFingerprint(input.vfx),
     },
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 24);
