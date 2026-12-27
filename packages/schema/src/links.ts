@@ -9,6 +9,7 @@ import { evaluateKeyframes, type Keyframe } from './keyframes.js';
 import { evaluateMotion, type Motion } from './motion.js';
 import { groupOf, groupOpacityAt, groupSpan, groupTransformAt, type LayerGroup } from './groups.js';
 import type { AudioAnalysis } from './audio.js';
+import { dataSeriesFor, type DataSeries } from './data.js';
 
 /** How many links one film may carry. */
 export const MAX_LINKS = 128;
@@ -154,6 +155,35 @@ export const RandomSourceSchema = z
  * clip's audio analysis. Beat/onset events become impulses with an attack ramp and a linear
  * decay; energy is the interpolated envelope. `delay` shifts the source later in film time.
  */
+/**
+ * A counter (A30): an eased ramp from `from` to `to` over `start..end` film seconds, quantised
+ * to `step` toward the travel direction (exact `to` once the ramp ends).
+ */
+export const CounterSourceSchema = z
+  .object({
+    kind: z.literal('counter'),
+    from: z.number().finite().min(-10000).max(10000).default(0),
+    to: z.number().finite().min(-10000).max(10000).default(100),
+    start: z.number().finite().min(0).max(10000).default(0),
+    end: z.number().finite().min(0).max(10000).default(1),
+    step: z.number().finite().min(0.001).max(10000).default(1),
+    ease: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'hold']).default('linear'),
+  })
+  .strict();
+
+/**
+ * A data-driven value (A30): step through a named series in the project data table every `hold`
+ * seconds, wrapping when `loop` is set and holding the last value otherwise.
+ */
+export const DataSourceSchema = z
+  .object({
+    kind: z.literal('data'),
+    key: z.string().min(1).max(64),
+    hold: z.number().finite().min(0.01).max(600).default(0.5),
+    loop: z.boolean().default(true),
+  })
+  .strict();
+
 export const AudioSourceSchema = z
   .object({
     kind: z.literal('audio'),
@@ -187,11 +217,15 @@ export const LinkSourceSchema = z.discriminatedUnion('kind', [
   OscillateSourceSchema,
   RampSourceSchema,
   RandomSourceSchema,
+  CounterSourceSchema,
+  DataSourceSchema,
   AudioSourceSchema,
 ]);
 
 export type LinkSource = z.infer<typeof LinkSourceSchema>;
 export type AudioSource = z.infer<typeof AudioSourceSchema>;
+export type CounterSource = z.infer<typeof CounterSourceSchema>;
+export type DataSource = z.infer<typeof DataSourceSchema>;
 
 export const LinkMapSchema = z
   .object({
@@ -274,6 +308,7 @@ export interface LinkProjectLike {
   links?: readonly Link[];
   assets?: readonly LinkAssetLike[];
   audio?: readonly AudioAnalysis[];
+  data?: readonly DataSeries[];
 }
 
 /** Stable key for one linkable property: `clip:<id>:<property>` or `group:<id>:<property>`. */
@@ -336,6 +371,10 @@ export function linkTableProblem(project: LinkProjectLike): string | null {
       }
     } else if (link.source.kind === 'group' && groupOf(project, link.source.groupId) === undefined) {
       return `Link source layer group ${link.source.groupId} was not found.`;
+    } else if (link.source.kind === 'data') {
+      if (dataSeriesFor(project, link.source.key) === undefined) {
+        return `Link data source "${link.source.key}" is not in the project data table; add it with data.set first.`;
+      }
     } else if (link.source.kind === 'audio') {
       const entry = rootClipEntry(project, link.source.clipId);
       if (entry === undefined) {
@@ -453,6 +492,32 @@ export function rampValue(
 export function randomValue(seed: number, min: number, max: number, hold: number, at: number): number {
   const n = hold > 0 ? Math.floor(at / hold) : 0;
   return min + (max - min) * linkHash01(seed, n);
+}
+
+/** A counter (A30): an eased ramp quantised to `step` toward the travel direction, exact `to` at the end. */
+export function counterValue(
+  from: number,
+  to: number,
+  start: number,
+  end: number,
+  step: number,
+  ease: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold',
+  at: number,
+): number {
+  if (to === from) return from;
+  const eased = rampValue(from, to, start, end, ease, at);
+  if (eased === to) return to;
+  const steps = Math.floor(Math.abs(eased - from) / step + 1e-9);
+  return from + Math.sign(to - from) * steps * step;
+}
+
+/** A data-driven value (A30): step through a series every `hold` seconds, looping or holding the last value. */
+export function dataValue(values: readonly number[], hold: number, loop: boolean, at: number): number {
+  if (values.length === 0) return 0;
+  const index = Math.floor(at / hold);
+  if (index <= 0) return values[0]!;
+  if (loop) return values[index % values.length]!;
+  return values[Math.min(index, values.length - 1)]!;
 }
 
 function clipMotionAt(clip: LinkClipLike, at: number): { zoom: number; dx: number; dy: number; rotateDeg: number } {
@@ -577,6 +642,10 @@ function sourceValueAt(project: LinkProjectLike, source: LinkSource, at: number,
       return rampValue(source.from, source.to, source.start, source.end, source.ease, at);
     case 'random':
       return randomValue(source.seed, source.min, source.max, source.hold, at);
+    case 'counter':
+      return counterValue(source.from, source.to, source.start, source.end, source.step, source.ease, at);
+    case 'data':
+      return dataValue(dataSeriesFor(project, source.key)?.values ?? [], source.hold, source.loop, at);
     case 'audio':
       return audioSourceValue(project, source, at);
   }
@@ -632,6 +701,12 @@ export function describeLink(link: Link): string {
       break;
     case 'random':
       text = `random ${compact(source.min)}..${compact(source.max)} seed ${source.seed}${source.hold === 0 ? '' : ` hold ${compact(source.hold)}s`}`;
+      break;
+    case 'counter':
+      text = `counter ${compact(source.from)}→${compact(source.to)} ${compact(source.start)}→${compact(source.end)}s step ${compact(source.step)}${source.ease === 'linear' ? '' : ` ${source.ease}`}`;
+      break;
+    case 'data':
+      text = `data ${source.key} hold ${compact(source.hold)}s${source.loop ? ' loop' : ''}`;
       break;
     case 'audio':
       text = `audio ${source.clipId} ${source.feature}${source.feature === 'energy' ? '' : `${source.attack > 0 ? ` attack ${compact(source.attack)}s` : ''} decay ${compact(source.decay)}s`}${source.delay === 0 ? '' : ` delay ${compact(source.delay)}s`}`;
