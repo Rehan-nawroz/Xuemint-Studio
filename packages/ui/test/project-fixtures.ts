@@ -107,6 +107,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     height: 180,
     fps: 30,
     background: '#0F1F1B',
+    transparentBackground: false,
     tracks: [makeTrack()],
     compositions: [],
     camera: { enabled: false, x: 0.5, y: 0.5, z: 1, rotateX: 0, rotateY: 0, rotateZ: 0, fov: (Math.atan(0.5) * 360) / Math.PI, focus: 1, aperture: 0, keys: [] },
