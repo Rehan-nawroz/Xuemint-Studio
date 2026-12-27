@@ -32,7 +32,7 @@ const PLAYBOOK = [
   '- Grade extras: exposure, highlights/shadows/whites/blacks, curves, wheels, hsl, split, lut {id,intensity}, effects; lut_import/lut_remove.',
   '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; 0 clears.',
-  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], mode hide|show|blur|paint, keyframes [{at,points,ease?}]}] <=16; [] clears.',
+  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], mode hide|show|blur|paint|inpaint, keyframes [{at,points,ease?}]}] <=16; [] clears.',
   '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks clip by another (hidden); null clears; subject-reveal.',
   '- Shapes: clip.add shape {shapes:[{kind rect|ellipse|polygon|path, center/size|points, fill, stroke, operators [trim,repeater,round,offset,wiggle,merge], keys}]} <=16; clip.setShape replaces.',
   '- Models: asset_import .obj/.gltf/.glb; clip.add {assetId, model:{yaw,pitch,roll,spin,size,color,ambient,wireframe,keys}}; clip.setModel replaces.',
