@@ -12,10 +12,11 @@ export const projectUpdateArgs = z
     height: z.number().int().positive().optional(),
     fps: z.number().finite().positive().max(240).optional(),
     background: z.string().regex(COLOR).optional(),
+    transparentBackground: z.boolean().optional(),
   })
   .strict()
   .refine((args) => Object.values(args).some((value) => value !== undefined), {
-    message: 'pass at least one of name, width, height, fps, background',
+    message: 'pass at least one of name, width, height, fps, background, transparentBackground',
   });
 
 export type ProjectUpdateArgs = z.infer<typeof projectUpdateArgs>;
@@ -23,7 +24,7 @@ export type ProjectUpdateArgs = z.infer<typeof projectUpdateArgs>;
 /** Film settings only: clip times are timeline seconds and do not move when the canvas changes. */
 export const projectUpdate = defineOp<ProjectUpdateArgs>({
   name: 'project.update',
-  description: 'Change the film settings: name, canvas size, frame rate or background.',
+  description: 'Change the film settings: name, canvas size, frame rate, background or transparent background.',
   schema: projectUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -34,6 +35,7 @@ export const projectUpdate = defineOp<ProjectUpdateArgs>({
     if (args.height !== undefined) next.height = args.height;
     if (args.fps !== undefined) next.fps = args.fps;
     if (args.background !== undefined) next.background = args.background;
+    if (args.transparentBackground !== undefined) next.transparentBackground = args.transparentBackground;
     const parsed = ProjectSchema.safeParse(next);
     if (!parsed.success) {
       throw new XuemintError('INVALID_ARGS', `Invalid film settings: ${parsed.error.issues.map((i) => i.message).join('; ')}`, {
