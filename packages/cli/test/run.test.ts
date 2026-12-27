@@ -795,6 +795,49 @@ describe('run', () => {
     expect(missing.err.join('\n')).toContain('No link lnk_w');
   });
 
+  it('stores, lists and removes data series and links counter and data sources', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    expect(CLI_VERBS.data?.ops).toEqual(['data.set', 'data.remove']);
+    type Doc = { data: Array<{ key: string; values: number[] }>; links: Array<{ id: string; source: { kind: string } }> };
+    const read = async () => JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+
+    const set: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'set', 'levels', '[0.2, 0.8, 0.5, 1]'], makeIo(set))).toBe(0);
+    expect(set.out.join('\n')).toContain('Stored data series levels (4 values).');
+    expect((await read()).data).toEqual([{ key: 'levels', values: [0.2, 0.8, 0.5, 1] }]);
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'list'], makeIo(listed))).toBe(0);
+    expect(listed.out.join('\n')).toContain('levels: [0.2, 0.8, 0.5, 1]');
+
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:opacity`, '--source', '{"kind":"data","key":"levels","hold":0.5}', '--id', 'lnk_d', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:scale`, '--source', '{"kind":"counter","from":0,"to":100,"start":0,"end":2,"step":10}', '--id', 'lnk_c', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const links: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'list'], makeIo(links))).toBe(0);
+    expect(links.out.join('\n')).toContain('lnk_d: ' + clipId + '.opacity ← data levels hold 0.5s loop');
+    expect(links.out.join('\n')).toContain('lnk_c: ' + clipId + '.scale ← counter 0→100 0→2s step 10');
+
+    const busy: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'rm', 'levels'], makeIo(busy))).toBe(1);
+    expect(busy.err.join('\n')).toContain('read by 1 link');
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'rm', 'nope'], makeIo(missing))).toBe(1);
+    expect(missing.err.join('\n')).toContain('not in this project');
+    const badLink: Lines = { out: [], err: [] };
+    expect(await run(['link', dir, 'add', '--target', `clip:${clipId}:x`, '--source', '{"kind":"data","key":"missing"}'], makeIo(badLink))).toBe(1);
+    expect(badLink.err.join('\n')).toContain('not in the project data table');
+    const badJson: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'set', 'levels', 'nope'], makeIo(badJson))).toBe(2);
+    expect(badJson.err.join('\n')).toContain('JSON array of numbers');
+    const noKey: Lines = { out: [], err: [] };
+    expect(await run(['data', dir, 'set'], makeIo(noKey))).toBe(2);
+    expect(noKey.err.join('\n')).toContain('data set needs a key');
+
+    expect(await run(['link', dir, 'rm', 'lnk_d', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['data', dir, 'rm', 'levels'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect((await read()).data).toEqual([]);
+  });
+
   it('creates a layer group, updates it, assigns clips and removes it', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
