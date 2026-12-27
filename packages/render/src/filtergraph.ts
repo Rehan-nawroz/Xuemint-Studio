@@ -70,6 +70,7 @@ import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
 import type { ShapeFile } from './shape-art.js';
+import type { SceneFile } from './scene3d.js';
 import { clipFullDuration, clipWindowInfo, windowProject, type WindowSpec } from './window.js';
 
 export type CompiledRender = {
@@ -140,6 +141,8 @@ export type CompileOptions = {
   compFiles?: Record<string, CompFile>;
   /* Rasterised shape layers keyed by clip id; `shape` clips read them like media. */
   shapeFiles?: Record<string, ShapeFile>;
+  /* 3D-warped picture sequences keyed by clip id; projected clips read them like media. */
+  sceneFiles?: Record<string, SceneFile>;
   /* Directory libass reads fonts from (bundled fonts plus variable-font instances); defaults to
      the project's own `fonts` folder. */
   fontsDir?: string;
@@ -787,6 +790,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const sceneFiles = opts.sceneFiles ?? {};
+  /* 3D-warped clips join the asset table under `scene:<clipId>`: a canvas-sized PNG sequence at
+     the project frame rate, already projected through the camera. */
+  for (const [clipId, scene] of Object.entries(sceneFiles)) {
+    assets.set(`scene:${clipId}`, {
+      id: `scene:${clipId}`,
+      kind: 'video',
+      path: scene.file,
+      duration: scene.duration,
+      width: scene.width,
+      height: scene.height,
+      hasAudio: false,
+    });
+  }
+
   const audioOnly = opts.audioOnly === true;
   const inputs: string[] = [];
   if (!audioOnly) {
@@ -815,7 +833,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* Still frames run on the project clock: the overlay evaluates motion expressions at
        project timestamps, so a 25 fps image2 default would leave content and position a frame
        apart on fast translating rotation motions. */
-    if (assetId.startsWith('shape:')) {
+    if (assetId.startsWith('scene:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
+    } else if (assetId.startsWith('shape:')) {
       const shape = shapeFiles[assetId.slice('shape:'.length)];
       if (shape?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
       else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
@@ -836,9 +856,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const visualInputs = new Map<string, { index: number; seeked: boolean }>();
 
   function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
-    const sourceId = clip.shape !== null ? `shape:${clip.id}` : clip.compId ?? clip.assetId!;
+    const sourceId =
+      sceneFiles[clip.id] !== undefined
+        ? `scene:${clip.id}`
+        : clip.shape !== null
+          ? `shape:${clip.id}`
+          : clip.compId ?? clip.assetId!;
     const asset = assets.get(sourceId);
-    if (!asset || asset.kind === 'image' || clip.shape !== null) return { index: ensureInput(sourceId), seeked: false };
+    if (!asset || asset.kind === 'image' || clip.shape !== null || sceneFiles[clip.id] !== undefined) {
+      return { index: ensureInput(sourceId), seeked: false };
+    }
     const path = onDisk(isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path));
     const index = nextInput;
     nextInput += 1;
@@ -1911,13 +1938,35 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       base = `[b${index}]`;
       return;
     }
+    /* A 3D-warped clip arrives as canvas-sized frames already placed at identity: its placement
+       fields are neutralised so the graph overlays the warped picture at (0, 0), while grade,
+       effects, masks, roto, matte, blend, opacity, fades and transitions still apply. */
+    const source: Clip =
+      sceneFiles[clip.id] !== undefined
+        ? {
+            ...clip,
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+            speed: 1,
+            in: clipWindowInfo(clip)?.head ?? 0,
+            motion: 'none',
+            parentId: null,
+            crop: { left: 0, top: 0, right: 0, bottom: 0 },
+            flipH: false,
+            flipV: false,
+            motionEdge: 'none',
+            keyframes: { ...clip.keyframes, x: undefined, y: undefined, scale: undefined, rotation: undefined, speed: undefined },
+          }
+        : clip;
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
-    const boxW = Math.max(2, Math.trunc((width * clip.scale) / 2) * 2);
-    const boxH = Math.max(2, Math.trunc((height * clip.scale) / 2) * 2);
-    const radians = (clip.rotation * Math.PI) / 180;
-    const keys = clip.keyframes;
+    const boxW = Math.max(2, Math.trunc((width * source.scale) / 2) * 2);
+    const boxH = Math.max(2, Math.trunc((height * source.scale) / 2) * 2);
+    const radians = (source.rotation * Math.PI) / 180;
+    const keys = source.keyframes;
     const scaleKeys = activeKeys(keys.scale);
     const xKeys = activeKeys(keys.x);
     const yKeys = activeKeys(keys.y);
@@ -1925,40 +1974,40 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const opacityKeys = activeKeys(keys.opacity);
     const speedKeys = activeKeys(keys.speed);
     const span = speedKeys
-      ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration)
-      : clip.duration * clip.speed;
-    const { index: input, seeked } = clipInput(clip, span);
+      ? speedSourceSpan(source.speed, speedKeys, 0, source.duration)
+      : source.duration * source.speed;
+    const { index: input, seeked } = clipInput(source, span);
     const firstTrim = seeked
       ? `trim=start=0:duration=${num(span)}`
-      : `trim=start=${num(clip.in)}:duration=${num(span)}`;
-    /* A windowed clip may have had its head sliced: probe the motion on the full film clock so a
-       zoom or shake mid-clip keeps the same phase the full render had. */
-    const slice = clipWindowInfo(clip);
+      : `trim=start=${num(source.in)}:duration=${num(span)}`;
+    /* A windowed source may have had its head sliced: probe the motion on the full film clock so a
+       zoom or shake mid-source keeps the same phase the full render had. */
+    const slice = clipWindowInfo(source);
     const head = slice?.head ?? 0;
-    const fullDuration = slice?.originalDuration ?? clip.duration;
+    const fullDuration = slice?.originalDuration ?? source.duration;
     const motion = motionExpressions(
-      clip.motion,
-      clip.motionStrength,
-      clip.start - head + graphStart,
-      Math.max(fullDuration * clip.speed, 0.01),
+      source.motion,
+      source.motionStrength,
+      source.start - head + graphStart,
+      Math.max(fullDuration * source.speed, 0.01),
       graphStart,
     );
     const zoom = motion.zoom;
-    /* Fit the picture into the clip's box, then crop the box and fit the kept picture again.
+    /* Fit the picture into the source's box, then crop the box and fit the kept picture again.
        The stage draws the same two fits, so a crop zooms exactly as much as the export does. */
     const fit = [
       `scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`,
       `pad=${boxW}:${boxH}:(ow-iw)/2:(oh-ih)/2:color=black@0`,
       'setsar=1',
     ];
-    const crop = cropChain(clip);
+    const crop = cropChain(source);
     /* A blend layer is mixed with the whole canvas by ffmpeg's `blend`, which needs both
        inputs at canvas size and on the same clock. The layer is padded before/after its window
        with the mode's neutral colour (black for screen/add/lighten/difference, white for
        multiply/darken), so blending it across the film leaves every other frame untouched.
        Speed, grade and crop apply; positioning, fades and transitions do not. */
-    if (clip.blend !== 'normal') {
-      const identity = blendIdentityColor(clip.blend);
+    if (source.blend !== 'normal') {
+      const identity = blendIdentityColor(source.blend);
       const fullW = Math.max(2, Math.trunc(width / 2) * 2);
       const fullH = Math.max(2, Math.trunc(height / 2) * 2);
       /* A blend layer covers the whole canvas like a light leak or fire footage, so it is scaled to
@@ -1968,27 +2017,27 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         `crop=${fullW}:${fullH}`,
         'setsar=1',
       ];
-      const tail = Math.max(0, duration - (clip.start + clip.duration));
-      const blendKey = selectiveChain(clip);
+      const tail = Math.max(0, duration - (source.start + source.duration));
+      const blendKey = selectiveChain(source);
       const blendPrefix = [
         'format=rgba',
-        clip.flipH ? 'hflip' : null,
-        clip.flipV ? 'vflip' : null,
+        source.flipH ? 'hflip' : null,
+        source.flipV ? 'vflip' : null,
         ...blendFit,
         crop,
         ...(crop === null ? [] : blendFit),
-        clip.rotation !== 0 && !rotationKeys
+        source.rotation !== 0 && !rotationKeys
           ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=${identity}`
           : null,
         firstTrim,
         ...(speedKeys
-          ? ['setpts=PTS-STARTPTS', `setpts='(${speedPtsExpr(speedKeys, clip.speed, 'T')})/TB'`]
-          : [clip.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`]),
+          ? ['setpts=PTS-STARTPTS', `setpts='(${speedPtsExpr(speedKeys, source.speed, 'T')})/TB'`]
+          : [source.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(source.speed)}`]),
         `fps=${num(fps)}`,
-        clip.start > 0 ? `tpad=start_duration=${num(clip.start)}:start_mode=add:color=${identity}` : null,
+        source.start > 0 ? `tpad=start_duration=${num(source.start)}:start_mode=add:color=${identity}` : null,
         tail > 0 ? `tpad=stop_duration=${num(tail)}:stop_mode=add:color=${identity}` : null,
         rotationKeys
-          ? `rotate=angle='(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})*PI/180':ow='rotw(${num(
+          ? `rotate=angle='(${curveExpr(rotationKeys, source.start, source.duration, 't')})*PI/180':ow='rotw(${num(
               (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180,
             )})':oh='roth(${num(
               (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180,
@@ -1998,34 +2047,34 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? `scale=${fullW}:${fullH}:force_original_aspect_ratio=increase,crop=${fullW}:${fullH}`
           : null,
         'format=gbrp',
-        gradeChain(clip),
+        gradeChain(source),
       ];
       /* `blend` needs both sides in the same planar RGB format; masks sit after the key/invert in
          RGBA and the picture returns to planar RGB for the bars and the blend. */
-      const blendPre = [blendKey, 'format=gbrp', invertChain(clip)];
-      const blendPost = ['format=gbrp', barsChain(clip)];
-      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, clip, blendPre, blendPost, `[ov${index}]`, null, fullW, fullH);
+      const blendPre = [blendKey, 'format=gbrp', invertChain(source)];
+      const blendPost = ['format=gbrp', barsChain(source)];
+      emitVisual(`[${input}:v]`, `m${index}`, blendPrefix, source, blendPre, blendPost, `[ov${index}]`, null, fullW, fullH);
       segments.push(`${base}format=gbrp[bg${index}]`);
       segments.push(
-        `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[clip.blend]}:all_opacity=${num(clip.opacity)}[bl${index}]`,
+        `[bg${index}][ov${index}]blend=all_mode=${BLEND_MODE[source.blend]}:all_opacity=${num(source.opacity)}[bl${index}]`,
       );
       segments.push(`[bl${index}]format=yuv420p[b${index}]`);
       base = `[b${index}]`;
       return;
     }
-    const pc = parentCompose(clip);
+    const pc = parentCompose(source);
     const filmT = graphStart === 0 ? 't' : `(t+${num(graphStart)})`;
     const filmG = graphStart === 0 ? 'T' : `(T+${num(graphStart)})`;
-    const linkX = linkTargetExpr({ kind: 'clip', clipId: clip.id, property: 'x' }, filmT, 0);
-    const linkY = linkTargetExpr({ kind: 'clip', clipId: clip.id, property: 'y' }, filmT, 0);
-    const linkScale = linkTargetExpr({ kind: 'clip', clipId: clip.id, property: 'scale' }, filmT, 0);
-    const linkRotation = linkTargetExpr({ kind: 'clip', clipId: clip.id, property: 'rotation' }, filmT, 0);
-    const linkOpacity = linkTargetExpr({ kind: 'clip', clipId: clip.id, property: 'opacity' }, filmG, 0);
+    const linkX = linkTargetExpr({ kind: 'clip', clipId: source.id, property: 'x' }, filmT, 0);
+    const linkY = linkTargetExpr({ kind: 'clip', clipId: source.id, property: 'y' }, filmT, 0);
+    const linkScale = linkTargetExpr({ kind: 'clip', clipId: source.id, property: 'scale' }, filmT, 0);
+    const linkRotation = linkTargetExpr({ kind: 'clip', clipId: source.id, property: 'rotation' }, filmT, 0);
+    const linkOpacity = linkTargetExpr({ kind: 'clip', clipId: source.id, property: 'opacity' }, filmG, 0);
     const zoomEff = linkScale !== null ? null : zoom;
     const motionDx = linkX !== null ? '0' : motion.dx;
     const motionDy = linkY !== null ? '0' : motion.dy;
     const motionRot = linkRotation !== null ? null : motion.rotateDeg;
-    const motionRad = (motionMaxAngle(clip.motion, clip.motionStrength) * Math.PI) / 180;
+    const motionRad = (motionMaxAngle(source.motion, source.motionStrength) * Math.PI) / 180;
     const keyMaxRad = rotationKeys
       ? (Math.max(...rotationKeys.map((key) => Math.abs(key.value))) * Math.PI) / 180
       : 0;
@@ -2035,33 +2084,33 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     if (linkRotation !== null) {
       rotateAngleExpr = linkRotation;
     } else if (rotationKeys && motionRot !== null) {
-      rotateAngleExpr = `(${curveExpr(rotationKeys, clip.start, clip.duration, 't')})+(${motionRot})`;
+      rotateAngleExpr = `(${curveExpr(rotationKeys, source.start, source.duration, 't')})+(${motionRot})`;
     } else if (rotationKeys) {
-      rotateAngleExpr = curveExpr(rotationKeys, clip.start, clip.duration, 't');
+      rotateAngleExpr = curveExpr(rotationKeys, source.start, source.duration, 't');
     } else if (motionRot !== null) {
       rotateAngleExpr =
-        clip.rotation !== 0 ? `${num(clip.rotation)}+(${motionRot})` : motionRot;
+        source.rotation !== 0 ? `${num(source.rotation)}+(${motionRot})` : motionRot;
     }
     const hasDynRotate = linkRotation !== null || rotationKeys !== null || motionRot !== null || pc.parentRot !== null;
-    const rotateExpr = pc.parentRot !== null ? pc.rotation(rotateAngleExpr ?? num(clip.rotation)) : rotateAngleExpr;
+    const rotateExpr = pc.parentRot !== null ? pc.rotation(rotateAngleExpr ?? num(source.rotation)) : rotateAngleExpr;
     const linkedRotate = linkRotation !== null || pc.linkedRot;
     const rotateFilter = hasDynRotate
       ? linkedRotate
         ? `rotate=angle='(${rotateExpr})*PI/180':ow='rotw(atan2(in_h,in_w))':oh='roth(atan2(in_w,in_h))':c=black@0`
         : `rotate=angle='(${rotateExpr})*PI/180':ow='rotw(${num(maxRad)})':oh='roth(${num(maxRad)})':c=black@0`
-      : clip.rotation !== 0
+      : source.rotation !== 0
         ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=black@0`
         : null;
     /* Rotation motions auto-cover: a rotating frame pulls away from its corners, so the
        motion zoom gets an extra factor from the live total angle and the canvas aspect. A
-       clip scaled at or above the canvas only grows when rotation + zoom would leave a corner
-       uncovered; a smaller clip keeps its footprint instead of jumping to full canvas. */
+       source scaled at or above the canvas only grows when rotation + zoom would leave a corner
+       uncovered; a smaller source keeps its footprint instead of jumping to full canvas. */
     const scaleCurve =
-      linkScale !== null ? `(${linkScale})` : scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, 't')})` : null;
+      linkScale !== null ? `(${linkScale})` : scaleKeys ? `(${curveExpr(scaleKeys, source.start, source.duration, 't')})` : null;
     const coverZoom = zoomEff !== null ? `(1+${zoomEff})` : '1';
-    const coverScale = scaleCurve ?? num(clip.scale);
+    const coverScale = scaleCurve ?? num(source.scale);
     const autoCover =
-      linkRotation === null && clip.motionStrength > 0 && motionRot !== null && rotateAngleExpr !== null
+      linkRotation === null && source.motionStrength > 0 && motionRot !== null && rotateAngleExpr !== null
         ? rotationCoverZoomExpr(
             rotateAngleExpr,
             width,
@@ -2074,8 +2123,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         : null;
     let scaleFilter: string | null = null;
     if (scaleCurve !== null) {
-      /* boxW already folds in the clip's base scale, so the curve is expressed relative to it. */
-      const multiplier = `${scaleCurve}/${num(clip.scale)}`;
+      /* boxW already folds in the source's base scale, so the curve is expressed relative to it. */
+      const multiplier = `${scaleCurve}/${num(source.scale)}`;
       const base = zoomEff !== null ? `${multiplier}*(1+${zoomEff})` : multiplier;
       const full = autoCover !== null ? `(${base})*${autoCover}` : base;
       const withParent = pc.parentScale !== null ? `(${full})*${pc.parentScale}` : full;
@@ -2091,16 +2140,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       linkOpacity !== null
         ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${linkOpacity})'`
         : opacityKeys
-          ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(opacityKeys, clip.start, clip.duration, 'T')})'`
-          : clip.opacity !== 1
-            ? `colorchannelmixer=aa=${num(clip.opacity)}`
+          ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(opacityKeys, source.start, source.duration, 'T')})'`
+          : source.opacity !== 1
+            ? `colorchannelmixer=aa=${num(source.opacity)}`
             : null;
     const chainPrefix = [
-      /* Trim to the clip's source span first (a seeked input starts at 0, a still loops from 0). */
+      /* Trim to the source's source span first (a seeked input starts at 0, a still loops from 0). */
       firstTrim,
       'format=rgba',
-      clip.flipH ? 'hflip' : null,
-      clip.flipV ? 'vflip' : null,
+      source.flipH ? 'hflip' : null,
+      source.flipV ? 'vflip' : null,
       ...fit,
       crop,
       ...(crop === null ? [] : fit),
@@ -2108,54 +2157,54 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ...(speedKeys
         ? [
             'setpts=PTS-STARTPTS',
-            `setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`,
+            `setpts='round((${speedPtsExpr(speedKeys, source.speed, 'T')}+${num(source.start)})/TB)'`,
           ]
         : [
-            clip.speed === 1
-              ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
-              : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
+            source.speed === 1
+              ? `setpts=PTS-STARTPTS+round(${num(source.start)}/TB)`
+              : `setpts=round((PTS-STARTPTS)/${num(source.speed)}+${num(source.start)}/TB)`,
           ]),
-      gradeChain(clip),
+      gradeChain(source),
     ];
-    /* Dip to white / black: the stage paints the incoming clip with a tint that ramps to full at
+    /* Dip to white / black: the stage paints the incoming source with a tint that ramps to full at
        the midpoint and back (2p then 2(1-p)). ffmpeg's xfade fadewhite/fadeblack dips from the
-       previous clip asymmetrically, so these two are drawn as a tint copy of the incoming clip
-       whose alpha ramps 0 -> 1 -> 0 and is overlaid on the clip, matching the stage frame for
+       previous source asymmetrically, so these two are drawn as a tint copy of the incoming source
+       whose alpha ramps 0 -> 1 -> 0 and is overlaid on the source, matching the stage frame for
        frame. */
     const dipWhite = incoming !== null && incoming.kind === 'fade-white';
     const dipBlack = incoming !== null && incoming.kind === 'fade-black';
     const xfName = incoming !== null && !dipWhite && !dipBlack ? xfadeNameFor(incoming.kind) : null;
-    /* A flash paints the incoming clip white (or black) at its first frame and fades the picture in
+    /* A flash paints the incoming source white (or black) at its first frame and fades the picture in
        over the transition. ffmpeg's fade with `alpha=1` only ramps alpha (and pure black also ramps
        alpha on RGBA), so the white flash is an RGB fade on RGBA and the black flash fades on rgb24
        before alpha is applied again. The legacy `fade` stays an alpha fade to the background. */
     const plainFadeIn =
       incoming !== null && xfName === null && incoming.kind === 'fade'
-        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:alpha=1`
+        ? `fade=t=in:st=${num(source.start)}:d=${num(incoming.duration)}:alpha=1`
         : null;
     const blackFlash =
       incoming !== null && xfName === null && incoming.kind === 'flash-black'
-        ? `format=rgb24,fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:color=black,format=rgba`
+        ? `format=rgb24,fade=t=in:st=${num(source.start)}:d=${num(incoming.duration)}:color=black,format=rgba`
         : null;
     const whiteFlash =
       incoming !== null && xfName === null && (incoming.kind === 'flash' || incoming.kind === 'strobe')
-        ? `fade=t=in:st=${num(clip.start)}:d=${num(incoming.duration)}:color=white`
+        ? `fade=t=in:st=${num(source.start)}:d=${num(incoming.duration)}:color=white`
         : null;
     const strobeFilter =
       incoming !== null && incoming.kind === 'strobe'
-        ? `format=yuv420p,hue=b='if(between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)}),4.5*(0.5+0.5*cos((t-${num(clip.start)})/${num(incoming.duration)}*PI*5))*(1-(t-${num(clip.start)})/${num(incoming.duration)}),0)',format=rgba`
+        ? `format=yuv420p,hue=b='if(between(t,${num(source.start - frameEps)},${num(source.start + incoming.duration + frameEps)}),4.5*(0.5+0.5*cos((t-${num(source.start)})/${num(incoming.duration)}*PI*5))*(1-(t-${num(source.start)})/${num(incoming.duration)}),0)',format=rgba`
         : null;
     const glitchFilter =
       incoming !== null && incoming.kind === 'glitch-cut'
-        ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + incoming.duration + frameEps)})',format=rgba`
+        ? `format=gbrp,rgbashift=rh=8:bh=-8:edge=smear:enable='between(t,${num(source.start - frameEps)},${num(source.start + incoming.duration + frameEps)})',format=rgba`
         : null;
     /* A49 edge fill: a full-canvas layer that a camera move slides or shrinks pulls away from
        the frame edge and would expose the background there. The plate grows the finished picture
        with its own reflected/tiled/stretched edges before the per-frame zoom and the overlay
        position (which stays centred on the picture) put it under the move. */
-    const edgeMode = clip.motionEdge ?? 'none';
+    const edgeMode = source.motionEdge ?? 'none';
     const edgePad =
-      edgeMode === 'none' ? { x: 0, y: 0 } : motionEdgePad(clip.motion, clip.motionStrength, clip.scale, clip.x, clip.y);
+      edgeMode === 'none' ? { x: 0, y: 0 } : motionEdgePad(source.motion, source.motionStrength, source.scale, source.x, source.y);
     const edgePlate: MotionEdgePlate | null =
       edgeMode !== 'none' && (edgePad.x > 0 || edgePad.y > 0)
         ? {
@@ -2166,14 +2215,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             padY: Math.ceil(edgePad.y * height),
           }
         : null;
-    const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
+    const chainPreMasks = [selectiveChain(source), invertChain(source)];
     const chainSuffix = [
-      barsChain(clip),
+      barsChain(source),
       blackFlash,
       opacityFilter,
-      clip.fadeIn > 0 ? `fade=t=in:st=${num(clip.start)}:d=${num(clip.fadeIn)}:alpha=1` : null,
-      clip.fadeOut > 0
-        ? `fade=t=out:st=${num(clip.start + clip.duration - clip.fadeOut)}:d=${num(clip.fadeOut)}:alpha=1`
+      source.fadeIn > 0 ? `fade=t=in:st=${num(source.start)}:d=${num(source.fadeIn)}:alpha=1` : null,
+      source.fadeOut > 0
+        ? `fade=t=out:st=${num(source.start + source.duration - source.fadeOut)}:d=${num(source.fadeOut)}:alpha=1`
         : null,
       plainFadeIn,
       whiteFlash,
@@ -2184,7 +2233,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       `[${input}:v]`,
       `n${index}`,
       chainPrefix,
-      clip,
+      source,
       chainPreMasks,
       chainSuffix,
       edgePlate !== null ? `[ovr${index}]` : `[ov${index}]`,
@@ -2194,7 +2243,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       edgePlate !== null ? null : rotateFilter,
     );
     /* The plate is built at a fixed size (it is what grows the picture), so rotation and the
-       per-frame zoom are applied after it, exactly as they are applied last inside the clip chain otherwise. */
+       per-frame zoom are applied after it, exactly as they are applied last inside the source chain otherwise. */
     if (edgePlate !== null) {
       segments.push(`[ovr${index}]format=rgba[pl${index}a]`);
       let grown = emitMotionEdgePlate(edgePlate, `[pl${index}a]`, `pl${index}`, segments);
@@ -2209,9 +2258,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         segments.push(`${grown}null[ov${index}]`);
       }
     }
-    const end = Math.min(clip.start + clip.duration + freeze, duration);
-    const ownXExpr = linkX !== null ? `(${linkX})` : xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, 't')})` : num(clip.x);
-    const ownYExpr = linkY !== null ? `(${linkY})` : yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, 't')})` : num(clip.y);
+    const end = Math.min(source.start + source.duration + freeze, duration);
+    const ownXExpr = linkX !== null ? `(${linkX})` : xKeys ? `(${curveExpr(xKeys, source.start, source.duration, 't')})` : num(source.x);
+    const ownYExpr = linkY !== null ? `(${linkY})` : yKeys ? `(${curveExpr(yKeys, source.start, source.duration, 't')})` : num(source.y);
     const ownXWithMotion = motionDx !== '0' ? `(${ownXExpr}+(${motionDx}))` : ownXExpr;
     const ownYWithMotion = motionDy !== '0' ? `(${ownYExpr}+(${motionDy}))` : ownYExpr;
     let xExpr: string;
@@ -2225,27 +2274,27 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         linkX !== null
           ? `main_w*(${linkX})-overlay_w/2`
           : xKeys
-            ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
-            : `main_w*${num(clip.x)}-overlay_w/2`;
+            ? `main_w*(${curveExpr(xKeys, source.start, source.duration, 't')})-overlay_w/2`
+            : `main_w*${num(source.x)}-overlay_w/2`;
       yExpr =
         linkY !== null
           ? `main_h*(${linkY})-overlay_h/2`
           : yKeys
-            ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
-            : `main_h*${num(clip.y)}-overlay_h/2`;
+            ? `main_h*(${curveExpr(yKeys, source.start, source.duration, 't')})-overlay_h/2`
+            : `main_h*${num(source.y)}-overlay_h/2`;
       if (motionDx !== '0') xExpr += `+main_w*(${motionDx})`;
       if (motionDy !== '0') yExpr += `+main_h*(${motionDy})`;
     }
     if (incoming?.kind === 'slide') {
-      xExpr += `+(1-(t-${num(clip.start)})/${num(incoming.duration)})*main_w`;
+      xExpr += `+(1-(t-${num(source.start)})/${num(incoming.duration)})*main_w`;
     } else if (incoming?.kind === 'glitch-cut') {
       const steps = GLITCH_CUT_STEPS;
       const d = incoming.duration;
       let jExpr = '0';
       for (let si = steps.length - 1; si >= 0; si -= 1) {
-        jExpr = `if(lt(t-${num(clip.start)},${num(((si + 1) / steps.length) * d)}),${num(steps[si]!)},${jExpr})`;
+        jExpr = `if(lt(t-${num(source.start)},${num(((si + 1) / steps.length) * d)}),${num(steps[si]!)},${jExpr})`;
       }
-      xExpr += `+if(lt(t-${num(clip.start)},${num(d)}),main_w*(${jExpr}),0)`;
+      xExpr += `+if(lt(t-${num(source.start)},${num(d)}),main_w*(${jExpr}),0)`;
     }
     /* Track matte: the target is laid out on a transparent full canvas at its own x/y, then its
        alpha is multiplied by the matte layer's alpha or luma (inverted variants included) in
@@ -2253,13 +2302,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     let layerLabel = `[ov${index}]`;
     let layerX = xExpr;
     let layerY = yExpr;
-    const matte = clip.matte;
+    const matte = source.matte;
     const matteIdx = matte !== null ? matteIndex.get(matte.clipId) : undefined;
     if (matte !== null && matteIdx !== undefined) {
       const mt = `[mt${matteIdx}]`;
       segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[tb${index}]`);
       segments.push(
-        `[tb${index}][ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
+        `[tb${index}][ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
       );
       const mk = `[mk${index}]`;
       if (matte.mode === 'alpha') {
@@ -2282,24 +2331,24 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       layerX = '0';
       layerY = '0';
     }
-    /* Subject reveal: the outgoing clip's cutout (its own alpha: roto show masks / matte) holds
-       at full strength for the first 60% of the window, then fades out over the incoming clip. */
+    /* Subject reveal: the outgoing source's cutout (its own alpha: roto show masks / matte) holds
+       at full strength for the first 60% of the window, then fades out over the incoming source. */
     const subjectReveal = outgoing !== null && outgoing.kind === 'subject-reveal' ? outgoing : null;
     if (subjectReveal !== null) {
       const d = subjectReveal.duration;
-      const fadeStart = clip.start + clip.duration + d * 0.6;
+      const fadeStart = source.start + source.duration + d * 0.6;
       segments.push(`${layerLabel}split[srk${index}][src${index}]`);
       segments.push(`[src${index}]fade=t=out:st=${num(fadeStart)}:d=${num(d * 0.4)}:alpha=1[sr${index}]`);
-      subjectCutouts.set(clip.id, { label: `[sr${index}]`, x: layerX, y: layerY });
+      subjectCutouts.set(source.id, { label: `[sr${index}]`, x: layerX, y: layerY });
       layerLabel = `[srk${index}]`;
     }
     if (incoming !== null && xfName !== null) {
       const d = incoming.duration;
-      const cutEnd = Math.min(clip.start + d, end);
+      const cutEnd = Math.min(source.start + d, end);
       /* Frame timestamps can land a hair under a fractional cut (setpts arithmetic); trim a
          sliver early so both sides of the transition start on the same frame. */
       const xfTrimEps = Math.min(0.001, 0.25 / fps);
-      const xfTrimStart = Math.max(0, clip.start - xfTrimEps);
+      const xfTrimStart = Math.max(0, source.start - xfTrimEps);
       const xW = Math.max(2, Math.trunc(width / 2) * 2);
       const xH = Math.max(2, Math.trunc(height / 2) * 2);
       segments.push(`${target}split[xbga${index}][xbgb${index}]`);
@@ -2311,10 +2360,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         `[xova${index}]trim=start=${num(xfTrimStart)}:duration=${num(d + xfTrimEps)},setpts=PTS-STARTPTS,fps=${num(fps)},tpad=stop_mode=clone:stop_duration=0.1,scale=${xW}:${xH}:force_original_aspect_ratio=decrease,pad=${xW}:${xH}:(ow-iw)/2:(oh-ih)/2:color=0x${project.background.slice(1)},setsar=1,format=yuv420p[xnext${index}]`,
       );
       segments.push(
-        `[xprev${index}][xnext${index}]xfade=transition=${xfName}:duration=${num(d)}:offset=0,setpts=PTS-STARTPTS+round(${num(clip.start)}/TB),format=rgba[xwin${index}]`,
+        `[xprev${index}][xnext${index}]xfade=transition=${xfName}:duration=${num(d)}:offset=0,setpts=PTS-STARTPTS+round(${num(source.start)}/TB),format=rgba[xwin${index}]`,
       );
       segments.push(
-        `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(clip.start - frameEps)})*lt(t,${num(cutEnd + frameEps)})':eof_action=pass[xmid${index}]`,
+        `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(source.start - frameEps)})*lt(t,${num(cutEnd + frameEps)})':eof_action=pass[xmid${index}]`,
       );
       segments.push(
         `[xmid${index}][xovb${index}]overlay=x='${layerX}':y='${layerY}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end + frameEps)})':eof_action=pass[b${index}]`,
@@ -2326,15 +2375,15 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         const hi = dipWhite ? 255 : 0;
         segments.push(`${layerLabel}split[dipa${index}][dipb${index}]`);
         segments.push(
-          `[dipb${index}]lutrgb=r=${hi}:g=${hi}:b=${hi},fade=t=in:st=${num(clip.start)}:d=${num(d / 2)}:alpha=1,fade=t=out:st=${num(clip.start + d / 2)}:d=${num(d / 2)}:alpha=1[dipw${index}]`,
+          `[dipb${index}]lutrgb=r=${hi}:g=${hi}:b=${hi},fade=t=in:st=${num(source.start)}:d=${num(d / 2)}:alpha=1,fade=t=out:st=${num(source.start + d / 2)}:d=${num(d / 2)}:alpha=1[dipw${index}]`,
         );
         segments.push(
-          `[dipa${index}][dipw${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[dip${index}]`,
+          `[dipa${index}][dipw${index}]overlay=x=0:y=0:enable='between(t,${num(source.start - frameEps)},${num(source.start + d + frameEps)})':eof_action=pass[dip${index}]`,
         );
         ovRef = `[dip${index}]`;
       }
       segments.push(
-        `${target}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(clip.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `${target}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
       );
     }
     let result = `[b${index}]`;
@@ -2343,7 +2392,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (cutout) {
         const d = incoming.duration;
         segments.push(
-          `${result}${cutout.label}overlay=x='${cutout.x}':y='${cutout.y}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + d + frameEps)})':eof_action=pass[bsr${index}]`,
+          `${result}${cutout.label}overlay=x='${cutout.x}':y='${cutout.y}':enable='between(t,${num(source.start - frameEps)},${num(source.start + d + frameEps)})':eof_action=pass[bsr${index}]`,
         );
         result = `[bsr${index}]`;
       }
