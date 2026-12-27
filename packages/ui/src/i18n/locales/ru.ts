@@ -1876,5 +1876,21 @@ export const ru: Messages = {
   'inspector.linkTrack': 'Дорожка',
   'inspector.linkTrackProperty': 'Свойство дорожки',
   'inspector.linkTrackNone': 'Дорожек движения пока нет; сначала отследите клип в разделе Трекинг.',
+  'inspector.stabilize': "Стабилизировать",
+  'inspector.stabilizeHint': "Измерьте дрожание камеры в этом клипе, сгладьте движение и слегка увеличьте масштаб, чтобы скрыть края.",
+  'inspector.stabilizeSmoothness': "Сглаживание",
+  'inspector.stabilizeCrop': "Масштаб обрезки",
+  'inspector.stabilizeMethod': "Метод",
+  'inspector.stabilizeMethod_position': "Позиция",
+  'inspector.stabilizeMethod_similarity': "Подобие",
+  'inspector.stabilizeRollingShutter': "Роллинг-шаттер",
+  'inspector.stabilizeClip': "Стабилизировать",
+  'inspector.stabilizeBusy': "Стабилизация…",
+  'inspector.stabilizeDone': "Стабилизировано {count} отсчётов.",
+  'inspector.stabilizeRemove': "Удалить стабилизацию",
+  'inspector.stabilizeNone': "Не стабилизировано",
+  'inspector.stabilizeStatus': "{method} · сглаживание {smoothness} · обрезка {crop} · {count} отсчётов",
+
 };
+
 
