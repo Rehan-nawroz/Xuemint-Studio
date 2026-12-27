@@ -18,6 +18,7 @@ export * from './render.js';
 export * from './scene3d.js';
 export * from './score.js';
 export * from './stabilize.js';
+export * from './subject.js';
 export * from './sticker-art.js';
 export * from './still.js';
 export * from './subtitles.js';
