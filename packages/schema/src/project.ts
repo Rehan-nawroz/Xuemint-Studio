@@ -11,6 +11,7 @@ import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
 import { MatteSchema, matteProblem } from './matte.js';
 import { parentProblem } from './parenting.js';
+import { LayerGroupSchema, groupProblem, groupTableProblem } from './groups.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
 import { BlendSchema, ClipEffectsSchema, isNeutralEffects, type Blend } from './effects.js';
@@ -341,6 +342,8 @@ export const ClipSchema = z
     matte: MatteSchema.nullable().default(null),
     /** Parent clip on the same timeline whose transform (position, scale, rotation) this clip inherits; null for none. */
     parentId: z.string().min(1).nullable().default(null),
+    /** Layer group on the film timeline this clip belongs to; the group's transform and effect wrap it as one object. */
+    groupId: z.string().min(1).nullable().default(null),
     flipH: z.boolean().default(false),
     flipV: z.boolean().default(false),
     transition: TransitionSchema.nullable().default(null),
@@ -383,6 +386,7 @@ export const ClipSchema = z
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'An adjustment layer has no sound; fades are for media clips.');
       if (clip.motion !== 'none') refuse('motion', 'An adjustment layer edits the composite; motion is for picture clips.');
       if (clip.matte !== null) refuse('matte', 'An adjustment layer has no picture of its own; mattes are for picture clips.');
+      if (clip.groupId !== null) refuse('groupId', 'An adjustment layer has no transform; it cannot join a layer group.');
     }
     if (clip.nullObject) {
       const refuse = (path: string, message: string): void => {
@@ -431,6 +435,13 @@ export const ClipSchema = z
       if ((clip.keyframes.volume?.length ?? 0) > 0) {
         refuse('keyframes', 'A null object has no sound; volume keyframes are for media clips.');
       }
+    }
+    if (clip.groupId !== null && clip.text !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['groupId'],
+        message: 'A layer group holds picture, composition and null object clips; text layers keep their own animation.',
+      });
     }
     if (clip.parentId !== null) {
       if (clip.parentId === clip.id) {
@@ -695,6 +706,13 @@ export const TrackSchema = z
           message: `Clip ${clip.id} has a parent and can only sit on a video track, not a ${track.kind} track.`,
         });
       }
+      if (clip.groupId !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'groupId'],
+          message: `Clip ${clip.id} belongs to a layer group and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
     });
   });
 
@@ -763,6 +781,8 @@ export const ProjectSchema = z
     markers: z.array(MarkerSchema).default([]),
     /** Reusable nested compositions, each played as a clip through `compId`. */
     compositions: z.array(CompositionSchema).default([]),
+    /** Selectable layer groups: shared transform, collapse state and group-level effect for their member clips. */
+    groups: z.array(LayerGroupSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
@@ -771,6 +791,10 @@ export const ProjectSchema = z
     const problem = compGraphProblem(project);
     if (problem !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: problem });
+    }
+    const groupIssue = groupTableProblem(project.groups);
+    if (groupIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['groups'], message: groupIssue });
     }
     /* Root tracks keep their historical tolerance for repeated ids; a composition's tracks and
        clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
@@ -786,6 +810,10 @@ export const ProjectSchema = z
         if (parentIssue !== null) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: parentIssue });
         }
+        const memberIssue = groupProblem(project, clip, track.kind);
+        if (memberIssue !== null) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: memberIssue });
+        }
       }
     }
     for (const comp of project.compositions) {
@@ -798,6 +826,13 @@ export const ProjectSchema = z
           const parentIssue = parentProblem(comp.tracks, clip);
           if (parentIssue !== null) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['compositions'], message: parentIssue });
+          }
+          if (clip.groupId !== null) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['compositions'],
+              message: `Clip ${clip.id} is inside a composition; layer groups hold clips on the film timeline (group the comp clip instead).`,
+            });
           }
         }
       }
