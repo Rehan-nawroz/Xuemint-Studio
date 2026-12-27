@@ -1,4 +1,4 @@
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, describeLink, durationOf, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, describeLink, durationOf, gradeSummary, groupMembers, isNeutralBars, isNeutralEq, isNeutralMasks, isNeutralRoto, isSkillId, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -29,7 +29,7 @@ const PLAYBOOK = [
   '- Change look/placement/sound via clip.update (not clip.add).',
   '- New media: asset_import {project, file} copies a file in, returns id (origin/sourceUrl/license/credit?); asset_list lists; clip.add places.',
   '- Asset prep: asset_import {project, file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"}}; retry 403/format unavailable, subtitles on 429; subtitles give dialogue timing.',
-  '- Grade extras: exposure, highlights/shadows/whites/blacks, vibrance, curves, wheels, hsl, split, lut {id,intensity}, effects; null resets; lut_import/lut_remove.',
+  '- Grade extras: exposure, highlights/shadows/whites/blacks, vibrance, curves, wheels, hsl, split, lut {id,intensity}, effects; lut_import/lut_remove.',
   '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears, text refuses.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; zeros clear, picture only.',
   '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], feather, invert, mode hide|show|blur|paint, keyframes [{at,points,ease?}]}] <=16; [] clears, text refuses.',
@@ -39,7 +39,7 @@ const PLAYBOOK = [
   '- Adjustment layer: clip.add adjustment true (video track) applies grade/effects/selective/invert to every layer below for its span; clip.update adjustment false bypasses.',
   '- Parenting: clip.add nullObject true (video track) is an invisible controller; clip.update parentId <clipId>|null makes a picture/comp/null clip inherit position, scale and rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds} makes a film layer group; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId joins or leaves. Members move, scale and turn as one.',
-  '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
+  '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/link.remove; one per target, no cycles, root-film only; replaces the property\'s own value.',
   '- Words: clip.add text or clip.setText (value, animation: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe, typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
   '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered+strength; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; easing; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles/captions inside film length; never loop source.',
@@ -48,7 +48,7 @@ const PLAYBOOK = [
   '- Motion: clip.update motion (52 moves: zooms, snaps, dolly, pans, whips, shakes, dutch/roll, sway, orbit/swirl) + motionStrength.',
   '- VFX & blends (picture): clip.update effects [{id,strength 0..2}] (<=6 of 48); [] clears. blend: 16 modes (screen, add, overlay...).',
   '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at = s from start; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp: picture+sound retime; trim/split keep alignment.',
-  '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}; null clears. Volume 0..4.',
+  '- Sound extras (clip.update): pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}. Volume 0..4.',
   '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*.',
   '- A bed: clip.add on an audio track with volume, audioFadeIn/audioFadeOut under voice. bed first, hard cuts on beats, fx motion, punch grade, fadeIn first, fadeOut last.',
   '- Beats: audio_beats {project, asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets (source clock); store:true (needs asset) saves analysis+energy; marker.fromBeats stores them; clip.add/move/trim snap "beat"|"marker".',
@@ -184,6 +184,22 @@ function linksLine(links: Link[]): string {
   return `Links: ${parts.join(' · ')}${rest > 0 ? ` · +${rest} more` : ''}`;
 }
 
+function dataLine(data: readonly DataSeries[]): string {
+  const parts: string[] = [];
+  let length = 'Data: '.length;
+  for (const series of data) {
+    const shown = series.values.slice(0, 6).map((value) => String(Number(value.toFixed(4))));
+    const rest = series.values.length - shown.length;
+    const part = `${series.key} [${shown.join(', ')}${rest > 0 ? `, +${rest} more` : ''}]`;
+    const next = length + (parts.length === 0 ? 0 : 3) + part.length;
+    if (parts.length > 0 && next > LINK_LINE_BUDGET) break;
+    parts.push(part);
+    length = next;
+  }
+  const rest = data.length - parts.length;
+  return `Data: ${parts.join(' · ')}${rest > 0 ? ` · +${rest} more` : ''}`;
+}
+
 /** A bounded briefing: facts first, the cut itself next, then the playbook. */
 export function systemPrompt(input: PromptInput): string {
   const { project } = input;
@@ -206,6 +222,7 @@ export function systemPrompt(input: PromptInput): string {
     ...(project.luts.length === 0 ? [] : [`LUTs: ${project.luts.map((lut) => `${lut.id} ${lut.name}`).join(', ')}`]),
     ...(project.groups.length === 0 ? [] : [`Groups: ${project.groups.map((group) => groupLine(project, group, linkNotes)).join(' · ')}`]),
     ...(project.links.length === 0 ? [] : [linksLine(project.links)]),
+    ...(project.data.length === 0 ? [] : [dataLine(project.data)]),
     `Duration: ${durationOf(project).toFixed(2)} s; tracks: ${project.tracks.length}; clips: ${clipCount(project)}; assets: ${project.assets.length}`,
     `Revision: ${input.revision}`,
     ...(skill === null ? [] : [`Skill: ${skill} — ${skillLabel(skill)}`]),
