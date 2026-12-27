@@ -13,6 +13,7 @@ export * from './keyframes.js';
 export * from './looks.js';
 export * from './masks.js';
 export * from './markers.js';
+export * from './matte.js';
 export * from './mastering.js';
 export * from './motion.js';
 export * from './project.js';
