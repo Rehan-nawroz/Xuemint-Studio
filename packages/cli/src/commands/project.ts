@@ -19,12 +19,19 @@ export async function createProject(dir: string, parsed: ParsedArgs): Promise<Pr
   const height = Number(match[2]);
   const fps = number(parsed, 'fps', 30);
   const transparentBackground = parsed.switches.has('transparent') ? true : undefined;
+  const color: Record<string, unknown> = {};
+  const working = value(parsed, 'color-working');
+  if (working !== undefined) color.workingSpace = working;
+  const output = value(parsed, 'color-output');
+  if (output !== undefined) color.output = output;
+  if (parsed.switches.has('float')) color.float = true;
   return createProjectAt(dir, {
     name,
     width,
     height,
     fps,
     ...(transparentBackground === undefined ? {} : { transparentBackground }),
+    ...(Object.keys(color).length === 0 ? {} : { color }),
   });
 }
 
