@@ -8,6 +8,7 @@ export * from './effects.js';
 export * from './errors.js';
 export * from './export-format.js';
 export * from './font.js';
+export * from './font-instance.js';
 export * from './grade.js';
 export * from './groups.js';
 export * from './ids.js';
