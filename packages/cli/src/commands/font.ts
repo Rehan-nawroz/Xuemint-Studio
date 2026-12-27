@@ -11,13 +11,19 @@ export async function fontCommand(context: CommandContext): Promise<CommandResul
   if (action === 'add') {
     if (argument === undefined) throw new UsageError('font add needs a font file: font <dir> add <file.ttf>');
     const font = await store.importFont(resolve(io.cwd, argument), author);
-    return { project: store.read(), note: `Bundled ${font.family} (${font.id}) from ${argument}.` };
+    const axes = font.axes.length === 0 ? '' : ` Variable axes: ${font.axes.map((axis) => `${axis.tag} ${axis.min}..${axis.max} (default ${axis.default})`).join(', ')}.`;
+    return { project: store.read(), note: `Bundled ${font.family} (${font.id}) from ${argument}.${axes}` };
   }
   if (action === 'list') {
     const fonts = store.read().fonts;
     return {
       project: store.read(),
-      note: fonts.length === 0 ? 'No bundled fonts.' : fonts.map((font) => `${font.id} ${font.family} ${font.path}`).join('\n'),
+      note:
+        fonts.length === 0
+          ? 'No bundled fonts.'
+          : fonts
+              .map((font) => `${font.id} ${font.family} ${font.path}${font.axes.length === 0 ? '' : ` [axes ${font.axes.map((axis) => axis.tag).join(',')}]`}`)
+              .join('\n'),
     };
   }
   if (action === 'rm') {
