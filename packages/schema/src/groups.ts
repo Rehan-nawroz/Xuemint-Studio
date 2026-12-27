@@ -108,6 +108,7 @@ export interface GroupClipLike {
   compId?: string | null;
   nullObject?: boolean;
   text?: unknown;
+  shape?: unknown;
   adjustment?: boolean;
   start: number;
   duration: number;
@@ -120,7 +121,7 @@ export interface GroupTrackLike<T extends GroupClipLike = GroupClipLike> {
 
 /** A clip that can join a layer group: a picture, composition or null object layer. */
 export function canJoinGroup(clip: GroupClipLike): boolean {
-  return clip.nullObject === true || clip.assetId != null || clip.compId != null;
+  return clip.nullObject === true || clip.assetId != null || clip.compId != null || clip.shape != null;
 }
 
 /** The group with this id, or undefined when the id is null or unknown. */
