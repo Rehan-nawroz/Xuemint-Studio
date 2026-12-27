@@ -1874,7 +1874,23 @@ export const en = {
   'inspector.linkTrack': 'Track',
   'inspector.linkTrackProperty': 'Track property',
   'inspector.linkTrackNone': 'No motion tracks yet; track a clip in the Tracking section first.',
+  'inspector.stabilize': "Stabilize",
+  'inspector.stabilizeHint': "Measure this clip's camera shake, smooth the motion and zoom in slightly to cover the edges.",
+  'inspector.stabilizeSmoothness': "Smoothness",
+  'inspector.stabilizeCrop': "Crop zoom",
+  'inspector.stabilizeMethod': "Method",
+  'inspector.stabilizeMethod_position': "Position",
+  'inspector.stabilizeMethod_similarity': "Similarity",
+  'inspector.stabilizeRollingShutter': "Rolling shutter",
+  'inspector.stabilizeClip': "Stabilise",
+  'inspector.stabilizeBusy': "Stabilising…",
+  'inspector.stabilizeDone': "Stabilised {count} samples.",
+  'inspector.stabilizeRemove': "Remove stabilisation",
+  'inspector.stabilizeNone': "Not stabilised",
+  'inspector.stabilizeStatus': "{method} · smooth {smoothness} · crop {crop} · {count} samples",
+
 } as const;
+
 
 
 export type MessageKey = keyof typeof en;
