@@ -1,6 +1,6 @@
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { XuemintError, SCHEMA_VERSION, newId, parseProject, serializeProject, type Project } from '@xuemint/schema';
+import { COLOR_DEFAULTS, ColorSettingsSchema, XuemintError, SCHEMA_VERSION, newId, parseProject, serializeProject, type ColorSettingsUpdate, type Project } from '@xuemint/schema';
 
 /* The same background the store gives an empty film, so a new project and an empty one agree. */
 export const DEFAULT_BACKGROUND = '#0F1F1B';
@@ -18,6 +18,8 @@ export type CreateProjectOptions = {
   background?: string;
   /** True when the canvas has no background colour (transparent stills and alpha renders); defaults to false. */
   transparentBackground?: boolean;
+  /** Managed colour settings (working space, output space, float, HDR metadata); defaults to the neutral sRGB pipeline. */
+  color?: ColorSettingsUpdate;
   /** Start with one empty video and one empty audio track, as the Studio's new-project route does. */
   starterTracks?: boolean;
 };
@@ -57,6 +59,7 @@ export async function createProjectAt(dir: string, options: CreateProjectOptions
     fps: options.fps ?? 30,
     background: options.background ?? DEFAULT_BACKGROUND,
     transparentBackground: options.transparentBackground ?? false,
+    color: ColorSettingsSchema.parse({ ...COLOR_DEFAULTS, ...options.color, hdr: { ...COLOR_DEFAULTS.hdr, ...(options.color?.hdr ?? {}) } }),
     tracks:
       options.starterTracks === true
         ? [
