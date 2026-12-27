@@ -23,6 +23,7 @@ import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
+import { prepareStabilize } from './stabilize.js';
 import { prepareFonts } from './font-art.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
@@ -302,6 +303,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   /* 3D-projected clips warp to canvas-sized PNG sequences before the graph reads them. */
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  /* Stabilised clips warp through their correction path to canvas-sized PNG sequences. */
+  const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Every referenced composition renders to a lossless mezzanine first; the graph then treats
      each comp clip as ordinary media, so grade, masks, motion, speed and transitions all apply. */
   const prepared = await prepareCompositions(project, {
@@ -309,6 +312,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ffmpeg,
     shapeFiles: shapes.files,
     sceneFiles: scene.files,
+    stabilizeFiles: stabilize.files,
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
@@ -356,6 +360,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     compFiles: prepared.files,
     shapeFiles: shapes.files,
     sceneFiles,
+    stabilizeFiles: stabilize.files,
     modelFiles: models.files,
     particleFiles: particles.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
@@ -409,6 +414,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     await prepared.cleanup();
     await sceneComps.cleanup();
     await scene.cleanup();
+    await stabilize.cleanup();
     await shapes.cleanup();
     await models.cleanup();
     await particles.cleanup();
