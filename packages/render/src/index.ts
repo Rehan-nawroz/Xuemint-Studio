@@ -10,6 +10,7 @@ export * from './font-art.js';
 export * from './inspect.js';
 export * from './master.js';
 export * from './model-art.js';
+export * from './particle-art.js';
 export * from './prep.js';
 export * from './presets.js';
 export * from './reference.js';
