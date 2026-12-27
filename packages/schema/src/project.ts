@@ -6,6 +6,7 @@ import { BarsSchema, BARS_NONE, isNeutralBars } from './bars.js';
 import { ClipMasksSchema, isNeutralMasks } from './masks.js';
 import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, audioTableProblem, isNeutralEq } from './audio.js';
+import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
 import { MarkerSchema } from './markers.js';
@@ -793,6 +794,8 @@ export const ProjectSchema = z
     links: z.array(LinkSchema).default([]),
     /** Stored beat, onset and energy analyses of assets, read by audio-driven links. */
     audio: z.array(AudioAnalysisSchema).default([]),
+    /** Named numeric series read by data-driven links (A30). */
+    data: z.array(DataSeriesSchema).default([]),
     revision: z.number().int().nonnegative(),
     updatedAt: z.string().min(1),
   })
@@ -813,6 +816,10 @@ export const ProjectSchema = z
     const audioIssue = audioTableProblem(project);
     if (audioIssue !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['audio'], message: audioIssue });
+    }
+    const dataIssue = dataTableProblem(project);
+    if (dataIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: dataIssue });
     }
     /* Root tracks keep their historical tolerance for repeated ids; a composition's tracks and
        clips share one namespace with the film so findTrack/findClip resolve every id cleanly. */
