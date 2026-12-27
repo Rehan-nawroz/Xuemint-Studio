@@ -9,6 +9,7 @@ import { KeyframeSection } from './KeyframeSection.js';
 import { MatteSection } from './MatteSection.js';
 import { ParentSection } from './ParentSection.js';
 import { ClipGroupSection, GroupSection } from './GroupSection.js';
+import { LinkSection } from './LinkSection.js';
 import { RotoSection } from './RotoSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
@@ -42,6 +43,7 @@ export function Inspector({
         <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
         <FilmSection project={project} store={store} />
         <GroupSection group={selectedGroup} project={project} store={store} />
+        <LinkSection key={selectedGroup.id} target={{ kind: 'group', groupId: selectedGroup.id }} project={project} store={store} />
       </div>
     );
   }
@@ -64,6 +66,9 @@ export function Inspector({
           <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
           <ParentSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           <ClipGroupSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
+          {selectedClip.text === null && !selectedClip.adjustment ? (
+            <LinkSection key={selectedClip.id} target={{ kind: 'clip', clipId: selectedClip.id }} project={project} store={store} />
+          ) : null}
           {selectedClip.compId == null ? null : (
             <CompSection clip={selectedClip} track={selectedTrack} project={project} store={store} />
           )}
