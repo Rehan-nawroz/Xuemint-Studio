@@ -62,6 +62,14 @@ describe('createProjectAt', () => {
     expect(parseProject(project).id).toBe(project.id);
   });
 
+  it('starts a transparent project when asked and defaults the flag to false', async () => {
+    const plain = await createProjectAt(join(root, 'plain'));
+    expect(plain.transparentBackground).toBe(false);
+    const clear = await createProjectAt(join(root, 'clear'), { transparentBackground: true });
+    expect(clear.transparentBackground).toBe(true);
+    expect(parseProject(clear).transparentBackground).toBe(true);
+  });
+
   it('refuses a directory that already holds a project.json', async () => {
     const dir = join(root, 'taken');
     await createProjectAt(dir);
