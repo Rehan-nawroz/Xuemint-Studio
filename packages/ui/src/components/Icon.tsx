@@ -194,6 +194,12 @@ const ICONS = {
       <circle cx="10.5" cy="11.5" r="1.6" />
     </>
   ),
+  shape: (
+    <>
+      <rect x="2" y="2.5" width="7" height="7" rx="1.2" />
+      <circle cx="10.8" cy="10.8" r="3.2" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
