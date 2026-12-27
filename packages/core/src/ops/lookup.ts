@@ -474,6 +474,7 @@ export function assertClipFitsTrack(
   clip: {
     id: string;
     text: ClipText | null;
+    shape?: unknown;
     assetId: string | null;
     compId?: string | null;
     adjustment?: boolean;
@@ -516,6 +517,25 @@ export function assertClipFitsTrack(
       });
     }
     assertCompFits(project, track, { ...clip, compId: clip.compId });
+    return;
+  }
+  if (clip.shape !== undefined && clip.shape !== null) {
+    if (track.kind !== 'video') {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is a shape layer and can only sit on a video track, not a ${track.kind} track.`, {
+        clipId: clip.id,
+        trackId: track.id,
+      });
+    }
+    if (clip.assetId) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has both a shape layer and an asset; a clip is one or the other.`, {
+        clipId: clip.id,
+      });
+    }
+    if (clip.text) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has both a shape layer and text; a clip is one or the other.`, {
+        clipId: clip.id,
+      });
+    }
     return;
   }
   if (clip.text && clip.assetId) {
