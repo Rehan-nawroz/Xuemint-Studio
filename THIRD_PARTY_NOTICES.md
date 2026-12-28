@@ -20,6 +20,8 @@ and third-party bundled material under other licenses are not taken.
 |---|---|---|
 | `docs/guides/performance.mdx` | `docs/gpu.md` | Performance guidance on hardware encode/decode and what remains CPU-bound, adapted to Xuemint's FFmpeg renderer. |
 | `docs/guides/rendering.mdx`, `docs/guides/4k-rendering.mdx` | `packages/render/src/presets.ts`, `packages/schema/src/export-format.ts` | The 4K delivery presets (`landscape-4k`, `portrait-4k`, `square-4k`) and the delivery format coverage (GIF, image sequences, AV1), reimplemented on Xuemint's preset and export format tables. |
+| `skills/{hyperframes,hyperframes-cli,hyperframes-registry,reverse-any-video,style-sampling}/SKILL.md` | `skills/xuemint/SKILL.md`, `skills/xuemint-cli/SKILL.md`, `skills/xuemint-registry/SKILL.md`, `skills/reverse-any-video/SKILL.md`, `skills/style-sampling/SKILL.md` | The agent skill pack structure (frontmatter name/description, work loop, contract, registry search-before-building, reverse-a-video and style-sampling workflows), rewritten for Xuemint's project directories, CLI verbs, MCP tools and registry; HyperFrames branding, usage notes, billing and HeyGen-specific steps removed. |
+| `plugin.json`, `skills/.claude-plugin/plugin.json`, `gemini-extension.json` | `plugin.json`, `skills/.claude-plugin/plugin.json`, `gemini-extension.json` | The coding-agent plugin manifest layout (agent-plugins.org schema, Claude Code plugin manifest, Gemini extension manifest), rewritten with Xuemint's name, description, version, author and license. |
 
 ## EffectCraft
 
