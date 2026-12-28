@@ -19,6 +19,11 @@ import {
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
+  SHUTTER_DEFAULT_PHASE,
+  SHUTTER_DEFAULT_SAMPLES,
+  SHUTTER_MAX_ANGLE,
+  SHUTTER_MAX_SAMPLES,
+  SHUTTER_MIN_SAMPLES,
   RotoMasksSchema,
   SelectiveSchema,
   ShapeLayerSchema,
@@ -164,6 +169,9 @@ export const clipAddArgs = z
     motionEdge: MotionEdgeSchema.optional().describe(
       "What fills the canvas edge a camera move uncovers: 'none' (background shows through), 'mirror' (reflect the picture back into the gap), 'tile' (repeat it) or 'stretch' (smear the edge pixels out). Picture clips only.",
     ),
+    shutterAngle: z.number().finite().min(0).max(SHUTTER_MAX_ANGLE).optional().describe('Shutter-angle motion blur (A48): degrees of a frame the clip picture is exposed for (0 = off, 180 = half a frame). Fast moves, whip pans and speed ramps blur across the shutter. Picture clips only.'),
+    shutterSamples: z.number().int().min(SHUTTER_MIN_SAMPLES).max(SHUTTER_MAX_SAMPLES).optional().describe('Sub-frame exposures averaged across the shutter interval (2..16, default 8).'),
+    shutterPhase: z.number().finite().min(-360).max(360).optional().describe('Shutter phase in degrees (-360..360, default -90 centres the shutter on the frame; 0 trails it).'),
     effects: ClipEffectsSchema.optional().describe(
       'Ordered stack of up to 6 visual effects on picture clips: [{id, strength 0..2}] (glitch, light, blur, stylize, distort, film). Omit or [] for none.',
     ),
@@ -253,6 +261,13 @@ export const clipAdd = defineOp<ClipAddArgs>({
         { motionEdge: args.motionEdge },
       );
     }
+    if (args.text && args.shutterAngle !== undefined && args.shutterAngle > 0) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        'Text layers use their own motion blur (motionBlur); shutter angle is for picture clips.',
+        { shutterAngle: args.shutterAngle },
+      );
+    }
 
     assertClipIdFree(project, id);
 
@@ -320,6 +335,9 @@ export const clipAdd = defineOp<ClipAddArgs>({
       motion: args.motion,
       motionStrength: args.motionStrength,
       motionEdge: args.motionEdge,
+      shutterAngle: args.shutterAngle,
+      shutterSamples: args.shutterSamples,
+      shutterPhase: args.shutterPhase,
       effects: args.effects,
       pluginEffects: args.pluginEffects,
       templateValues: args.templateValues,
