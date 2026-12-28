@@ -353,6 +353,8 @@ function curveExpr(keys: Keys, start: number, duration: number, time: string): s
         return `${num(b.value)}-${delta}*(1-${u})*(1-${u})`;
       case 'ease-in-out':
         return `if(lt(${u},0.5),${num(a.value)}+${delta}*2*${u}*${u},${num(b.value)}-${delta}*2*(1-${u})*(1-${u}))`;
+      case 'back':
+        return `${num(a.value)}+${delta}*if(lt(${u},0.7),${u}/0.7*1.1,1.1-0.1*(${u}-0.7)/0.3)`;
       default:
         return `${num(a.value)}+${delta}*${u}`;
     }
@@ -519,10 +521,10 @@ function groupClip(group: LayerGroup, span: { start: number; duration: number })
 }
 
 /** The group's opacity as an ffmpeg filter (keyframed on the group span, else a constant alpha). */
-function groupOpacityFilter(group: LayerGroup, span: { start: number; duration: number }): string | null {
+function groupOpacityFilter(group: LayerGroup, span: { start: number; duration: number }, time: string = 'T'): string | null {
   const keys = activeKeys(group.keyframes.opacity);
   if (keys !== null) {
-    return `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(keys, span.start, span.duration, 'T')})'`;
+    return `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curveExpr(keys, span.start, span.duration, time)})'`;
   }
   return group.opacity !== 1 ? `colorchannelmixer=aa=${num(group.opacity)}` : null;
 }
@@ -1574,9 +1576,16 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const mid = `[p${tag}]`;
       const head = clean([...prefix, colour]);
       segments.push(`${source}${[...head, 'null'].join(',')}${mid}`);
-      segments.push(`${mid}${back.length > 0 ? `${back.join(',')},` : ''}format=gbrp,split[p${tag}a][p${tag}b]`);
+      /* Glow works in planar RGB, which has no alpha: the layer's alpha is extracted first and
+         merged back after the screen blend, so a glow on a transparent layer (a group composite,
+         a masked clip) keeps its transparency instead of turning the whole canvas opaque. */
+      segments.push(`${mid}${back.length > 0 ? `${back.join(',')},` : ''}format=rgba,split[p${tag}s][p${tag}k]`);
+      segments.push(`[p${tag}s]format=gbrp,split[p${tag}a][p${tag}b]`);
       segments.push(`[p${tag}b]gblur=sigma=${num(Math.max(0.1, clip.grade.effects.glowRadius / 2))}[p${tag}l]`);
-      segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}m]`);
+      segments.push(`[p${tag}a][p${tag}l]blend=all_mode=screen:all_opacity=${num(glow)}[p${tag}r]`);
+      segments.push(`[p${tag}k]alphaextract[p${tag}x]`);
+      segments.push(`[p${tag}r]format=rgba[p${tag}r2]`);
+      segments.push(`[p${tag}r2][p${tag}x]alphamerge[p${tag}m]`);
       const postGlow = clean(['format=rgba', ...effects]);
       if (hasVfx) {
         stage = `[p${tag}g]`;
@@ -1744,14 +1753,25 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (values.length === 1) return num(values[0]!);
       const sourceTime = `(${num(clip.in)}+(${film}-${num(source.delay)}-${num(clip.start)})*${num(speed)})`;
       const u = `((${sourceTime}-${num(energy.start)})/${num(energy.hop)})`;
-      const clamped = `min(max(${u},0),${num(values.length - 1)})`;
+      /* Only the envelope samples the graph's film span can reach are inlined: a full-song
+         envelope would otherwise put tens of thousands of terms into one per-pixel expression. */
+      const reachStart = clip.in + (graphStart - source.delay - clip.start) * speed;
+      const reachEnd = clip.in + (graphStart + duration - source.delay - clip.start) * speed;
+      const lastValue = values.length - 1;
+      const firstIndex = Math.min(lastValue, Math.max(0, Math.floor((reachStart - energy.start) / energy.hop)));
+      const lastIndex = Math.min(lastValue, Math.max(firstIndex, Math.ceil((reachEnd - energy.start) / energy.hop)));
+      const slice = values.slice(firstIndex, lastIndex + 1);
+      const clamped = `min(max(${u}-${num(firstIndex)},0),${num(slice.length - 1)})`;
       const slopes: number[] = [];
-      for (let index = 0; index < values.length - 1; index += 1) slopes.push(values[index + 1]! - values[index]!);
-      const terms: string[] = [num(values[0]!), `${num(slopes[0]!)}*${clamped}`];
-      for (let index = 1; index < slopes.length; index += 1) {
-        const delta = slopes[index]! - slopes[index - 1]!;
-        if (Math.abs(delta) < 1e-12) continue;
-        terms.push(`${num(delta)}*max(0,${clamped}-${num(index)})`);
+      for (let index = 0; index < slice.length - 1; index += 1) slopes.push(slice[index + 1]! - slice[index]!);
+      const terms: string[] = [num(slice[0]!)];
+      if (slopes.length > 0) {
+        terms.push(`${num(slopes[0]!)}*${clamped}`);
+        for (let index = 1; index < slopes.length; index += 1) {
+          const delta = slopes[index]! - slopes[index - 1]!;
+          if (Math.abs(delta) < 1e-12) continue;
+          terms.push(`${num(delta)}*max(0,${clamped}-${num(index)})`);
+        }
       }
       return `if(lt(${u},0),0,${sumExpr(terms)})`;
     }
@@ -2343,6 +2363,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     /* A 3D-warped clip arrives as canvas-sized frames already placed at identity: its placement
        fields are neutralised so the graph overlays the warped picture at (0, 0), while grade,
        effects, masks, roto, matte, blend, opacity, fades and transitions still apply. */
+    /* A windowed art sequence (shape, particle, model, scene) starts at the clip frame its cache
+       was built from, so its input clock is shifted back by that many frames. */
+    const artFirstFrame =
+      clip.shape !== null
+        ? (shapeFiles[clip.id]?.firstFrame ?? 0)
+        : clip.model !== null
+          ? (modelFiles[clip.id]?.firstFrame ?? 0)
+          : clip.particles !== null
+            ? (particleFiles[clip.id]?.firstFrame ?? 0)
+            : 0;
+    const artIn = (value: number): number => {
+      const offset = value - artFirstFrame / fps;
+      return offset < 1e-6 ? 0 : offset;
+    };
+    const sceneFirstFrame = sceneFiles[clip.id]?.firstFrame ?? 0;
+    const sceneIn = (clipWindowInfo(clip)?.head ?? 0) - sceneFirstFrame / fps;
     const source: Clip =
       sceneFiles[clip.id] !== undefined
         ? {
@@ -2352,7 +2388,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             scale: 1,
             rotation: 0,
             speed: 1,
-            in: clipWindowInfo(clip)?.head ?? 0,
+            in: sceneIn < 1e-6 ? 0 : sceneIn,
             motion: 'none',
             parentId: null,
             crop: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -2371,7 +2407,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               flipV: false,
               keyframes: { ...clip.keyframes, speed: undefined },
             }
-          : clip;
+          : artFirstFrame > 0
+            ? { ...clip, in: artIn(clip.in) }
+            : clip;
     /* Transitions other than fades/flashes/strobes/glitch-cuts hold the outgoing last frame. */
     const freeze = outgoing !== null && transitionHoldsPrevious(outgoing.kind) ? outgoing.duration : 0;
     /* Even and at least two pixels: libx264 needs a even canvas, and a zero-sized box has no meaning. */
@@ -2470,6 +2508,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         rotationKeys
           ? `scale=${fullW}:${fullH}:force_original_aspect_ratio=increase,crop=${fullW}:${fullH}`
           : null,
+        /* Scale keyframes zoom the canvas-filling layer around its centre (1 = fill); the zoomed
+           picture is cropped back to the canvas and padded with the blend's neutral colour. */
+        scaleKeys
+          ? `scale=w='max(2,trunc(iw*(${curveExpr(scaleKeys, source.start, source.duration, 't')})/2)*2)':h='max(2,trunc(ih*(${curveExpr(scaleKeys, source.start, source.duration, 't')})/2)*2)':eval=frame`
+          : null,
+        scaleKeys ? `crop=w='min(iw,${fullW})':h='min(ih,${fullH})':x='(iw-ow)/2':y='(ih-oh)/2'` : null,
+        scaleKeys ? `pad=${fullW}:${fullH}:(ow-iw)/2:(oh-ih)/2:color=${identity}` : null,
         'format=gbrp',
         gradeChain(source, clipColor),
       ];
@@ -2866,20 +2911,35 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const gOpacity =
       gOpacityLink !== null
         ? `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${gOpacityLink})'`
-        : groupOpacityFilter(group, gSpan);
+        : groupOpacityFilter(group, gSpan, gFilm);
+    /* The group canvas is transparent wherever no member clip draws. Grade effects such as glow
+       and vignette work in opaque colour spaces, so the canvas alpha is extracted before the
+       grade chain and merged back after it: a graded group stays transparent outside its members
+       instead of blacking out the film. The overlay is also limited to the group's span. */
+    const gPre = `[gpre${gtag}]`;
+    const gAlpha = `[ga${gtag}]`;
+    segments.push(`${result}format=rgba,split${gPre}${gAlpha}`);
+    segments.push(`${gAlpha}alphaextract[gax${gtag}]`);
     emitVisual(
-      result,
+      gPre,
       gtag,
       ['format=rgba', gradeChain(gclip, compositeColor)],
       gclip,
       [selectiveChain(gclip), invertChain(gclip)],
-      [gOpacity],
+      [],
       `[go${gtag}]`,
       null,
       width,
       height,
     );
-    segments.push(`${base}[go${gtag}]overlay=x=0:y=0:eof_action=pass[gout${index}]`);
+    segments.push(`[go${gtag}]format=rgba[goa${gtag}]`);
+    segments.push(`[goa${gtag}][gax${gtag}]alphamerge[gom${gtag}]`);
+    /* Group opacity multiplies the restored canvas alpha, so it runs after the alpha merge. */
+    const gMerged = gOpacity === null ? `[gom${gtag}]` : `[gop${gtag}]`;
+    if (gOpacity !== null) segments.push(`[gom${gtag}]${gOpacity}[gop${gtag}]`);
+    segments.push(
+      `${base}${gMerged}overlay=x=0:y=0:enable='between(t,${num(gSpan.start - graphStart - frameEps)},${num(gSpan.end - graphStart + frameEps)})':eof_action=pass[gout${index}]`,
+    );
     base = `[gout${index}]`;
   });
   }
