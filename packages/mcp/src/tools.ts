@@ -1570,6 +1570,15 @@ const SUBJECT = z
     edgeSnap: z.number().finite().min(0).max(1).optional().describe('Edge-snap strength 0..1 (default 0.5).'),
     mode: z.enum(SUBJECT_MODES).optional().describe("'show' keeps only the subject (cutout), 'hide' removes the subject and keeps the background."),
     points: z.number().int().min(3).max(64).optional().describe('Vertices in the solved polygon outline (default 24).'),
+    refine: z.boolean().optional().describe('Refine each frame mask with an s-t min-cut (graph cut) before tracing the outline.'),
+    helper: z
+      .object({
+        command: z.string().min(1).max(300).describe('Executable of an external matte helper (model sidecar).'),
+        args: z.array(z.string().max(300)).max(16).optional().describe('Arguments passed to the helper.'),
+      })
+      .strict()
+      .optional()
+      .describe('Run an external matte helper per frame instead of the built-in segmenter; the helper reads one JSON request line on stdin and writes one JSON response line on stdout.'),
     store: z.boolean().default(true).describe('Save the solved isolation on the clip (subject.set); false only returns the outline.'),
   })
   .strict();
@@ -1595,6 +1604,8 @@ function subjectTool(deps: ToolDeps): ToolDefinition {
           edgeSnap: parsed.edgeSnap,
           mode: parsed.mode,
           points: parsed.points,
+          ...(parsed.refine === undefined ? {} : { refine: parsed.refine }),
+          ...(parsed.helper === undefined ? {} : { helper: parsed.helper }),
         });
         const base = {
           clipId: parsed.clipId,
