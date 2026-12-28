@@ -176,25 +176,109 @@ export async function decodeSubjectFrames(ffmpeg: string, file: string, options:
 
 type Rgb = [number, number, number];
 
-/** k-means (k = 3) over the opaque border ring of a frame: the background colour model. */
-export function borderClusters(frame: SubjectFrame): Rgb[] {
+type FrameBars = { bar: Uint8Array; left: number; top: number; right: number; bottom: number };
+
+type Cluster = { centre: Rgb; weight: number };
+
+const BAR_MAX_CHANNEL = 16;
+const BAR_ROW_SHARE = 0.9;
+
+const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const luma = (c: Rgb): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+
+/**
+ * Letterbox and pillarbox bars: opaque rows and columns at the picture's edges that are almost
+ * all near-black. The bars are not background to model (a black bar would swallow dark clothing
+ * and hair) and never part of the subject mask.
+ */
+function frameBars(frame: SubjectFrame): FrameBars {
   const { width: W, height: H, data } = frame;
+  const bar = new Uint8Array(W * H);
+  let x0 = W;
+  let y0 = H;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      if (data[(y * W + x) * 4 + 3]! >= 128) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < x0 || y1 < y0) return { bar, left: 0, top: 0, right: W - 1, bottom: H - 1 };
+  const nearBlack = (x: number, y: number): boolean => {
+    const i = (y * W + x) * 4;
+    return Math.max(data[i]!, data[i + 1]!, data[i + 2]!) <= BAR_MAX_CHANNEL;
+  };
+  const rowBar = (y: number): boolean => {
+    let dark = 0;
+    let n = 0;
+    for (let x = x0; x <= x1; x += 1) {
+      if (data[(y * W + x) * 4 + 3]! < 128) continue;
+      n += 1;
+      if (nearBlack(x, y)) dark += 1;
+    }
+    return n > 0 && dark / n >= BAR_ROW_SHARE;
+  };
+  const colBar = (x: number): boolean => {
+    let dark = 0;
+    let n = 0;
+    for (let y = y0; y <= y1; y += 1) {
+      if (data[(y * W + x) * 4 + 3]! < 128) continue;
+      n += 1;
+      if (nearBlack(x, y)) dark += 1;
+    }
+    return n > 0 && dark / n >= BAR_ROW_SHARE;
+  };
+  let top = y0;
+  let bottom = y1;
+  let left = x0;
+  let right = x1;
+  while (top <= bottom && rowBar(top)) top += 1;
+  while (bottom >= top && rowBar(bottom)) bottom -= 1;
+  while (left <= right && colBar(left)) left += 1;
+  while (right >= left && colBar(right)) right -= 1;
+  if (top > bottom || left > right) {
+    /* Every row and column is near-black: a black frame, not a letterboxed picture. */
+    return { bar, left: x0, top: y0, right: x1, bottom: y1 };
+  }
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = x0; x <= x1; x += 1) {
+      if (y < top || y > bottom || x < left || x > right) {
+        if (data[(y * W + x) * 4 + 3]! >= 128) bar[y * W + x] = 1;
+      }
+    }
+  }
+  return { bar, left, top, right, bottom };
+}
+
+/** Opaque border-ring samples of the picture area (bars excluded). */
+function ringSamples(frame: SubjectFrame, bars: FrameBars): Rgb[] {
+  const { width: W, data } = frame;
   const samples: Rgb[] = [];
   const push = (x: number, y: number): void => {
     const i = (y * W + x) * 4;
-    if (data[i + 3]! < 128) return;
+    if (data[i + 3]! < 128 || bars.bar[y * W + x] === 1) return;
     samples.push([data[i]!, data[i + 1]!, data[i + 2]!]);
   };
-  for (let x = 0; x < W; x += 1) {
-    push(x, 0);
-    push(x, H - 1);
+  for (let x = bars.left; x <= bars.right; x += 1) {
+    push(x, bars.top);
+    push(x, bars.bottom);
   }
-  for (let y = 1; y < H - 1; y += 1) {
-    push(0, y);
-    push(W - 1, y);
+  for (let y = bars.top + 1; y < bars.bottom; y += 1) {
+    push(bars.left, y);
+    push(bars.right, y);
   }
-  if (samples.length === 0) return [];
-  const dist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  return samples;
+}
+
+/** k-means (k = 3) over the border ring of the picture area, with each cluster's share of the ring. */
+function ringClusters(frame: SubjectFrame): { clusters: Cluster[]; total: number } {
+  const samples = ringSamples(frame, frameBars(frame));
+  if (samples.length === 0) return { clusters: [], total: 0 };
   const k = Math.min(3, samples.length);
   const centres: Rgb[] = [samples[0]!];
   while (centres.length < k) {
@@ -202,7 +286,7 @@ export function borderClusters(frame: SubjectFrame): Rgb[] {
     let bestDist = -1;
     for (const sample of samples) {
       let nearest = Infinity;
-      for (const centre of centres) nearest = Math.min(nearest, dist(sample, centre));
+      for (const centre of centres) nearest = Math.min(nearest, rgbDist(sample, centre));
       if (nearest > bestDist) {
         bestDist = nearest;
         best = sample;
@@ -216,7 +300,7 @@ export function borderClusters(frame: SubjectFrame): Rgb[] {
       let nearest = 0;
       let nearestDist = Infinity;
       for (let c = 0; c < centres.length; c += 1) {
-        const d = dist(sample, centres[c]!);
+        const d = rgbDist(sample, centres[c]!);
         if (d < nearestDist) {
           nearestDist = d;
           nearest = c;
@@ -230,38 +314,50 @@ export function borderClusters(frame: SubjectFrame): Rgb[] {
     }
     for (let c = 0; c < centres.length; c += 1) {
       const bucket = sums[c]!;
-      if (bucket[3]! > 0) {
-        centres[c] = [bucket[0]! / bucket[3]!, bucket[1]! / bucket[3]!, bucket[2]! / bucket[3]!];
-      }
+      if (bucket[3]! > 0) centres[c] = [bucket[0]! / bucket[3]!, bucket[1]! / bucket[3]!, bucket[2]! / bucket[3]!];
     }
   }
-  return centres;
+  const weights = centres.map(() => 0);
+  for (const sample of samples) {
+    let nearest = 0;
+    let nearestDist = Infinity;
+    for (let c = 0; c < centres.length; c += 1) {
+      const d = rgbDist(sample, centres[c]!);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = c;
+      }
+    }
+    weights[nearest] = weights[nearest]! + 1;
+  }
+  return { clusters: centres.map((centre, index) => ({ centre, weight: weights[index]! })), total: samples.length };
 }
 
-/** Mean colour of the border ring, the frame's dominant background colour. */
-function borderMean(frame: SubjectFrame): Rgb {
-  const { width: W, height: H, data } = frame;
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let count = 0;
-  const push = (x: number, y: number): void => {
-    const i = (y * W + x) * 4;
-    if (data[i + 3]! < 128) return;
-    r += data[i]!;
-    g += data[i + 1]!;
-    b += data[i + 2]!;
-    count += 1;
-  };
-  for (let x = 0; x < W; x += 1) {
-    push(x, 0);
-    push(x, H - 1);
-  }
-  for (let y = 1; y < H - 1; y += 1) {
-    push(0, y);
-    push(W - 1, y);
-  }
-  return count === 0 ? [0, 0, 0] : [r / count, g / count, b / count];
+/** k-means (k = 3) over the opaque border ring of a frame: the background colour model. */
+export function borderClusters(frame: SubjectFrame): Rgb[] {
+  return ringClusters(frame).clusters.map((cluster) => cluster.centre);
+}
+
+/**
+ * Background colours from the ring clusters: the dominant colour family (clusters with a real
+ * share of the ring, or the largest one). A dark cluster far darker than the dominant colour is
+ * the subject's clothing touching the border, and a cluster matching the seed colour is the
+ * subject itself; neither is background.
+ */
+function backgroundClusters(clusters: readonly Cluster[], total: number, seedColour: Rgb | null): Rgb[] {
+  if (clusters.length === 0) return [];
+  let dominant = clusters[0]!;
+  for (const cluster of clusters) if (cluster.weight > dominant.weight) dominant = cluster;
+  const dominantLuma = luma(dominant.centre);
+  const bg = clusters.filter((cluster) => {
+    const share = total > 0 ? cluster.weight / total : 0;
+    const isDominant = cluster === dominant;
+    if (share < 0.3 && !isDominant) return false;
+    if (!isDominant && luma(cluster.centre) < 0.4 * dominantLuma) return false;
+    if (seedColour !== null && rgbDist(cluster.centre, seedColour) <= 0.1 * MAX_DIST) return false;
+    return true;
+  });
+  return bg.length > 0 ? bg.map((cluster) => cluster.centre) : [dominant.centre];
 }
 
 function patchMean(data: Uint8Array, W: number, H: number, cx: number, cy: number, radius: number): Rgb {
@@ -316,6 +412,52 @@ function fillHoles(mask: Uint8Array, W: number, H: number): void {
   }
 }
 
+/** Square dilation by `radius` pixels (separable horizontal + vertical passes). */
+function dilateMask(mask: Uint8Array, W: number, H: number, radius: number, out: Uint8Array): void {
+  const tmp = new Uint8Array(W * H);
+  for (let y = 0; y < H; y += 1) {
+    let last = -1e9;
+    for (let x = 0; x < W; x += 1) {
+      if (mask[y * W + x] === 1) last = x;
+      if (x - last <= radius) tmp[y * W + x] = 1;
+    }
+    last = 1e9;
+    for (let x = W - 1; x >= 0; x -= 1) {
+      if (mask[y * W + x] === 1) last = x;
+      if (last - x <= radius) tmp[y * W + x] = 1;
+    }
+  }
+  for (let x = 0; x < W; x += 1) {
+    let last = -1e9;
+    for (let y = 0; y < H; y += 1) {
+      if (tmp[y * W + x] === 1) last = y;
+      if (y - last <= radius) out[y * W + x] = 1;
+    }
+    last = 1e9;
+    for (let y = H - 1; y >= 0; y -= 1) {
+      if (tmp[y * W + x] === 1) last = y;
+      if (last - y <= radius) out[y * W + x] = 1;
+    }
+  }
+}
+
+/**
+ * Morphological closing: bridges the thin gaps a shadowed neck, collar or soft edge leaves
+ * between the parts of one subject (hair, face, clothing) before the connected components are
+ * labelled, so the whole person is one component instead of a face-only blob.
+ */
+function closeMask(mask: Uint8Array, W: number, H: number, radius: number): void {
+  if (radius <= 0) return;
+  const N = W * H;
+  const dilated = new Uint8Array(N);
+  dilateMask(mask, W, H, radius, dilated);
+  const inverse = new Uint8Array(N);
+  for (let i = 0; i < N; i += 1) inverse[i] = dilated[i] === 1 ? 0 : 1;
+  const inverseDilated = new Uint8Array(N);
+  dilateMask(inverse, W, H, radius, inverseDilated);
+  for (let i = 0; i < N; i += 1) mask[i] = inverseDilated[i] === 1 ? 0 : 1;
+}
+
 function centroidOf(mask: Uint8Array, W: number, H: number): { x: number; y: number } {
   let sx = 0;
   let sy = 0;
@@ -333,56 +475,71 @@ function centroidOf(mask: Uint8Array, W: number, H: number): { x: number; y: num
 }
 
 /**
- * Segment one frame: background model from the border, foreground threshold, connected
- * components, then the component chosen by the seed (or the largest/centre one), by the largest
- * overlap with the previous frame's mask (temporal propagation), or by the nearest centroid when
- * the subject moved too far to overlap. Holes are filled. When the seed pixel is not foreground
- * (a busy background), the mask falls back to colour similarity around the seed.
+ * Segment one frame: letterbox bars are set aside, the background model is the dominant colour
+ * family of the picture's border ring, foreground pixels are those far from that model (or close
+ * to the seed colour), the mask is closed to join the subject's parts, and the connected
+ * component is chosen by the seed (or the largest/centre one), by the largest overlap with the
+ * previous frame's mask (temporal propagation), or by the nearest centroid when the subject moved
+ * too far to overlap. Holes are filled. When the seed pixel is not foreground (a shadowed or
+ * dark part of the subject), the mask falls back to colour similarity around the seed.
  */
 export function segmentSubjectFrame(frame: SubjectFrame, options: SegmentOptions): SegmentResult {
   const { width: W, height: H, data } = frame;
   const N = W * H;
-  const clusters = borderClusters(frame);
+  const bars = frameBars(frame);
+  const { clusters, total } = ringClusters(frame);
   const threshold = clamp(options.tolerance, 0, 1) * MAX_DIST;
-  const fg = new Uint8Array(N);
-  const bgDist = new Float32Array(N);
-  for (let i = 0; i < N; i += 1) {
-    if (data[i * 4 + 3]! < 128) continue;
-    const r = data[i * 4]!;
-    const g = data[i * 4 + 1]!;
-    const b = data[i * 4 + 2]!;
-    let best = Infinity;
-    for (const centre of clusters) {
-      const d = Math.hypot(r - centre[0], g - centre[1], b - centre[2]);
-      if (d < best) best = d;
-    }
-    bgDist[i] = best;
-    if (best > threshold) fg[i] = 1;
-  }
+  let seedColour: Rgb | null = null;
   let seedIndex = -1;
+  let seedOnBackground = false;
   if (options.seed !== null) {
     const sx = clamp(Math.round(options.seed.x * (W - 1)), 0, W - 1);
     const sy = clamp(Math.round(options.seed.y * (H - 1)), 0, H - 1);
     seedIndex = sy * W + sx;
-    if (fg[seedIndex] === 0) {
-      const seedColour = patchMean(data, W, H, sx, sy, 1);
-      const mean = borderMean(frame);
-      const backgroundLike = Math.hypot(seedColour[0] - mean[0], seedColour[1] - mean[1], seedColour[2] - mean[2]) <= threshold;
-      if (backgroundLike) {
-        /* The seed sits on the background colour, not inside the subject: let the temporal or
-           largest/centre region pick instead of selecting the background by colour similarity. */
-        seedIndex = -1;
-      } else {
-        for (let i = 0; i < N; i += 1) {
-          if (data[i * 4 + 3]! < 128) {
-            fg[i] = 0;
-            continue;
-          }
-          const d = Math.hypot(data[i * 4]! - seedColour[0], data[i * 4 + 1]! - seedColour[1], data[i * 4 + 2]! - seedColour[2]);
-          fg[i] = d <= threshold ? 1 : 0;
-        }
-      }
+    seedColour = patchMean(data, W, H, sx, sy, 1);
+    const initial = backgroundClusters(clusters, total, null);
+    let seedBgDist = Infinity;
+    for (const centre of initial) seedBgDist = Math.min(seedBgDist, rgbDist(seedColour, centre));
+    if (seedBgDist <= 0.5 * threshold) {
+      /* The seed sits on the background colour, not inside the subject: let the temporal or
+         largest/centre region pick instead of selecting the background by colour similarity. */
+      seedOnBackground = true;
+      seedIndex = -1;
     }
+  }
+  const bg = seedColour !== null && !seedOnBackground ? backgroundClusters(clusters, total, seedColour) : backgroundClusters(clusters, total, null);
+  const fg = new Uint8Array(N);
+  for (let i = 0; i < N; i += 1) {
+    if (data[i * 4 + 3]! < 128 || bars.bar[i] === 1) continue;
+    const r = data[i * 4]!;
+    const g = data[i * 4 + 1]!;
+    const b = data[i * 4 + 2]!;
+    let best = Infinity;
+    for (const centre of bg) {
+      const d = Math.hypot(r - centre[0], g - centre[1], b - centre[2]);
+      if (d < best) best = d;
+    }
+    if (best > threshold) fg[i] = 1;
+    else if (seedColour !== null && !seedOnBackground && best > 0.5 * threshold) {
+      /* Between the background and the seed colour: the subject's shadowed or soft-edged parts
+         (neck, collar, hair edge) sit closer to the seed than to the background. */
+      const toSeed = Math.hypot(r - seedColour[0], g - seedColour[1], b - seedColour[2]);
+      if (toSeed < 0.5 * best) fg[i] = 1;
+    }
+  }
+  if (seedIndex >= 0 && fg[seedIndex] === 0 && seedColour !== null) {
+    for (let i = 0; i < N; i += 1) {
+      if (data[i * 4 + 3]! < 128 || bars.bar[i] === 1) {
+        fg[i] = 0;
+        continue;
+      }
+      const d = Math.hypot(data[i * 4]! - seedColour[0], data[i * 4 + 1]! - seedColour[1], data[i * 4 + 2]! - seedColour[2]);
+      fg[i] = d <= threshold ? 1 : 0;
+    }
+  }
+  closeMask(fg, W, H, Math.max(2, Math.round(Math.min(W, H) * 0.05)));
+  for (let i = 0; i < N; i += 1) {
+    if (bars.bar[i] === 1 || data[i * 4 + 3]! < 128) fg[i] = 0;
   }
   const labels = new Int32Array(N).fill(-1);
   const stack = new Int32Array(N);
@@ -474,6 +631,7 @@ export function segmentSubjectFrame(frame: SubjectFrame, options: SegmentOptions
   const mask = new Uint8Array(N);
   for (const pixel of components[chosen]!.pixels) mask[pixel] = 1;
   fillHoles(mask, W, H);
+  for (let i = 0; i < N; i += 1) if (bars.bar[i] === 1) mask[i] = 0;
   let area = 0;
   for (let i = 0; i < N; i += 1) if (mask[i] === 1) area += 1;
   return { mask, coverage: area / N, found: true };
