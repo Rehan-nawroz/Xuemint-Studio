@@ -20,6 +20,9 @@ import {
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
+  SHUTTER_MAX_ANGLE,
+  SHUTTER_MAX_SAMPLES,
+  SHUTTER_MIN_SAMPLES,
   TransitionSchema,
   clipTemplateValuesProblem,
   mergeGrade,
@@ -96,6 +99,9 @@ export const clipUpdateArgs = z
     motionEdge: MotionEdgeSchema.optional().describe(
       "What fills the canvas edge a camera move uncovers: 'none' (background shows through), 'mirror' (reflect the picture back into the gap), 'tile' (repeat it) or 'stretch' (smear the edge pixels out). The fill is built from the clip's own picture before the move, so a shake, whip pan or zoom-out never shows a black border. Picture clips only.",
     ),
+    shutterAngle: z.number().finite().min(0).max(SHUTTER_MAX_ANGLE).optional().describe('Shutter-angle motion blur (A48): degrees of a frame the clip picture is exposed for (0 = off, 180 = half a frame). Fast moves, whip pans and speed ramps blur across the shutter. Picture clips only.'),
+    shutterSamples: z.number().int().min(SHUTTER_MIN_SAMPLES).max(SHUTTER_MAX_SAMPLES).optional().describe('Sub-frame exposures averaged across the shutter interval (2..16, default 8).'),
+    shutterPhase: z.number().finite().min(-360).max(360).optional().describe('Shutter phase in degrees (-360..360, default -90 centres the shutter on the frame; 0 trails it).'),
     effects: ClipEffectsSchema.nullable().optional().describe(
       'Replace the clip\'s visual effect stack (up to 6 items, picture clips only): [{id, strength 0..2}]. Send [] or null to clear.',
     ),
@@ -185,7 +191,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, shutter-angle motion blur (shutterAngle 0..360 degrees, shutterSamples 2..16, shutterPhase -360..360), transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -198,6 +204,13 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
       throw new XuemintError(
         'INVALID_ARGS',
         'Text layers move through their animation (rise, pop, zoom, …); motion is for picture clips.',
+        { clipId: clip.id },
+      );
+    }
+    if (args.shutterAngle !== undefined && args.shutterAngle > 0 && clip.text !== null) {
+      throw new XuemintError(
+        'INVALID_ARGS',
+        'Text layers use their own motion blur (motionBlur); shutter angle is for picture clips.',
         { clipId: clip.id },
       );
     }
@@ -230,6 +243,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.motion !== undefined) merged.motion = args.motion;
     if (args.motionStrength !== undefined) merged.motionStrength = args.motionStrength;
     if (args.motionEdge !== undefined) merged.motionEdge = args.motionEdge;
+    if (args.shutterAngle !== undefined) merged.shutterAngle = args.shutterAngle;
+    if (args.shutterSamples !== undefined) merged.shutterSamples = args.shutterSamples;
+    if (args.shutterPhase !== undefined) merged.shutterPhase = args.shutterPhase;
     if (args.effects !== undefined) merged.effects = args.effects ?? [];
     if (args.pluginEffects !== undefined) merged.pluginEffects = args.pluginEffects ?? [];
     if (args.speed !== undefined) merged.speed = args.speed;
