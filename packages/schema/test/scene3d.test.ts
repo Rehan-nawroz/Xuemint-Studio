@@ -185,7 +185,7 @@ describe('2.5D scene schema', () => {
 describe('camera and layer motion', () => {
   it('returns the base camera when there are no keys', () => {
     const cam = camera({ x: 0.3, z: 1.4, aperture: 0.4 });
-    expect(cameraAt(cam, 2)).toEqual({ x: 0.3, y: 0.5, z: 1.4, rotateX: 0, rotateY: 0, rotateZ: 0, fov: CAMERA_DEFAULTS.fov, focus: 1, aperture: 0.4 });
+    expect(cameraAt(cam, 2)).toEqual({ x: 0.3, y: 0.5, z: 1.4, rotateX: 0, rotateY: 0, rotateZ: 0, fov: CAMERA_DEFAULTS.fov, focus: 1, aperture: 0.4, projection: 'perspective' });
   });
 
   it('interpolates keyed fields and holds the rest at their base values', () => {
