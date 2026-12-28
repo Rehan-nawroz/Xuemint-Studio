@@ -28,6 +28,10 @@ export const cameraSetArgs = z
     fov: z.number().finite().min(10).max(120).optional().describe('Vertical field of view in degrees; 53.13 is a focal length of one canvas height.'),
     focus: z.number().finite().min(0.1).max(8).optional().describe('Distance in front of the camera that stays sharp, in canvas heights.'),
     aperture: z.number().finite().min(0).max(1).optional().describe('Depth-of-field strength: 0 keeps every depth sharp, 1 blurs far and near layers strongly.'),
+    projection: z
+      .enum(['perspective', 'orthographic'])
+      .optional()
+      .describe('Projection: perspective (default) shrinks distant layers; orthographic keeps parallel lines parallel (Front/Top/Left/Right views).'),
     keys: z
       .array(CameraKeySchema)
       .max(24)
@@ -63,6 +67,7 @@ export const cameraSet = defineOp<CameraSetArgs>({
       fov: args.fov ?? base.fov,
       focus: args.focus ?? base.focus,
       aperture: args.aperture ?? base.aperture,
+      projection: args.projection ?? base.projection,
       keys: args.keys === undefined ? base.keys : (args.keys ?? []),
     };
     const parsed = CameraSchema.safeParse(merged);
