@@ -1729,7 +1729,7 @@ const CREATE_PROJECT = z
     width: z.number().int().positive().max(16384).optional().describe('Canvas width in pixels; defaults to 1920.'),
     height: z.number().int().positive().max(16384).optional().describe('Canvas height in pixels; defaults to 1080.'),
     fps: z.number().finite().positive().max(240).optional().describe('Frame rate; defaults to 30.'),
-    background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().describe('Six-digit hex canvas colour behind every clip; defaults to #0F1F1B.'),
+    background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().describe('Six-digit hex canvas colour behind every clip; defaults to #000000 (black).'),
     transparentBackground: z.boolean().optional().describe('True when the canvas has no background colour: the Stage shows a checkerboard, stills are RGBA PNGs and alpha-capable renders carry a transparent plate. Defaults to false.'),
     proxies: z.boolean().optional().describe('True when stills and renders read low-resolution proxy copies of the video assets (generated under .xuemint/proxies/). Defaults to false.'),
     color: ColorSettingsUpdateSchema.optional().describe('Managed colour: workingSpace (srgb, rec709, rec2020, p3, acescg), output (srgb, rec709, rec2020, p3, hdr10, hlg), float (32-bit float processing) and hdr { maxCll, maxFall, masteringDisplay }. Defaults to the neutral sRGB pipeline.'),
