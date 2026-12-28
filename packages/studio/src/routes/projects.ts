@@ -14,7 +14,7 @@ import { exportStill } from '@xuemint/render';
 import { z } from 'zod';
 
 /* The same background the store and the CLI give an empty film. */
-export const BACKGROUND = '#0F1F1B';
+export const BACKGROUND = '#000000';
 
 const CREATE_BODY = z
   .object({
