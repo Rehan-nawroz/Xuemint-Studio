@@ -7,7 +7,7 @@ export type FfmpegPaths = { ffmpeg: string; ffprobe: string };
 
 /** What a probe reports about one file; the store's `AssetProbe` has the same shape. */
 export type MediaProbe = {
-  kind: 'video' | 'audio' | 'image' | 'model';
+  kind: 'video' | 'audio' | 'image' | 'model' | 'html';
   duration: number | null;
   width: number | null;
   height: number | null;
@@ -79,6 +79,11 @@ export function parseFrameRate(value: string | undefined): number | null {
  * a png as a one-frame video stream, and everything else falls out of the streams themselves.
  */
 export async function probeMedia(file: string, opts: { ffprobePath?: string } = {}): Promise<MediaProbe> {
+  /* HTML layers are captured by headless Chrome at render time, not probed as media. */
+  const extension = extname(file).toLowerCase();
+  if (extension === '.html' || extension === '.htm') {
+    return { kind: 'html', duration: null, width: null, height: null, fps: null, hasAudio: false };
+  }
   /* 3D models are not media ffprobe can read: validate the geometry with the pure-JS parser. */
   const modelFormat = modelFormatOf(file);
   if (modelFormat !== null) {
