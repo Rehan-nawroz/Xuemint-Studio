@@ -35,6 +35,7 @@ Run commands as `xuemint <command> [options]` from the project's parent director
 | Exact CLI commands, flags and exit codes | `/xuemint-cli` |
 | Find and install a ready-made block or effect | `/xuemint-registry` |
 | Add captions, transcribe speech or remove pauses | `/captions-and-recuts` |
+| Shape the sound: presets, carve, leveller, sections | `/audio-fx` |
 | Rebuild an existing video as an editable project | `/reverse-any-video` |
 | Make a new episode in a proven video style | `/style-sampling` |
 | Expressions and After Effects-style scripts | `xuemint expr <dir> --expr "<js>"`, `xuemint script <dir> --file script.js` |
