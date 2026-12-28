@@ -7,6 +7,9 @@ export const PRESETS = {
   'vertical-1080': { width: 1080, height: 1920 },
   'square-1080': { width: 1080, height: 1080 },
   'portrait-1440': { width: 1440, height: 1600 },
+  'landscape-4k': { width: 3840, height: 2160 },
+  'portrait-4k': { width: 2160, height: 3840 },
+  'square-4k': { width: 2160, height: 2160 },
 } as const;
 
 export type PresetName = keyof typeof PRESETS;
