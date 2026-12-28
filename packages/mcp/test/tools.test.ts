@@ -2079,7 +2079,7 @@ describe('the MCP surface', () => {
     const body = JSON.parse(text(created)) as {
       data: { project: { name: string; width: number; height: number; fps: number; background: string; transparentBackground: boolean } };
     };
-    expect(body.data.project).toMatchObject({ name: 'default-name', width: 1920, height: 1080, fps: 30, background: '#0F1F1B', transparentBackground: false });
+    expect(body.data.project).toMatchObject({ name: 'default-name', width: 1920, height: 1080, fps: 30, background: '#000000', transparentBackground: false });
 
     const guarded = await connect({
       storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
