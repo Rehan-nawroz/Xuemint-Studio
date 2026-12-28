@@ -14,12 +14,19 @@ import {
   TRANSITION_PRESETS,
   VFX_PRESETS,
   createProjectAt,
+  exportEdl,
+  exportFcpxml,
+  exportOtio,
   importLibraryItem,
+  importLottie,
+  importSvg,
   opNames,
   readLibrary,
   presetKind,
   presetOps,
   registry,
+  shapePlacementOps,
+  titlePlacementOps,
   type Author,
   type ProjectStore,
 } from '@xuemint/core';
@@ -1170,6 +1177,122 @@ function scriptTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const INTEROP = z
+  .object({
+    project: PROJECT,
+    action: z
+      .enum(['lottie', 'svg', 'fcpxml', 'otio', 'edl'])
+      .describe('lottie/svg import a file as editable shape (and text) layers; fcpxml/otio/edl export the timeline.'),
+    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg (for example assets/logo.svg).'),
+    at: z.number().finite().nonnegative().default(0).describe('Timeline start for imported layers (default 0).'),
+    duration: z.number().finite().positive().optional().describe('Clip duration for imported layers (defaults to the Lottie length or 3 s).'),
+    track: z.string().min(1).max(120).optional().describe('Video track id for imported shape layers (defaults to the first free video track).'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative output file for fcpxml/otio/edl; omit to return the text.'),
+  })
+  .strict();
+
+function interopTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'interop',
+    title: 'interop',
+    description:
+      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL (returned as text, or written to `out`).',
+    inputSchema: INTEROP,
+    annotations: { title: 'interop', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = INTEROP.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const root = resolve(store.dir);
+        if (parsed.action === 'lottie' || parsed.action === 'svg') {
+          if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', `interop ${parsed.action} needs \`file\`.`, {});
+          const target = insideProject(root, parsed.file, 'file');
+          const text = await readFile(target, 'utf8');
+          if (parsed.action === 'lottie') {
+            let data: unknown;
+            try {
+              data = JSON.parse(text) as unknown;
+            } catch {
+              throw new XuemintError('INVALID_ARGS', 'The Lottie file is not valid JSON.', {});
+            }
+            const imported = importLottie(data);
+            const duration = parsed.duration ?? Math.max(0.1, imported.duration);
+            const ops: Array<{ op: string; args: unknown }> = [];
+            let shapeClipId: string | null = null;
+            if (imported.shapes.length > 0) {
+              const placement = shapePlacementOps(project, parsed.at, duration, imported.shapes[0]!.kind, parsed.track);
+              ops.push(...placement.ops);
+              ops.push({ op: 'clip.setShape', args: { clipId: placement.clipId, shape: { shapes: imported.shapes } } });
+              shapeClipId = placement.clipId;
+            }
+            const textClipIds: string[] = [];
+            for (const draft of imported.texts.slice(0, 8)) {
+              const placement = titlePlacementOps(project, parsed.at, duration);
+              ops.push(...placement.ops);
+              ops.push({
+                op: 'clip.setText',
+                args: { clipId: placement.clipId, value: draft.value, fontSize: draft.fontSize, color: draft.color, x: draft.x, y: draft.y },
+              });
+              textClipIds.push(placement.clipId);
+            }
+            if (ops.length === 0) {
+              throw new XuemintError('INVALID_ARGS', 'The Lottie file has no shape or text layers to import.', { skipped: imported.skipped });
+            }
+            const applied = await store.apply({ ops, author: deps.author ?? DEFAULT_AUTHOR });
+            return {
+              ok: true,
+              revision: applied.project.revision,
+              data: {
+                width: imported.width,
+                height: imported.height,
+                fps: imported.fps,
+                duration,
+                shapes: imported.shapes.length,
+                texts: imported.texts.length,
+                skipped: imported.skipped,
+                shapeClipId,
+                textClipIds,
+                project: applied.project,
+                timeline: timelineOf(applied.project),
+              },
+            };
+          }
+          const imported = importSvg(text);
+          if (imported.shapes.length === 0) {
+            throw new XuemintError('INVALID_ARGS', 'The SVG file has no rect, circle, ellipse, polygon, polyline or path shapes to import.', {});
+          }
+          const duration = parsed.duration ?? 3;
+          const placement = shapePlacementOps(project, parsed.at, duration, imported.shapes[0]!.kind, parsed.track);
+          const applied = await store.apply({
+            ops: [...placement.ops, { op: 'clip.setShape', args: { clipId: placement.clipId, shape: { shapes: imported.shapes } } }],
+            author: deps.author ?? DEFAULT_AUTHOR,
+          });
+          return {
+            ok: true,
+            revision: applied.project.revision,
+            data: {
+              width: imported.width,
+              height: imported.height,
+              viewBox: imported.viewBox,
+              shapes: imported.shapes.length,
+              clipId: placement.clipId,
+              project: applied.project,
+              timeline: timelineOf(applied.project),
+            },
+          };
+        }
+        const text = parsed.action === 'fcpxml' ? exportFcpxml(project) : parsed.action === 'otio' ? exportOtio(project) : exportEdl(project);
+        if (parsed.out === undefined) {
+          return { ok: true, revision: project.revision, data: { format: parsed.action, text } };
+        }
+        const target = insideProject(root, parsed.out, 'out');
+        await writeFile(target, text, 'utf8');
+        return { ok: true, revision: project.revision, data: { format: parsed.action, out: projectRelative(root, target), bytes: Buffer.byteLength(text) } };
+      });
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -2094,6 +2217,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     beatsTool(deps),
     expressionTool(deps),
     scriptTool(deps),
+    interopTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
