@@ -79,6 +79,7 @@ export const de: Messages = {
   'menu.delete': 'Löschen',
   'menu.rippleDelete': 'Lückenlos löschen',
   'menu.closeGap': 'Lücke schließen',
+  'menu.timeRemap': 'Zeit-Remapping',
   'menu.play': 'Abspielen',
   'menu.pause': 'Pause',
   'menu.stop': 'Stopp',
@@ -173,6 +174,7 @@ export const de: Messages = {
   'shortcut.save': 'Bestätigen, dass der Film gespeichert ist',
   'shortcut.preferences': 'Voreinstellungen öffnen',
   'shortcut.shortcuts': 'Diese Kürzelliste anzeigen',
+  'shortcut.timeRemap': 'Geschwindigkeits-Key am Abspielkopf hinzufügen (Zeit-Remapping)',
 
   // Open project dialog
   'openDialog.title': 'Film öffnen',
@@ -717,6 +719,11 @@ export const de: Messages = {
   'inspector.keyframeCurveReset': 'Kurve löschen',
   'inspector.keyframeCurveHandle': 'Kurven-Griff',
   'inspector.keyframeCurveHint': 'Ziehe die Griffe, um das ankommende Segment dieses Keys zu formen. Eine Ease-Vorgabe zu wählen entfernt die Kurve.',
+  'inspector.speedGraph': 'Geschwindigkeitsgraph',
+  'inspector.speedGraphHint': 'Ziehe einen Key, um Geschwindigkeit und Zeit zu ändern; ziehe die Griffe, um die Rampe zu formen.',
+  'inspector.speedGraphKey': 'Geschwindigkeits-Key',
+  'inspector.speedGraphHandle': 'Griff der Geschwindigkeitskurve',
+  'inspector.speedAtPlayhead': 'Am Abspielkopf: {speed}×',
   'inspector.easeCustom': 'Eigene Kurve',
   'inspector.easeLinear': 'Linear',
   'inspector.easeIn': 'Ease in',
