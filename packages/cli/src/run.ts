@@ -363,7 +363,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   control: {
     summary: 'Scriptable control channel: list commands, execute one, read state, screenshot a page',
     usage: 'control list [--q words] [--read-only] [--json] | control describe <id> [--json] | control execute <dir> <id> [--params \'{...}\' | --params-file <file.json>] [--json] | control state <dir> [--json] | control screenshot --url <url> -o <file.png> [--width 1440] [--height 900] [--wait 500] [--json]',
-    ops: ['project.status', 'project.state', 'project.undo', 'project.redo', 'project.update', 'timeline.clear', 'track.add', 'track.update', 'track.remove', 'clip.add', 'clip.update', 'clip.move', 'clip.trim', 'clip.split', 'clip.remove', 'clip.duplicate', 'clip.setText', 'text.add', 'shape.add', 'particles.add', 'adjustment.add', 'null.add', 'preset.apply', 'registry.install', 'audio.fx', 'carve', 'comp.add', 'comp.remove', 'marker.add'],
+    ops: [],
   },
   clear: {
     summary: 'Remove every clip and track, or empty the tracks with --keep-tracks',
