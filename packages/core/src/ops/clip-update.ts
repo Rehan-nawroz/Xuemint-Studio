@@ -28,16 +28,25 @@ import {
   SHUTTER_MIN_SAMPLES,
   TransitionSchema,
   clipTemplateValuesProblem,
+  compDuration,
+  findComp,
   mergeGrade,
+  speedSourceSpan,
   type Clip,
 } from '@xuemint/schema';
 import { z } from 'zod';
-import { assertClipFitsTrack, assertDuck, assertFades, assertGroup, assertLinksValid, assertMatte, assertParent, assertTrackEditable, assertTransition, findClip, withTrack } from './lookup.js';
+import { assertClipFitsTrack, assertDuck, assertFades, assertGroup, assertLinksValid, assertMatte, assertParent, assertTrackEditable, assertTransition, findAsset, findClip, withTrack } from './lookup.js';
 import { defineOp } from './registry.js';
 
 export const clipUpdateArgs = z
   .object({
     clipId: z.string().min(1).describe('The clip to change.'),
+    in: z
+      .number()
+      .finite()
+      .min(0)
+      .optional()
+      .describe('Source in point in seconds: where the clip starts reading its media (the absolute form of clip.slip).'),
     compId: z
       .string()
       .min(1)
@@ -203,13 +212,13 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 
 /**
  * The field-by-field edit the UI makes while dragging: placement, scale, rotation, opacity,
- * fades, speed and volume. Times and the source in point stay with `clip.move`/`clip.trim`, so
- * no single call can leave sound and picture out of sync.
+ * fades, speed and volume, plus the source in point. Timeline start and duration stay with
+ * `clip.move`/`clip.trim`, so no single call can leave sound and picture out of sync.
  */
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, reverb send, compressor, multiband dynamic EQ, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, shutter-angle motion blur (shutterAngle 0..360 degrees, shutterSamples 2..16, shutterPhase -360..360), transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: source in point, opacity, fades, speed, volume, EQ, pitch, ducking under another track, reverb send, compressor, multiband dynamic EQ, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, shutter-angle motion blur (shutterAngle 0..360 degrees, shutterSamples 2..16, shutterPhase -360..360), transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -234,6 +243,36 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     }
 
     const merged: Clip = { ...clip };
+    if (args.in !== undefined) {
+      const speed = args.speed ?? clip.speed;
+      const keys = args.keyframes ?? clip.keyframes;
+      const span = speedSourceSpan(speed, keys.speed, 0, clip.duration);
+      if (clip.compId !== null) {
+        const comp = findComp(project, clip.compId);
+        if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${clip.compId} in this project.`, { compId: clip.compId });
+        const limit = compDuration(comp) - span;
+        if (args.in > limit + 1e-4) {
+          throw new XuemintError('INVALID_DURATION', `Clip ${clip.id} would read past the end of its composition.`, {
+            clipId: clip.id,
+            in: args.in,
+            limit: Math.max(0, limit),
+          });
+        }
+      } else if (clip.assetId !== null) {
+        const asset = findAsset(project, clip.assetId);
+        if (asset.duration !== null) {
+          const limit = asset.duration - span;
+          if (args.in > limit + 1e-4) {
+            throw new XuemintError('INVALID_DURATION', `Clip ${clip.id} would read past the end of its source.`, {
+              clipId: clip.id,
+              in: args.in,
+              limit: Math.max(0, limit),
+            });
+          }
+        }
+      }
+      merged.in = args.in;
+    }
     if (args.compId !== undefined) {
       merged.compId = args.compId;
       if (args.compId !== null) merged.assetId = null;
