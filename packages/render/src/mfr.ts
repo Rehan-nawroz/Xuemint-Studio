@@ -91,6 +91,15 @@ export function audioPass(format: ExportFormat, sampleRate: number): AudioPass |
   return { extension: '.mov', args: ['-c:a', 'pcm_s16le', '-ar', String(sampleRate), '-f', 'mov'] };
 }
 
+/** Field order for interlaced delivery (3:2 pulldown style output); progressive is the default. */
+export type FieldOrder = 'progressive' | 'upper' | 'lower';
+
+/** FFmpeg output arguments for field rendering: interlaced coding with the chosen field order. */
+export function fieldArgs(fields: FieldOrder | undefined): string[] {
+  if (fields === undefined || fields === 'progressive') return [];
+  return ['-flags', '+ildct+ilme', '-top', fields === 'upper' ? '1' : '0'];
+}
+
 export type MuxInput = {
   listPath: string;
   audioPath: string | null;
@@ -102,6 +111,7 @@ export type MuxInput = {
   color: ColorSettings;
   duration: number;
   fps: number;
+  fields?: FieldOrder;
 };
 
 /** The final ffmpeg pass: concatenate the chunk mezzanines, mux the audio and encode the delivery. */
@@ -132,6 +142,7 @@ export function muxArgs(input: MuxInput): string[] {
     exportPixFmt(input.format, input.alpha, input.float),
     ...input.codec.args,
     ...(input.format === 'h265' ? ['-tag:v', 'hvc1'] : []),
+    ...(input.format === 'av1' ? ['-tag:v', 'av01'] : []),
     ...(x265 === null ? [] : ['-x265-params', x265]),
     ...(isNeutralColor(input.color) ? [] : colorOutputTags(input.color)),
     ...(input.audioPath === null ? [] : ['-c:a', 'copy']),
@@ -140,6 +151,7 @@ export function muxArgs(input: MuxInput): string[] {
     '-r',
     String(Number(input.fps.toFixed(6))),
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
+    ...fieldArgs(input.fields),
     '-f',
     spec.muxer,
     input.outPath,
