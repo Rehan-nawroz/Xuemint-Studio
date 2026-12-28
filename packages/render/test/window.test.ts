@@ -181,15 +181,56 @@ describe('windowed compile (unit)', () => {
     expect(windowProject(faded, 0.4, 0.2, 10).graphStart).toBe(0);
     expect(windowProject(faded, 3.6, 0.2, 10).graphStart).toBe(3);
     const captionProject = makeProject({
-      tracks: [{ id: 'trk_c1', kind: 'caption', clips: [{ id: 'clp_cap', assetId: null, start: 0.6, duration: 2.2, text: { value: 'Hi' } }] }],
+      tracks: [
+        {
+          id: 'trk_c1',
+          kind: 'caption',
+          clips: [{ id: 'clp_cap', assetId: null, start: 0.6, duration: 2.2, text: { value: 'Hi', animation: 'rise' } }],
+        },
+      ],
     });
-    const captionWindow = windowProject(captionProject, 2, 0.5, 10);
+    /* The entrance is in flight at 0.8 s (0.2 s into a 0.45 s rise): the graph starts at the clip. */
+    const captionWindow = windowProject(captionProject, 0.8, 0.5, 10);
     expect(captionWindow.graphStart).toBe(0.6);
     expect(captionWindow.project.tracks[0]!.clips[0]!.start).toBe(0);
-    const graph = compile(captionProject, { projectDir: 'C:/p', includeAudio: false, window: { start: 2, duration: 0.5 } });
+    const graph = compile(captionProject, { projectDir: 'C:/p', includeAudio: false, window: { start: 0.8, duration: 0.5 } });
     expect(graph.windowStart).toBe(0.6);
     expect(graph.ass).toContain('Dialogue:');
     expect(graph.ass!.match(/Dialogue:[^\n]*/)?.[0]).toMatch(/0:00:00\.00/);
+  });
+
+  it('slices a static text clip at the window head instead of compiling from its start', () => {
+    /* A full-length watermark with no entrance, reveal or fade in flight at the window head is
+       static there: the graph starts at the window, not at the watermark's start at 0. */
+    const watermark = makeProject({
+      tracks: [
+        {
+          id: 'trk_wm',
+          kind: 'caption',
+          clips: [{ id: 'clp_wm', assetId: null, start: 0, duration: 15.5, text: { value: 'WATERMARK', animation: 'none' } }],
+        },
+      ],
+    });
+    const plan = windowProject(watermark, 11.3, 1 / 30, 30);
+    expect(plan.graphStart).toBeCloseTo(11.3, 6);
+    const sliced = plan.project.tracks[0]!.clips[0]!;
+    expect(sliced.start).toBe(0);
+    expect(sliced.duration).toBeCloseTo(15.5 - 11.3, 6);
+    expect(sliced.text!.animation).toBe('none');
+    const graph = compile(watermark, { projectDir: 'C:/p', includeAudio: false, window: { start: 11.3, duration: 1 / 30 } });
+    expect(graph.windowStart).toBeCloseTo(11.3, 6);
+    expect(graph.duration).toBeCloseTo(1 / 30, 6);
+    /* A fade-out still in flight at the window head keeps its own clock from the fade start. */
+    const fading = makeProject({
+      tracks: [
+        {
+          id: 'trk_wm',
+          kind: 'caption',
+          clips: [{ id: 'clp_wm', assetId: null, start: 0, duration: 15.5, fadeOut: 1, text: { value: 'WATERMARK', animation: 'none' } }],
+        },
+      ],
+    });
+    expect(windowProject(fading, 15.0, 0.2, 30).graphStart).toBeCloseTo(14.5, 6);
   });
 
   it('prerolls the sidechain envelope of a ducked clip', () => {
