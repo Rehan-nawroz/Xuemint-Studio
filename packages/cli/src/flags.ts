@@ -51,6 +51,7 @@ const SWITCHES = new Set([
   'proxies',
   'no-proxies',
   'no-cache',
+  'dry-run',
 ]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
