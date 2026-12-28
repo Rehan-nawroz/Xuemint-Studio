@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { opNames } from '@xuemint/core';
 import { PluginHost } from '@xuemint/plugins';
@@ -1106,6 +1107,24 @@ describe('run', () => {
     await rm(outDir, { recursive: true, force: true });
     expect(await run(['share', dir, '--json'], makeIo(missing))).toBe(2);
     expect(missing.err.join('\n')).toContain('No rendered film was found');
+  }, 60_000);
+
+  it('inspects a WASM effect module and an external effect helper through plugin', async () => {
+    const helperPath = fileURLToPath(new URL('../../render/test/fixtures/echo-helper.mjs', import.meta.url));
+    const described: Lines = { out: [], err: [] };
+    expect(
+      await run(['plugin', 'helper', '--command', process.execPath, '--args', JSON.stringify([helperPath]), '--json'], makeIo(described)),
+    ).toBe(0);
+    const report = JSON.parse(described.out.at(-1)!) as { ok: boolean; hello: { name: string }; effects: Array<{ manifest: { id: string } }> };
+    expect(report.ok).toBe(true);
+    expect(report.hello.name).toBe('Echo Helper');
+    expect(report.effects[0]!.manifest.id).toBe('test.invert');
+
+    const badFile = join(root, 'bad.wasm');
+    await writeFile(badFile, 'not wasm');
+    const bad: Lines = { out: [], err: [] };
+    expect(await run(['plugin', 'wasm', badFile, '--json'], makeIo(bad))).toBe(1);
+    expect(JSON.parse(bad.out.at(-1)!)).toMatchObject({ ok: false, code: 'PLUGIN_INVALID' });
   }, 60_000);
 
   it('analyses a reference video into a reverse plan and a style sheet', async () => {
