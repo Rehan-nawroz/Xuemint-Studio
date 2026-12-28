@@ -27,6 +27,7 @@ import { LinkSchema, linkTableProblem } from './links.js';
 import { MotionTrackSchema, trackTableProblem } from './tracking.js';
 import { MotionSchema, type Motion } from './motion.js';
 import { MotionEdgeSchema, type MotionEdge } from './motion.js';
+import { SHUTTER_DEFAULT_PHASE, SHUTTER_DEFAULT_SAMPLES, SHUTTER_MAX_ANGLE, SHUTTER_MAX_SAMPLES, SHUTTER_MIN_SAMPLES } from './shutter.js';
 import { BlendSchema, ClipEffectsSchema, MAX_CLIP_EFFECTS, isNeutralEffects, type Blend } from './effects.js';
 import { PluginVfxRefSchema } from './vfx-plugin.js';
 import { TransitionKindSchema, TransitionSchema, type Transition, type TransitionKind } from './transitions.js';
@@ -359,6 +360,12 @@ export const ClipSchema = z
      * edge pixels out. Built from the clip's own picture before the move is applied.
      */
     motionEdge: MotionEdgeSchema.default('none'),
+    /** Shutter-angle motion blur (A48): degrees of a frame the clip's picture is exposed for (0 = off, 180 = half a frame). */
+    shutterAngle: z.number().finite().min(0).max(SHUTTER_MAX_ANGLE).default(0),
+    /** Sub-frame exposures averaged across the shutter interval (2..16). */
+    shutterSamples: z.number().int().min(SHUTTER_MIN_SAMPLES).max(SHUTTER_MAX_SAMPLES).default(SHUTTER_DEFAULT_SAMPLES),
+    /** Shutter phase in degrees (-360..360); -90 centres the shutter on the frame, 0 trails it. */
+    shutterPhase: z.number().finite().min(-360).max(360).default(SHUTTER_DEFAULT_PHASE),
     /** Ordered stack of per-clip visual effects (glitch, glow, blur, stylize, distort, film). */
     effects: ClipEffectsSchema,
     /** Ordered stack of third-party VFX plug-in effects (A45): [{plugin, effect, strength 0..2, params}], applied after the built-in effects stack. */
