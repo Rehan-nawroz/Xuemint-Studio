@@ -1,6 +1,7 @@
 export * from './audio.js';
 export * from './audio-fx.js';
 export * from './bars.js';
+export * from './batch.js';
 export * from './board.js';
 export * from './captions.js';
 export * from './color.js';
