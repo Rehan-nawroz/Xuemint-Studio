@@ -74,8 +74,8 @@ describe('selectEncoder', () => {
     expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf', 'png'], format: 'h265' }, {})).toThrowError(
       expect.objectContaining({
         code: 'ENCODER_MISSING',
-        message: expect.stringContaining('This ffmpeg has no H.265 encoder Xuemint can ship for win32. Install one of: hevc_mf, hevc_nvenc, hevc_amf, hevc_qsv, libx265.'),
-        details: expect.objectContaining({ tried: ['hevc_mf', 'hevc_nvenc', 'hevc_amf', 'hevc_qsv', 'libx265'] }),
+        message: expect.stringContaining('This ffmpeg has no H.265 encoder Xuemint can ship for win32. Install one of: hevc_nvenc, hevc_qsv, hevc_amf, hevc_mf, libx265.'),
+        details: expect.objectContaining({ tried: ['hevc_nvenc', 'hevc_qsv', 'hevc_amf', 'hevc_mf', 'libx265'] }),
       }),
     );
     expect(() => selectEncoder({ platform: 'win32', available: ['h264_mf'], format: 'dnxhr' }, {})).toThrowError(
