@@ -22,8 +22,11 @@ import {
   isNeutralAdvancedGrade,
   isNeutralBars,
   isNeutralEffects,
+  isNeutralCompressor,
   isNeutralEq,
   isNeutralGrade,
+  isNeutralMultiband,
+  isNeutralReverb,
   isNeutralMasks,
   isNeutralRoto,
   isNeutralSelective,
@@ -57,6 +60,7 @@ import {
   type AudioEq,
   type AudioSource,
   type Clip,
+  type Compressor,
   type CubeLut,
   type ClipLinkSource,
   type ClipLinkTarget,
@@ -68,9 +72,11 @@ import {
   type LinkSource,
   type LinkTarget,
   type Motion,
+  type Multiband,
   type Project,
   type RotoMask,
   type RotoShape,
+  type Reverb,
   type TextBlend,
   type TrackProperty,
   type TransitionKind,
@@ -125,6 +131,8 @@ export type AudioMaster = {
   mode?: 'limiter' | 'clip';
   /** Dynamics shaping before the gain: ratio 1 is neutral, above 1 widens the range, below 1 narrows it. */
   range?: { pivotDb: number; ratio: number };
+  /** Master-bus compressor on the raw mix before the gain and limiter (A18). */
+  compressor?: Compressor;
 };
 
 /** One rendered composition mezzanine: a seekable media file standing in for a `compId` clip. */
@@ -799,6 +807,59 @@ export function audioEqChain(eq: AudioEq): string {
   if (eq.mid !== 0) parts.push(`equalizer=f=${num(eq.midHz)}:t=q:w=1:g=${num(eq.mid)}`);
   if (eq.high !== 0) parts.push(`treble=g=${num(eq.high)}:f=${num(eq.highHz)}`);
   return parts.join(',');
+}
+
+/**
+ * Reverb send as ffmpeg aecho taps: four decaying echoes spread across the decay time after
+ * the predelay, each scaled by the send level. A send of 0 returns '' so dry clips keep their
+ * exact graph.
+ */
+export function reverbChain(reverb: Reverb | null | undefined): string {
+  if (isNeutralReverb(reverb)) return '';
+  const send = reverb!.send;
+  const decayMs = reverb!.decay * 1000;
+  const predelay = reverb!.predelay;
+  const taps = 4;
+  const delays: number[] = [];
+  const decays: number[] = [];
+  for (let i = 0; i < taps; i += 1) {
+    const t = (i + 1) / taps;
+    delays.push(Math.max(1, Math.round(predelay + decayMs * t)));
+    decays.push(Number(Math.max(0, Math.min(0.95, send * (1 - t * 0.7))).toFixed(4)));
+  }
+  return `aecho=in_gain=1:out_gain=1:delays=${delays.join('|')}:decays=${decays.join('|')}`;
+}
+
+/**
+ * Compressor as ffmpeg acompressor: threshold and makeup are dB in the schema and linear here,
+ * ratio 1 returns '' so untouched sounds keep their exact graph.
+ */
+export function compressorChain(
+  compressor: { threshold: number; ratio: number; attack?: number; release?: number; makeup: number } | null | undefined,
+): string {
+  if (!compressor || compressor.ratio <= 1) return '';
+  const threshold = Math.max(0.000976563, Math.min(1, 10 ** (compressor.threshold / 20)));
+  const makeup = Math.max(1, Math.min(64, 10 ** (compressor.makeup / 20)));
+  const attack = compressor.attack ?? 20;
+  const release = compressor.release ?? 250;
+  return `acompressor=threshold=${num(threshold)}:ratio=${num(compressor.ratio)}:attack=${num(attack)}:release=${num(release)}:makeup=${num(makeup)}:knee=2.82843:detection=rms:link=average`;
+}
+
+/**
+ * Multiband dynamic EQ: acrossover splits the sound at lowHz and highHz into three bands, each
+ * band runs its own compressor (a ratio of 1 passes the band through anull) and amix sums the
+ * bands back with normalize=0 so the levels are kept.
+ */
+export function multibandSegments(index: number, source: string, multiband: Multiband): { segments: string[]; label: string } {
+  const bands = [multiband.low, multiband.mid, multiband.high];
+  const segments: string[] = [];
+  segments.push(`${source},acrossover=split=${num(multiband.lowHz)} ${num(multiband.highHz)}:order=4th[mb${index}_0][mb${index}_1][mb${index}_2]`);
+  bands.forEach((band, slot) => {
+    const comp = compressorChain(band);
+    segments.push(`[mb${index}_${slot}]${comp === '' ? 'anull' : comp}[mbc${index}_${slot}]`);
+  });
+  segments.push(`[mbc${index}_0][mbc${index}_1][mbc${index}_2]amix=inputs=3:normalize=0[amb${index}]`);
+  return { segments, label: `[amb${index}]` };
 }
 
 /**
@@ -2945,16 +3006,31 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           : `volume=${num(clip.volume)}`;
     const eqPart = audioEqChain(clip.eq);
     const pitchPart = pitchChain(clip.pitch);
-    const tailChain = [
-      volumePart,
-      eqPart === '' ? null : eqPart,
-      pitchPart === '' ? null : pitchPart,
+    const preChain = [volumePart, eqPart === '' ? null : eqPart, pitchPart === '' ? null : pitchPart]
+      .filter((part): part is string => part !== null)
+      .join(',');
+    const reverbPart = reverbChain(clip.reverb);
+    const compressorPart = compressorChain(clip.compressor);
+    const postChain = [
+      reverbPart === '' ? null : reverbPart,
+      compressorPart === '' ? null : compressorPart,
       fadeOut > 0 ? `afade=t=out:st=${num(Math.max(clip.duration - fadeOut, 0))}:d=${num(fadeOut)}` : null,
       fadeIn > 0 ? `afade=t=in:st=0:d=${num(fadeIn)}` : null,
       `adelay=${delay}|${delay}`,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
+    /* Volume, EQ and pitch run before the multiband split; reverb, compressor, fades and the
+       delay run after the bands are summed back. */
+    const finishAudio = (source: string): void => {
+      if (isNeutralMultiband(clip.multiband)) {
+        segments.push(`${source}${preChain},${postChain}[a${index}]`);
+        return;
+      }
+      const mb = multibandSegments(index, `${source}${preChain}`, clip.multiband!);
+      segments.push(...mb.segments);
+      segments.push(`${mb.label}${postChain}[a${index}]`);
+    };
     if (speedKeys) {
       /* A ramp has no single tempo: cut the span into pieces, retime each by its average speed
          and join them end to end. The pieces still come from the original audio input. */
@@ -2978,22 +3054,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       if (chunks.length > 1) {
         const labels = chunks.map((_, ci) => `[ac${index}_${ci}]`).join('');
         segments.push(`${labels}concat=n=${chunks.length}:v=0:a=1[acat${index}]`);
-        segments.push(`[acat${index}]${tailChain}[a${index}]`);
+        finishAudio(`[acat${index}]`);
       } else {
-        segments.push(`[ac${index}_0]${tailChain}[a${index}]`);
+        finishAudio(`[ac${index}_0]`);
       }
       return;
     }
     const tempo = atempoChain(clip.speed);
-    const chain = [
+    const head = [
       `atrim=start=${num(sourceOffset)}:end=${num(sourceOffset + span)}`,
       'asetpts=PTS-STARTPTS',
       tempo === '' ? null : tempo,
-      tailChain,
     ]
       .filter((part): part is string => part !== null)
       .join(',');
-    segments.push(`[${input}:a]${chain}[a${index}]`);
+    finishAudio(`[${input}:a]${head},`);
     });
 
     /* Ducking: clips that name another track as their trigger. The trigger track's audible
@@ -3084,6 +3159,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
   const master = opts.master;
   if (audioLabel !== null && master !== undefined) {
     const parts: string[] = [];
+    if (master.compressor !== undefined && !isNeutralCompressor(master.compressor)) {
+      parts.push(compressorChain(master.compressor));
+    }
     if (master.range !== undefined && master.range.ratio !== 1) {
       /* Shape the dynamics on the raw mix before the gain: a fast 5 ms attack and 120 ms release
          follow the music's level without pumping, and the curve is a fixed level transfer. */
