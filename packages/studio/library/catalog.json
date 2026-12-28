@@ -12,7 +12,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Warm sand tones for openings and titles."
+      "description": "Warm sand tones for openings and titles.",
+      "tags": [
+        "background",
+        "warm",
+        "sand"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "sea-glass",
@@ -25,7 +33,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Cool coastal color for calm passages."
+      "description": "Cool coastal color for calm passages.",
+      "tags": [
+        "background",
+        "cool",
+        "coast"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "night-grid",
@@ -38,7 +54,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A dark field with a cool glow."
+      "description": "A dark field with a cool glow.",
+      "tags": [
+        "background",
+        "dark",
+        "glow"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "clay-study",
@@ -51,7 +75,15 @@
       "orientation": "portrait",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Portrait texture in clay and cream."
+      "description": "Portrait texture in clay and cream.",
+      "tags": [
+        "portrait",
+        "texture",
+        "warm"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "paper-sky",
@@ -64,7 +96,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Pale air for interviews and inserts."
+      "description": "Pale air for interviews and inserts.",
+      "tags": [
+        "background",
+        "pale",
+        "sky"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "signal-bloom",
@@ -77,7 +117,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Night color with a rose highlight."
+      "description": "Night color with a rose highlight.",
+      "tags": [
+        "background",
+        "night",
+        "neon"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "quiet-field",
@@ -90,7 +138,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Green ground for outdoor scenes."
+      "description": "Green ground for outdoor scenes.",
+      "tags": [
+        "background",
+        "green",
+        "outdoor"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "amber-fold",
@@ -103,7 +159,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Deep amber for warm interiors."
+      "description": "Deep amber for warm interiors.",
+      "tags": [
+        "background",
+        "amber",
+        "warm"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "moss-light",
@@ -116,7 +180,15 @@
       "orientation": "portrait",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Shaded green in a portrait frame."
+      "description": "Shaded green in a portrait frame.",
+      "tags": [
+        "portrait",
+        "green",
+        "shade"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "chalk-lines",
@@ -129,7 +201,15 @@
       "orientation": "portrait",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Soft neutral for typography beds."
+      "description": "Soft neutral for typography beds.",
+      "tags": [
+        "portrait",
+        "neutral",
+        "typography"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "copper-tide",
@@ -142,7 +222,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Copper light over a dark tide."
+      "description": "Copper light over a dark tide.",
+      "tags": [
+        "background",
+        "copper",
+        "dark"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "blue-hour",
@@ -155,7 +243,15 @@
       "orientation": "portrait",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "Late blue for closing passages."
+      "description": "Late blue for closing passages.",
+      "tags": [
+        "portrait",
+        "blue",
+        "night"
+      ],
+      "bpm": null,
+      "category": "still",
+      "loop": false
     },
     {
       "id": "slow-drift",
@@ -168,7 +264,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "soft-pulse",
@@ -181,7 +285,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "window-light",
@@ -194,7 +306,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "field-lines",
@@ -207,7 +327,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "night-rain",
@@ -220,7 +348,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "paper-orbit",
@@ -233,7 +369,15 @@
       "orientation": "landscape",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A slow moving color study for transitions and backgrounds."
+      "description": "A slow moving color study for transitions and backgrounds.",
+      "tags": [
+        "clip",
+        "motion",
+        "background"
+      ],
+      "bpm": null,
+      "category": "clip",
+      "loop": false
     },
     {
       "id": "warm-pad",
@@ -246,7 +390,15 @@
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
     },
     {
       "id": "night-air",
@@ -259,7 +411,15 @@
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
     },
     {
       "id": "signal-tone",
@@ -272,20 +432,36 @@
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
     },
     {
-      "id": "soft-pulse",
-      "name": "Soft Pulse",
+      "id": "tone-soft-pulse",
+      "name": "Tone Soft Pulse",
       "kind": "audio",
-      "file": "assets/soft-pulse.mp3",
+      "file": "assets/tone-soft-pulse.mp3",
       "width": null,
       "height": null,
       "duration": 6,
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
     },
     {
       "id": "low-tide",
@@ -298,7 +474,15 @@
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
     },
     {
       "id": "glass-bell",
@@ -311,7 +495,744 @@
       "orientation": "none",
       "license": "CC0-1.0",
       "credit": "Xuemint Studio seed pack",
-      "description": "A quiet synthesized tone bed."
+      "description": "A quiet synthesized tone bed.",
+      "tags": [
+        "tone",
+        "bed",
+        "synth"
+      ],
+      "bpm": null,
+      "category": "tone",
+      "loop": true
+    },
+    {
+      "id": "whoosh-soft",
+      "name": "Whoosh Soft",
+      "kind": "audio",
+      "file": "assets/whoosh-soft.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.9,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A soft airy whoosh for transitions.",
+      "tags": [
+        "whoosh",
+        "sweep",
+        "transition"
+      ],
+      "bpm": null,
+      "category": "whoosh",
+      "loop": false
+    },
+    {
+      "id": "whoosh-fast",
+      "name": "Whoosh Fast",
+      "kind": "audio",
+      "file": "assets/whoosh-fast.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.5,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A quick bright whoosh for fast cuts.",
+      "tags": [
+        "whoosh",
+        "fast",
+        "transition"
+      ],
+      "bpm": null,
+      "category": "whoosh",
+      "loop": false
+    },
+    {
+      "id": "whoosh-deep",
+      "name": "Whoosh Deep",
+      "kind": "audio",
+      "file": "assets/whoosh-deep.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.2,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A low, heavy whoosh for dramatic moves.",
+      "tags": [
+        "whoosh",
+        "deep",
+        "cinematic"
+      ],
+      "bpm": null,
+      "category": "whoosh",
+      "loop": false
+    },
+    {
+      "id": "whoosh-rise",
+      "name": "Whoosh Rise",
+      "kind": "audio",
+      "file": "assets/whoosh-rise.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.4,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A rising whoosh that builds into a cut.",
+      "tags": [
+        "whoosh",
+        "riser",
+        "build"
+      ],
+      "bpm": null,
+      "category": "whoosh",
+      "loop": false
+    },
+    {
+      "id": "impact-sub",
+      "name": "Impact Sub",
+      "kind": "audio",
+      "file": "assets/impact-sub.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.9,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A deep sub impact for hard cuts.",
+      "tags": [
+        "impact",
+        "hit",
+        "sub",
+        "boom"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "impact-punch",
+      "name": "Impact Punch",
+      "kind": "audio",
+      "file": "assets/impact-punch.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.45,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A tight mid punch for beat hits.",
+      "tags": [
+        "impact",
+        "hit",
+        "punch"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "impact-metal",
+      "name": "Impact Metal",
+      "kind": "audio",
+      "file": "assets/impact-metal.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.1,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A ringing metal clang for trailer hits.",
+      "tags": [
+        "impact",
+        "metal",
+        "clang"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "hit-snap",
+      "name": "Hit Snap",
+      "kind": "audio",
+      "file": "assets/hit-snap.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.25,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A short snap for accents and cuts.",
+      "tags": [
+        "hit",
+        "snap",
+        "foley"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "boom-cinematic",
+      "name": "Boom Cinematic",
+      "kind": "audio",
+      "file": "assets/boom-cinematic.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.8,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A long cinematic boom for big moments.",
+      "tags": [
+        "impact",
+        "boom",
+        "cinematic",
+        "trailer"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "riser-noise",
+      "name": "Riser Noise",
+      "kind": "audio",
+      "file": "assets/riser-noise.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A noise riser that builds tension.",
+      "tags": [
+        "riser",
+        "build",
+        "tension"
+      ],
+      "bpm": null,
+      "category": "riser",
+      "loop": false
+    },
+    {
+      "id": "riser-tone",
+      "name": "Riser Tone",
+      "kind": "audio",
+      "file": "assets/riser-tone.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1.6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A pitched riser for builds.",
+      "tags": [
+        "riser",
+        "tone",
+        "build"
+      ],
+      "bpm": null,
+      "category": "riser",
+      "loop": false
+    },
+    {
+      "id": "riser-tension",
+      "name": "Riser Tension",
+      "kind": "audio",
+      "file": "assets/riser-tension.mp3",
+      "width": null,
+      "height": null,
+      "duration": 2,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A long tense riser for cinematic builds.",
+      "tags": [
+        "riser",
+        "tension",
+        "cinematic"
+      ],
+      "bpm": null,
+      "category": "riser",
+      "loop": false
+    },
+    {
+      "id": "drop-bass",
+      "name": "Drop Bass",
+      "kind": "audio",
+      "file": "assets/drop-bass.mp3",
+      "width": null,
+      "height": null,
+      "duration": 1,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A bass drop for the moment after a riser.",
+      "tags": [
+        "drop",
+        "bass",
+        "impact"
+      ],
+      "bpm": null,
+      "category": "impact",
+      "loop": false
+    },
+    {
+      "id": "click-ui",
+      "name": "Click Ui",
+      "kind": "audio",
+      "file": "assets/click-ui.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.08,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A crisp UI click.",
+      "tags": [
+        "foley",
+        "click",
+        "ui"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "type-key",
+      "name": "Type Key",
+      "kind": "audio",
+      "file": "assets/type-key.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.06,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A keyboard key press.",
+      "tags": [
+        "foley",
+        "type",
+        "keyboard"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "footstep-gravel",
+      "name": "Footstep Gravel",
+      "kind": "audio",
+      "file": "assets/footstep-gravel.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.3,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A footstep on gravel.",
+      "tags": [
+        "foley",
+        "footstep",
+        "gravel"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "door-knock",
+      "name": "Door Knock",
+      "kind": "audio",
+      "file": "assets/door-knock.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.5,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "Three knocks on a door.",
+      "tags": [
+        "foley",
+        "knock",
+        "door"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "paper-rustle",
+      "name": "Paper Rustle",
+      "kind": "audio",
+      "file": "assets/paper-rustle.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A paper rustle for page turns.",
+      "tags": [
+        "foley",
+        "paper",
+        "rustle"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "camera-shutter",
+      "name": "Camera Shutter",
+      "kind": "audio",
+      "file": "assets/camera-shutter.mp3",
+      "width": null,
+      "height": null,
+      "duration": 0.25,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A camera shutter click.",
+      "tags": [
+        "foley",
+        "camera",
+        "shutter"
+      ],
+      "bpm": null,
+      "category": "foley",
+      "loop": false
+    },
+    {
+      "id": "ambience-rain",
+      "name": "Ambience Rain",
+      "kind": "audio",
+      "file": "assets/ambience-rain.mp3",
+      "width": null,
+      "height": null,
+      "duration": 6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "Steady rain ambience for a loop.",
+      "tags": [
+        "ambience",
+        "rain",
+        "weather"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": true
+    },
+    {
+      "id": "ambience-wind",
+      "name": "Ambience Wind",
+      "kind": "audio",
+      "file": "assets/ambience-wind.mp3",
+      "width": null,
+      "height": null,
+      "duration": 6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "Gusting wind ambience.",
+      "tags": [
+        "ambience",
+        "wind",
+        "weather"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": true
+    },
+    {
+      "id": "ambience-fire",
+      "name": "Ambience Fire",
+      "kind": "audio",
+      "file": "assets/ambience-fire.mp3",
+      "width": null,
+      "height": null,
+      "duration": 6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A crackling fire ambience.",
+      "tags": [
+        "ambience",
+        "fire",
+        "crackle"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": true
+    },
+    {
+      "id": "ambience-thunder",
+      "name": "Ambience Thunder",
+      "kind": "audio",
+      "file": "assets/ambience-thunder.mp3",
+      "width": null,
+      "height": null,
+      "duration": 4,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A rolling thunder rumble.",
+      "tags": [
+        "ambience",
+        "thunder",
+        "storm"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": false
+    },
+    {
+      "id": "ambience-room",
+      "name": "Ambience Room",
+      "kind": "audio",
+      "file": "assets/ambience-room.mp3",
+      "width": null,
+      "height": null,
+      "duration": 6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A quiet room tone bed.",
+      "tags": [
+        "ambience",
+        "room",
+        "tone"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": true
+    },
+    {
+      "id": "ambience-city",
+      "name": "Ambience City",
+      "kind": "audio",
+      "file": "assets/ambience-city.mp3",
+      "width": null,
+      "height": null,
+      "duration": 6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A distant city hum.",
+      "tags": [
+        "ambience",
+        "city",
+        "urban"
+      ],
+      "bpm": null,
+      "category": "ambience",
+      "loop": true
+    },
+    {
+      "id": "drums-90",
+      "name": "Drums 90",
+      "kind": "audio",
+      "file": "assets/drums-90.mp3",
+      "width": null,
+      "height": null,
+      "duration": 5.333,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A two-bar drum loop at 90 BPM.",
+      "tags": [
+        "drums",
+        "beat",
+        "loop",
+        "bpm"
+      ],
+      "bpm": 90,
+      "category": "drums",
+      "loop": true
+    },
+    {
+      "id": "drums-100",
+      "name": "Drums 100",
+      "kind": "audio",
+      "file": "assets/drums-100.mp3",
+      "width": null,
+      "height": null,
+      "duration": 4.8,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A two-bar drum loop at 100 BPM.",
+      "tags": [
+        "drums",
+        "beat",
+        "loop",
+        "bpm"
+      ],
+      "bpm": 100,
+      "category": "drums",
+      "loop": true
+    },
+    {
+      "id": "drums-120",
+      "name": "Drums 120",
+      "kind": "audio",
+      "file": "assets/drums-120.mp3",
+      "width": null,
+      "height": null,
+      "duration": 4,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A two-bar drum loop at 120 BPM.",
+      "tags": [
+        "drums",
+        "beat",
+        "loop",
+        "bpm"
+      ],
+      "bpm": 120,
+      "category": "drums",
+      "loop": true
+    },
+    {
+      "id": "drums-128",
+      "name": "Drums 128",
+      "kind": "audio",
+      "file": "assets/drums-128.mp3",
+      "width": null,
+      "height": null,
+      "duration": 3.75,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A two-bar drum loop at 128 BPM.",
+      "tags": [
+        "drums",
+        "beat",
+        "loop",
+        "bpm"
+      ],
+      "bpm": 128,
+      "category": "drums",
+      "loop": true
+    },
+    {
+      "id": "drums-140",
+      "name": "Drums 140",
+      "kind": "audio",
+      "file": "assets/drums-140.mp3",
+      "width": null,
+      "height": null,
+      "duration": 3.429,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A two-bar drum loop at 140 BPM.",
+      "tags": [
+        "drums",
+        "beat",
+        "loop",
+        "bpm"
+      ],
+      "bpm": 140,
+      "category": "drums",
+      "loop": true
+    },
+    {
+      "id": "bed-warm-90",
+      "name": "Bed Warm 90",
+      "kind": "audio",
+      "file": "assets/bed-warm-90.mp3",
+      "width": null,
+      "height": null,
+      "duration": 10.667,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A warm four-bar music bed at 90 BPM.",
+      "tags": [
+        "music",
+        "bed",
+        "loop",
+        "bpm",
+        "warm"
+      ],
+      "bpm": 90,
+      "category": "music",
+      "loop": true
+    },
+    {
+      "id": "bed-kinetic-120",
+      "name": "Bed Kinetic 120",
+      "kind": "audio",
+      "file": "assets/bed-kinetic-120.mp3",
+      "width": null,
+      "height": null,
+      "duration": 8,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A kinetic four-bar music bed at 120 BPM.",
+      "tags": [
+        "music",
+        "bed",
+        "loop",
+        "bpm",
+        "kinetic"
+      ],
+      "bpm": 120,
+      "category": "music",
+      "loop": true
+    },
+    {
+      "id": "bed-cinematic-80",
+      "name": "Bed Cinematic 80",
+      "kind": "audio",
+      "file": "assets/bed-cinematic-80.mp3",
+      "width": null,
+      "height": null,
+      "duration": 12,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A cinematic four-bar music bed at 80 BPM.",
+      "tags": [
+        "music",
+        "bed",
+        "loop",
+        "bpm",
+        "cinematic"
+      ],
+      "bpm": 80,
+      "category": "music",
+      "loop": true
+    },
+    {
+      "id": "bed-lofi-100",
+      "name": "Bed Lofi 100",
+      "kind": "audio",
+      "file": "assets/bed-lofi-100.mp3",
+      "width": null,
+      "height": null,
+      "duration": 9.6,
+      "orientation": "none",
+      "license": "CC0-1.0",
+      "credit": "Xuemint Studio seed pack",
+      "description": "A lo-fi four-bar music bed at 100 BPM.",
+      "tags": [
+        "music",
+        "bed",
+        "loop",
+        "bpm",
+        "lofi"
+      ],
+      "bpm": 100,
+      "category": "music",
+      "loop": true
     }
   ]
 }
