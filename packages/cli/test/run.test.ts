@@ -888,6 +888,51 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('library takes list or import');
   }, 60_000);
 
+  it('searches the block registry and installs a composite block into a project', async () => {
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'list', '--q', 'lower third', '--json'], makeIo(listed))).toBe(0);
+    const search = JSON.parse(listed.out.at(-1)!) as { ok: boolean; count: number; entries: Array<{ id: string; kind: string }> };
+    expect(search.ok).toBe(true);
+    expect(search.entries[0]!.id).toBe('lower-third');
+    expect(search.entries[0]!.kind).toBe('block');
+
+    const glitch: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'list', '--kind', 'component', '--category', 'glitch', '--json'], makeIo(glitch))).toBe(0);
+    const glitchEntries = JSON.parse(glitch.out.at(-1)!) as { entries: Array<{ kind: string; category: string }> };
+    expect(glitchEntries.entries.length).toBeGreaterThan(5);
+    expect(glitchEntries.entries.every((entry) => entry.kind === 'component' && entry.category === 'glitch')).toBe(true);
+
+    const text: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'list', '--tag', 'social', '--kind', 'block'], makeIo(text))).toBe(0);
+    expect(text.out.join('\n')).toContain('subscribe-bug');
+    expect(text.out.at(-1)).toMatch(/^\d+ entr(y|ies)$/);
+
+    await newProject();
+    const installed: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'install', dir, 'lower-third', '--at', '1', '--duration', '2', '--text', 'Maya', '--json'], makeIo(installed))).toBe(0);
+    const result = JSON.parse(installed.out.at(-1)!) as { ok: boolean; id: string; ops: number; clipId: string; trackId: string };
+    expect(result.ok).toBe(true);
+    expect(result.id).toBe('lower-third');
+    expect(result.ops).toBeGreaterThan(1);
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ id: string; start: number; text: { value: string } | null; shape: unknown }> }>;
+    };
+    const caption = document.tracks.find((track) => track.kind === 'caption')!;
+    const title = caption.clips.find((clip) => clip.id === result.clipId)!;
+    expect(title.text!.value).toBe('Maya');
+    expect(title.start).toBe(1);
+    const video = document.tracks.find((track) => track.kind === 'video')!;
+    expect(video.clips.some((clip) => clip.shape !== null && clip.start === 1)).toBe(true);
+
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'install', dir, 'no-such-block', '--json'], makeIo(missing))).toBe(1);
+    expect(JSON.parse(missing.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['registry', 'bogus'], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('registry takes list or install');
+  }, 60_000);
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
