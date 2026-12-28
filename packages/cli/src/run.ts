@@ -33,6 +33,7 @@ import { registryCommand } from './commands/registry.js';
 import { controlCommand } from './commands/control.js';
 import { lintCommand } from './commands/lint.js';
 import { timecodeCommand } from './commands/timecode.js';
+import { shareCommand } from './commands/share.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -349,6 +350,16 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'timecode <seconds> --fps 29.97 [--drop-frame|--no-drop-frame] [--json] | timecode "<HH:MM:SS;FF>" --fps 29.97 --parse [--json]',
     ops: [],
   },
+  share: {
+    summary: 'Write a self-contained share page with the xuemint-player web component',
+    usage: 'share <dir> [-o share.html] [--video out/film.mp4] [--poster out/poster.jpg] [--captions captions.srt] [--title "..."] [--json]',
+    ops: [],
+  },
+  publish: {
+    summary: 'Write a static publish folder (index.html, player.js, film, poster, captions)',
+    usage: 'publish <dir> --out <folder> [--video out/film.mp4] [--poster out/poster.jpg] [--captions captions.srt] [--title "..."] [--json]',
+    ops: [],
+  },
   control: {
     summary: 'Scriptable control channel: list commands, execute one, read state, screenshot a page',
     usage: 'control list [--q words] [--read-only] [--json] | control describe <id> [--json] | control execute <dir> <id> [--params \'{...}\' | --params-file <file.json>] [--json] | control state <dir> [--json] | control screenshot --url <url> -o <file.png> [--width 1440] [--height 900] [--wait 500] [--json]',
@@ -617,6 +628,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'timecode') {
       return await timecodeCommand(parsed, io, json);
+    }
+    if (verb === 'share' || verb === 'publish') {
+      return await shareCommand(parsed, io, json);
     }
     if (verb === 'audio-fx') {
       return await audioFxCommand(parsed, io, json);
