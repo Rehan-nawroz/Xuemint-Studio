@@ -3,10 +3,13 @@ import { TRANSITIONS, parseProject } from '@xuemint/schema';
 import {
   CATEGORY_ORDER,
   EFFECT_PRESETS,
+  SPEED_RAMP_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
+  applyBatch,
   presetKind,
   presetOps,
+  speedRampKeys,
 } from '../src/index.js';
 
 function sampleProject() {
@@ -49,6 +52,32 @@ describe('A17 catalogues: VFX_PRESETS & TRANSITION_PRESETS', () => {
     expect(new Set(TRANSITION_PRESETS.map((p) => p.kind))).toEqual(new Set(TRANSITIONS));
     expect(CATEGORY_ORDER.vfx).toEqual(['glitch', 'light', 'blur', 'stylize', 'distort', 'film']);
     expect(CATEGORY_ORDER.transitions).toEqual(['fades', 'slides', 'wipes', 'zoom', 'energy', 'matte']);
+  });
+
+  it('classifies the four speed-ramp presets and scales their bezier keys to the clip duration', () => {
+    expect(SPEED_RAMP_PRESETS.map((preset) => preset.id)).toEqual(['ramp-fast-in', 'ramp-slow-mo', 'ramp-freeze', 'ramp-whip']);
+    const project = sampleProject();
+    expect(presetKind('ramp-slow-mo')).toBe('ramp');
+    const ops = presetOps(project, { preset: 'ramp-slow-mo', clipId: 'clp_1' });
+    expect(ops).toHaveLength(1);
+    const args = ops[0]!.args as { clipId: string; keyframes: { speed: Array<{ at: number; value: number; bezier?: number[] }> } };
+    expect(args.clipId).toBe('clp_1');
+    expect(args.keyframes.speed).toEqual([
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 0.7, value: 0.25, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+      { at: 1.3, value: 0.25, ease: 'linear' },
+      { at: 2, value: 1, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+    ]);
+    /* The ops apply cleanly: a bezier speed key is accepted by the schema. */
+    const applied = applyBatch(project, { author: { kind: 'agent', name: 'test' }, ops });
+    expect(applied.project.tracks[0]!.clips[0]!.keyframes.speed).toHaveLength(4);
+    /* Without a clipId the ramp lands on every picture clip. */
+    expect(presetOps(project, { preset: 'ramp-whip' }).map((op) => op.args.clipId)).toEqual(['clp_1', 'clp_2']);
+    /* Keys are clamped to the clip duration and deduped for very short clips. */
+    const short = speedRampKeys(SPEED_RAMP_PRESETS.find((preset) => preset.id === 'ramp-freeze')!, 0.1);
+    expect(short.every((key) => key.at >= 0 && key.at <= 0.1)).toBe(true);
+    expect(short[short.length - 1]!.at).toBe(0.1);
+    expect(short.map((key) => key.at)).toEqual([...new Set(short.map((key) => key.at))]);
   });
 
   it('classifies and expands vfx-* and trans-* presets cleanly', () => {
