@@ -1829,7 +1829,7 @@ const ASSET_IMPORT = z
   })
   .strict();
 
-const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj' };
+const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj', html: '.html' };
 
 function assetImportTool(deps: ToolDeps): ToolDefinition {
   return {
