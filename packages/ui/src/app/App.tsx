@@ -713,7 +713,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   ];
 
   return (
-    <div className="studio studio--editor">
+    <div className="studio studio--editor" data-automation-id="studio-editor">
       <SkipLink />
       <StudioTitleBar
         context={project?.name ?? (status === 'error' ? t('editor.project') : t('editor.openingProject'))}
@@ -721,7 +721,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         meta={project === null ? undefined : `${project.width}×${project.height}`}
       />
       <StudioMenu menus={menus} />
-      <div className="toolbar" role="toolbar" aria-label={t('editor.toolsAria')}>
+      <div className="toolbar" role="toolbar" aria-label={t('editor.toolsAria')} data-automation-id="toolbar">
         <a className="toolbar__button" href="#/" title={t('menu.projectLibrary')}>
           <Icon name="library" />
           <span className="toolbar__label">{t('editor.library')}</span>
@@ -785,7 +785,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
       </div>
 
       {status === 'error' ? (
-        <main className="editor-state" id="editor-main" tabIndex={-1}>
+        <main className="editor-state" id="editor-main" tabIndex={-1} data-automation-id="editor-main">
           <div className="editor-state__card" role="alert">
             <Icon name="film" size={22} />
             <h1>{t('editor.unavailable')}</h1>
@@ -794,7 +794,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
           </div>
         </main>
       ) : project === null ? (
-        <main className="editor-state" id="editor-main" tabIndex={-1}>
+        <main className="editor-state" id="editor-main" tabIndex={-1} data-automation-id="editor-main">
           <div className="editor-state__card" role="status">
             <span className="loading-dot" aria-hidden="true" />
             <h1>{t('editor.openingProject')}</h1>
@@ -803,7 +803,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         </main>
       ) : (
         <>
-          <main className={`editor${chatOpen ? ' editor--chat' : ''}`} id="editor-main" tabIndex={-1}>
+          <main className={`editor${chatOpen ? ' editor--chat' : ''}`} id="editor-main" tabIndex={-1} data-automation-id="editor-main">
             <h1 className="sr-only">{t('editor.editorSrHeading', { name: project.name })}</h1>
             {workspace === 'plugins' ? (
               <div className="editor__plugins">
@@ -833,6 +833,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     className="dock dock--media"
                     aria-label={t('editor.mediaAria')}
                     data-testid="media-placeholder"
+                    data-automation-id="media-panel"
                   >
                     <ActivityRail section={workspace} onSelect={showWorkspace} onPreferences={preferences} />
                     <div className="dock__workspace">
@@ -858,7 +859,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                       ) : null}
                     </div>
                   </aside>
-                  <section className="dock dock--stage" aria-label={t('editor.player')} data-testid="stage-placeholder">
+                  <section className="dock dock--stage" aria-label={t('editor.player')} data-testid="stage-placeholder" data-automation-id="stage-panel">
                     <header className="dock__head">
                       <span className="dock__title">{t('editor.player')}</span>
                       <span className="dock__meta"><bdi>{project.width} × {project.height} · {t('common.fps', { fps: project.fps })}</bdi></span>
@@ -866,7 +867,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     <Stage store={store} dir={dir} safeZones={safeZones} grid={grid} scopes={scopes} />
                     <Transport store={store} onFullscreen={() => void toggleFullscreen()} />
                   </section>
-                  <aside className="dock dock--inspector" aria-label={t('editor.panelsAria')} data-testid="inspector-placeholder">
+                  <aside className="dock dock--inspector" aria-label={t('editor.panelsAria')} data-testid="inspector-placeholder" data-automation-id="inspector-panel">
                     <div
                       className="dock__resizer"
                       role="separator"
@@ -888,7 +889,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
                     />
                   </aside>
                 </div>
-                <section className="timeline-dock" data-testid="timeline-placeholder" aria-label={t('editor.timelineDockAria')}>
+                <section className="timeline-dock" data-testid="timeline-placeholder" aria-label={t('editor.timelineDockAria')} data-automation-id="timeline-panel">
                   <ConflictBanner store={store} />
                   <TimelineDock
                     store={store}
