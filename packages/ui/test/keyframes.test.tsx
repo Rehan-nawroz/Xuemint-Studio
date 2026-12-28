@@ -624,7 +624,7 @@ describe('bezier curve editor', () => {
     });
   });
 
-  it('keeps Curve disabled on the first key, hold keys, speed keys and locked tracks', () => {
+  it('keeps Curve disabled on the first key, hold keys and locked tracks', () => {
     const project = makeProject({
       tracks: [
         makeTrack({
@@ -653,7 +653,7 @@ describe('bezier curve editor', () => {
     expect((screen.getByRole('button', { name: 'Curve: Scale 2' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Curve: Scale 3' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Curve: Speed 1' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Curve: Speed 2' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Curve: Speed 2' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('keeps Curve disabled while the track is locked', () => {
@@ -680,3 +680,102 @@ describe('bezier curve editor', () => {
     expect((screen.getByRole('button', { name: 'Curve: Scale 2' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('speed graph editor', () => {
+  function ramped(bezier?: [number, number, number, number]) {
+    return makeProject({
+      tracks: [
+        makeTrack({
+          clips: [
+            makeClip({
+              start: 0,
+              duration: 2,
+              keyframes: {
+                speed: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 4, ease: 'linear', ...(bezier ? { bezier } : {}) },
+                ],
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  it('shows the speed graph for speed keys and lets a pointer drag a key', async () => {
+    const { ops } = renderLiveInspector(ramped());
+    const graph = document.querySelector('[data-testid="speed-graph"]') as HTMLElement;
+    expect(graph).not.toBeNull();
+    expect(graph.querySelector('.speedgraph__readout')?.textContent).toBe('At playhead: 1.00×');
+    const keys = graph.querySelectorAll('[data-speed-key]');
+    expect(keys).toHaveLength(2);
+    expect(keys[0]!.getAttribute('aria-label')).toBe('Speed key 1');
+    expect(keys[1]!.getAttribute('aria-valuetext')).toBe('2s 4×');
+    const svg = graph.querySelector('svg') as SVGSVGElement;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(domRect(0, 0, 260, 160));
+    const key = graph.querySelector('[data-speed-key="1"]') as SVGCircleElement;
+    fireEvent.pointerDown(key, { pointerId: 5, clientX: 242, clientY: 60, button: 0 });
+    expect(ops).toHaveLength(0);
+    /* Graph x 130 -> (130 - 18) / 224 * 2 = 1 s; graph y 80 -> 10^(2 - (80 - 14) / 132 * 4) = 1×. */
+    fireEvent.pointerMove(key, { pointerId: 5, clientX: 130, clientY: 80 });
+    expect(key.getAttribute('aria-valuetext')).toBe('1s 1×');
+    expect(ops).toHaveLength(0);
+    await act(async () => {
+      fireEvent.pointerUp(key, { pointerId: 5, clientX: 130, clientY: 80 });
+    });
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_a',
+        keyframes: {
+          speed: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 1, value: 1, ease: 'linear' },
+          ],
+        },
+      },
+    });
+  });
+
+  it('draws the bezier handles for the selected speed key and drags one', async () => {
+    const { ops } = renderLiveInspector(ramped([0.42, 0, 0.58, 1]));
+    const graph = document.querySelector('[data-testid="speed-graph"]') as HTMLElement;
+    expect(graph.querySelector('[data-speed-handle]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Curve: Speed 2' }));
+    const svg = graph.querySelector('svg') as SVGSVGElement;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(domRect(0, 0, 260, 160));
+    const handle = graph.querySelector('[data-speed-handle="2"]') as SVGCircleElement;
+    expect(handle).not.toBeNull();
+    expect(handle.getAttribute('aria-label')).toBe('Speed curve handle 2');
+    fireEvent.pointerDown(handle, { pointerId: 6, clientX: 148, clientY: 60, button: 0 });
+    /* x 130 -> at 1 s -> x handle (1 - 0) / 2 = 0.5; y 80 -> speed 1 -> y handle (1 - 1) / (4 - 1) = 0. */
+    fireEvent.pointerMove(handle, { pointerId: 6, clientX: 130, clientY: 80 });
+    expect(ops).toHaveLength(0);
+    await act(async () => {
+      fireEvent.pointerUp(handle, { pointerId: 6, clientX: 130, clientY: 80 });
+    });
+    expect(ops).toHaveLength(1);
+    const speed = (ops[0] as { args: { keyframes: { speed: Array<{ bezier?: number[] }> } } }).args.keyframes.speed;
+    expect(speed[1]!.bezier).toEqual([0.42, 0, 0.5, 0]);
+  });
+
+  it('nudges a speed key with the keyboard and keeps the keys in order', async () => {
+    const { ops } = renderLiveInspector(ramped());
+    const key = document.querySelector('[data-speed-key="1"]') as SVGCircleElement;
+    await act(async () => {
+      fireEvent.keyDown(key, { key: 'ArrowUp' });
+    });
+    expect((ops.at(-1) as { args: { keyframes: { speed: Array<{ value: number }> } } }).args.keyframes.speed[1]!.value).toBe(4.4);
+    await act(async () => {
+      fireEvent.keyDown(key, { key: 'ArrowLeft', shiftKey: true });
+    });
+    expect((ops.at(-1) as { args: { keyframes: { speed: Array<{ at: number }> } } }).args.keyframes.speed[1]!.at).toBe(1.75);
+    await act(async () => {
+      fireEvent.keyDown(key, { key: 'ArrowDown', shiftKey: true });
+    });
+    expect((ops.at(-1) as { args: { keyframes: { speed: Array<{ value: number }> } } }).args.keyframes.speed[1]!.value).toBeCloseTo(4.4 / 1.5, 3);
+  });
+});
+
