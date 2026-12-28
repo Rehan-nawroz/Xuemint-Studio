@@ -101,7 +101,7 @@ export function Timeline({
 
   return (
     <>
-      <div className="timeline" id="timeline" role="region" aria-label={t('timeline.title')} ref={scroller} style={{ '--timeline-header': `${HEADER_WIDTH}px` } as CSSProperties}>
+      <div className="timeline" id="timeline" role="region" aria-label={t('timeline.title')} data-automation-id="timeline" ref={scroller} style={{ '--timeline-header': `${HEADER_WIDTH}px` } as CSSProperties}>
         <div className="timeline__content" style={{ width: layout.contentWidth }}>
           <div className="timeline__top">
             <div className="timeline__clock">
