@@ -1630,7 +1630,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       segments.push(`${source}${preVfx.join(',')}${stage}`);
     }
     const slice = clipWindowInfo(clip);
-    const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments);
+    const vfxOut = emitVfxStack(clip.effects, stage, tag, clip.start - (slice?.head ?? 0), segments, fps);
     const pluginOut = emitPluginVfxStack(ffmpegRefs, vfxPlugins, vfxOut, tag, clip.start - (slice?.head ?? 0), segments);
     finish(pluginOut);
   }
