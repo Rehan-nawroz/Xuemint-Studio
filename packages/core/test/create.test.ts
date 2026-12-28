@@ -41,6 +41,19 @@ describe('createProjectAt', () => {
     }
   });
 
+  it('defaults a new project to a black background and the empty store agrees', async () => {
+    expect(DEFAULT_BACKGROUND).toBe('#000000');
+    const dir = join(root, 'black-default');
+    const project = await createProjectAt(dir);
+    expect(project.background).toBe('#000000');
+    const empty = await ProjectStore.open(join(root, 'empty-film'), { probe: stubProbe });
+    try {
+      expect(empty.read().background).toBe('#000000');
+    } finally {
+      await empty.close();
+    }
+  });
+
   it('takes the name, canvas, rate, background and optional starter tracks', async () => {
     const project = await createProjectAt(join(root, 'trip'), {
       name: '  Trip  ',
