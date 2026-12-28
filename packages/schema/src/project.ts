@@ -35,9 +35,11 @@ import { SelectiveSchema } from './selective.js';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_REVEAL_INTERVAL,
+  REVEAL_FADE_SECONDS,
   TEXT_EFFECT_DEFAULTS,
   FillSchema,
   RevealSchema,
+  revealCount,
   TextAnimatorsSchema,
   TextBlendSchema,
   TextEasingSchema,
@@ -875,10 +877,7 @@ export const ClipSchema = z
         });
         continue;
       }
-      if (
-        clip.blend !== 'normal' &&
-        (property === 'x' || property === 'y' || property === 'opacity' || property === 'scale')
-      ) {
+      if (clip.blend !== 'normal' && (property === 'x' || property === 'y' || property === 'opacity')) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['keyframes', property],
@@ -1235,6 +1234,56 @@ export function textEntranceFadeSeconds(animation: TextAnimation, fadeIn: number
 export function textExitFadeSeconds(animation: TextAnimation, fadeOut: number): number {
   if (fadeOut > 0) return fadeOut;
   return animation === 'fade' ? 0.35 : 0;
+}
+
+/** Longest per-token animation after a token's reveal delay (the `\t` spans in the ASS renderer). */
+const TOKEN_ANIMATION_SECONDS: Partial<Record<TextAnimation, number>> = {
+  wave: 0.54,
+  bounce: 0.43,
+  elastic: 0.58,
+  scatter: 0.48,
+  typewriter: 0.01,
+  karaoke: 0.01,
+};
+
+export type TextTimingSpan = {
+  /** Seconds from the clip start until the entrance and reveal have settled. */
+  entrance: number;
+  /** Seconds before the clip end where the exit animation or fade-out begins. */
+  exit: number;
+};
+
+/**
+ * How long a text clip's entrance/reveal and exit/fade take. A windowed render uses it to tell a
+ * text clip that is static at the window head (safe to slice) from one whose animation is in
+ * flight (the graph must start at the clip's own clock).
+ */
+export function textTimingSpan(
+  track: Pick<Track, 'caption'> & { kind?: Track['kind'] },
+  clip: Pick<Clip, 'text' | 'fadeIn' | 'fadeOut'>,
+): TextTimingSpan {
+  const style = resolveTextStyle(track, clip);
+  const animation = style.animation;
+  const reveal = style.reveal;
+  const tokenAnimation = reveal !== 'none' && TOKEN_REVEAL_ANIMATIONS.has(animation) ? animation : null;
+  let revealEnd = 0;
+  if (reveal !== 'none' && clip.text !== null) {
+    const count = revealCount(clip.text.value, reveal);
+    const lastDelay = Math.max(0, count - 1) * style.revealInterval;
+    const tokenSeconds = tokenAnimation === null ? REVEAL_FADE_SECONDS : (TOKEN_ANIMATION_SECONDS[tokenAnimation] ?? REVEAL_FADE_SECONDS);
+    revealEnd = lastDelay + tokenSeconds;
+  }
+  const entrance =
+    tokenAnimation !== null
+      ? Math.max(clip.fadeIn, revealEnd)
+      : Math.max(
+          animation === 'karaoke' && reveal === 'none' && clip.fadeIn === 0 ? 0.45 : textEntranceSeconds(animation, clip.fadeIn),
+          revealEnd,
+          clip.fadeIn,
+        );
+  const exitFade = textExitFadeSeconds(animation, clip.fadeOut);
+  const exitAnimation = style.exitAnimation !== 'none' && style.exitDuration > 0 ? style.exitDuration : 0;
+  return { entrance, exit: Math.max(exitFade, exitAnimation) };
 }
 
 const CAPTION_DEFAULTS = CaptionStyleSchema.parse({});
