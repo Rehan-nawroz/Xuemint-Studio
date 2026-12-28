@@ -55,11 +55,11 @@ const PLAYBOOK = [
   '- Transition: clip.update transition {kind (53 kinds), duration>=0.03}.',
   '- Motion: clip.update motion (52: zoom, pan, whip, shake...) + motionStrength; shutterAngle 0..360 (0 off), shutterSamples 2..16, shutterPhase -360..360.',
   '- VFX: clip.update effects [{id,strength 0..2}] (<=6); [] clears. Plugins: vfx_list, pluginEffects. blend: 16 modes.',
-  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?}]} (at s; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp: picture+sound retime.',
+  '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?, bezier?}]} (at s; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp (bezier ok): picture+sound retime.',
   '- 3D: camera.set {enabled, x, y, z, rotateX/Y/Z, fov, focus, aperture, keys}; clip.update z/rotateX/Y; light.add {x, y, z, color, intensity, radius} <=4.',
   '- Sound extras: pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}. vol 0..4.',
-  '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*.',
-  '- A bed: clip.add on audio track with volume, audioFadeIn/audioFadeOut; bed first.',
+  '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*, ramp-*.',
+  '- A bed: clip.add on audio track with volume, audioFadeIn/audioFadeOut.',
   '- Beats: audio_beats {asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets; store:true (needs asset) saves analysis+energy; marker.fromBeats; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear, then one project_apply with track.add/clip.add.',
   '- Every write returns clip lines.',
@@ -71,7 +71,7 @@ const PLAYBOOK = [
   '- Preview one frame without rendering: project_still {at, width?} png.',
   '- One intent per batch, then check.',
   '- On failure, fix arguments and retry once; never delete a clip.',
-  '- Plan cuts on canvas: one card per beat and per line.',
+  '- Plan cuts: one card per beat and per line.',
   '- voice_over makes a voice-over, image_generate an image plate; clip.add places them (audio; plate top). Both cost credit.',
 ].join('\n');
 
