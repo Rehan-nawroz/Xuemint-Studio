@@ -7,4 +7,5 @@ export * from './library.js';
 export * from './merge.js';
 export * from './ops/index.js';
 export * from './presets.js';
+export * from './registry.js';
 export * from './store/project-store.js';
