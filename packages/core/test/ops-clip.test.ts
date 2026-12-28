@@ -407,6 +407,50 @@ it('sets and clears the motion edge fill on picture clips only', () => {
   ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
 });
 
+it('sets and clears shutter-angle motion blur on picture clips only', () => {
+  const added = applyBatch(fixture(), {
+    author: A,
+    ops: [
+      {
+        op: 'clip.add',
+        args: { id: 'clp_s', trackId: 'trk_v2', assetId: 'ast_1', start: 0, duration: 2, in: 0, shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 },
+      },
+    ],
+  });
+  expect(added.project.tracks[1]!.clips[0]).toMatchObject({ shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 });
+
+  const updated = applyBatch(added.project, {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', shutterAngle: 90 } }],
+  });
+  expect(updated.project.tracks[0]!.clips[0]).toMatchObject({ shutterAngle: 90, shutterSamples: 8, shutterPhase: -90 });
+  const cleared = applyBatch(updated.project, {
+    author: A,
+    ops: [{ op: 'clip.update', args: { clipId: 'clp_a', shutterAngle: 0 } }],
+  });
+  expect(cleared.project.tracks[0]!.clips[0]).toMatchObject({ shutterAngle: 0 });
+
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [
+        { op: 'track.add', args: { id: 'trk_c2', kind: 'caption' } },
+        {
+          op: 'clip.add',
+          args: { id: 'clp_t2', trackId: 'trk_c2', start: 0, duration: 2, text: { value: 'Hi' }, shutterAngle: 180 },
+        },
+      ],
+    }),
+  ).toThrowError(/Text layers use their own motion blur/);
+
+  expect(() =>
+    applyBatch(fixture(), {
+      author: A,
+      ops: [{ op: 'clip.update', args: { clipId: 'clp_a', shutterAngle: 400 } }],
+    }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS' }));
+});
+
 it('updates placement and fades in one batch', () => {
   const out = applyBatch(fixture(), {
     author: A,
