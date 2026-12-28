@@ -1024,7 +1024,7 @@ export type AssetOrigin = z.infer<typeof AssetOriginSchema>;
 export const AssetSchema = z
   .object({
     id: z.string().min(1),
-    kind: z.enum(['video', 'audio', 'image', 'model']),
+    kind: z.enum(['video', 'audio', 'image', 'model', 'html']),
     path: z.string().min(1),
     duration: z.number().finite().nonnegative().nullable(),
     width: z.number().int().positive().nullable(),
