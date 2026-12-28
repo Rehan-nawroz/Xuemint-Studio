@@ -14,7 +14,9 @@ import {
   TRANSITION_PRESETS,
   VFX_PRESETS,
   createProjectAt,
+  importLibraryItem,
   opNames,
+  readLibrary,
   presetKind,
   presetOps,
   registry,
@@ -69,7 +71,11 @@ import {
   describeTemplate,
   describeTemplateClip,
   templateOfComp,
+  CompressorSchema,
   isNeutralColor,
+  isNeutralCompressor,
+  isNeutralMultiband,
+  isNeutralReverb,
   vfxKey,
   defaultOutForFormat,
   LOUDNESS_RANGE,
@@ -419,6 +425,9 @@ export function timelineOf(project: Project): string {
       if (!isNeutralEq(clip.eq)) notes.push(`eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`);
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
       if (clip.duck !== null) notes.push(`duck by ${clip.duck.by} ${clip.duck.amount}dB`);
+      if (!isNeutralReverb(clip.reverb)) notes.push(`reverb ${clip.reverb!.send}/${clip.reverb!.decay}s`);
+      if (!isNeutralCompressor(clip.compressor)) notes.push(`comp ${clip.compressor!.threshold}/${clip.compressor!.ratio}`);
+      if (!isNeutralMultiband(clip.multiband)) notes.push(`multiband ${clip.multiband!.lowHz}/${clip.multiband!.highHz} ${clip.multiband!.low.ratio}/${clip.multiband!.mid.ratio}/${clip.multiband!.high.ratio}`);
       if (clip.aboveText) notes.push('above text');
       if (clip.adjustment) notes.push('adjustment');
       const grade = gradeSummary(clip.grade);
@@ -750,6 +759,9 @@ const RENDER = z
       .max(LRA_RANGE.max)
       .optional()
       .describe('Long-term loudness range (LRA) target in LU, 0..30; the planner shapes dynamics before the gain to reach it (or settles at the closest it can).'),
+    compressor: CompressorSchema.nullable()
+      .optional()
+      .describe('Master-bus compressor on the finished mix before the gain and limiter: {threshold dB -60..0 (-18), ratio 1..20 (4), attack ms 0.01..2000 (20), release ms 1..9000 (250), makeup dB 0..24 (0)}. Null or ratio 1 leaves the mix alone.'),
     range: z
       .object({
         start: z.number().finite().nonnegative(),
@@ -803,6 +815,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.masterGain === undefined ? {} : { masterGain: parsed.masterGain }),
           ...(parsed.sampleRate === undefined ? {} : { sampleRate: parsed.sampleRate }),
           ...(parsed.loudnessRange === undefined ? {} : { loudnessRange: parsed.loudnessRange }),
+          ...(parsed.compressor === undefined ? {} : { compressor: parsed.compressor }),
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
           ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
           cache: parsed.cache !== false,
@@ -1866,6 +1879,62 @@ function assetImportTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const LIBRARY_LIST = z
+  .object({
+    q: z.string().max(100).optional().describe('Words to match in the item name, description, tags or category.'),
+    kind: z.enum(['image', 'video', 'audio']).optional().describe('Only stills, clips or sounds.'),
+    tag: z.string().max(40).optional().describe('Only items carrying this tag (whoosh, impact, riser, foley, ambience, drums, music, loop, bpm, ...).'),
+    category: z.string().max(40).optional().describe('Only items in this family: whoosh, impact, riser, foley, ambience, drums, music, tone, still or clip.'),
+    bpm: z.number().finite().min(20).max(400).optional().describe('Only items at this tempo in BPM.'),
+    bpmMin: z.number().finite().min(20).max(400).optional().describe('Only items at or above this tempo in BPM.'),
+    bpmMax: z.number().finite().min(20).max(400).optional().describe('Only items at or below this tempo in BPM.'),
+    orientation: z.enum(['landscape', 'portrait', 'square', 'none']).optional(),
+  })
+  .strict();
+
+function libraryListTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'library_list',
+    title: 'library.list',
+    description:
+      'Search the free library of stills, clips, SFX and music beds by words, kind, tag, category or BPM. Each item carries id, name, kind, duration, tags, bpm, category, loop and description; preview it at api/library/<id>/file. Import one into the project with library_import.',
+    inputSchema: LIBRARY_LIST,
+    annotations: { title: 'library.list', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = LIBRARY_LIST.parse(args);
+        const items = await readLibrary(parsed);
+        return { ok: true, revision: 0, data: { items } };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const LIBRARY_IMPORT = z
+  .object({ project: PROJECT, id: z.string().min(1).max(80).describe('The library item id from library_list.') })
+  .strict();
+
+function libraryImportTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'library_import',
+    title: 'library.import',
+    description:
+      'Import one free-library item (a still, clip, SFX or music bed from library_list) into the project as an asset and return the asset record (id, kind, duration, path). Importing does not place anything: add a clip with clip_add or project_apply.',
+    inputSchema: LIBRARY_IMPORT,
+    annotations: { title: 'library.import', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = LIBRARY_IMPORT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const asset = await importLibraryItem(store, parsed.id);
+        const project = store.read();
+        return { ok: true, revision: project.revision, data: { ...changed(project), asset } };
+      });
+    },
+  };
+}
+
 function assetListTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_list',
@@ -1901,6 +1970,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     ...(deps.projectCreate === false ? [] : [projectCreateTool(deps)]),
     assetImportTool(deps),
     assetListTool(deps),
+    libraryListTool(deps),
+    libraryImportTool(deps),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
