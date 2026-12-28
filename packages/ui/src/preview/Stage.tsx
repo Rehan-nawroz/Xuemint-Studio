@@ -1971,7 +1971,7 @@ export function Stage({
   }
 
   return (
-    <div className="stage" role="region" aria-label={t('stage.aria')}>
+    <div className="stage" role="region" aria-label={t('stage.aria')} data-automation-id="stage">
       <div
         ref={setBox}
         className={`stage__canvas stage__canvas--${project.width >= project.height ? 'wide' : 'tall'}${project.transparentBackground ? ' stage__canvas--transparent' : ''}`}
