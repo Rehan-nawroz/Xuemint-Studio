@@ -105,6 +105,12 @@ import {
   AUDIO_FX_PROFILES,
   parseBatchRows,
   findAudioFxProfile,
+  formatTimecode,
+  frameClock,
+  isDropFrameRate,
+  nominalFrameRate,
+  rationalFrameRate,
+  timecodeToFrames,
   XuemintError,
   parseSrt,
   parseTranscript,
@@ -2984,6 +2990,71 @@ function projectLintTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const TIMECODE = z
+  .object({
+    action: z.enum(['format', 'parse']).describe('format seconds as SMPTE timecode, or parse a timecode into frames and seconds.'),
+    value: z
+      .union([z.number().finite().nonnegative(), z.string().min(1).max(32)])
+      .describe('Seconds for format, or a timecode like "00:01:00:02" / "00;01;00;02" for parse.'),
+    fps: z.number().finite().positive().max(1000).describe('Frame rate; NTSC rates (23.976, 29.97, 59.94) map to their exact n/1001 fraction.'),
+    dropFrame: z.boolean().optional().describe('Use drop-frame timecode (default on for 29.97/59.94).'),
+  })
+  .strict();
+
+function timecodeTool(): ToolDefinition {
+  return {
+    name: 'timecode',
+    title: 'timecode',
+    description:
+      'Format seconds as SMPTE timecode or parse a timecode back to frames and seconds, with exact rational frame rates (24000/1001, 30000/1001, 60000/1001), drop-frame labels for 29.97/59.94 and the integer frame clock.',
+    inputSchema: TIMECODE,
+    annotations: { title: 'timecode', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = TIMECODE.parse(args);
+        const rate = rationalFrameRate(parsed.fps);
+        if (parsed.action === 'parse') {
+          if (typeof parsed.value !== 'string') throw new XuemintError('INVALID_ARGS', 'timecode parse needs a timecode string.', {});
+          const frames = timecodeToFrames(parsed.value, parsed.fps);
+          return {
+            ok: true,
+            revision: 0,
+            data: {
+              mode: 'parse',
+              timecode: parsed.value,
+              fps: parsed.fps,
+              frames,
+              seconds: frames / parsed.fps,
+              dropFrame: parsed.value.includes(';') && isDropFrameRate(parsed.fps),
+              nominalFps: nominalFrameRate(parsed.fps),
+              rate,
+            },
+          };
+        }
+        if (typeof parsed.value !== 'number') throw new XuemintError('INVALID_ARGS', 'timecode format needs seconds as a number.', {});
+        const frames = frameClock(parsed.value, parsed.fps);
+        const label = formatTimecode(parsed.value, parsed.fps, parsed.dropFrame === undefined ? {} : { dropFrame: parsed.dropFrame });
+        return {
+          ok: true,
+          revision: 0,
+          data: {
+            mode: 'format',
+            seconds: parsed.value,
+            fps: parsed.fps,
+            frames,
+            timecode: label,
+            dropFrame: parsed.dropFrame ?? isDropFrameRate(parsed.fps),
+            nominalFps: nominalFrameRate(parsed.fps),
+            rate,
+          },
+        };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
 function assetListTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_list',
@@ -3025,6 +3096,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     registryInstallTool(deps),
     controlTool(deps),
     projectLintTool(deps),
+    timecodeTool(),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
