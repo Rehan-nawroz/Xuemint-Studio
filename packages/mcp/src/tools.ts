@@ -98,6 +98,7 @@ import {
   TRUE_PEAK_RANGE,
   AUDIO_FX_PRESETS,
   AUDIO_FX_PROFILES,
+  parseBatchRows,
   findAudioFxProfile,
   XuemintError,
   parseSrt,
@@ -133,12 +134,14 @@ import {
   probeMedia,
   analyzeAudio,
   detectSections,
+  distributeRender,
   detectSilences,
   isolateSubject,
   levellerKeyframes,
   levellerPoints,
   renderReverseMarkdown,
   renderStyleMarkdown,
+  runBatchRender,
   reversePlan,
   runScript,
   styleSample,
@@ -1795,6 +1798,112 @@ function audioSectionsTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const BATCH_RENDER = z
+  .object({
+    project: PROJECT,
+    rows: z
+      .array(z.record(z.union([z.string().max(400), z.number().finite(), z.boolean()])))
+      .min(1)
+      .max(500)
+      .optional()
+      .describe('Row objects of variable values; row keys set template property values on template clips and fill {{key}} placeholders in text clips.'),
+    rowsFile: z.string().min(1).max(300).optional().describe('Project-relative JSON file of rows (an array or {rows}); used when rows is omitted.'),
+    out: z.string().min(1).max(300).describe('Output path template with {index} and {key} placeholders, relative to the project directory (for example renders/{name}.mp4).'),
+    format: z.enum(EXPORT_FORMATS).optional().describe('Delivery format (default h264).'),
+    preset: z.string().min(1).max(60).optional().describe('Canvas preset name (1080p, vertical-1080, landscape-4k, ...).'),
+    workers: z.number().int().min(1).max(8).optional().describe('Parallel frame workers per render.'),
+    concurrency: z.number().int().min(1).max(8).optional().describe('Rows rendered at once (default 1).'),
+    failFast: z.boolean().optional().describe('Stop scheduling new rows after the first failure.'),
+    resume: z.boolean().optional().describe('Skip rows already completed in an existing manifest whose output exists.'),
+    manifest: z.string().min(1).max(300).optional().describe('Project-relative manifest path (default manifest.json beside the first output).'),
+  })
+  .strict();
+
+function batchRenderTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'batch_render',
+    title: 'batch.render',
+    description:
+      'Personalisation / batch render: render one output per row of a rows file. Row keys matching template property ids set those values on every clip playing the template composition, and {{key}} tokens in text clips are replaced with the row value. Output paths come from the `out` template with {index} and {key} placeholders. Returns the manifest with each row status, output path, timings and error; resume skips completed rows.',
+    inputSchema: BATCH_RENDER,
+    annotations: { title: 'batch.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = BATCH_RENDER.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        let rows: Record<string, unknown>[] | undefined = parsed.rows;
+        let rowsPath: string | undefined;
+        if (rows === undefined) {
+          if (parsed.rowsFile === undefined) {
+            throw new XuemintError('INVALID_ARGS', 'batch_render needs `rows` or `rowsFile`.', {});
+          }
+          rowsPath = resolve(root, parsed.rowsFile);
+          rows = parseBatchRows(await readFile(rowsPath, 'utf8'), rowsPath);
+        }
+        const manifest = await runBatchRender({
+          project: store.read(),
+          projectDir: root,
+          rows,
+          outputTemplate: parsed.out,
+          baseDir: root,
+          ...(rowsPath === undefined ? {} : { rowsPath }),
+          ...(parsed.format === undefined ? {} : { format: parsed.format }),
+          ...(parsed.preset === undefined ? {} : { preset: parsed.preset as Parameters<typeof runBatchRender>[0]['preset'] }),
+          ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
+          ...(parsed.concurrency === undefined ? {} : { concurrency: parsed.concurrency }),
+          ...(parsed.failFast === undefined ? {} : { failFast: parsed.failFast }),
+          ...(parsed.resume === undefined ? {} : { resume: parsed.resume }),
+          ...(parsed.manifest === undefined ? {} : { manifestPath: resolve(root, parsed.manifest) }),
+        });
+        return { ok: true, revision: store.read().revision, data: manifest };
+      });
+    },
+  };
+}
+
+const RENDER_DISTRIBUTE = z
+  .object({
+    project: PROJECT,
+    out: z.string().min(1).max(300).describe('Output file, relative to the project directory (for example out.mp4).'),
+    queue: z.string().min(1).max(300).describe('Shared job queue directory, relative to the project directory or absolute.'),
+    chunks: z.number().int().min(1).max(64).optional().describe('Number of range chunks to split the film into (default 4).'),
+    format: z.enum(EXPORT_FORMATS).optional().describe('Delivery format (h264, h265, av1, prores, prores4444, dnxhr or webm).'),
+    preset: z.string().min(1).max(60).optional().describe('Canvas preset name.'),
+    workers: z.number().int().min(1).max(8).optional().describe('Parallel frame workers per chunk.'),
+    local: z.boolean().optional().describe('Run a worker in this process to render the chunks locally.'),
+    timeoutSeconds: z.number().finite().min(1).max(3600).optional().describe('How long to wait for worker results (default 600).'),
+  })
+  .strict();
+
+function renderDistributeTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'render_distribute',
+    title: 'render.distribute',
+    description:
+      'Distributed render over a shared job queue: split the film into range chunks, write one job file per chunk into the queue directory, wait for workers (other machines running `xuemint worker --queue <dir>`, or a local worker with `local: true`) to render them, then join the chunks into the output file with FFmpeg concat. Returns the chunk results and manifest path.',
+    inputSchema: RENDER_DISTRIBUTE,
+    annotations: { title: 'render.distribute', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = RENDER_DISTRIBUTE.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const result = await distributeRender({
+          projectDir: root,
+          outPath: resolve(root, parsed.out),
+          queueDir: resolve(root, parsed.queue),
+          ...(parsed.chunks === undefined ? {} : { chunks: parsed.chunks }),
+          ...(parsed.format === undefined ? {} : { format: parsed.format }),
+          ...(parsed.preset === undefined ? {} : { preset: parsed.preset as Parameters<typeof distributeRender>[0]['preset'] }),
+          ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
+          ...(parsed.local === undefined ? {} : { local: parsed.local }),
+          ...(parsed.timeoutSeconds === undefined ? {} : { timeoutMs: parsed.timeoutSeconds * 1000 }),
+        });
+        return { ok: true, revision: store.read().revision, data: result };
+      });
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -2827,6 +2936,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     carveTool(deps),
     levellerTool(deps),
     audioSectionsTool(deps),
+    batchRenderTool(deps),
+    renderDistributeTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
