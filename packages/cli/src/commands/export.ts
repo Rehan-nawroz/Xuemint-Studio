@@ -1,9 +1,25 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { PluginHost, vfxRegistry } from '@xuemint/plugins';
-import { exportStill, subtitles } from '@xuemint/render';
+import { exportAudio, exportStill, subtitles } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
+
+/** Export the finished mix as a WAV or AIFF file with no picture. */
+export async function audioCommand(context: CommandContext): Promise<CommandResult> {
+  const { store, project, parsed, io } = context;
+  const format = value(parsed, 'format') ?? 'wav';
+  if (format !== 'wav' && format !== 'aiff') throw new UsageError(`--format must be wav or aiff, not "${format}"`);
+  const outPath = resolve(io.cwd, required(parsed, 'out'));
+  const sampleRate = value(parsed, 'sample-rate') === undefined ? undefined : number(parsed, 'sample-rate');
+  const result = await exportAudio(project, {
+    projectDir: store.dir,
+    outPath,
+    format,
+    ...(sampleRate === undefined ? {} : { sampleRate }),
+  });
+  return { project, note: `Wrote ${result.format.toUpperCase()} audio (${result.duration}s) to ${result.outPath}.` };
+}
 
 export async function stillCommand(context: CommandContext): Promise<CommandResult> {
   const { store, project, parsed, io } = context;
