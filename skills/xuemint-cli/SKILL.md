@@ -76,6 +76,16 @@ description: The `xuemint` command-line reference — every verb, the flags that
 | Compare with a reference | `xuemint compare <dir> --file <out.mp4> [--reference <ref.mp4>] [--cuts] [--match-source <src.mp4> --at <s>] [--fps 10] [--start <s>] [--end <s>] [--json]` |
 | Import and reframe | `xuemint import <dir> <file> [--trim-start 0] [--trim-end 2.5] [--aspect 9:16] [--focus-x 0.5] [--focus-y 0.5]` |
 
+## Batch, distributed render and workers
+
+| Task | Command |
+| --- | --- |
+| Batch / personalisation render | `xuemint batch <dir> --rows <rows.json> --out "renders/{index}-{name}.mp4" [--format h264] [--preset ...] [--workers 1..8] [--concurrency 1..4] [--fail-fast] [--resume] [--manifest <file>] [--json]` |
+| Distributed render (coordinator) | `xuemint distribute <dir> -o <out.mp4> --queue <dir> [--chunks 4] [--format h264] [--preset ...] [--workers 1..8] [--local] [--timeout 600] [--json]` |
+| Render worker | `xuemint worker --queue <dir> [--max-jobs 1] [--poll 250] [--json]` |
+
+Rows are a JSON array of objects (or `{ "rows": [...] }`). Row keys matching template property ids set those values on template clips; `{{key}}` tokens in text clips are replaced with the row value. `docs/deploy.md` covers the container image and the shared-queue protocol.
+
 ## Plugins
 
 `xuemint plugin list` · `plugin install <folder> [--enable] [--grant project.read,...]` · `plugin remove <id>` · `plugin enable <id>` · `plugin disable <id>` · `plugin run <id> <action> [--input '{}'] [--project <dir>] [--confirm]`.
