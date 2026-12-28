@@ -43,7 +43,7 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
     const project = store.read();
     const cam = project.camera;
     const lines = [
-      `camera: ${cam.enabled ? 'on' : 'off'} ${cam.projection} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''}`,
+      `camera: ${cam.enabled ? 'on' : 'off'} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''} projection ${cam.projection}`,
       ...project.lights.map(
         (light) => `light ${light.id}: ${light.x},${light.y},${light.z} ${light.color} intensity ${light.intensity} radius ${light.radius}`,
       ),
