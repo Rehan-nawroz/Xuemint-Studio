@@ -17,6 +17,7 @@ import {
   captionImportOps,
   carveOps,
   createProjectAt,
+  describeControlCommand,
   exportEdl,
   exportFcpxml,
   exportOtio,
@@ -24,12 +25,14 @@ import {
   importLottie,
   importSvg,
   installRegistryEntry,
+  listControlCommands,
   opNames,
   readLibrary,
   presetKind,
   presetOps,
   registry,
   registryCategories,
+  runControlCommand,
   searchRegistry,
   shapePlacementOps,
   titlePlacementOps,
@@ -2876,6 +2879,72 @@ function registryInstallTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const CONTROL = z
+  .object({
+    action: z
+      .enum(['list', 'describe', 'execute', 'state'])
+      .describe('list the command catalog, describe one command, execute one command against a project, or read the project state.'),
+    project: PROJECT.optional().describe('Project directory (required for execute and state).'),
+    command: z.string().min(1).max(80).optional().describe('Control command id (required for describe and execute).'),
+    params: z.record(z.string(), z.unknown()).optional().describe('Command parameters for execute, matching the schema describe returns.'),
+    q: z.string().max(200).optional().describe('Words to filter list results over id, label and description.'),
+    readOnly: z.boolean().optional().describe('Only list read-only commands.'),
+  })
+  .strict();
+
+function controlTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'control',
+    title: 'control',
+    description:
+      'The scriptable control channel: list the stable control command catalog (project.status/state/undo/redo/update, timeline.clear, track.add/update/remove, clip.add/update/move/trim/split/remove/duplicate/setText, text.add, shape.add, particles.add, adjustment.add, null.add, preset.apply, registry.install, audio.fx, carve, comp.add/remove, marker.add), describe one command with its JSON Schema, execute one command against a project as one undoable batch, or read the editor state (revision, tracks, clips, selection, markers, history).',
+    inputSchema: CONTROL,
+    annotations: { title: 'control', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = CONTROL.parse(args);
+        if (parsed.action === 'list') {
+          const commands = listControlCommands({
+            ...(parsed.q === undefined ? {} : { q: parsed.q }),
+            ...(parsed.readOnly === undefined ? {} : { readOnly: parsed.readOnly }),
+          });
+          return { ok: true, revision: 0, data: { count: commands.length, commands } };
+        }
+        if (parsed.action === 'describe') {
+          if (parsed.command === undefined) throw new XuemintError('INVALID_ARGS', 'control describe needs a command id.', {});
+          const described = describeControlCommand(parsed.command);
+          if (described === undefined) {
+            throw new XuemintError('INVALID_ARGS', `No control command "${parsed.command}". List them with control list.`, { id: parsed.command });
+          }
+          return { ok: true, revision: 0, data: described };
+        }
+        if (parsed.project === undefined) {
+          throw new XuemintError('INVALID_ARGS', `control ${parsed.action} needs a project directory.`, {});
+        }
+        if (parsed.action === 'state') {
+          return await withStore(deps, parsed.project, async (store) => {
+            const outcome = await runControlCommand(store, 'project.state', {}, deps.author ?? DEFAULT_AUTHOR);
+            return { ok: true, revision: outcome.project.revision, data: { state: outcome.result } };
+          });
+        }
+        if (parsed.command === undefined) throw new XuemintError('INVALID_ARGS', 'control execute needs a command id.', {});
+        const commandId = parsed.command;
+        const commandParams = parsed.params ?? {};
+        return await withStore(deps, parsed.project, async (store) => {
+          const outcome = await runControlCommand(store, commandId, commandParams, deps.author ?? DEFAULT_AUTHOR);
+          return {
+            ok: true,
+            revision: outcome.project.revision,
+            data: { ...changed(outcome.project), command: outcome.command, result: outcome.result, ops: outcome.ops },
+          };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
 function assetListTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_list',
@@ -2915,6 +2984,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     libraryImportTool(deps),
     registryListTool(deps),
     registryInstallTool(deps),
+    controlTool(deps),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
