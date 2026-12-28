@@ -77,6 +77,7 @@ export const en = {
   'menu.delete': 'Delete',
   'menu.rippleDelete': 'Ripple delete',
   'menu.closeGap': 'Close gap',
+  'menu.timeRemap': 'Time remap',
   'menu.play': 'Play',
   'menu.pause': 'Pause',
   'menu.stop': 'Stop',
@@ -171,6 +172,7 @@ export const en = {
   'shortcut.save': 'Confirm the film is saved',
   'shortcut.preferences': 'Open preferences',
   'shortcut.shortcuts': 'Show this shortcut list',
+  'shortcut.timeRemap': 'Add a speed key at the playhead (time remap)',
 
   // Open project dialog
   'openDialog.title': 'Open film',
@@ -715,6 +717,11 @@ export const en = {
   'inspector.keyframeCurveReset': 'Clear curve',
   'inspector.keyframeCurveHandle': 'Curve handle',
   'inspector.keyframeCurveHint': 'Drag the handles to shape the segment arriving at this key. Picking an ease preset clears the curve.',
+  'inspector.speedGraph': 'Speed graph',
+  'inspector.speedGraphHint': 'Drag a key to change its speed and time; drag the handles to shape the ramp.',
+  'inspector.speedGraphKey': 'Speed key',
+  'inspector.speedGraphHandle': 'Speed curve handle',
+  'inspector.speedAtPlayhead': 'At playhead: {speed}×',
   'inspector.easeCustom': 'Custom curve',
   'inspector.easeLinear': 'Linear',
   'inspector.easeIn': 'Ease in',
