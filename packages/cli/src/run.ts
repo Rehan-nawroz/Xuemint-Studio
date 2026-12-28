@@ -26,6 +26,7 @@ import { exprCommand, scriptCommand } from './commands/expr.js';
 import { interopCommand } from './commands/interop.js';
 import { reverseCommand, styleSampleCommand } from './commands/reverse.js';
 import { captionsCommand, recutCommand } from './commands/captions.js';
+import { audioAnalyzeCommand, audioFxCommand, carveCommand, levellerCommand, sectionsCommand } from './commands/audio-fx.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
 import { setCommand } from './commands/set.js';
@@ -258,6 +259,31 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
   },
+  'audio-fx': {
+    summary: 'List and apply audio FX chain presets (voice, music, repair, character, utility)',
+    usage: 'audio-fx list [--json] | audio-fx apply <dir> <preset> [--clip <id>] [--profile voice|music|sfx] [--json]',
+    ops: ['clip.update'],
+  },
+  carve: {
+    summary: 'Duck the music track(s) under a voice track (voiceover carve)',
+    usage: 'carve <dir> --voice <trackId> [--music <trackId>] [--amount 12] [--attack 15] [--release 250] [--threshold -30] [--json]',
+    ops: ['clip.update'],
+  },
+  leveller: {
+    summary: 'Even out a clip\'s levels by writing adaptive volume keyframes',
+    usage: 'leveller <dir> --clip <clipId> [--strength 0.5] [--dry-run] [--json]',
+    ops: ['clip.update'],
+  },
+  sections: {
+    summary: 'Detect musical sections in an audio or video file',
+    usage: 'sections <dir> --file <audio|video> [--min-length 4] [--no-snap] [--json]',
+    ops: [],
+  },
+  'audio-analyze': {
+    summary: 'Report tempo, beats, onsets, sections and loudness for one file',
+    usage: 'audio-analyze <dir> --file <audio|video> [--min-length 4] [--no-snap] [--json]',
+    ops: [],
+  },
   captions: {
     summary: 'Import SRT/VTT/JSON captions or transcribe speech into caption clips',
     usage:
@@ -475,6 +501,14 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return scriptCommand(context);
     case 'interop':
       return interopCommand(context);
+    case 'carve':
+      return carveCommand(context);
+    case 'leveller':
+      return levellerCommand(context);
+    case 'sections':
+      return sectionsCommand(context);
+    case 'audio-analyze':
+      return audioAnalyzeCommand(context);
     case 'captions':
       return captionsCommand(context);
     case 'recut':
@@ -536,6 +570,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'registry') {
       return await registryCommand(parsed, io, json);
+    }
+    if (verb === 'audio-fx') {
+      return await audioFxCommand(parsed, io, json);
     }
     if (verb === 'new') {
       const dir = projectDir(parsed, io);
