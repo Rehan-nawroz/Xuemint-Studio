@@ -62,6 +62,24 @@ export const VFX_IDS = [
   'sepia-vintage',
   'bleach-bypass',
   'cinema-scope',
+  // Layer styles (6) — BM2
+  'layer-drop-shadow',
+  'layer-inner-glow',
+  'layer-outer-glow',
+  'layer-bevel',
+  'layer-satin',
+  'layer-stroke',
+  // Time (3) — BM2
+  'echo',
+  'posterize-time',
+  'time-displacement',
+  // Keying (1) — BM2
+  'keylight',
+  // Simulation (4) — BM2
+  'rainfall',
+  'caustics',
+  'wave-world',
+  'shatter',
 ] as const;
 
 export const VfxIdSchema = z.enum(VFX_IDS);
@@ -78,7 +96,7 @@ export type ClipEffect = z.infer<typeof ClipEffectSchema>;
 
 export const ClipEffectsSchema = z.array(ClipEffectSchema).max(MAX_CLIP_EFFECTS).default([]);
 
-export type VfxCategory = 'glitch' | 'light' | 'blur' | 'stylize' | 'distort' | 'film';
+export type VfxCategory = 'glitch' | 'light' | 'blur' | 'stylize' | 'distort' | 'film' | 'layer' | 'time' | 'key' | 'sim';
 
 export function vfxCategory(id: VfxId): VfxCategory {
   switch (id) {
@@ -136,6 +154,24 @@ export function vfxCategory(id: VfxId): VfxCategory {
     case 'bleach-bypass':
     case 'cinema-scope':
       return 'film';
+    case 'layer-drop-shadow':
+    case 'layer-inner-glow':
+    case 'layer-outer-glow':
+    case 'layer-bevel':
+    case 'layer-satin':
+    case 'layer-stroke':
+      return 'layer';
+    case 'echo':
+    case 'posterize-time':
+    case 'time-displacement':
+      return 'time';
+    case 'keylight':
+      return 'key';
+    case 'rainfall':
+    case 'caustics':
+    case 'wave-world':
+    case 'shatter':
+      return 'sim';
   }
 }
 
@@ -174,6 +210,12 @@ export const BLEND_MODES = [
   'linearlight',
   'negation',
   'phoenix',
+  // Expanded 5 (BM2)
+  'pinlight',
+  'subtract',
+  'divide',
+  'grainmerge',
+  'grainextract',
 ] as const;
 
 export const BlendSchema = z.enum(BLEND_MODES);
@@ -184,12 +226,16 @@ export function blendIdentityColor(blend: Exclude<Blend, 'normal'>): 'black' | '
   switch (blend) {
     case 'multiply':
     case 'darken':
+    case 'divide':
       return 'white';
     case 'overlay':
     case 'hardlight':
     case 'softlight':
     case 'vividlight':
     case 'linearlight':
+    case 'pinlight':
+    case 'grainmerge':
+    case 'grainextract':
       return '0x808080';
     default:
       return 'black';
@@ -217,6 +263,16 @@ export function blendToCss(blend: Blend): string {
       return 'difference';
     case 'phoenix':
       return 'exclusion';
+    case 'pinlight':
+      return 'lighten';
+    case 'subtract':
+      return 'difference';
+    case 'divide':
+      return 'color-dodge';
+    case 'grainmerge':
+      return 'overlay';
+    case 'grainextract':
+      return 'hard-light';
     default:
       return blend;
   }
