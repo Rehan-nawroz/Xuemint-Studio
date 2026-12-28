@@ -1,5 +1,8 @@
 import {
   AudioEqSchema,
+  CompressorSchema,
+  MultibandSchema,
+  ReverbSchema,
   BarsSchema,
   BlendSchema,
   ClipEffectsSchema,
@@ -78,6 +81,21 @@ export const clipAddArgs = z
       .optional()
       .describe(
         "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Null or omit for no ducking.",
+      ),
+    reverb: ReverbSchema.nullable()
+      .optional()
+      .describe(
+        "Reverb send on the clip's sound: {send 0..1 (0.35), decay seconds 0.1..8 (1.8), predelay ms 0..200 (20)}; a wet tail of decaying echoes. Null or omit for a dry sound.",
+      ),
+    compressor: CompressorSchema.nullable()
+      .optional()
+      .describe(
+        "Compressor on the clip's sound: {threshold dB -60..0 (-18), ratio 1..20 (4), attack ms 0.01..2000 (20), release ms 1..9000 (250), makeup dB 0..24 (0)}. Null or omit for no compression.",
+      ),
+    multiband: MultibandSchema.nullable()
+      .optional()
+      .describe(
+        "Multiband dynamic EQ on the clip's sound: {lowHz 20..2000 (200), highHz 1000..20000 (4000), low/mid/high: {threshold dB -60..0 (-18), ratio 1..20 (3), makeup dB -12..24 (0)}}; each band is compressed on its own. Null or omit to leave the sound alone.",
       ),
     text: TextBlockArgs.optional().describe(
       'A block of words for a text clip: {value, align, fontFamily, fontSize, color, x, y, animation, runs, fill, reveal, curve, path, ...}. path is 2..64 normalized 0..1 anchors {x,y,in?,out?} (optional cubic handles) that the glyphs follow, replacing curve and x/y placement. x and y are the ASS anchor point (align left/center/right anchors the left edge / middle / right edge at x), not the box corner; omit them to use the caption track margin and position.',
@@ -294,6 +312,9 @@ export const clipAdd = defineOp<ClipAddArgs>({
       eq: args.eq,
       pitch: args.pitch,
       duck: args.duck ?? null,
+      reverb: args.reverb ?? null,
+      compressor: args.compressor ?? null,
+      multiband: args.multiband ?? null,
       text: args.text ? buildText(args.text) : null,
       shape: args.shape ?? null,
       model,
