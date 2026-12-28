@@ -871,14 +871,7 @@ export const ClipSchema = z
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['keyframes', property, index, 'ease'],
-            message: 'A speed ramp supports only linear and hold easing.',
-          });
-        }
-        if (property === 'speed' && key.bezier !== undefined) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['keyframes', property, index, 'bezier'],
-            message: 'A speed ramp supports only linear and hold easing; a custom bezier curve is not allowed on speed keys.',
+            message: 'A speed ramp supports only linear and hold easing (or a custom bezier curve).',
           });
         }
         previous = key.at;
