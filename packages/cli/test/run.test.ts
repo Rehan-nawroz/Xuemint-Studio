@@ -1028,6 +1028,37 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('lint needs a project directory');
   }, 60_000);
 
+  it('formats and parses timecode with rational rates and drop-frame', async () => {
+    const formatted: Lines = { out: [], err: [] };
+    expect(await run(['timecode', '60', '--fps', '29.97', '--json'], makeIo(formatted))).toBe(0);
+    const report = JSON.parse(formatted.out.at(-1)!) as {
+      ok: boolean;
+      frames: number;
+      timecode: string;
+      dropFrame: boolean;
+      rate: { num: number; den: number };
+    };
+    expect(report.ok).toBe(true);
+    expect(report.frames).toBe(1798);
+    expect(report.timecode).toBe('00;00;59;28');
+    expect(report.dropFrame).toBe(true);
+    expect(report.rate).toEqual({ num: 30000, den: 1001 });
+
+    const parsed: Lines = { out: [], err: [] };
+    expect(await run(['timecode', '00;01;00;02', '--fps', '29.97', '--parse', '--json'], makeIo(parsed))).toBe(0);
+    const back = JSON.parse(parsed.out.at(-1)!) as { frames: number; seconds: number };
+    expect(back.frames).toBe(1800);
+    expect(back.seconds).toBeCloseTo(1800 / 29.97, 6);
+
+    const text: Lines = { out: [], err: [] };
+    expect(await run(['timecode', '2', '--fps', '30'], makeIo(text))).toBe(0);
+    expect(text.out.join('\n')).toContain('00:00:02:00');
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['timecode'], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('timecode needs seconds or a timecode');
+  }, 60_000);
+
   it('analyses a reference video into a reverse plan and a style sheet', async () => {
     await newProject();
     const ref = join(root, 'ref.mp4');
