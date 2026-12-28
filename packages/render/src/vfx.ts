@@ -17,6 +17,11 @@ export const BLEND_MODE: Record<Exclude<Blend, 'normal'>, string> = {
   linearlight: 'linearlight',
   negation: 'negation',
   phoenix: 'phoenix',
+  pinlight: 'pinlight',
+  subtract: 'subtract',
+  divide: 'divide',
+  grainmerge: 'grainmerge',
+  grainextract: 'grainextract',
 };
 
 function num(value: number): string {
@@ -125,6 +130,7 @@ function emitOneVfx(
   tag: string,
   clipStart: number,
   segments: string[],
+  fps: number,
 ): void {
   const s = Math.min(2, Math.max(0, effect.strength));
   const id: VfxId = effect.id;
@@ -446,6 +452,164 @@ function emitOneVfx(
       );
       return;
     }
+
+    // ---- Layer styles (BM2) ----
+    case 'layer-drop-shadow': {
+      const dx = Math.max(1, Math.round(6 * s));
+      const dy = Math.max(1, Math.round(6 * s));
+      const sigma = Math.max(1, 5 * s);
+      const alpha = Math.min(0.9, 0.55 + 0.15 * s);
+      segments.push(`${input}format=rgba,split[vfx_${tag}_a][vfx_${tag}_b]`);
+      segments.push(
+        `[vfx_${tag}_b]gblur=sigma=${num(sigma)},colorchannelmixer=rr=0:gg=0:bb=0:aa=${num(alpha)},crop=iw-${dx}:ih-${dy}:0:0,pad=iw+${dx}:ih+${dy}:${dx}:${dy}:black@0[vfx_${tag}_sh]`,
+      );
+      segments.push(`[vfx_${tag}_sh][vfx_${tag}_a]overlay=x=0:y=0,format=rgba${output}`);
+      return;
+    }
+    case 'layer-inner-glow': {
+      const sigma = Math.max(2, 8 * s);
+      const opacity = Math.min(0.9, 0.55 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(`[vfx_${tag}_b]gblur=sigma=${num(sigma)},colorchannelmixer=rr=0.35:gg=0.8:bb=1,format=gbrp[vfx_${tag}_g]`);
+      segments.push(`[vfx_${tag}_a]format=gbrp[vfx_${tag}_ag]`);
+      segments.push(`[vfx_${tag}_ag][vfx_${tag}_g]blend=all_mode=screen:all_opacity=${num(opacity)}[vfx_${tag}_bl]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_bl]format=rgba[vfx_${tag}_blr]`);
+      segments.push(`[vfx_${tag}_blr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'layer-outer-glow': {
+      const sigma = Math.max(2, 10 * s);
+      const opacity = Math.min(0.95, 0.6 * s);
+      segments.push(`${input}format=rgba,split[vfx_${tag}_a][vfx_${tag}_b]`);
+      segments.push(
+        `[vfx_${tag}_b]gblur=sigma=${num(sigma)},colorchannelmixer=rr=0.35:gg=0.75:bb=1:aa=${num(opacity)}[vfx_${tag}_g]`,
+      );
+      segments.push(`[vfx_${tag}_g][vfx_${tag}_a]overlay=x=0:y=0,format=rgba${output}`);
+      return;
+    }
+    case 'layer-bevel': {
+      const m = Number((1.5 + s).toFixed(2));
+      const kernel = `-${m} -${m} 0 -${m} 1 ${m} 0 ${m} ${m}`;
+      const opacity = Math.min(0.85, 0.5 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(
+        `[vfx_${tag}_b]format=gbrp,convolution=0m='${kernel}':1m='${kernel}':2m='${kernel}':0rdiv=1:1rdiv=1:2rdiv=1:0bias=128:1bias=128:2bias=128[vfx_${tag}_bv]`,
+      );
+      segments.push(`[vfx_${tag}_a]format=gbrp[vfx_${tag}_ag]`);
+      segments.push(`[vfx_${tag}_ag][vfx_${tag}_bv]blend=all_mode=overlay:all_opacity=${num(opacity)}[vfx_${tag}_bl]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_bl]format=rgba[vfx_${tag}_blr]`);
+      segments.push(`[vfx_${tag}_blr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'layer-satin': {
+      const sigma = Math.max(3, 12 * s);
+      const opacity = Math.min(0.8, 0.45 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(`[vfx_${tag}_b]gblur=sigma=${num(sigma)},format=yuv420p,hue=s=0,format=gbrp,negate[vfx_${tag}_s]`);
+      segments.push(`[vfx_${tag}_a]format=gbrp[vfx_${tag}_ag]`);
+      segments.push(`[vfx_${tag}_ag][vfx_${tag}_s]blend=all_mode=softlight:all_opacity=${num(opacity)}[vfx_${tag}_bl]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_bl]format=rgba[vfx_${tag}_blr]`);
+      segments.push(`[vfx_${tag}_blr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'layer-stroke': {
+      const low = Math.max(0.02, 0.08 - 0.02 * s);
+      const high = Math.min(0.4, low + 0.12);
+      segments.push(`${input}format=rgba,split[vfx_${tag}_a][vfx_${tag}_b]`);
+      segments.push(
+        `[vfx_${tag}_b]alphaextract,edgedetect=low=${num(low)}:high=${num(high)},format=rgba,colorchannelmixer=rr=0:gg=0:bb=0:ar=1:aa=0,lutrgb=r=255:g=255:b=255[vfx_${tag}_st]`,
+      );
+      segments.push(`[vfx_${tag}_a][vfx_${tag}_st]overlay=x=0:y=0,format=rgba${output}`);
+      return;
+    }
+
+    // ---- Time (BM2) ----
+    case 'echo': {
+      const frames = Math.max(2, Math.min(12, Math.round(2 + 3 * s)));
+      const weights = Array.from({ length: frames }, (_, i) => i + 1).join(' ');
+      single(`format=rgba,tmix=frames=${frames}:weights='${weights}'`);
+      return;
+    }
+    case 'posterize-time': {
+      const hold = Math.max(1, Math.round(1 + 2 * s));
+      const low = Math.max(1, fps / hold);
+      single(`fps=${num(low)},fps=${num(fps)}`);
+      return;
+    }
+    case 'time-displacement': {
+      const frames = Math.max(2, Math.min(10, Math.round(2 + 3 * s)));
+      const weights = Array.from({ length: frames }, (_, i) => Math.pow(0.7, i).toFixed(3)).join(' ');
+      single(`format=rgba,tmix=frames=${frames}:weights='${weights}'`);
+      return;
+    }
+
+    // ---- Keying (BM2) ----
+    case 'keylight': {
+      const similarity = Math.min(0.75, 0.22 + 0.18 * s);
+      const blend = Math.min(0.4, 0.06 + 0.06 * s);
+      const mix = Math.min(1, 0.35 + 0.3 * s);
+      single(
+        `format=rgba,chromakey=color=0x00b140:similarity=${num(similarity)}:blend=${num(blend)},despill=type=green:mix=${num(mix)}:expand=0.4`,
+      );
+      return;
+    }
+
+    // ---- Simulation (BM2) ----
+    case 'rainfall': {
+      const n = Math.max(8, Math.round(24 * s));
+      const opacity = Math.min(0.7, 0.35 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(
+        `[vfx_${tag}_b]format=gray,noise=alls=${n}:allf=t+u,gblur=sigma=0.6,format=gbrp,colorchannelmixer=rr=0.55:gg=0.75:bb=1[vfx_${tag}_r]`,
+      );
+      segments.push(`[vfx_${tag}_a]format=gbrp[vfx_${tag}_ag]`);
+      segments.push(`[vfx_${tag}_ag][vfx_${tag}_r]blend=all_mode=screen:all_opacity=${num(opacity)}[vfx_${tag}_bl]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_bl]format=rgba[vfx_${tag}_blr]`);
+      segments.push(`[vfx_${tag}_blr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'caustics': {
+      const sigma = Math.max(2, 5 * s);
+      const opacity = Math.min(0.65, 0.35 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(
+        `[vfx_${tag}_b]format=gray,noise=alls=${Math.max(10, Math.round(40 * s))}:allf=t,gblur=sigma=${num(sigma)},format=gbrp[vfx_${tag}_m]`,
+      );
+      segments.push(`[vfx_${tag}_a]format=gbrp[vfx_${tag}_ag]`);
+      segments.push(`[vfx_${tag}_ag][vfx_${tag}_m]blend=all_mode=hardlight:all_opacity=${num(opacity)}[vfx_${tag}_bl]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_bl]format=rgba[vfx_${tag}_blr]`);
+      segments.push(`[vfx_${tag}_blr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'wave-world': {
+      const sigma = Math.max(2, 6 * s);
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(
+        `[vfx_${tag}_b]format=gray,gblur=sigma=${num(sigma)},noise=alls=${Math.max(8, Math.round(30 * s))}:allf=t,split[vfx_${tag}_m1][vfx_${tag}_m2]`,
+      );
+      segments.push(`[vfx_${tag}_a][vfx_${tag}_m1][vfx_${tag}_m2]displace=edge=mirror[vfx_${tag}_d]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_d]format=rgba[vfx_${tag}_dr]`);
+      segments.push(`[vfx_${tag}_dr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
+    case 'shatter': {
+      const blk = Math.max(8, Math.round(24 * s));
+      segments.push(`${input}format=rgba,split=3[vfx_${tag}_a][vfx_${tag}_b][vfx_${tag}_c]`);
+      segments.push(
+        `[vfx_${tag}_b]format=gray,shufflepixels=width=${blk}:height=${blk}:mode=block:seed=7,split[vfx_${tag}_m1][vfx_${tag}_m2]`,
+      );
+      segments.push(`[vfx_${tag}_a][vfx_${tag}_m1][vfx_${tag}_m2]displace=edge=mirror[vfx_${tag}_d]`);
+      segments.push(`[vfx_${tag}_c]alphaextract[vfx_${tag}_al]`);
+      segments.push(`[vfx_${tag}_d]format=rgba[vfx_${tag}_dr]`);
+      segments.push(`[vfx_${tag}_dr][vfx_${tag}_al]alphamerge,format=rgba${output}`);
+      return;
+    }
   }
 }
 
@@ -459,13 +623,14 @@ export function emitVfxStack(
   tag: string,
   clipStart: number,
   segments: string[],
+  fps = 30,
 ): string {
   const active = effects.filter((effect) => effect.strength > 0);
   if (active.length === 0) return source;
   let current = source;
   active.forEach((effect, i) => {
     const out = `[vfx_${tag}_${i}]`;
-    emitOneVfx(effect, current, out, `${tag}_${i}`, clipStart, segments);
+    emitOneVfx(effect, current, out, `${tag}_${i}`, clipStart, segments, fps);
     current = out;
   });
   return current;
