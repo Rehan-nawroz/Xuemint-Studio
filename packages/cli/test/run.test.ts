@@ -981,6 +981,53 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('control takes list, describe, execute, state or screenshot');
   }, 60_000);
 
+  it('lints a project and gates on errors and strict warnings', async () => {
+    await newProject();
+    const clean: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--json'], makeIo(clean))).toBe(0);
+    const cleanReport = JSON.parse(clean.out.at(-1)!) as { ok: boolean; passed: boolean; errors: number; warnings: number; issues: Array<{ rule: string }> };
+    expect(cleanReport.ok).toBe(true);
+    expect(cleanReport.passed).toBe(true);
+    expect(cleanReport.errors).toBe(0);
+    expect(cleanReport.issues.map((issue) => issue.rule)).toContain('empty-timeline');
+
+    const strict: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--strict', '--json'], makeIo(strict))).toBe(1);
+    expect(JSON.parse(strict.out.at(-1)!)).toMatchObject({ ok: true, passed: false, strict: true });
+
+    const path = join(dir, 'project.json');
+    const document = JSON.parse(await readFile(path, 'utf8')) as {
+      background: string;
+      tracks: Array<{ id: string; kind: string; clips: Array<Record<string, unknown>> }>;
+    };
+    document.background = '#FFFFFF';
+    document.tracks.push(
+      { id: 'trk_v', kind: 'video', clips: [{ id: 'clp_bad', assetId: 'ast_missing', start: 0, duration: 2 }] },
+      {
+        id: 'trk_cap',
+        kind: 'caption',
+        clips: [{ id: 'clp_text', start: 0, duration: 2, text: { value: 'Low contrast', fontSize: 48, color: '#FFFFFF', x: 0.5, y: 0.5 } }],
+      },
+    );
+    await writeFile(path, JSON.stringify(document, null, 2), 'utf8');
+    const broken: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--json'], makeIo(broken))).toBe(1);
+    const brokenReport = JSON.parse(broken.out.at(-1)!) as { ok: boolean; passed: boolean; errors: number; warnings: number; issues: Array<{ rule: string; severity: string }> };
+    expect(brokenReport.ok).toBe(false);
+    expect(brokenReport.passed).toBe(false);
+    expect(brokenReport.errors).toBe(1);
+    expect(brokenReport.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining(['missing-asset', 'low-contrast']));
+
+    const text: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir], makeIo(text))).toBe(1);
+    expect(text.out.join('\n')).toContain('error missing-asset');
+    expect(text.out.join('\n')).toContain('warning low-contrast');
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['lint'], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('lint needs a project directory');
+  }, 60_000);
+
   it('analyses a reference video into a reverse plan and a style sheet', async () => {
     await newProject();
     const ref = join(root, 'ref.mp4');
