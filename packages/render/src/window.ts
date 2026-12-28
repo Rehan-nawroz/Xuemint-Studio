@@ -1,4 +1,4 @@
-import { shutterBlurPlan, sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
+import { resolveTextStyle, shutterBlurPlan, sliceKeyframes, sliceRotoMasks, speedSourceSpan, textExitFadeSeconds, textTimingSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
 
 /**
  * Windowed compilation: compile only the part of a film a still or range render asks for, so
@@ -65,7 +65,12 @@ function rawGraphStart(project: Project, start: number, end: number, fps: number
     for (const clip of track.clips) {
       if (clip.text !== null) {
         if (clip.start < start - eps && clip.start + clip.duration > start + eps) {
-          raw = Math.min(raw, Math.max(0, clip.start));
+          /* A text clip only needs its own clock when an entrance, reveal or fade is in flight at
+             the window head; a static stretch (or the exit phase, timed from the clip end) slices. */
+          const span = textTimingSpan(track, clip);
+          const rel = start - clip.start;
+          if (rel < span.entrance - eps) raw = Math.min(raw, Math.max(0, clip.start));
+          else if (rel > clip.duration - span.exit + eps) raw = Math.min(raw, Math.max(0, clip.start + clip.duration - span.exit));
         }
         continue;
       }
@@ -104,6 +109,32 @@ function rawGraphStart(project: Project, start: number, end: number, fps: number
     }
   }
   return raw;
+}
+
+/**
+ * A text clip sliced at a static point of its clock: the entrance and reveal are timed from the
+ * clip start, so they are cleared; the exit and fade-out are timed from the clip end and stay.
+ * A karaoke line with a word/letter reveal settles on the highlight colour, so the slice takes it.
+ */
+function staticTextSlice(clip: Clip, track: Track, head: number): Clip {
+  const text = clip.text!;
+  const style = resolveTextStyle(track, clip);
+  const karaokeReveal = style.animation === 'karaoke' && style.reveal !== 'none';
+  const runs = karaokeReveal ? text.runs.map(({ color: _color, ...run }) => run) : text.runs;
+  return {
+    ...clip,
+    start: 0,
+    duration: clip.duration - head,
+    fadeIn: 0,
+    audioFadeIn: 0,
+    fadeOut: textExitFadeSeconds(style.animation, clip.fadeOut),
+    text: {
+      ...text,
+      animation: 'none',
+      reveal: 'none',
+      ...(karaokeReveal ? { color: style.highlightColor, runs } : {}),
+    },
+  };
 }
 
 /**
@@ -147,11 +178,16 @@ export function windowProject(project: Project, start: number, duration: number,
       if (clipEnd <= graphStart + eps) continue;
       if (clip.start >= windowEnd - eps) continue;
       if (clip.text !== null) {
-        /* Captions eps their full clock so entrance animations stay in phase; the head is only
-           kept when the caption starts at or after the graph start (preroll guarantees this for
-           captions already visible at the requested start). */
-        if (clip.start < graphStart - eps) continue;
-        clips.push({ ...clip, start: Math.max(0, clip.start - graphStart) });
+        /* Captions that start at or after the graph start keep their own clock. One already
+           running at the graph start is in its static stretch (the preroll above guarantees the
+           entrance is done and the exit has not begun), so it is sliced and its entrance and
+           reveal are suppressed; the exit and fade-out stay, timed from the clip end. */
+        if (clip.start >= graphStart - eps) {
+          clips.push({ ...clip, start: Math.max(0, clip.start - graphStart) });
+          continue;
+        }
+        const head = graphStart - clip.start;
+        clips.push(attachWindowInfo(staticTextSlice(clip, track, head), { head, originalDuration: clip.duration }));
         continue;
       }
       const head = Math.max(0, graphStart - clip.start);
