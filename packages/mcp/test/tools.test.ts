@@ -1031,6 +1031,9 @@ describe('the MCP surface', () => {
       'vertical-1080',
       'square-1080',
       'portrait-1440',
+      'landscape-4k',
+      'portrait-4k',
+      'square-4k',
     ]);
   });
 
@@ -1038,7 +1041,7 @@ describe('the MCP surface', () => {
     const listed = (await harness.client.listTools()).tools;
     const tool = listed.find((candidate) => candidate.name === 'project_render');
     const schema = tool?.inputSchema as { properties?: { format?: { enum?: string[] }; alpha?: { type?: string }; out?: { description?: string }; workers?: { type?: string; maximum?: number }; cache?: { type?: string } } };
-    expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png']);
+    expect(schema.properties?.format?.enum).toEqual(['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg']);
     expect(schema.properties?.alpha?.type).toBe('boolean');
     expect(schema.properties?.workers).toMatchObject({ type: 'integer', maximum: 8 });
     expect(schema.properties?.cache?.type).toBe('boolean');
@@ -1191,7 +1194,7 @@ describe('the MCP surface', () => {
       expect(webm.isError).toBeFalsy();
       const badAlpha = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'h264', alpha: true } });
       expect(badAlpha.isError).toBeTruthy();
-      const badFormat = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'av1' } });
+      const badFormat = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, format: 'vp8' } });
       expect(badFormat.isError).toBeTruthy();
       const parallel = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, workers: 2, cache: false } });
       expect(parallel.isError).toBeFalsy();
