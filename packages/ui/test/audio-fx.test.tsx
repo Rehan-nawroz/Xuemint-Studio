@@ -149,7 +149,7 @@ describe('audio inspector section', () => {
     expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_m', duck: null } });
   });
 
-  it('resets pitch, EQ and ducking from the audio panel', async () => {
+  it('resets pitch, EQ, ducking and the sound effects from the audio panel', async () => {
     const user = userEvent.setup();
     const project = soundProject({ by: 'trk_voice', amount: 12, attack: 15, release: 250, threshold: -30 });
     const fake = renderInspector(project, { trackId: 'trk_music', clipId: 'clp_m' });
@@ -157,8 +157,104 @@ describe('audio inspector section', () => {
     await user.click(panel.getByRole('button', { name: 'Reset' }));
     expect(fake.ops.at(-1)).toEqual({
       op: 'clip.update',
-      args: { clipId: 'clp_m', pitch: 0, eq: AUDIO_EQ_NONE, duck: null },
+      args: { clipId: 'clp_m', pitch: 0, eq: AUDIO_EQ_NONE, duck: null, reverb: null, compressor: null, multiband: null },
     });
+  });
+
+  it('turns reverb, compressor and multiband EQ on with defaults and off again', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(soundProject(), { trackId: 'trk_music', clipId: 'clp_m' });
+    const panel = within(screen.getByRole('region', { name: 'Audio' }));
+
+    await user.click(panel.getByLabelText('Reverb'));
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_m', reverb: { send: 0.35, decay: 1.8, predelay: 20 } },
+    });
+    await user.click(panel.getByLabelText('Compressor'));
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_m', compressor: { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 } },
+    });
+    await user.click(panel.getByLabelText('Multiband EQ'));
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_m',
+        multiband: {
+          lowHz: 200,
+          highHz: 4000,
+          low: { threshold: -18, ratio: 3, makeup: 0 },
+          mid: { threshold: -18, ratio: 3, makeup: 0 },
+          high: { threshold: -18, ratio: 3, makeup: 0 },
+        },
+      },
+    });
+  });
+
+  it('edits reverb, compressor and multiband fields once they are set', async () => {
+    const user = userEvent.setup();
+    const base = soundProject();
+    const withFx = {
+      ...base,
+      tracks: base.tracks.map((track) =>
+        track.id === 'trk_music'
+          ? {
+              ...track,
+              clips: track.clips.map((clip) => ({
+                ...clip,
+                reverb: { send: 0.35, decay: 1.8, predelay: 20 },
+                compressor: { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 },
+                multiband: {
+                  lowHz: 200,
+                  highHz: 4000,
+                  low: { threshold: -18, ratio: 3, makeup: 0 },
+                  mid: { threshold: -18, ratio: 3, makeup: 0 },
+                  high: { threshold: -18, ratio: 3, makeup: 0 },
+                },
+              })),
+            }
+          : track,
+      ),
+    };
+    const fake = renderInspector(withFx, { trackId: 'trk_music', clipId: 'clp_m' });
+    const panel = within(screen.getByRole('region', { name: 'Audio' }));
+
+    const send = panel.getByLabelText('Reverb send');
+    await user.clear(send);
+    await user.type(send, '0.6{Enter}');
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_m', reverb: { send: 0.6, decay: 1.8, predelay: 20 } },
+    });
+
+    const ratio = panel.getByLabelText('Compressor ratio');
+    await user.clear(ratio);
+    await user.type(ratio, '8{Enter}');
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_m', compressor: { threshold: -18, ratio: 8, attack: 20, release: 250, makeup: 0 } },
+    });
+
+    const lowRatio = panel.getByLabelText('Low band ratio');
+    await user.clear(lowRatio);
+    await user.type(lowRatio, '6{Enter}');
+    expect(fake.ops.at(-1)).toEqual({
+      op: 'clip.update',
+      args: {
+        clipId: 'clp_m',
+        multiband: {
+          lowHz: 200,
+          highHz: 4000,
+          low: { threshold: -18, ratio: 6, makeup: 0 },
+          mid: { threshold: -18, ratio: 3, makeup: 0 },
+          high: { threshold: -18, ratio: 3, makeup: 0 },
+        },
+      },
+    });
+
+    await user.click(panel.getByLabelText('Reverb'));
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_m', reverb: null } });
   });
 
   it('blocks audio edits while the track is locked', () => {
