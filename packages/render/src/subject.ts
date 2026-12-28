@@ -24,6 +24,8 @@ import {
   type SubjectSample,
 } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
+import { refineMaskGraphCut } from './graph-cut.js';
+import { runMatteHelper } from './matte-helper.js';
 import { encodePng } from './sticker-art.js';
 
 /**
@@ -95,6 +97,10 @@ export type SubjectIsolateOptions = {
   points?: number;
   fps?: number;
   ffmpeg?: string;
+  /** Refine each frame's mask with an s-t min-cut (graph cut) before tracing the outline. */
+  refine?: boolean;
+  /** External matte helper (model sidecar) run per frame instead of the built-in segmenter. */
+  helper?: { command: string; args?: string[] };
 };
 
 export type SubjectIsolateResult = {
@@ -907,11 +913,25 @@ export async function isolateSubject(project: Project, projectDir: string, optio
   const snapRadius = Math.round(edgeSnap * 2);
   for (let i = 0; i < frames.frames.length && samples.length < SUBJECT_SAMPLES_MAX; i += 1) {
     const frame: SubjectFrame = { width: frames.width, height: frames.height, data: frames.frames[i]! };
-    const result = segmentSubjectFrame(frame, { seed, tolerance, previous });
+    let result: SegmentResult;
+    if (options.helper !== undefined) {
+      const helperMask = await runMatteHelper(options.helper.command, options.helper.args ?? [], frame, i / frames.fps);
+      let area = 0;
+      for (let p = 0; p < helperMask.length; p += 1) if (helperMask[p] === 1) area += 1;
+      result = { mask: helperMask, coverage: area / helperMask.length, found: area > 0 };
+    } else {
+      result = segmentSubjectFrame(frame, { seed, tolerance, previous });
+    }
     if (i === 0 && !result.found) {
       throw new XuemintError('INVALID_ARGS', 'No subject was found in the first frame; raise tolerance or pass a seed inside the subject.', {
         clipId: clip.id,
       });
+    }
+    if (options.refine === true && result.found) {
+      const refined = refineMaskGraphCut(frame, result.mask);
+      let area = 0;
+      for (let p = 0; p < refined.length; p += 1) if (refined[p] === 1) area += 1;
+      result = { mask: refined, coverage: area / refined.length, found: area > 0 };
     }
     let contour = traceContour(result.mask, frames.width, frames.height, points);
     if (contour.length === 0) {
