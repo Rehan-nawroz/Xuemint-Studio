@@ -79,6 +79,7 @@ export const zh: Messages = {
   'menu.delete': '删除',
   'menu.rippleDelete': '涟漪删除',
   'menu.closeGap': '闭合间隙',
+  'menu.timeRemap': '时间重映射',
   'menu.play': '播放',
   'menu.pause': '暂停',
   'menu.stop': '停止',
@@ -173,6 +174,7 @@ export const zh: Messages = {
   'shortcut.save': '确认影片已保存',
   'shortcut.preferences': '打开偏好设置',
   'shortcut.shortcuts': '显示此快捷键列表',
+  'shortcut.timeRemap': '在播放头处添加速度关键帧（时间重映射）',
 
   // Open project dialog
   'openDialog.title': '打开影片',
@@ -716,6 +718,11 @@ export const zh: Messages = {
   'inspector.keyframeCurveReset': '清除曲线',
   'inspector.keyframeCurveHandle': '曲线控制柄',
   'inspector.keyframeCurveHint': '拖动控制柄来塑造到达此关键帧的片段。选择缓动预设会清除自定义曲线。',
+  'inspector.speedGraph': '速度曲线',
+  'inspector.speedGraphHint': '拖动关键帧可改变其速度和时间；拖动控制柄可塑造变速曲线。',
+  'inspector.speedGraphKey': '速度关键帧',
+  'inspector.speedGraphHandle': '速度曲线控制柄',
+  'inspector.speedAtPlayhead': '播放头处：{speed}×',
   'inspector.easeCustom': '自定义曲线',
   'inspector.easeLinear': '线性',
   'inspector.easeIn': '缓入',
