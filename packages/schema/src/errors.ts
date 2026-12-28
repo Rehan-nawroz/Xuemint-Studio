@@ -41,6 +41,7 @@ export type XuemintErrorCode =
   | 'CHROME_MISSING'
   | 'EXPRESSION_ERROR'
   | 'SCRIPT_ERROR'
+  | 'TRANSCRIBE_FAILED'
   | 'RENDER_FAILED'
   | 'FORBIDDEN_HOST'
   | 'UNAUTHORIZED'
