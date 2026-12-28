@@ -18,7 +18,7 @@ import {
   trimClip,
   undoCommand,
 } from './commands/edit.js';
-import { stillCommand, subsCommand } from './commands/export.js';
+import { audioCommand, stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
 import { compareCommand } from './commands/compare.js';
 import { beatsCommand } from './commands/beats.js';
@@ -222,6 +222,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   subs: { summary: 'Write subtitles as SRT or VTT', usage: 'subs <dir> [--format srt|vtt] [-o <out>]', ops: [] },
+  audio: { summary: 'Export the finished mix as WAV or AIFF', usage: 'audio <dir> -o <out.wav|out.aiff> [--format wav|aiff] [--sample-rate 44100|48000|96000]', ops: [] },
   import: {
     summary: 'Import an asset without placing it, optionally trimmed or reframed',
     usage:
@@ -231,7 +232,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|frames-dir> [--format h264|h265|prores|prores4444|dnxhr|webm|png] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--root <workspace>]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|out.gif|frames-dir> [--format h264|h265|av1|prores|prores4444|dnxhr|webm|gif|png|exr|tiff|targa|jpeg] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--hwaccel] [--fields progressive|upper|lower] [--post-render <command>] [--post-render-args "<args>"] [--log <file.jsonl>] [--root <workspace>]',
     ops: [],
   },
   compare: {
@@ -427,6 +428,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return stillCommand(context);
     case 'subs':
       return subsCommand(context);
+    case 'audio':
+      return audioCommand(context);
     case 'import':
       return importCommand(context);
     case 'undo':
