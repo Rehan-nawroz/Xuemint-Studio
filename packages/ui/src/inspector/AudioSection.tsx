@@ -1,13 +1,34 @@
-import { AUDIO_EQ_NONE, type AudioEq, type Clip, type Duck, type Project, type Track } from '@xuemint/schema';
+import {
+  AUDIO_EQ_NONE,
+  type AudioEq,
+  type Clip,
+  type Compressor,
+  type Duck,
+  type Multiband,
+  type MultibandBand,
+  type Project,
+  type Reverb,
+  type Track,
+} from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT, type MessageKey } from '../i18n/index.js';
 import { Field } from './Field.js';
 
 const DEFAULT_DUCK = { amount: 12, attack: 15, release: 250, threshold: -30 } as const;
+const DEFAULT_REVERB: Reverb = { send: 0.35, decay: 1.8, predelay: 20 };
+const DEFAULT_COMPRESSOR: Compressor = { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 };
+const DEFAULT_BAND: MultibandBand = { threshold: -18, ratio: 3, makeup: 0 };
+const DEFAULT_MULTIBAND: Multiband = { lowHz: 200, highHz: 4000, low: { ...DEFAULT_BAND }, mid: { ...DEFAULT_BAND }, high: { ...DEFAULT_BAND } };
 const KIND_KEY: Record<Track['kind'], MessageKey> = { video: 'track.video', audio: 'track.audio', caption: 'track.caption' };
+const BANDS = ['low', 'mid', 'high'] as const;
+const BAND_LABEL: Record<(typeof BANDS)[number], { threshold: MessageKey; ratio: MessageKey; makeup: MessageKey }> = {
+  low: { threshold: 'inspector.mbLowThreshold', ratio: 'inspector.mbLowRatio', makeup: 'inspector.mbLowMakeup' },
+  mid: { threshold: 'inspector.mbMidThreshold', ratio: 'inspector.mbMidRatio', makeup: 'inspector.mbMidMakeup' },
+  high: { threshold: 'inspector.mbHighThreshold', ratio: 'inspector.mbHighRatio', makeup: 'inspector.mbHighMakeup' },
+};
 
-/** EQ, pitch and ducking for a clip that carries sound; picture-only clips get no panel. */
+/** EQ, pitch, ducking, reverb, compressor and multiband EQ for a clip that carries sound; silent clips get no panel. */
 export function AudioSection({
   clip,
   track,
@@ -33,6 +54,9 @@ export function AudioSection({
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...args } }]);
   };
   const duck: Duck | null = clip.duck;
+  const reverb: Reverb | null = clip.reverb ?? null;
+  const compressor: Compressor | null = clip.compressor ?? null;
+  const multiband: Multiband | null = clip.multiband ?? null;
   const triggers = project.tracks.filter((candidate) => candidate.id !== track.id && candidate.kind !== 'caption');
 
   function setEq(patch: Partial<AudioEq>): void {
@@ -49,6 +73,26 @@ export function AudioSection({
     update({ duck: { ...duck, ...patch } });
   }
 
+  function setReverb(patch: Partial<Reverb>): void {
+    if (reverb === null) return;
+    update({ reverb: { ...reverb, ...patch } });
+  }
+
+  function setCompressor(patch: Partial<Compressor>): void {
+    if (compressor === null) return;
+    update({ compressor: { ...compressor, ...patch } });
+  }
+
+  function setMultiband(patch: Partial<Multiband>): void {
+    if (multiband === null) return;
+    update({ multiband: { ...multiband, ...patch } });
+  }
+
+  function setBand(band: (typeof BANDS)[number], patch: Partial<MultibandBand>): void {
+    if (multiband === null) return;
+    update({ multiband: { ...multiband, [band]: { ...multiband[band], ...patch } } });
+  }
+
   return (
     <section className="inspector__section audiofx" aria-label={t('inspector.audio')}>
       <div className="finishing__head">
@@ -57,7 +101,7 @@ export function AudioSection({
           type="button"
           className="button button--ghost finishing__reset"
           disabled={locked}
-          onClick={() => update({ pitch: 0, eq: AUDIO_EQ_NONE, duck: null })}
+          onClick={() => update({ pitch: 0, eq: AUDIO_EQ_NONE, duck: null, reverb: null, compressor: null, multiband: null })}
         >
           {t('common.reset')}
         </button>
@@ -146,6 +190,68 @@ export function AudioSection({
               onCommit={(release) => setDuck({ release: Number(release) })}
             />
           </div>
+        </>
+      )}
+      <label className="finishing__toggle audiofx__toggle">
+        <input
+          type="checkbox"
+          checked={reverb !== null}
+          disabled={locked}
+          onChange={(event) => update({ reverb: event.target.checked ? { ...DEFAULT_REVERB } : null })}
+        />
+        {t('inspector.reverb')}
+      </label>
+      {reverb === null ? null : (
+        <div className="field-row">
+          <Field label={t('inspector.reverbSend')} type="number" min={0} max={1} step={0.05} value={reverb.send} disabled={locked} onCommit={(send) => setReverb({ send: Number(send) })} />
+          <Field label={t('inspector.reverbDecay')} type="number" min={0.1} max={8} step={0.1} value={reverb.decay} disabled={locked} onCommit={(decay) => setReverb({ decay: Number(decay) })} />
+          <Field label={t('inspector.reverbPredelay')} type="number" min={0} max={200} step={5} value={reverb.predelay} disabled={locked} onCommit={(predelay) => setReverb({ predelay: Number(predelay) })} />
+        </div>
+      )}
+      <label className="finishing__toggle audiofx__toggle">
+        <input
+          type="checkbox"
+          checked={compressor !== null}
+          disabled={locked}
+          onChange={(event) => update({ compressor: event.target.checked ? { ...DEFAULT_COMPRESSOR } : null })}
+        />
+        {t('inspector.compressor')}
+      </label>
+      {compressor === null ? null : (
+        <>
+          <div className="field-row">
+            <Field label={t('inspector.compThreshold')} type="number" min={-60} max={0} step={1} value={compressor.threshold} disabled={locked} onCommit={(threshold) => setCompressor({ threshold: Number(threshold) })} />
+            <Field label={t('inspector.compRatio')} type="number" min={1} max={20} step={0.5} value={compressor.ratio} disabled={locked} onCommit={(ratio) => setCompressor({ ratio: Number(ratio) })} />
+            <Field label={t('inspector.compMakeup')} type="number" min={0} max={24} step={1} value={compressor.makeup} disabled={locked} onCommit={(makeup) => setCompressor({ makeup: Number(makeup) })} />
+          </div>
+          <div className="field-row">
+            <Field label={t('inspector.compAttack')} type="number" min={0.01} max={2000} step={1} value={compressor.attack} disabled={locked} onCommit={(attack) => setCompressor({ attack: Number(attack) })} />
+            <Field label={t('inspector.compRelease')} type="number" min={1} max={9000} step={10} value={compressor.release} disabled={locked} onCommit={(release) => setCompressor({ release: Number(release) })} />
+          </div>
+        </>
+      )}
+      <label className="finishing__toggle audiofx__toggle">
+        <input
+          type="checkbox"
+          checked={multiband !== null}
+          disabled={locked}
+          onChange={(event) => update({ multiband: event.target.checked ? { ...DEFAULT_MULTIBAND, low: { ...DEFAULT_BAND }, mid: { ...DEFAULT_BAND }, high: { ...DEFAULT_BAND } } : null })}
+        />
+        {t('inspector.multiband')}
+      </label>
+      {multiband === null ? null : (
+        <>
+          <div className="field-row">
+            <Field label={t('inspector.mbLowHz')} type="number" min={20} max={2000} step={10} value={multiband.lowHz} disabled={locked} onCommit={(lowHz) => setMultiband({ lowHz: Number(lowHz) })} />
+            <Field label={t('inspector.mbHighHz')} type="number" min={1000} max={20000} step={100} value={multiband.highHz} disabled={locked} onCommit={(highHz) => setMultiband({ highHz: Number(highHz) })} />
+          </div>
+          {BANDS.map((band) => (
+            <div className="field-row" key={band}>
+              <Field label={t(BAND_LABEL[band].threshold)} type="number" min={-60} max={0} step={1} value={multiband[band].threshold} disabled={locked} onCommit={(threshold) => setBand(band, { threshold: Number(threshold) })} />
+              <Field label={t(BAND_LABEL[band].ratio)} type="number" min={1} max={20} step={0.5} value={multiband[band].ratio} disabled={locked} onCommit={(ratio) => setBand(band, { ratio: Number(ratio) })} />
+              <Field label={t(BAND_LABEL[band].makeup)} type="number" min={-12} max={24} step={1} value={multiband[band].makeup} disabled={locked} onCommit={(makeup) => setBand(band, { makeup: Number(makeup) })} />
+            </div>
+          ))}
         </>
       )}
       <p className="inspector__meta">{t('inspector.audioHint')}</p>
