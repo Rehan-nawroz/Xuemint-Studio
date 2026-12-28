@@ -477,6 +477,18 @@ describe('render jobs', () => {
     expect(text.body.error.message).toContain('True peak must be a number');
   });
 
+  it('accepts a master compressor and refuses a malformed one before queueing', async () => {
+    await projectWithClip();
+    const ok = await call(studio, 'POST', 'api/projects/trip/renders', { compressor: { threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 } });
+    expect(ok.status).toBe(202);
+    const bad = await call(studio, 'POST', 'api/projects/trip/renders', { compressor: { ratio: 99 } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toContain('Master compressor');
+    const notObject = await call(studio, 'POST', 'api/projects/trip/renders', { compressor: 'loud' });
+    expect(notObject.status).toBe(400);
+    expect(notObject.body.error.message).toContain('Master compressor');
+  });
+
   it('cancels a running render and keeps no partial file', async () => {
     await projectWithClip();
     const created = await call(studio, 'POST', 'api/projects/trip/renders', { preset: '1080p' });
