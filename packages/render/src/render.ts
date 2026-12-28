@@ -22,6 +22,7 @@ import {
   sampleRateProblem,
   x265HdrParams,
   type ColorSettings,
+  type Compressor,
   type ExportFormat,
   type FilmRange,
   type Project,
@@ -90,6 +91,8 @@ export type RenderOptions = {
   sampleRate?: number;
   /* Long-term loudness range (LRA) target in LU, 0..30; shapes the dynamics before the gain. */
   loudnessRange?: number;
+  /* Master-bus compressor on the finished mix before the gain and limiter (A18). */
+  compressor?: Compressor | null;
   ffmpegPath?: string;
   /** A development override; packaged builds choose a platform encoder instead. */
   encoder?: string;
@@ -331,6 +334,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     truePeak: opts.truePeak,
     masterGain: opts.masterGain,
     loudnessRange: opts.loudnessRange,
+    compressor: opts.compressor,
   };
   const problem = masteringProblem(masteringInput);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, masteringInput);
@@ -458,6 +462,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
           ceiling: plan.ceiling,
           ...(plan.mode === 'clip' ? { mode: 'clip' as const } : {}),
           ...(plan.range === null ? {} : { range: plan.range }),
+          ...(plan.compressor === null ? {} : { compressor: plan.compressor }),
         };
   const importedCubes = await readImportedCubes(project, opts.projectDir);
   const graph = compile(project, {
