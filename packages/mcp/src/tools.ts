@@ -13,7 +13,9 @@ import {
   TEMPLATE_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
+  audioFxOps,
   captionImportOps,
+  carveOps,
   createProjectAt,
   exportEdl,
   exportFcpxml,
@@ -94,6 +96,9 @@ import {
   MASTER_GAIN_RANGE,
   SAMPLE_RATES,
   TRUE_PEAK_RANGE,
+  AUDIO_FX_PRESETS,
+  AUDIO_FX_PROFILES,
+  findAudioFxProfile,
   XuemintError,
   parseSrt,
   parseTranscript,
@@ -126,8 +131,12 @@ import {
   PRESETS,
   prepMedia,
   probeMedia,
+  analyzeAudio,
+  detectSections,
   detectSilences,
   isolateSubject,
+  levellerKeyframes,
+  levellerPoints,
   renderReverseMarkdown,
   renderStyleMarkdown,
   reversePlan,
@@ -1584,6 +1593,208 @@ function recutTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const AUDIO_FX = z
+  .object({
+    project: PROJECT,
+    action: z.enum(['list', 'apply']).describe('list prints the audio FX presets and profiles; apply expands a preset onto the project clips.'),
+    preset: z.string().min(1).max(80).optional().describe('Preset id for apply (from list), for example voice-clean or music-bed.'),
+    clipId: z.string().min(1).max(120).optional().describe('Aim the preset at one clip instead of every clip on the audio tracks.'),
+    profile: z.enum(['voice', 'music', 'sfx']).optional().describe('Profile defaults layered under the preset.'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function audioFxTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'audio_fx',
+    title: 'audio.fx',
+    description:
+      'Audio FX chain presets and profiles: `list` returns the presets (voice-clean, voice-broadcast, voice-warm, voice-phone, voice-radio, rumble-cut, boom-tame, harsh-tame, music-bed, music-cinematic, music-lofi, sfx-punch, loud, quiet) and profiles (voice, music, sfx); `apply` expands a preset (optionally over a profile) into clip sound settings — three-band EQ, compressor, reverb send, volume, pitch and fades — on every clip of the audio tracks, or on clipId.',
+    inputSchema: AUDIO_FX,
+    annotations: { title: 'audio.fx', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = AUDIO_FX.parse(args);
+      if (parsed.action === 'list') {
+        return {
+          ok: true,
+          revision: 0,
+          data: { presets: AUDIO_FX_PRESETS, profiles: Object.values(AUDIO_FX_PROFILES) },
+        };
+      }
+      if (parsed.preset === undefined) {
+        return failure(new XuemintError('INVALID_ARGS', 'audio_fx apply needs `preset`.', {}));
+      }
+      if (parsed.profile !== undefined && findAudioFxProfile(parsed.profile) === undefined) {
+        return failure(new XuemintError('INVALID_ARGS', `No audio FX profile "${parsed.profile}".`, {}));
+      }
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const applied = audioFxOps(project, parsed.preset!, {
+          ...(parsed.clipId === undefined ? {} : { clipId: parsed.clipId }),
+          ...(parsed.profile === undefined ? {} : { profile: parsed.profile }),
+        });
+        const outcome = await store.apply({
+          ops: applied.ops,
+          ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: { preset: applied.preset, profile: parsed.profile ?? null, clipIds: applied.clipIds, ops: applied.ops.length, project: outcome.project, timeline: timelineOf(outcome.project) },
+        };
+      });
+    },
+  };
+}
+
+const CARVE = z
+  .object({
+    project: PROJECT,
+    voiceTrackId: z.string().min(1).max(120).describe('The voice track whose sound triggers the duck.'),
+    musicTrackId: z.string().min(1).max(120).optional().describe('The music track to duck; defaults to every other sound track.'),
+    amount: z.number().finite().min(0).max(24).optional().describe('dB drop under the voice (default 12).'),
+    attack: z.number().finite().min(1).max(2000).optional().describe('Attack in ms (default 15).'),
+    release: z.number().finite().min(10).max(5000).optional().describe('Release in ms (default 250).'),
+    threshold: z.number().finite().min(-60).max(0).optional().describe('Voice threshold in dB (default -30).'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function carveTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'carve',
+    title: 'carve',
+    description:
+      'Voiceover carve: duck the music track (or every other sound track) under the voice track with sidechain ducking, so the bed dips whenever the voice speaks. Sets `duck` on each target clip with the voice track as trigger.',
+    inputSchema: CARVE,
+    annotations: { title: 'carve', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = CARVE.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const carved = carveOps(project, parsed.voiceTrackId, {
+          ...(parsed.musicTrackId === undefined ? {} : { musicTrackId: parsed.musicTrackId }),
+          ...(parsed.amount === undefined ? {} : { amount: parsed.amount }),
+          ...(parsed.attack === undefined ? {} : { attack: parsed.attack }),
+          ...(parsed.release === undefined ? {} : { release: parsed.release }),
+          ...(parsed.threshold === undefined ? {} : { threshold: parsed.threshold }),
+        });
+        const outcome = await store.apply({
+          ops: carved.ops,
+          ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: { voiceTrackId: carved.voiceTrackId, clipIds: carved.clipIds, duck: carved.duck, project: outcome.project, timeline: timelineOf(outcome.project) },
+        };
+      });
+    },
+  };
+}
+
+const LEVELLER = z
+  .object({
+    project: PROJECT,
+    clipId: z.string().min(1).max(120).describe('The media clip to level.'),
+    strength: z.number().finite().min(0).max(1).optional().describe('0 = leave it alone, 1 = as even as this can make it (default 0.5).'),
+    dryRun: z.boolean().optional().describe('Return the volume keyframes without changing the project.'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function levellerTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'leveller',
+    title: 'leveller',
+    description:
+      'Even out a clip\'s levels: measures windowed RMS over the clip\'s source audio, lifts quiet passages toward the 80th percentile of speaking windows and holds loud ones down (attack/release smoothed, 12 dB cap), and writes the result as volume keyframes on the clip. Returns the keyframe count and a summary; dryRun returns the keyframes without applying.',
+    inputSchema: LEVELLER,
+    annotations: { title: 'leveller', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = LEVELLER.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === parsed.clipId);
+        if (clip === undefined) throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.clipId} in this project.`, { clipId: parsed.clipId });
+        if (clip.assetId === null) {
+          throw new XuemintError('INVALID_ARGS', `Clip ${parsed.clipId} plays no media asset; leveller needs a clip with sound.`, { clipId: parsed.clipId });
+        }
+        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+        if (asset === undefined) {
+          throw new XuemintError('ASSET_NOT_FOUND', `Clip ${parsed.clipId} points at missing asset ${clip.assetId}.`, { clipId: parsed.clipId, assetId: clip.assetId });
+        }
+        const report = await levellerPoints(resolve(store.dir, asset.path), {
+          ...(parsed.strength === undefined ? {} : { strength: parsed.strength }),
+          start: clip.in,
+          end: clip.in + clip.duration * clip.speed,
+        });
+        const keys = levellerKeyframes(report.points, clip.duration);
+        if (keys.length === 0 || parsed.dryRun === true) {
+          return {
+            ok: true,
+            revision: project.revision,
+            data: { clipId: parsed.clipId, applied: false, points: keys.length, summary: report.summary, keyframes: keys },
+          };
+        }
+        const outcome = await store.apply({
+          ops: [{ op: 'clip.update', args: { clipId: parsed.clipId, keyframes: { ...clip.keyframes, volume: keys } } }],
+          ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: { clipId: parsed.clipId, applied: true, points: keys.length, summary: report.summary, project: outcome.project, timeline: timelineOf(outcome.project) },
+        };
+      });
+    },
+  };
+}
+
+const AUDIO_SECTIONS = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).max(300).describe('Audio or video file, relative to the project directory or absolute.'),
+    minSeconds: z.number().finite().min(1).max(120).optional().describe('Shortest section in seconds (default 4).'),
+    snap: z.boolean().optional().describe('Snap section boundaries to the nearest beat (default true).'),
+    analyze: z.boolean().optional().describe('Also return tempo, beats, onsets and loudness (audio-analyze).'),
+  })
+  .strict();
+
+function audioSectionsTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'audio_sections',
+    title: 'audio.sections',
+    description:
+      'Detect musical sections in an audio or video file: band and chroma features, self-similarity and Foote checkerboard novelty, boundaries snapped to beats, sections that sound alike sharing a letter. With analyze: true also returns tempo, beats, onsets and loudness (peak, RMS, crest).',
+    inputSchema: AUDIO_SECTIONS,
+    annotations: { title: 'audio.sections', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = AUDIO_SECTIONS.parse(args);
+        return withStore(deps, parsed.project, async (store) => {
+          const file = resolve(resolve(store.dir), parsed.file);
+          const options = {
+            ...(parsed.minSeconds === undefined ? {} : { minSeconds: parsed.minSeconds }),
+            ...(parsed.snap === undefined ? {} : { snap: parsed.snap }),
+          };
+          if (parsed.analyze === true) {
+            const report = await analyzeAudio(file, options);
+            return { ok: true, revision: store.read().revision, data: report };
+          }
+          const report = await detectSections(file, options);
+          return { ok: true, revision: store.read().revision, data: report };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -2612,6 +2823,10 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     styleSampleTool(deps),
     captionsTool(deps),
     recutTool(deps),
+    audioFxTool(deps),
+    carveTool(deps),
+    levellerTool(deps),
+    audioSectionsTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
