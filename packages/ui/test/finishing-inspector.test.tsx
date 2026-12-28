@@ -418,6 +418,40 @@ describe('finishing inspector', () => {
     expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', motionEdge: 'tile' } });
   });
 
+  it('sets shutter-angle motion blur from the motion section', async () => {
+    const user = userEvent.setup();
+    const fake = renderInspector(makeProject());
+    const angle = screen.getByLabelText('Shutter angle') as HTMLInputElement;
+    const samples = screen.getByLabelText('Shutter samples') as HTMLInputElement;
+    const phase = screen.getByLabelText('Shutter phase') as HTMLInputElement;
+    expect(angle.value).toBe('0');
+    expect(samples).toBeDisabled();
+    expect(phase).toBeDisabled();
+    expect(screen.queryByText(/samples the picture across the shutter/i)).not.toBeInTheDocument();
+    await user.clear(angle);
+    await user.type(angle, '180{Enter}');
+    expect(fake.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', shutterAngle: 180 } });
+    cleanup();
+
+    const blurry = makeProject({
+      tracks: [makeTrack({ clips: [makeClip({ shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 })] })],
+    });
+    const fake2 = renderInspector(blurry);
+    const samples2 = screen.getByLabelText('Shutter samples') as HTMLInputElement;
+    const phase2 = screen.getByLabelText('Shutter phase') as HTMLInputElement;
+    expect(samples2.value).toBe('12');
+    expect(phase2.value).toBe('0');
+    expect(samples2).toBeEnabled();
+    expect(phase2).toBeEnabled();
+    expect(screen.getByText(/samples the picture across the shutter/i)).toBeInTheDocument();
+    await user.clear(samples2);
+    await user.type(samples2, '6{Enter}');
+    expect(fake2.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', shutterSamples: 6 } });
+    await user.clear(phase2);
+    await user.type(phase2, '-45{Enter}');
+    expect(fake2.ops.at(-1)).toEqual({ op: 'clip.update', args: { clipId: 'clp_a', shutterPhase: -45 } });
+  });
+
   it('adds, edits and removes a plugin effect from the inspector', async () => {
     const user = userEvent.setup();
     const contribution = {
