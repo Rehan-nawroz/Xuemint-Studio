@@ -8,6 +8,7 @@ import {
   EFFECT_PRESETS,
   FILTER_PRESETS,
   ALL_TEXT_PRESETS,
+  SPEED_RAMP_PRESETS,
   STICKER_PRESETS,
   TEMPLATE_PRESETS,
   TRANSITION_PRESETS,
@@ -1567,6 +1568,7 @@ const PRESET_IDS = [
   ...FILTER_PRESETS,
   ...CAPTION_PRESETS,
   ...TEMPLATE_PRESETS,
+  ...SPEED_RAMP_PRESETS,
 ].map((preset) => preset.id) as [string, ...string[]];
 
 const PRESET_APPLY = z
@@ -1581,13 +1583,13 @@ const PRESET_APPLY = z
       .optional()
       .describe('Where a title, sticker or template starts, in seconds. Defaults to 0.'),
     value: z.string().max(1500).optional().describe('The words a text preset carries. Defaults to the preset\'s sample words, or its name.'),
-    clipId: z.string().min(1).optional().describe('Aim a grade or effect at one clip. Omit for every picture clip.'),
+    clipId: z.string().min(1).optional().describe('Aim a grade, effect or speed ramp at one clip. Omit for every picture clip.'),
   })
   .strict();
 
 /**
  * One named creative preset in one call: text looks, stickers, picture effects, grades,
- * caption looks and whole-film templates. The same catalogue the panel browses, so the film
+ * caption looks, speed ramps and whole-film templates. The same catalogue the panel browses, so the film
  * gets the exact look the interface would have produced.
  */
 function presetTool(deps: ToolDeps): ToolDefinition {
@@ -1595,7 +1597,7 @@ function presetTool(deps: ToolDeps): ToolDefinition {
     name: 'preset_apply',
     title: 'preset.apply',
     description:
-      'Apply one named creative preset. text-* (212 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds, outros, glow, outline, shadow, extrude, chroma, texture, mask, blend and motion — the effect looks carry glow halos, double outlines, frames, 3D extrude, RGB split, textures, shadow stacks, masks, blend modes, easing and exits) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (53 transitions across fades, slides, wipes, zoom, energy, matte) sets arrival transition; grades, motions and VFX land on clipId when given, otherwise every picture clip.',
+      'Apply one named creative preset. text-* (212 looks across titles, kinetic, cinematic, neon, retro, social, minimal, subtitles, lower thirds, outros, glow, outline, shadow, extrude, chroma, texture, mask, blend and motion — the effect looks carry glow halos, double outlines, frames, 3D extrude, RGB split, textures, shadow stacks, masks, blend modes, easing and exits) dresses a title (pass at and value); sticker-* places drawn art (pass at); fx-* (104 camera motions across motion, cinematic, zoom, pan, whip, shake, beat, tilt, drift and social) moves the picture; filter-* grades it; caption-* styles the caption track; template-* dresses the whole film at at. vfx-* (72 visual FX across glitch, light, blur, stylize, distort, film) sets clip effects; trans-* (53 transitions across fades, slides, wipes, zoom, energy, matte) sets arrival transition; ramp-* (4 speed ramps: ramp-fast-in, ramp-slow-mo, ramp-freeze, ramp-whip — bezier speed keys scaled to the clip duration) sets the clip speed ramp; grades, motions, VFX and ramps land on clipId when given, otherwise every picture clip.',
     inputSchema: PRESET_APPLY,
     annotations: { title: 'preset.apply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
