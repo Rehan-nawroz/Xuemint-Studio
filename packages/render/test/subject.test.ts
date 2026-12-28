@@ -163,6 +163,33 @@ describe('subject segmentation (A38)', () => {
     expect(count(result.mask)).toBeLessThan(360);
   });
 
+  it('keeps a dark-shirted person whole on a letterboxed frame', () => {
+    const ROOM: [number, number, number] = [90, 96, 87];
+    const SHIRT: [number, number, number] = [22, 21, 22];
+    const frame = makeFrame((x, y) => {
+      if (y >= 36) return [0, 0, 0];
+      if ((x - 40) ** 2 + (y - 14) ** 2 <= 36) return SKIN;
+      if (x >= 22 && x <= 58 && y >= 22 && y <= 35) return SHIRT;
+      return null;
+    }, ROOM);
+    const result = segmentSubjectFrame(frame, { seed: { x: 0.5, y: 0.3 }, tolerance: 0.15, previous: null });
+    expect(result.found).toBe(true);
+    /* Face and shirt are one component: the whole person, not a face-only blob. */
+    expect(count(result.mask)).toBeGreaterThan(500);
+    expect(result.mask[14 * W + 40]).toBe(1);
+    expect(result.mask[30 * W + 40]).toBe(1);
+    /* The letterbox bar is never part of the mask. */
+    for (let y = 36; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) expect(result.mask[y * W + x]).toBe(0);
+    }
+    /* Without a seed the whole person is still the largest component. */
+    const auto = segmentSubjectFrame(frame, { seed: null, tolerance: 0.15, previous: null });
+    expect(count(auto.mask)).toBeGreaterThan(500);
+    /* A seed on the dark shirt still finds the person, not just the shirt. */
+    const shirtSeed = segmentSubjectFrame(frame, { seed: { x: 0.5, y: 0.7 }, tolerance: 0.15, previous: null });
+    expect(count(shirtSeed.mask)).toBeGreaterThan(500);
+  });
+
   it('reports no subject on an empty frame without a previous mask', () => {
     const blank = makeFrame(() => null);
     const result = segmentSubjectFrame(blank, { seed: null, tolerance: 0.15, previous: null });
