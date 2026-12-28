@@ -105,12 +105,14 @@ import {
 } from '@xuemint/schema';
 import {
   detectBeats,
+  evaluateProjectExpression,
   exportStill,
   filmLength,
   PRESETS,
   prepMedia,
   probeMedia,
   isolateSubject,
+  runScript,
   stickerPng,
   trackClip,
   type PreparedMedia,
@@ -1071,6 +1073,103 @@ function beatsTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const EXPRESSION = z
+  .object({
+    project: PROJECT,
+    expression: z
+      .string()
+      .min(1)
+      .max(8000)
+      .describe('An After Effects-style JavaScript expression, for example `time * 2`, `wiggle(2, 0.05)` or `thisComp.layer("clp_1").x + 0.1`.'),
+    time: z.number().finite().default(0).describe('Film time in seconds the expression evaluates at.'),
+    value: z
+      .union([z.number().finite(), z.array(z.number().finite()).min(1).max(4)])
+      .optional()
+      .describe('The property value the expression sees as `value` (defaults to the clip property when `clipId`/`property` are given).'),
+    clipId: z.string().min(1).max(120).optional().describe('Clip exposed as `thisLayer` and used for the default `value`.'),
+    property: z.string().min(1).max(40).optional().describe('Property name exposed as `thisProperty` and used for the default `value`.'),
+    seed: z.number().int().min(0).max(9999).optional().describe('Seed for wiggle/noise/random (default 1).'),
+  })
+  .strict();
+
+function expressionTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'expression_eval',
+    title: 'expression.eval',
+    description:
+      'Evaluate an After Effects-style JavaScript expression against the project at a film time. The sandbox exposes `time`, `value`, `frameRate`, `thisComp` (with `layer(nameOrIndex)`), `thisLayer`, `thisProperty`, `wiggle`, `loopOut`, `loopIn`, `linear`, `ease`, `clamp`, `random`, `seedRandom`, `noise`, vector maths (`length`, `normalize`, `add`, `sub`, `mul`, `div`) and `Math`. Read-only; returns the number or vector the expression produces.',
+    inputSchema: EXPRESSION,
+    annotations: { title: 'expression.eval', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = EXPRESSION.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const result = evaluateProjectExpression(project, parsed.expression, {
+          time: parsed.time,
+          ...(parsed.value === undefined ? {} : { value: parsed.value }),
+          ...(parsed.clipId === undefined ? {} : { clipId: parsed.clipId }),
+          ...(parsed.property === undefined ? {} : { property: parsed.property }),
+          ...(parsed.seed === undefined ? {} : { seed: parsed.seed }),
+        });
+        return { ok: true, revision: project.revision, data: { expression: parsed.expression, time: parsed.time, result } };
+      });
+    },
+  };
+}
+
+const SCRIPT = z
+  .object({
+    project: PROJECT,
+    code: z
+      .string()
+      .min(1)
+      .max(200000)
+      .describe('An After Effects-style script body. It sees `app.project` (layers, comps, properties); `layer.property("x").setValue(0.5)` records a clip.update operation. Return a JSON value to report it.'),
+    apply: z
+      .boolean()
+      .default(true)
+      .describe('Apply the recorded clip.update operations through the store (default true); false only returns them.'),
+  })
+  .strict();
+
+function scriptTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'script_run',
+    title: 'script.run',
+    description:
+      'Run an After Effects-style script against the project. The sandbox exposes `app.project` (name, width, height, fps, duration, layers, comps, activeComp, layer(nameOrIndex)), layer objects (`name`, `index`, `start`, `duration`, `inPoint`, `outPoint`, `property(name)` with `value`/`setValue(v)`, `setProperty(name, v)`), `alert`/`write` for messages and `app.version`. Property names: position ([x, y]), x, y, scale, rotation, opacity, volume, start, duration, inPoint/in. Every setValue becomes a `clip.update` operation applied through the store when `apply` is true.',
+    inputSchema: SCRIPT,
+    annotations: { title: 'script.run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = SCRIPT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const outcome = runScript(parsed.code, project);
+        if (!parsed.apply || outcome.ops.length === 0) {
+          return {
+            ok: true,
+            revision: project.revision,
+            data: { result: outcome.result, ops: outcome.ops, messages: outcome.messages, applied: false },
+          };
+        }
+        const applied = await store.apply({ ops: outcome.ops, author: deps.author ?? DEFAULT_AUTHOR });
+        return {
+          ok: true,
+          revision: applied.project.revision,
+          data: {
+            result: outcome.result,
+            ops: outcome.ops,
+            messages: outcome.messages,
+            applied: true,
+            project: applied.project,
+            timeline: timelineOf(applied.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -1993,6 +2092,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     stillTool(deps),
     vfxListTool(deps),
     beatsTool(deps),
+    expressionTool(deps),
+    scriptTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
