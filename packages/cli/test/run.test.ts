@@ -933,6 +933,67 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('registry takes list or install');
   }, 60_000);
 
+  it('analyses a reference video into a reverse plan and a style sheet', async () => {
+    await newProject();
+    const ref = join(root, 'ref.mp4');
+    const { ffmpeg } = await resolveFfmpeg();
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        [
+          '-y',
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'smptebars=s=160x120:r=20:d=1[a];testsrc2=s=160x120:r=20:d=1[b];[a][b]concat=n=2:v=1:a=0',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:v',
+          'mpeg4',
+          '-q:v',
+          '4',
+          ref,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const planLines: Lines = { out: [], err: [] };
+    expect(await run(['reverse', dir, '--file', ref, '--fps', '20', '--threshold', '20', '--write', '--json'], makeIo(planLines))).toBe(0);
+    const plan = JSON.parse(planLines.out.at(-1)!) as {
+      ok: boolean;
+      shots: unknown[];
+      cuts: unknown[];
+      newProject: { width: number; height: number; fps: number };
+      written: string;
+    };
+    expect(plan.ok).toBe(true);
+    expect(plan.shots).toHaveLength(2);
+    expect(plan.cuts).toHaveLength(1);
+    expect(plan.newProject).toMatchObject({ width: 160, height: 120, fps: 20 });
+    expect(plan.written).toBe('REVERSE.md');
+    expect(await readFile(join(dir, 'REVERSE.md'), 'utf8')).toContain('# Reverse plan');
+
+    const styleLines: Lines = { out: [], err: [] };
+    expect(await run(['style-sample', dir, '--file', ref, '--fps', '20', '--threshold', '20', '--write', '--json'], makeIo(styleLines))).toBe(0);
+    const sheet = JSON.parse(styleLines.out.at(-1)!) as {
+      ok: boolean;
+      pacing: { shots: number };
+      suggestions: { registry: string[] };
+      written: string;
+    };
+    expect(sheet.ok).toBe(true);
+    expect(sheet.pacing.shots).toBe(2);
+    expect(sheet.suggestions.registry.length).toBeGreaterThan(0);
+    expect(sheet.written).toBe('STYLE.md');
+    expect(await readFile(join(dir, 'STYLE.md'), 'utf8')).toContain('# Style sheet');
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['reverse', dir], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('reverse needs --file');
+  }, 60_000);
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
