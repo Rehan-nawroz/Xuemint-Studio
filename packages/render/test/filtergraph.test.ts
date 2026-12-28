@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { speedSourceSpan } from '@xuemint/schema';
 import { atempoChain, compile, filmLength } from '../src/index.js';
 import { captionedProject, caption, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
 
@@ -649,6 +650,21 @@ describe('keyframes and speed ramps', () => {
     expect(graph).toContain('atrim=start=0:end=0.28125,asetpts=PTS-STARTPTS,atempo=1.125[ac0_0]');
     expect(graph).toContain('concat=n=8:v=0:a=1[acat0]');
     expect(graph).toContain('[acat0]volume=1,adelay=1000|1000[a0]');
+  });
+
+  it('inverts a bezier speed ramp piece by piece and trims the integrated bezier span', () => {
+    const curve = [0.42, 0, 0.58, 1] as [number, number, number, number];
+    const keys = [
+      { at: 0, value: 1, ease: 'linear' as const },
+      { at: 2, value: 3, ease: 'linear' as const, bezier: curve },
+    ];
+    const graph = keyed({ speed: keys });
+    const span = speedSourceSpan(1, keys, 0, 2);
+    expect(span).toBeGreaterThan(3);
+    expect(span).toBeLessThan(5);
+    expect(graph).toContain(`trim=start=0:duration=${Number(span.toFixed(6))}`);
+    /* The bezier segment inverts as one quadratic per sample-table piece. */
+    expect(graph.split('sqrt(max(0,').length - 1).toBeGreaterThan(8);
   });
 
   it('keeps hold ramps at a constant rate without quadratic pieces', () => {
