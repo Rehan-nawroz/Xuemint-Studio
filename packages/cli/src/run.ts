@@ -25,6 +25,7 @@ import { beatsCommand } from './commands/beats.js';
 import { exprCommand, scriptCommand } from './commands/expr.js';
 import { interopCommand } from './commands/interop.js';
 import { libraryCommand } from './commands/library.js';
+import { registryCommand } from './commands/registry.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -107,7 +108,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   camera: {
     summary: 'Set the 2.5D camera, show it, or manage its point lights',
     usage:
-      'camera <dir> [--enabled|--disabled] [--x 0.5] [--y 0.5] [--z 1] [--rotate-x 0] [--rotate-y 0] [--rotate-z 0] [--fov 53.13] [--focus 1] [--aperture 0] [--keys \'[{"at":0,"x":0.2},{"at":2,"x":0.8}]\' | --keys-file <file.json>] [--reset] | camera <dir> show | camera <dir> light add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--id <id>] | camera <dir> light update <lightId> [--x 0.5] [--y 0.5] [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] | camera <dir> light rm <lightId>',
+      'camera <dir> [--enabled|--disabled] [--x 0.5] [--y 0.5] [--z 1] [--rotate-x 0] [--rotate-y 0] [--rotate-z 0] [--fov 53.13] [--focus 1] [--aperture 0] [--projection perspective|orthographic] [--keys \'[{"at":0,"x":0.2},{"at":2,"x":0.8}]\' | --keys-file <file.json>] [--reset] | camera <dir> show | camera <dir> view [--view front|top|left|right|custom] | camera <dir> light add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--id <id>] | camera <dir> light update <lightId> [--x 0.5] [--y 0.5] [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] | camera <dir> light rm <lightId>',
     ops: ['camera.set', 'light.add', 'light.update', 'light.remove'],
   },
   data: {
@@ -265,6 +266,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'library list [--q words] [--kind image|video|audio] [--tag whoosh] [--category drums] [--bpm 120] [--bpm-min 90] [--bpm-max 130] [--json] | library import <dir> <id>',
     ops: [],
   },
+  registry: {
+    summary: 'Search and install ready-made blocks, presets and components',
+    usage: 'registry list [--q words] [--kind block|component] [--tag tag] [--category category] [--json] | registry install <dir> <id> [--at 0] [--duration 3] [--text "..."] [--clip <id>] [--json]',
+    ops: ['track.add', 'clip.add', 'clip.setText', 'clip.setShape', 'clip.update'],
+  },
   clear: {
     summary: 'Remove every clip and track, or empty the tracks with --keep-tracks',
     usage: 'clear <dir> [--keep-tracks]',
@@ -292,7 +298,7 @@ function projectDir(parsed: ParsedArgs, io: CliIo): string {
   return resolve(io.cwd, given);
 }
 
-function resolveAuthor(env: Record<string, string | undefined>): Author {
+export function resolveAuthor(env: Record<string, string | undefined>): Author {
   const raw = env.XUEMINT_AUTHOR?.trim();
   if (raw === undefined || raw === '') return { kind: 'user', name: 'cli' };
   const separator = raw.indexOf(':');
@@ -496,6 +502,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'library') {
       return await libraryCommand(parsed, io, json);
+    }
+    if (verb === 'registry') {
+      return await registryCommand(parsed, io, json);
     }
     if (verb === 'new') {
       const dir = projectDir(parsed, io);
