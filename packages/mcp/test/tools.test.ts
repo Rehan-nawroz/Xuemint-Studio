@@ -185,6 +185,7 @@ describe('the MCP surface', () => {
       'asset_list',
       'audio_beats',
       'canvas_apply',
+      'captions',
       'canvas_read',
       'film_inspect',
       'font_import',
@@ -206,6 +207,7 @@ describe('the MCP surface', () => {
       'project_render',
       'project_still',
       'project_undo',
+      'recut',
       'registry_install',
       'registry_list',
       'reverse_plan',
@@ -453,7 +455,7 @@ describe('the MCP surface', () => {
     expect(cleared.isError).toBe(false);
     expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
   });
 
   it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
@@ -487,7 +489,7 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body.code).toBe('INVALID_ARGS');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
   });
 
   it('links properties through project_apply and notes links in the timeline', async () => {
@@ -523,7 +525,7 @@ describe('the MCP surface', () => {
     expect(removed.isError).toBe(false);
     expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
   });
 
   it('stores data series through project_apply and links counter and data sources', async () => {
@@ -573,7 +575,7 @@ describe('the MCP surface', () => {
     expect(after).not.toContain('data: levels');
     expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
@@ -1171,6 +1173,72 @@ describe('the MCP surface', () => {
     expect(sheetData.written).toBe('STYLE.md');
   }, 60_000);
 
+  it('imports captions and recuts a clip through the captions and recut tools', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const srt = join(root, 'captions.srt');
+    await writeFile(srt, '1\n00:00:00,500 --> 00:00:02,000\nHello there\n\n2\n00:00:02,500 --> 00:00:04,000\nSecond line\n', 'utf8');
+    const imported = await call('captions', { project: dir, action: 'import', file: srt, style: 'caption-clean' });
+    expect(imported.isError).toBe(false);
+    const importedData = imported.body.data as {
+      trackId: string;
+      cues: number;
+      clipIds: string[];
+      project: { tracks: Array<{ kind: string; clips: Array<{ text: { value: string } | null }> }> };
+    };
+    expect(importedData.cues).toBe(2);
+    expect(importedData.clipIds).toHaveLength(2);
+    const caption = importedData.project.tracks.find((track) => track.kind === 'caption')!;
+    expect(caption.clips.map((clip) => clip.text!.value)).toEqual(['Hello there', 'Second line']);
+
+    const media = join(root, 'talk.mp4');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-y',
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=0x224466:s=160x120:r=10:d=4',
+          '-f',
+          'lavfi',
+          '-i',
+          'aevalsrc=0.8*sin(2*PI*440*t)*(lt(t\\,1)+gte(t\\,2.5)):d=4:s=16000',
+          '-shortest',
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          media,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const asset = await call('asset_import', { project: dir, file: media });
+    expect(asset.isError).toBe(false);
+    const assetId = (asset.body.data as { asset: { id: string } }).asset.id;
+    const added = await call('clip_add', { project: dir, id: 'clp_talk', trackId: 'trk_v1', assetId, start: 0, duration: 4 });
+    expect(added.isError).toBe(false);
+    const dry = await call('recut', { project: dir, clipId: 'clp_talk', minPause: 0.5, dryRun: true });
+    expect(dry.isError).toBe(false);
+    const dryData = dry.body.data as { removed: number; ranges: unknown[]; applied: boolean };
+    expect(dryData.applied).toBe(false);
+    expect(dryData.removed).toBeGreaterThan(0.8);
+    expect(dryData.ranges.length).toBe(2);
+    const recut = await call('recut', { project: dir, clipId: 'clp_talk', minPause: 0.5 });
+    expect(recut.isError).toBe(false);
+    const recutData = recut.body.data as { applied: boolean; pieces: string[] };
+    expect(recutData.applied).toBe(true);
+    expect(recutData.pieces.length).toBe(2);
+  }, 60_000);
+
   it('notes reverb, compressor and multiband EQ on the timeline and clears them', async () => {
     const call = async (name: string, args: Record<string, unknown>) => {
       const response = await harness.client.callTool({ name, arguments: args });
@@ -1591,7 +1659,7 @@ describe('the MCP surface', () => {
 
   it('creates adjustment layers, notes their grade and bypasses them', async () => {
     const listed = (await harness.client.listTools()).tools;
-    expect(listed).toHaveLength(54);
+    expect(listed).toHaveLength(56);
     for (const name of ['clip_update', 'clip_add']) {
       const tool = listed.find((candidate) => candidate.name === name);
       expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
@@ -2492,7 +2560,7 @@ describe('the MCP surface', () => {
     expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
     expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
     expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
     expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
@@ -2557,7 +2625,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
     const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
     expect(added.isError).toBe(false);
@@ -2589,7 +2657,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(54);
+    expect(tools).toHaveLength(56);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
     const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
     expect(added.isError).toBe(false);
@@ -2644,7 +2712,7 @@ describe('the MCP surface', () => {
         return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
       };
       const tools = (await pluginHarness.client.listTools()).tools;
-      expect(tools).toHaveLength(54);
+      expect(tools).toHaveLength(56);
       expect(tools.map((tool) => tool.name)).toContain('vfx_list');
       const listed = await call('vfx_list', {});
       expect(listed.isError).toBe(false);
