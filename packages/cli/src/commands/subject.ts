@@ -60,7 +60,20 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
       throw new UsageError(`--mode must be one of ${SUBJECT_MODES.join(', ')}`);
     }
     const mode = modeRaw as SubjectMode;
-    const solved = await isolateSubject(project, store.dir, { clipId, seed, tolerance, feather, edgeSnap, mode, points });
+    const refine = parsed.switches.has('refine');
+    const helperCommand = value(parsed, 'helper');
+    const helperArgs = (value(parsed, 'helper-args') ?? '').split(' ').filter((part) => part !== '');
+    const solved = await isolateSubject(project, store.dir, {
+      clipId,
+      seed,
+      tolerance,
+      feather,
+      edgeSnap,
+      mode,
+      points,
+      ...(refine ? { refine: true } : {}),
+      ...(helperCommand === undefined ? {} : { helper: { command: helperCommand, args: helperArgs } }),
+    });
     const summary = `${solved.subject.mode}, ${solved.subject.sampleCount} samples, ${Math.round(solved.subject.coverage * 100)}% area, ${solved.subject.points} points`;
     if (parsed.switches.has('no-store')) {
       return { project, note: `Solved subject isolation for ${clipId} (${summary}, not stored).`, raw: JSON.stringify(solved.subject, null, 2) };
