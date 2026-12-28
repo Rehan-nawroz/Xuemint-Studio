@@ -80,6 +80,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(workers === undefined ? {} : { workers }),
     cache: !parsed.switches.has('no-cache'),
     ...(parsed.switches.has('proxies') ? { proxies: true } : {}),
+    ...(parsed.switches.has('hwaccel') ? { hwaccel: true } : {}),
     vfxPlugins,
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
