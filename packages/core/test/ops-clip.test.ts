@@ -97,6 +97,30 @@ for (const row of rows) {
   });
 }
 
+it('sets the source in point through clip.update and refuses reading past the source', () => {
+  const input = fixture();
+  const out = applyBatch(input, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', in: 2.5 } }] });
+  expect(out.project.tracks[0]!.clips[0]!.in).toBe(2.5);
+  expect(() =>
+    applyBatch(input, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', in: 7 } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_DURATION' }));
+  /* The in point and a new speed in one call are judged together: 4 s at 2x reads 8 s of source. */
+  expect(() =>
+    applyBatch(input, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', in: 3, speed: 2 } }] }),
+  ).toThrowError(expect.objectContaining({ code: 'INVALID_DURATION' }));
+  const fast = applyBatch(input, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_a', in: 2, speed: 2 } }] });
+  expect(fast.project.tracks[0]!.clips[0]).toMatchObject({ in: 2, speed: 2 });
+  /* A still has no source time to move. */
+  const still = parseProject({
+    ...input,
+    assets: [...input.assets, { id: 'ast_img', kind: 'image', path: 'assets/ast_img.png', duration: null, width: 320, height: 180 }],
+    tracks: [
+      { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_img', assetId: 'ast_img', start: 0, duration: 4, in: 0 }] },
+    ],
+  });
+  expect(applyBatch(still, { author: A, ops: [{ op: 'clip.update', args: { clipId: 'clp_img', in: 1 } }] }).project.tracks[0]!.clips[0]!.in).toBe(1);
+});
+
 it('trims the tail without moving the head', () => {
   const out = applyBatch(fixture(), { author: A, ops: [{ op: 'clip.trim', args: { clipId: 'clp_a', duration: 2 } }] });
   expect(out.project.tracks[0]!.clips[0]).toMatchObject({ start: 0, duration: 2, in: 0 });
