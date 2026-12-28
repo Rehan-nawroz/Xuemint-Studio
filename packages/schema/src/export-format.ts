@@ -50,16 +50,21 @@ export type ExportFormatSpec = {
 const H264_ENCODERS: EncoderCandidates = {
   default: [],
   darwin: ['h264_videotoolbox', 'libopenh264'],
-  win32: ['h264_mf', 'libopenh264'],
-  linux: ['libopenh264'],
+  win32: ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264'],
+  linux: ['h264_nvenc', 'h264_qsv', 'libopenh264'],
 };
 
 const H265_ENCODERS: EncoderCandidates = {
   default: ['libx265'],
   darwin: ['hevc_videotoolbox', 'libx265'],
-  win32: ['hevc_mf', 'hevc_nvenc', 'hevc_amf', 'hevc_qsv', 'libx265'],
-  linux: ['libx265', 'hevc_nvenc', 'hevc_qsv'],
+  win32: ['hevc_nvenc', 'hevc_qsv', 'hevc_amf', 'hevc_mf', 'libx265'],
+  linux: ['hevc_nvenc', 'hevc_qsv', 'libx265'],
 };
+
+/** True when an encoder name is a GPU-backed hardware encoder (NVENC, QSV, AMF, Media Foundation, VideoToolbox). */
+export function isHardwareEncoder(name: string): boolean {
+  return /_(nvenc|qsv|amf|mf|videotoolbox|vaapi)$/.test(name);
+}
 
 const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
   h264: {
