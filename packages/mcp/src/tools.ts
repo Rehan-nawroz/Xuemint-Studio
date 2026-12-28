@@ -13,6 +13,7 @@ import {
   TEMPLATE_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
+  captionImportOps,
   createProjectAt,
   exportEdl,
   exportFcpxml,
@@ -94,6 +95,10 @@ import {
   SAMPLE_RATES,
   TRUE_PEAK_RANGE,
   XuemintError,
+  parseSrt,
+  parseTranscript,
+  parseVtt,
+  recutRanges,
   cameraMoved,
   compDuration,
   describeLink,
@@ -121,12 +126,14 @@ import {
   PRESETS,
   prepMedia,
   probeMedia,
+  detectSilences,
   isolateSubject,
   renderReverseMarkdown,
   renderStyleMarkdown,
   reversePlan,
   runScript,
   styleSample,
+  transcribe,
   stickerPng,
   trackClip,
   type PreparedMedia,
@@ -1381,6 +1388,202 @@ function styleSampleTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const CAPTIONS = z
+  .object({
+    project: PROJECT,
+    action: z
+      .enum(['import', 'transcribe'])
+      .describe('import reads an SRT, WebVTT or transcript JSON file into caption clips; transcribe runs local speech-to-text on an audio or video file.'),
+    file: z.string().min(1).max(300).describe('Caption file (import) or audio/video file (transcribe), relative to the project directory or absolute.'),
+    at: z.number().finite().nonnegative().default(0).describe('Seconds on the timeline added to every cue time (default 0).'),
+    trackId: z.string().min(1).max(120).optional().describe('Caption track to fill; defaults to the first unlocked caption track, creating one when absent.'),
+    replace: z.boolean().optional().describe('Remove the track\'s existing text clips before adding the new cues.'),
+    style: z.string().min(1).max(80).optional().describe('Caption preset id (caption-*) applied to the track.'),
+    maxChars: z.number().int().min(8).max(200).optional().describe('Split cues longer than this many characters (default 42).'),
+    maxDuration: z.number().finite().min(0.5).max(60).optional().describe('Split cues longer than this many seconds (default 4).'),
+    language: z.string().min(1).max(20).optional().describe('Language code for transcribe, or auto (default).'),
+    model: z.string().min(1).max(300).optional().describe('Model name for whisper/whisper-cli, or the path to a whisper.cpp ggml model for ffmpeg/whisper-cli.'),
+    engine: z.enum(['auto', 'ffmpeg', 'whisper', 'whisper-cli', 'command']).optional().describe('Transcription engine (default auto: command, ffmpeg whisper with a model, whisper-cli, whisper).'),
+    command: z.string().min(1).max(300).optional().describe('External transcription program for the command engine.'),
+    commandArgs: z.array(z.string().max(300)).max(32).optional().describe('Arguments for the command engine; {input}, {output}, {language} and {model} are replaced.'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative sidecar file to write the transcript to (SRT or VTT).'),
+    format: z.enum(['srt', 'vtt']).optional().describe('Sidecar format for out (defaults to the extension).'),
+  })
+  .strict();
+
+function captionsTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'captions',
+    title: 'captions',
+    description:
+      'Auto-captions: `import` reads an SRT, WebVTT or transcript JSON file (whisper segments, transcription timestamps, word timings or a cue list) and places the cues as text clips on a caption track; `transcribe` runs local speech-to-text on an audio or video file (ffmpeg whisper filter with a whisper.cpp model, whisper, whisper-cli, or an external command) and places the cues, optionally writing an SRT/VTT sidecar with `out`. Long cues split at `maxChars`/`maxDuration`; `replace` clears the track first; `style` applies a caption-* preset to the track.',
+    inputSchema: CAPTIONS,
+    annotations: { title: 'captions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = CAPTIONS.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const file = resolve(root, parsed.file);
+        const project = store.read();
+        const options = {
+          at: parsed.at,
+          ...(parsed.trackId === undefined ? {} : { trackId: parsed.trackId }),
+          ...(parsed.replace === undefined ? {} : { replace: parsed.replace }),
+          ...(parsed.style === undefined ? {} : { style: parsed.style }),
+          ...(parsed.maxChars === undefined ? {} : { maxChars: parsed.maxChars }),
+          ...(parsed.maxDuration === undefined ? {} : { maxDuration: parsed.maxDuration }),
+        };
+        if (parsed.action === 'import') {
+          const text = await readFile(file, 'utf8');
+          const extension = file.slice(file.lastIndexOf('.')).toLowerCase();
+          const trimmed = text.trim();
+          const cues =
+            extension === '.json' || trimmed.startsWith('{') || trimmed.startsWith('[')
+              ? parseTranscript(JSON.parse(trimmed) as unknown)
+              : extension === '.vtt' || trimmed.startsWith('WEBVTT')
+                ? parseVtt(trimmed)
+                : parseSrt(trimmed);
+          const imported = captionImportOps(project, cues, options);
+          const applied = await store.apply({ ops: imported.ops, author: deps.author ?? DEFAULT_AUTHOR });
+          return {
+            ok: true,
+            revision: applied.project.revision,
+            data: {
+              action: 'import',
+              trackId: imported.trackId,
+              cues: imported.cues.length,
+              clipIds: imported.clipIds,
+              project: applied.project,
+              timeline: timelineOf(applied.project),
+            },
+          };
+        }
+        const transcript = await transcribe({
+          file,
+          ...(parsed.language === undefined ? {} : { language: parsed.language }),
+          ...(parsed.model === undefined ? {} : { model: parsed.model }),
+          ...(parsed.engine === undefined ? {} : { engine: parsed.engine }),
+          ...(parsed.command === undefined ? {} : { command: parsed.command }),
+          ...(parsed.commandArgs === undefined ? {} : { commandArgs: parsed.commandArgs }),
+        });
+        const imported = captionImportOps(project, transcript.cues, options);
+        const applied = await store.apply({ ops: imported.ops, author: deps.author ?? DEFAULT_AUTHOR });
+        let written: string | undefined;
+        if (parsed.out !== undefined) {
+          const target = resolve(root, parsed.out);
+          const format = parsed.format ?? (target.toLowerCase().endsWith('.vtt') ? 'vtt' : 'srt');
+          await writeFile(target, format === 'vtt' ? transcript.vtt : transcript.srt, 'utf8');
+          written = parsed.out;
+        }
+        return {
+          ok: true,
+          revision: applied.project.revision,
+          data: {
+            action: 'transcribe',
+            engine: transcript.engine,
+            language: transcript.language,
+            trackId: imported.trackId,
+            cues: imported.cues.length,
+            clipIds: imported.clipIds,
+            ...(written === undefined ? {} : { written }),
+            project: applied.project,
+            timeline: timelineOf(applied.project),
+          },
+        };
+      });
+    },
+  };
+}
+
+const RECUT = z
+  .object({
+    project: PROJECT,
+    clipId: z.string().min(1).max(120).describe('The media clip to recut.'),
+    minPause: z.number().finite().min(0.05).max(30).optional().describe('Shortest silence to remove, in seconds (default 0.6).'),
+    padding: z.number().finite().min(0).max(2).optional().describe('Seconds of air kept on both sides of each cut (default 0.08).'),
+    noiseDb: z.number().finite().min(-80).max(0).optional().describe('Silence threshold in dB (default -35).'),
+    ripple: z.boolean().optional().describe('Shift clips starting at or after the clip end earlier by the removed time (default true).'),
+    dryRun: z.boolean().optional().describe('Report the kept ranges without changing the project.'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function recutTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'recut',
+    title: 'recut',
+    description:
+      'Remove long pauses from a media clip: detects silences in its source audio with ffmpeg silencedetect, keeps the stretches between them with padding, and replaces the clip with the kept pieces joined end to end (clip.recut), shifting later clips earlier by the removed time. Returns the kept ranges, removed seconds and piece ids; dryRun reports without changing the project.',
+    inputSchema: RECUT,
+    annotations: { title: 'recut', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = RECUT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const track = project.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === parsed.clipId));
+        const clip = track?.clips.find((candidate) => candidate.id === parsed.clipId);
+        if (track === undefined || clip === undefined) {
+          throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.clipId} in this project.`, { clipId: parsed.clipId });
+        }
+        if (clip.assetId === null) {
+          throw new XuemintError('INVALID_ARGS', `Clip ${parsed.clipId} plays no media asset; recut needs a clip with sound.`, { clipId: parsed.clipId });
+        }
+        const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+        if (asset === undefined) {
+          throw new XuemintError('ASSET_NOT_FOUND', `Clip ${parsed.clipId} points at missing asset ${clip.assetId}.`, { clipId: parsed.clipId, assetId: clip.assetId });
+        }
+        const minPause = parsed.minPause ?? 0.6;
+        const padding = parsed.padding ?? 0.08;
+        const speed = clip.speed;
+        const sourceStart = clip.in;
+        const sourceEnd = clip.in + clip.duration * speed;
+        const silences = await detectSilences(resolve(store.dir, asset.path), {
+          minPause,
+          noiseDb: parsed.noiseDb ?? -35,
+          start: sourceStart,
+          end: sourceEnd,
+        });
+        const local = silences.map((span) => ({ start: (span.start - sourceStart) / speed, end: (span.end - sourceStart) / speed }));
+        const ranges = recutRanges(local, clip.duration, { minPause, padding });
+        const kept = ranges.reduce((total, range) => total + (range.end - range.start), 0);
+        const removed = Math.max(0, clip.duration - kept);
+        const pauses = local.filter((span) => span.end - span.start >= minPause).length;
+        if (removed <= 1e-3 || parsed.dryRun === true) {
+          return {
+            ok: true,
+            revision: project.revision,
+            data: { clipId: parsed.clipId, removed: Math.round(removed * 1000) / 1000, kept: Math.round(kept * 1000) / 1000, ranges, pauses, applied: false },
+          };
+        }
+        const applied = await store.apply({
+          ops: [{ op: 'clip.recut', args: { clipId: parsed.clipId, ranges, ripple: parsed.ripple !== false } }],
+          ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+          author: deps.author ?? DEFAULT_AUTHOR,
+        });
+        const after = applied.project.tracks.find((candidate) => candidate.id === track.id);
+        const pieces = (after?.clips ?? [])
+          .filter((candidate) => candidate.start >= clip.start - 1e-6 && candidate.start < clip.start + kept - 1e-6)
+          .map((candidate) => candidate.id);
+        return {
+          ok: true,
+          revision: applied.project.revision,
+          data: {
+            clipId: parsed.clipId,
+            removed: Math.round(removed * 1000) / 1000,
+            kept: Math.round(kept * 1000) / 1000,
+            ranges,
+            pauses,
+            pieces,
+            applied: true,
+            project: applied.project,
+            timeline: timelineOf(applied.project),
+          },
+        };
+      });
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -2407,6 +2610,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     interopTool(deps),
     reversePlanTool(deps),
     styleSampleTool(deps),
+    captionsTool(deps),
+    recutTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
