@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { XuemintError, masteringActive, type Project, type ResolvedMastering } from '@xuemint/schema';
+import { XuemintError, isNeutralCompressor, masteringActive, type Compressor, type Project, type ResolvedMastering } from '@xuemint/schema';
 import { compile, type AudioMaster, type CompFile } from './filtergraph.js';
 
 /**
@@ -32,6 +32,7 @@ export type MasterPlan = {
   ceiling: number | null;
   mode: 'limiter' | 'clip';
   range: { pivotDb: number; ratio: number } | null;
+  compressor: Compressor | null;
   rawLufs: number | null;
   rawLra: number | null;
   rawPeak: number | null;
@@ -252,6 +253,7 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
         ceiling: ceilingDb === null ? null : clipped ? 10 ** (ceilingDb / 20) : toLinear(ceilingDb),
         ...(clipped ? { mode: 'clip' as const } : {}),
         ...(ratio === 1 ? {} : { range: { pivotDb, ratio } }),
+        ...(resolved.compressor === null || isNeutralCompressor(resolved.compressor) ? {} : { compressor: resolved.compressor }),
       };
       const reading = await measure(ctx, master, probePath);
       if (reading === null) return null;
@@ -378,6 +380,7 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
       ceiling: chosen.master.ceiling,
       mode: chosen.master.mode ?? 'limiter',
       range: chosen.master.range ?? null,
+      compressor: chosen.master.compressor ?? null,
       rawLufs: raw.lufs,
       rawLra: raw.lra,
       rawPeak: raw.peak,
