@@ -247,6 +247,91 @@ export async function captureHtmlFrames(opts: {
 }
 
 /**
+ * Screenshot one page (the Studio UI, a share page, any http/https/file URL) with headless
+ * Chrome or Edge over the DevTools protocol, for the control channel's `screenshot` action.
+ */
+export async function capturePageScreenshot(opts: {
+  url: string;
+  outPath: string;
+  width?: number;
+  height?: number;
+  chrome?: string;
+  timeoutMs?: number;
+  waitMs?: number;
+}): Promise<{ outPath: string; width: number; height: number }> {
+  const chrome = opts.chrome ?? findChrome();
+  if (chrome === null) {
+    throw new XuemintError('CHROME_MISSING', 'No Chrome or Edge was found for screenshots; set XUEMINT_CHROME.', {});
+  }
+  const width = opts.width ?? 1440;
+  const height = opts.height ?? 900;
+  const timeoutMs = opts.timeoutMs ?? 30000;
+  const waitMs = opts.waitMs ?? 500;
+  const profile = await mkdtemp(join(tmpdir(), 'xuemint-shot-'));
+  const port = 9800 + Math.floor(Math.random() * 400);
+  const child: ChildProcess = spawn(
+    chrome,
+    [
+      '--headless=new',
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${join(profile, 'profile')}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--hide-scrollbars',
+      '--mute-audio',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      `--window-size=${width},${height}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let stderr = '';
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString('utf8');
+    if (stderr.length > 4000) stderr = stderr.slice(-2000);
+  });
+  let socket: WebSocket | null = null;
+  try {
+    const wsUrl = await waitForPageTarget(port, timeoutMs);
+    socket = new WebSocket(wsUrl);
+    await new Promise<void>((resolve, reject) => {
+      socket!.onopen = () => resolve();
+      socket!.onerror = () => reject(new Error('Could not connect to the browser DevTools socket.'));
+    });
+    const session = new CdpSession(socket);
+    await session.send('Page.enable');
+    await session.send('Runtime.enable');
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const loaded = session.waitFor('Page.loadEventFired', timeoutMs);
+    await session.send('Page.navigate', { url: opts.url });
+    await loaded;
+    if (waitMs > 0) await sleep(waitMs);
+    const shot = await session.send('Page.captureScreenshot', { format: 'png' });
+    const data = (shot.result as { data?: string } | undefined)?.data;
+    if (data === undefined) throw new Error('The browser returned no screenshot data.');
+    await writeFile(opts.outPath, Buffer.from(data, 'base64'));
+    return { outPath: opts.outPath, width, height };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new XuemintError('IO_FAILED', `Screenshot failed: ${detail}`, { cause: detail, stderr: stderr.trim() });
+  } finally {
+    try {
+      socket?.close();
+    } catch {
+      // Already closed.
+    }
+    child.kill();
+    await rm(profile, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
  * Capture the HTML layers the graph reads into `<project>/.xuemint/html/<clipId>/`; the returned
  * map is what `compile` reads for `htmlFiles`. Frames are cached by page fingerprint and clip
  * frame range, so a still captures only the frames it shows and a later render reuses them.
