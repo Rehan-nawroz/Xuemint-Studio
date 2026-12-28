@@ -270,6 +270,40 @@ describe('audio-driven link render', () => {
     expect(high.r).toBeGreaterThan(220);
   });
 
+  it('inlines only the energy samples a windowed graph can reach', () => {
+    /* A full-song envelope (2000 samples at 0.1 s = 200 s) linked to a 2 s clip: the opacity
+       geq must carry only the handful of samples the graph span can reach, not the whole song. */
+    const values = Array.from({ length: 2000 }, (_unused, index) => (index % 10) / 10);
+    const project = parseProject(
+      baseDoc({
+        audio: [{ ...analysis, energy: { start: 0, hop: 0.1, values } }],
+        tracks: [
+          videoTrack('trk_v', [{ id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2, in: 0 }]),
+          audioTrack('trk_a', [{ id: 'clp_tone', assetId: 'ast_tone', start: 0, duration: 2, in: 0 }]),
+        ],
+        links: [
+          {
+            id: 'lnk_energy',
+            target: { kind: 'clip', clipId: 'clp_red', property: 'opacity' },
+            source: { kind: 'audio', clipId: 'clp_tone', feature: 'energy' },
+          },
+        ],
+      }),
+    );
+    const geqOf = (graph: ReturnType<typeof compile>): string => {
+      const segment = graph.filterComplex.split(';').find((part) => part.includes("a='alpha(X,Y)*("));
+      expect(segment).toBeDefined();
+      return segment!;
+    };
+    const windowed = geqOf(compile(project, { projectDir: dir, includeAudio: false, window: { start: 1.0, duration: 0.1 } }));
+    /* The window at 1.0-1.1 s reads envelope samples 10 and 11 only: a short expression. */
+    expect(windowed.length).toBeLessThan(700);
+    expect(windowed).toContain('min(max(');
+    const full = geqOf(compile(project, { projectDir: dir, includeAudio: false }));
+    /* The whole 2 s film reaches 21 samples, still far from the 2000-sample song. */
+    expect(full.length).toBeLessThan(1600);
+  });
+
   it('drives a clip volume from the energy envelope', async () => {
     const project = parseProject(
       baseDoc({
