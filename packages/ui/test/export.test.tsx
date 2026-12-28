@@ -262,4 +262,32 @@ describe('ExportPanel', () => {
     expect(await screen.findByText('Render cache cleared.')).toBeInTheDocument();
     expect(await screen.findByText('Cache: 0 stills, 0 renders')).toBeInTheDocument();
   });
+
+  it('sends the master compressor when it is turned on', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    expect(screen.queryByLabelText('Compressor threshold (dB)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Master compressor' }));
+    await user.click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { compressor: { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 } },
+    });
+  });
+
+  it('sends the edited master compressor values', async () => {
+    const fake = renderExport();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('checkbox', { name: 'Master compressor' }));
+    fireEvent.change(screen.getByLabelText('Compressor threshold (dB)'), { target: { value: '-24' } });
+    fireEvent.change(screen.getByLabelText('Compressor ratio'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Compressor makeup (dB)'), { target: { value: '3' } });
+    await user.click(screen.getByRole('button', { name: /^render$/i }));
+    expect(fake.calls[0]).toMatchObject({
+      method: 'POST',
+      path: 'api/projects/trip/renders',
+      body: { compressor: { threshold: -24, ratio: 6, attack: 20, release: 250, makeup: 3 } },
+    });
+  });
 });
