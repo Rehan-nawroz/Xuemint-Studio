@@ -84,6 +84,42 @@ export function bezierProgress(bezier: Bezier, u: number): number {
   return samples[index]! + (samples[index + 1]! - samples[index]!) * (scaled - index);
 }
 
+/**
+ * Area under the shared piecewise-linear bezier table from 0 to u. The renderer integrates the
+ * same table when it inverts a bezier speed ramp, so picture and sound stay in step.
+ */
+export function bezierIntegral(bezier: Bezier, u: number): number {
+  const t = clamp01(u);
+  if (t <= 0) return 0;
+  const samples = bezierSamples(bezier);
+  const scaled = t * BEZIER_STEPS;
+  const index = Math.min(BEZIER_STEPS - 1, Math.max(0, Math.floor(scaled)));
+  let total = 0;
+  for (let i = 0; i < index; i += 1) total += (samples[i]! + samples[i + 1]!) / 2;
+  const frac = scaled - index;
+  const start = samples[index]!;
+  const end = start + (samples[index + 1]! - start) * frac;
+  total += ((start + end) / 2) * frac;
+  return total / BEZIER_STEPS;
+}
+
+/** Area under an eased progress curve from 0 to u: the integral of `easeProgress`. */
+export function easeIntegral(ease: Ease, u: number, bezier?: Bezier | null): number {
+  const t = clamp01(u);
+  if (ease === 'hold') return 0;
+  if (bezier) return bezierIntegral(bezier, t);
+  switch (ease) {
+    case 'ease-in':
+      return (t * t * t) / 3;
+    case 'ease-out':
+      return t * t - (t * t * t) / 3;
+    case 'ease-in-out':
+      return t < 0.5 ? (2 * t * t * t) / 3 : t - 0.5 + (2 * (1 - t) * (1 - t) * (1 - t)) / 3;
+    default:
+      return (t * t) / 2;
+  }
+}
+
 export const KeyframeSchema = z
   .object({
     at: z.number().finite().nonnegative(),
@@ -177,7 +213,8 @@ export function evaluateKeyframes(keys: readonly Keyframe[] | undefined, fallbac
 
 /**
  * Source seconds consumed between two local timeline times for a speed curve. Linear ramps
- * integrate analytically (the exact area under the ramp), holds keep the previous value.
+ * integrate analytically (the exact area under the ramp), holds keep the previous value and a
+ * bezier key integrates the shared sample table (the same table the renderer inverts).
  * Negative `from`/`to` cover extension before the first key, where speed is the first value.
  */
 export function speedSourceSpan(
@@ -204,10 +241,9 @@ export function speedSourceSpan(
       continue;
     }
     const span = b.at - a.at;
-    const m = (b.value - a.value) / span;
-    const d0 = s - a.at;
-    const d1 = e - a.at;
-    total += a.value * (d1 - d0) + 0.5 * m * (d1 * d1 - d0 * d0);
+    const u0 = (s - a.at) / span;
+    const u1 = (e - a.at) / span;
+    total += a.value * (e - s) + (b.value - a.value) * span * (easeIntegral(b.ease, u1, b.bezier) - easeIntegral(b.ease, u0, b.bezier));
   }
   const last = keys[keys.length - 1]!;
   const after = Math.max(from, last.at);
