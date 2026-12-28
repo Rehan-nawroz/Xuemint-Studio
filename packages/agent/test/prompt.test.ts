@@ -515,6 +515,16 @@ describe('systemPrompt', () => {
               duck: { by: 'trk_voice', amount: 10 },
               keyframes: { volume: [{ at: 0, value: 0.2 }, { at: 4, value: 1.5 }] },
             },
+            {
+              id: 'clp_fx',
+              assetId: 'ast_v',
+              start: 4,
+              duration: 2,
+              in: 0,
+              reverb: { send: 0.5, decay: 2, predelay: 20 },
+              compressor: { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 },
+              multiband: { lowHz: 200, highHz: 4000, low: { ratio: 4 }, mid: { ratio: 3 }, high: { ratio: 2 } },
+            },
           ],
         },
         { id: 'trk_voice', kind: 'audio', clips: [] },
@@ -523,7 +533,18 @@ describe('systemPrompt', () => {
     const prompt = systemPrompt({ project: voiced, dir: 'trip', revision: 0 });
     expect(prompt).toContain('Sound extras');
     expect(prompt).toContain('duck {by: trackId');
+    expect(prompt).toContain('reverb {send, decay, predelay}');
+    expect(prompt).toContain('compressor {threshold, ratio, attack, release, makeup}');
+    expect(prompt).toContain('multiband {lowHz, highHz, low/mid/high {threshold, ratio, makeup}}');
     expect(prompt).toContain('keys volume(2) eq 6/-3/2 pitch 4 duck by trk_voice 10dB');
+    expect(prompt).toContain('clp_fx 4.00→6.00 in 0.00 reverb 0.5/2s comp -18/4 multiband 200/4000 4/3/2');
+  });
+
+  it('briefs the sound library and the master compressor', () => {
+    const prompt = systemPrompt({ project, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('library_list {q, kind, tag, category, bpm, bpmMin, bpmMax}');
+    expect(prompt).toContain('library_import {project, id}');
+    expect(prompt).toContain('masterGain (dB -40..24), compressor {threshold, ratio, attack, release, makeup}');
   });
 
   it('briefs same-track overlapping clips as legal', () => {
