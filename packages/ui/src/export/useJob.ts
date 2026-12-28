@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import type { JobEvent } from '@xuemint/schema';
+import type { Compressor, JobEvent } from '@xuemint/schema';
 import { describeError } from '../api/client.js';
 import type { EditorState } from '../store/editor.js';
 
-export type StartJob = { preset?: string; format?: string; loudness?: number; truePeak?: number; masterGain?: number; sampleRate?: number; loudnessRange?: number; filename?: string; workers?: number; cache?: boolean };
+export type StartJob = { preset?: string; format?: string; loudness?: number; truePeak?: number; masterGain?: number; sampleRate?: number; loudnessRange?: number; compressor?: Compressor | null; filename?: string; workers?: number; cache?: boolean };
 
 /** One render at a time: start opens the job's stream, cancel asks the Studio to stop it. */
 export function useJob(store: StoreApi<EditorState>, dir: string) {
