@@ -1155,4 +1155,41 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_ramp 0.00→2.00 in 0.00 keys speed(2)');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('keeps every clip and asset of a feature-rich film in the prompt with a compact cut list', () => {
+    const clips = Array.from({ length: 132 }, (_unused, index) => ({
+      id: `clp_${String(index).padStart(3, '0')}`,
+      assetId: 'ast_a',
+      start: Number((index * 0.117).toFixed(3)),
+      duration: 0.117,
+      in: 0,
+      ...(index % 4 === 0
+        ? { effects: [{ id: 'rgb-split', strength: 0.6 }], grade: { exposure: 0.1, effects: { vignette: 0.3, grain: 0.06, glow: 0.24, glowRadius: 18 } } }
+        : {}),
+      ...(index % 5 === 0 ? { keyframes: { scale: [{ at: 0, value: 1, ease: 'linear' }, { at: 0.1, value: 1.2, ease: 'back' }] } } : {}),
+    }));
+    const assets = Array.from({ length: 31 }, (_unused, index) => ({
+      id: `ast_${String(index).padStart(2, '0')}`,
+      kind: index % 3 === 0 ? 'audio' : 'video',
+      path: `assets/ast_${String(index).padStart(2, '0')}.${index % 3 === 0 ? 'wav' : 'mp4'}`,
+      duration: 10,
+      width: index % 3 === 0 ? null : 320,
+      height: index % 3 === 0 ? null : 180,
+    }));
+    const film = parseProject({
+      ...project,
+      assets,
+      tracks: [{ id: 'trk_v1', kind: 'video', clips }],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt.length).toBeLessThanOrEqual(14000);
+    expect(prompt).toContain('- (compact cut: details on project_read)');
+    expect(prompt).not.toContain('timeline truncated');
+    for (const clip of clips) expect(prompt).toContain(`${clip.id} ${clip.start.toFixed(2)}→${(clip.start + clip.duration).toFixed(2)} in 0.00`);
+    expect(prompt).toContain('Assets:\n- ast_00');
+    expect(prompt).toContain('- +19 more');
+    /* The playbook and rules stay whole. */
+    expect(prompt).toContain('Editing playbook:');
+    expect(prompt).toContain('Finish in film terms');
+  });
 });
