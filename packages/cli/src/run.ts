@@ -27,6 +27,7 @@ import { interopCommand } from './commands/interop.js';
 import { reverseCommand, styleSampleCommand } from './commands/reverse.js';
 import { captionsCommand, recutCommand } from './commands/captions.js';
 import { audioAnalyzeCommand, audioFxCommand, carveCommand, levellerCommand, sectionsCommand } from './commands/audio-fx.js';
+import { batchCommand, distributeCommand, workerCommand } from './commands/batch.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
 import { setCommand } from './commands/set.js';
@@ -258,6 +259,21 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'Run an After Effects-style script (app.project, layers, properties) and apply its edits',
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
+  },
+  batch: {
+    summary: 'Render one output per row of a rows file with row variables applied',
+    usage: 'batch <dir> --rows <rows.json> --out <template.mp4> [--format h264] [--preset ...] [--workers 1..8] [--concurrency 1..4] [--fail-fast] [--resume] [--manifest <file>] [--json]',
+    ops: [],
+  },
+  distribute: {
+    summary: 'Split a render into range chunks on a shared job queue and join the results',
+    usage: 'distribute <dir> -o <out.mp4> --queue <dir> [--chunks 4] [--format h264] [--preset ...] [--workers 1..8] [--local] [--timeout 600] [--json]',
+    ops: [],
+  },
+  worker: {
+    summary: 'Claim and render jobs from a shared render queue directory',
+    usage: 'worker --queue <dir> [--max-jobs 1] [--poll 250] [--json]',
+    ops: [],
   },
   'audio-fx': {
     summary: 'List and apply audio FX chain presets (voice, music, repair, character, utility)',
@@ -501,6 +517,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return scriptCommand(context);
     case 'interop':
       return interopCommand(context);
+    case 'batch':
+      return batchCommand(context);
+    case 'distribute':
+      return distributeCommand(context);
     case 'carve':
       return carveCommand(context);
     case 'leveller':
@@ -573,6 +593,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'audio-fx') {
       return await audioFxCommand(parsed, io, json);
+    }
+    if (verb === 'worker') {
+      return await workerCommand(parsed, io, json);
     }
     if (verb === 'new') {
       const dir = projectDir(parsed, io);
