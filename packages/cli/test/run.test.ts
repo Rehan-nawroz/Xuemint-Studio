@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -1147,6 +1147,54 @@ describe('run', () => {
     expect(analyzedResult.ok).toBe(true);
     expect(analyzedResult.loudness.peakDb).toBeLessThan(0);
   }, 60_000);
+
+  it('renders a batch of rows, resumes it and distributes a render through the queue', async () => {
+    await newProject();
+    expect(await run(['text', dir, '--text', 'Hello {{name}}', '--at', '0', '--duration', '1', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const rows = join(root, 'rows.json');
+    await writeFile(rows, JSON.stringify([{ name: 'Ada' }, { name: 'Grace' }]), 'utf8');
+    const batched: Lines = { out: [], err: [] };
+    expect(await run(['batch', dir, '--rows', rows, '--out', 'renders/{index}-{name}.mp4', '--format', 'h264', '--json'], makeIo(batched))).toBe(0);
+    const manifest = JSON.parse(batched.out.at(-1)!) as {
+      ok: boolean;
+      completed: number;
+      failed: number;
+      rows: Array<{ status: string; outputPath: string }>;
+    };
+    expect(manifest.ok).toBe(true);
+    expect(manifest.completed).toBe(2);
+    expect(manifest.failed).toBe(0);
+    expect(manifest.rows.map((row) => row.status)).toEqual(['completed', 'completed']);
+    expect((await stat(manifest.rows[0]!.outputPath)).size).toBeGreaterThan(500);
+
+    const resumed: Lines = { out: [], err: [] };
+    expect(await run(['batch', dir, '--rows', rows, '--out', 'renders/{index}-{name}.mp4', '--format', 'h264', '--resume', '--json'], makeIo(resumed))).toBe(0);
+    const resumedManifest = JSON.parse(resumed.out.at(-1)!) as { skipped: number; completed: number };
+    expect(resumedManifest.skipped).toBe(2);
+    expect(resumedManifest.completed).toBe(0);
+
+    const distributed: Lines = { out: [], err: [] };
+    expect(await run(['distribute', dir, '-o', 'dist/out.mp4', '--queue', 'dist/queue', '--chunks', '2', '--format', 'h264', '--local', '--json'], makeIo(distributed))).toBe(0);
+    const distResult = JSON.parse(distributed.out.at(-1)!) as { ok: boolean; chunks: number; outPath: string; results: Array<{ ok: boolean }> };
+    expect(distResult.ok).toBe(true);
+    expect(distResult.chunks).toBe(2);
+    expect(distResult.results.every((entry) => entry.ok)).toBe(true);
+    expect((await stat(distResult.outPath)).size).toBeGreaterThan(500);
+
+    const queue = join(root, 'wq');
+    await mkdir(queue, { recursive: true });
+    await writeFile(
+      join(queue, 'job-1.job.json'),
+      JSON.stringify({ id: 'job-1', projectDir: dir, outPath: join(root, 'worker.mp4'), range: { start: 0, end: 1 }, format: 'h264', createdAt: new Date().toISOString() }),
+      'utf8',
+    );
+    const worked: Lines = { out: [], err: [] };
+    expect(await run(['worker', '--queue', queue, '--max-jobs', '1', '--json'], makeIo(worked))).toBe(0);
+    const workerResult = JSON.parse(worked.out.at(-1)!) as { ok: boolean; results: Array<{ ok: boolean; id: string }> };
+    expect(workerResult.ok).toBe(true);
+    expect(workerResult.results[0]).toMatchObject({ id: 'job-1', ok: true });
+    expect((await stat(join(root, 'worker.mp4'))).size).toBeGreaterThan(500);
+  }, 120_000);
 
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
