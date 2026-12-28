@@ -14,7 +14,7 @@ import { ParticleLayerSchema } from './particles.js';
 import { StabilizeSchema, stabilizeProblem } from './stabilize.js';
 import { SubjectSchema, subjectProblem } from './subject.js';
 import { WarpSchema, warpProblem } from './warp.js';
-import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, DuckSchema, audioTableProblem, isNeutralEq } from './audio.js';
+import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, CompressorSchema, DuckSchema, MultibandSchema, ReverbSchema, audioTableProblem, isNeutralEq } from './audio.js';
 import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
@@ -314,6 +314,12 @@ export const ClipSchema = z
     pitch: z.number().finite().min(-12).max(12).default(0),
     /** Duck this clip's sound while another track plays (sidechain compressor). */
     duck: DuckSchema.nullable().default(null),
+    /** Reverb send on the clip's sound (A18): a decaying wet tail; null leaves it dry. */
+    reverb: ReverbSchema.nullable().default(null),
+    /** Per-clip compressor (A18): threshold dB, ratio, attack/release ms, makeup dB; null leaves it alone. */
+    compressor: CompressorSchema.nullable().default(null),
+    /** Multiband dynamic EQ (A18): low/mid/high bands split at lowHz/highHz, each with its own compressor; null leaves it alone. */
+    multiband: MultibandSchema.nullable().default(null),
     text: ClipTextSchema.nullable().default(null),
     /** A vector shape layer: an independent picture drawn from paths, fills, strokes and operators. */
     shape: ShapeLayerSchema.nullable().default(null),
@@ -433,6 +439,9 @@ export const ClipSchema = z
       if (!isNeutralEq(clip.eq)) refuse('eq', 'An adjustment layer has no sound; sound controls are for media clips.');
       if (clip.pitch !== 0) refuse('pitch', 'An adjustment layer has no sound; sound controls are for media clips.');
       if (clip.duck !== null) refuse('duck', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'An adjustment layer has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'An adjustment layer has no sound; sound controls are for media clips.');
       if (clip.x !== 0.5) refuse('x', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
       if (clip.y !== 0.5) refuse('y', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
       if (clip.scale !== 1) refuse('scale', 'An adjustment layer covers the whole canvas; position, scale and rotation are for picture clips.');
@@ -477,6 +486,9 @@ export const ClipSchema = z
       if (!isNeutralEq(clip.eq)) refuse('eq', 'A null object has no sound; sound controls are for media clips.');
       if (clip.pitch !== 0) refuse('pitch', 'A null object has no sound; sound controls are for media clips.');
       if (clip.duck !== null) refuse('duck', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'A null object has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'A null object has no sound; sound controls are for media clips.');
       if (clip.fadeIn !== 0) refuse('fadeIn', 'A null object has no picture or sound; fades are for media clips.');
       if (clip.fadeOut !== 0) refuse('fadeOut', 'A null object has no picture or sound; fades are for media clips.');
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A null object has no picture or sound; fades are for media clips.');
@@ -600,6 +612,9 @@ export const ClipSchema = z
       if (!isNeutralEq(clip.eq)) refuse('eq', 'A shape layer has no sound; sound controls are for media clips.');
       if (clip.pitch !== 0) refuse('pitch', 'A shape layer has no sound; sound controls are for media clips.');
       if (clip.duck !== null) refuse('duck', 'A shape layer has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'A shape layer has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'A shape layer has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'A shape layer has no sound; sound controls are for media clips.');
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A shape layer has no sound; sound fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A shape layer has no sound; sound fades are for media clips.');
       clip.shape.shapes.forEach((item, index) => {
@@ -626,6 +641,9 @@ export const ClipSchema = z
       if (!isNeutralEq(clip.eq)) refuse('eq', 'A model layer has no sound; sound controls are for media clips.');
       if (clip.pitch !== 0) refuse('pitch', 'A model layer has no sound; sound controls are for media clips.');
       if (clip.duck !== null) refuse('duck', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'A model layer has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'A model layer has no sound; sound controls are for media clips.');
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A model layer has no sound; sound fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A model layer has no sound; sound fades are for media clips.');
       const problem = modelKeyProblem(clip.model, clip.duration);
@@ -649,6 +667,9 @@ export const ClipSchema = z
       if (!isNeutralEq(clip.eq)) refuse('eq', 'A particle layer has no sound; sound controls are for media clips.');
       if (clip.pitch !== 0) refuse('pitch', 'A particle layer has no sound; sound controls are for media clips.');
       if (clip.duck !== null) refuse('duck', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'A particle layer has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'A particle layer has no sound; sound controls are for media clips.');
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A particle layer has no sound; sound fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A particle layer has no sound; sound fades are for media clips.');
     }
@@ -757,6 +778,27 @@ export const ClipSchema = z
           code: z.ZodIssueCode.custom,
           path: ['duck'],
           message: 'Ducking is for sound clips; text layers have no sound.',
+        });
+      }
+      if (clip.reverb !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['reverb'],
+          message: 'Reverb is for sound clips; text layers have no sound.',
+        });
+      }
+      if (clip.compressor !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['compressor'],
+          message: 'A compressor is for sound clips; text layers have no sound.',
+        });
+      }
+      if (clip.multiband !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['multiband'],
+          message: 'Multiband EQ is for sound clips; text layers have no sound.',
         });
       }
       if (clip.matte !== null) {
