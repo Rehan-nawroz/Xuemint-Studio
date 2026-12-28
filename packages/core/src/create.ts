@@ -2,8 +2,8 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { COLOR_DEFAULTS, ColorSettingsSchema, XuemintError, SCHEMA_VERSION, newId, parseProject, serializeProject, type ColorSettingsUpdate, type Project } from '@xuemint/schema';
 
-/* The same background the store gives an empty film, so a new project and an empty one agree. */
-export const DEFAULT_BACKGROUND = '#0F1F1B';
+/* The same background the store gives an empty film, so a new project and an empty one agree. Black keeps the tail after the last picture clip and any gap black, like the reference edit. */
+export const DEFAULT_BACKGROUND = '#000000';
 
 export type CreateProjectOptions = {
   /** Display name; defaults to the directory's own name. */
@@ -14,7 +14,7 @@ export type CreateProjectOptions = {
   height?: number;
   /** Frame rate; defaults to 30. */
   fps?: number;
-  /** Canvas colour behind every clip; defaults to #0F1F1B. */
+  /** Canvas colour behind every clip; defaults to #000000 (black). */
   background?: string;
   /** True when the canvas has no background colour (transparent stills and alpha renders); defaults to false. */
   transparentBackground?: boolean;
