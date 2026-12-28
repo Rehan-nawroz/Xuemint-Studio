@@ -30,7 +30,7 @@ and third-party bundled material under other licenses are not taken.
 
 | EffectCraft file | Xuemint file | What was taken |
 |---|---|---|
-| (none yet) | | |
+| `crates/effects/src/catalog.rs`, `docs/effects.md` | `packages/schema/src/effects.ts`, `packages/render/src/vfx.ts` | Effect names, categories and parameter intent for the layer styles (Drop Shadow, Inner/Outer Glow, Bevel, Satin, Stroke), time effects (Echo, Posterize Time, Time Displacement), Keylight and simulation effects (Rainfall, Caustics, Wave World, Shatter), plus the blend mode names pinlight, subtract, divide, grainmerge and grainextract; reimplemented as FFmpeg filter chains in TypeScript. |
 
 ## License texts
 
