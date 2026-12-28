@@ -1169,6 +1169,37 @@ export function FinishingSection({
         {clip.motion !== 'none' && motionExposesEdges(clip.motion, clip.motionStrength) ? (
           <p className="inspector__meta">{t('inspector.motionEdgeHint')}</p>
         ) : null}
+        <Field
+          label={t('inspector.shutterAngle')}
+          type="number"
+          min={0}
+          max={360}
+          step={1}
+          value={clip.shutterAngle}
+          disabled={locked}
+          onCommit={(value) => update({ shutterAngle: value })}
+        />
+        <Field
+          label={t('inspector.shutterSamples')}
+          type="number"
+          min={2}
+          max={16}
+          step={1}
+          value={clip.shutterSamples}
+          disabled={locked || clip.shutterAngle === 0}
+          onCommit={(value) => update({ shutterSamples: Math.round(Number(value)) })}
+        />
+        <Field
+          label={t('inspector.shutterPhase')}
+          type="number"
+          min={-360}
+          max={360}
+          step={1}
+          value={clip.shutterPhase}
+          disabled={locked || clip.shutterAngle === 0}
+          onCommit={(value) => update({ shutterPhase: value })}
+        />
+        {clip.shutterAngle > 0 ? <p className="inspector__meta">{t('inspector.shutterHint')}</p> : null}
       </section>
         </>
       )}
