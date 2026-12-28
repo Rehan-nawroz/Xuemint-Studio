@@ -139,6 +139,35 @@ describe('warp schema (A40)', () => {
     expect(liquifyAt({ x: 0.3, y: 0.4, strength: 0.6, keyframes: [] }, 1)).toEqual({ x: 0.3, y: 0.4, strength: 0.6 });
   });
 
+  it('accepts liquify keyframes that only animate strength and keeps the stroke position', () => {
+    const parsed = warp({
+      liquify: [
+        {
+          mode: 'push',
+          x: 0.4,
+          y: 0.6,
+          radius: 0.2,
+          strength: 0.2,
+          dx: 0.1,
+          dy: 0,
+          keyframes: [{ at: 0, strength: 0.2 }, { at: 2, strength: 0.8 }],
+        },
+      ],
+    });
+    const stroke = parsed.liquify[0]!;
+    expect(stroke.keyframes[0]!.x).toBeUndefined();
+    expect(stroke.keyframes[0]!.y).toBeUndefined();
+    expect(liquifyAt(stroke, 1)).toEqual({ x: 0.4, y: 0.6, strength: 0.5 });
+    /* A key that moves only x keeps the stroke's y. */
+    const partial = warp({ liquify: [{ mode: 'push', x: 0.4, y: 0.6, strength: 0.5, keyframes: [{ at: 0, x: 0.4, strength: 0.5 }, { at: 2, x: 0.8, strength: 0.5 }] }] }).liquify[0]!;
+    const mid = liquifyAt(partial, 1);
+    expect(mid.x).toBeCloseTo(0.6, 6);
+    expect(mid.y).toBe(0.6);
+    expect(mid.strength).toBe(0.5);
+    expect(() => warp({ liquify: [{ mode: 'push', x: 0.4, y: 0.6, strength: 0.5, keyframes: [{ at: 0, x: 9, strength: 0.5 }] }] })).toThrow();
+    expect(() => warp({ liquify: [{ mode: 'push', x: 0.4, y: 0.6, strength: 0.5, keyframes: [{ at: 0, y: -3, strength: 0.5 }] }] })).toThrow();
+  });
+
   it('maps puppet pins through a moving-least-squares similarity', () => {
     const W = 640;
     const H = 360;
