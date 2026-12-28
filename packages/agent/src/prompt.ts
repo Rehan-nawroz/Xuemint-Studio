@@ -1,4 +1,4 @@
-import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeColor, describeLink, describePluginVfx, describeShutter, describeTemplate, describeTemplateClip, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralColor, isNeutralEq, isNeutralMasks, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Template, type Track } from '@xuemint/schema';
+import { CAMERA_DEFAULTS, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_REVEAL_INTERVAL, TEXT_EFFECT_DEFAULTS, cameraMoved, describeColor, describeLink, describePluginVfx, describeShutter, describeTemplate, describeTemplateClip, durationOf, formatAxisValue, gradeSummary, groupMembers, isNeutralBars, isNeutralColor, isNeutralCompressor, isNeutralEq, isNeutralMasks, isNeutralMultiband, isNeutralReverb, isNeutralRoto, isNeutralWarp, isSkillId, resolveParticleLayer, type Clip, type DataSeries, type LayerGroup, type Link, type Project, type SkillId, type Template, type Track } from '@xuemint/schema';
 import { skillLabel, skillPlaybook } from './skills.js';
 
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
@@ -26,14 +26,13 @@ const PLAYBOOK = [
   '- Drop head/tail with clip.trim.',
   '- A gap must close it with clip.move; cuts never show black.',
   '- Cut middle: clip.split, clip.remove, clip.move later.',
-  '- Change look/placement/sound via clip.update.',
   '- New media: asset_import {file} returns id; clip.add places.',
   '- Asset prep: asset_import {file, trim {start,end,duration}, reframe {aspect "9:16"|"16:9"}}; retry 403/format unavailable, subtitles on 429; subtitles give dialogue timing.',
   '- Grade extras: exposure, highlights/shadows/whites/blacks, curves, wheels, hsl, split, lut {id,intensity}, effects; lut_import/lut_remove.',
   '- Invert/selective colour key: clip.update invert (0..1), selective {target:"#rrggbb", hue, saturation, tolerance, softness, amount, region?}; null clears.',
   '- Frame bars: clip.update bars {top,right,bottom,left,color}; 0 clears.',
-  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, points [{x,y}], mode hide|show|blur|paint|inpaint, keyframes [{at,points,ease?}]}] <=16; [] clears.',
-  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks by another (hidden); null clears; subject-reveal.',
+  '- Masks: masks [{x,y,width,height,mode blur|paint|pixelate}] <=16; shape masks (roto) mask [{shape rect|ellipse|polygon, mode hide|show|blur|paint|inpaint, keyframes [{at,points,ease?}]}] <=16; [] clears.',
+  '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks by another; null clears; subject-reveal.',
   '- Shapes: clip.add shape {shapes:[{kind rect|ellipse|polygon|path, center/size|points, fill, stroke, operators [trim,repeater,round,offset,wiggle,merge], keys}]} <=16; clip.setShape replaces.',
   '- Models: asset_import .obj/.gltf/.glb; clip.add {assetId, model:{yaw,pitch,roll,spin,size,color,ambient,wireframe,keys}}; clip.setModel replaces.',
   '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd, count, seed, emitter, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
@@ -45,34 +44,31 @@ const PLAYBOOK = [
   '- Comps: comp.add {name}; build via track.add {comp}+clip ops; place clip.add {compId, start, duration, in?}; comp.update/remove.',
   '- Templates: template.add {name, comp, properties [{id, label, target {clipId, property}}]}; clip.add/update templateValues.',
   '- Adjustment layer: clip.add adjustment true applies grade/effects/selective/invert to every layer below; adjustment false bypasses.',
-  '- Parenting: clip.add nullObject true invisible; clip.update parentId <clipId>|null inherits x/y/scale/rotation (<=8, no cycles).',
+  '- Parenting: clip.add nullObject true; clip.update parentId <clipId>|null inherits x/y/scale/rotation (<=8, no cycles).',
   '- Groups: group.add {name, clipIds}; group.update {groupId, x/y/scale/rotation/opacity, motion, look, grade, effects, collapsed, keyframes}; group.assign {groupId|null, clipIds}; group.remove {groupId}; clip.update groupId.',
   '- Links: link.add {target: {kind:"clip"|"group", clipId|groupId, property}, source: {kind:"clip"|"group", id, property, delay?} | {kind:"audio", clipId, feature:"beat"|"onset"|"energy", ...} | {kind:"wiggle"|"loop"|"oscillate"|"ramp"|"random"|"counter"|"data"|"track", ...}, map {scale, offset, min?, max?, clamp?}}; link.update/remove.',
   '- Words: clip.add text/clip.setText (value, anim: fade,rise,drop,slide,pop,zoom,blur,flip,spin,bounce,elastic,wave,scatter,glitch,wipe,typewriter, karaoke, sway, iris, diagonal, blinds, clock, split, curtain).',
-  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double+Color/Width/Padding; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; fontVariations [{axis,value}] <=8; exitAnimation/exitDuration; font_import/font_remove.',
+  '- Text extras (clip.setText): runs [{start,end,bold,italic,underline,fontFamily,fontSize,color?}]; fill gradient+fillColor2+fillAngle; reveal words|letters+revealInterval; highlightColor for karaoke; curve -180..180; glow/glowColor/glowStrength; outline2Width/Color; frame solid|dashed|double; extrude/extrudeAngle/Color; rgbSplit/rgbAngle; texture grunge|distress|speckle|scanline|weathered; shadowLayers/shadowBlur; animators [{property, from, to, selector {type range|chars|words|lines, start, end, offset, advanced}}] <=16; fontVariations [{axis,value}] <=8; exitAnimation/exitDuration; font_import/font_remove.',
   '- Keep titles inside film; never loop source.',
-  '- Clips on one track may overlap: later-starting clip draws on top, sound mixes.',
+  '- Clips on one track may overlap: later-starting clip draws on top.',
   '- Transition: clip.update transition {kind (53 kinds), duration>=0.03}.',
-  '- Motion: clip.update motion (52: zoom, pan, whip, shake...) + motionStrength; shutterAngle 0..360 (0 off), shutterSamples 2..16, shutterPhase -360..360.',
-  '- VFX: clip.update effects [{id,strength 0..2}] (<=6); [] clears. Plugins: vfx_list, pluginEffects. blend: 16 modes.',
+  '- Motion: clip.update motion (52 kinds) + motionStrength; shutterAngle 0..360 (0 off), shutterSamples 2..16, shutterPhase -360..360.',
+  '- VFX: clip.update effects [{id,strength 0..2}] (<=6); [] clears. Plugins: vfx_list, pluginEffects.',
   '- Keyframes: clip.update keyframes {scale,x,y,rotation,opacity,speed,volume: [{at, value, ease?, bezier?}]} (at s; ease linear|ease-in|ease-out|ease-in-out|hold); send all; {} clears. A speed track is a speed ramp (bezier ok): picture+sound retime.',
-  '- 3D: camera.set {enabled, x, y, z, rotateX/Y/Z, fov, focus, aperture, keys}; clip.update z/rotateX/Y; light.add {x, y, z, color, intensity, radius} <=4.',
-  '- Sound extras: pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}. vol 0..4.',
+  '- 3D: camera.set {enabled, x, y, z, rotateX/Y/Z, fov, focus, aperture, keys}; light.add {x, y, z, color, intensity, radius} <=4.',
+  '- Sound extras: pitch -12..12; eq {low,mid,high dB -24..24}; duck {by: trackId, amount dB 0..24}; reverb {send, decay, predelay}; compressor {threshold, ratio, attack, release, makeup}; multiband {lowHz, highHz, low/mid/high {threshold, ratio, makeup}}; null clears. vol 0..4.',
+  '- Library: library_list {q, kind, tag, category, bpm, bpmMin, bpmMax}; library_import {project, id} adds a sound (whooshes, impacts, risers, drums, ambience, beds).',
   '- preset_apply: text-* (212 looks), sticker-*, fx-*, vfx-*, trans-*, filter-*, caption-*, template-*, ramp-*.',
   '- A bed: clip.add on audio track with volume, audioFadeIn/audioFadeOut.',
   '- Beats: audio_beats {asset|file, start?, end?, store?} returns bpm, beatInterval, beats, onsets; store:true (needs asset) saves analysis+energy; marker.fromBeats; clip.add/move/trim snap "beat"|"marker".',
   '- Rebuild in 2 calls: timeline_clear, then one project_apply with track.add/clip.add.',
-  '- Every write returns clip lines.',
-  '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone. First+last only.',
+  '- fadeIn/fadeOut move picture+sound; audioFadeIn/audioFadeOut sound alone.',
   '- Change only clips asked about; never delete/reorder footage.',
-  '- preset_apply template-* dresses picture clips.',
-  '- Mastering: loudness (LUFS -70..0), truePeak (dBTP -9..6), masterGain (dB -40..24).',
+  '- Mastering: loudness (LUFS -70..0), truePeak (dBTP -9..6), masterGain (dB -40..24), compressor {threshold, ratio, attack, release, makeup}.',
   '- film_inspect: reference, detectCuts, matchSource {file, at}.',
   '- Preview one frame without rendering: project_still {at, width?} png.',
-  '- One intent per batch, then check.',
   '- On failure, fix arguments and retry once; never delete a clip.',
-  '- Plan cuts: one card per beat and per line.',
-  '- voice_over makes a voice-over, image_generate an image plate; clip.add places them (audio; plate top). Both cost credit.',
+  '- voice_over makes a voice-over, image_generate an image plate; clip.add places them. Both cost credit.',
 ].join('\n');
 
 const RULES = [
@@ -101,7 +97,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>, templates?: Map<s
     .filter((property) => (clip.keyframes[property]?.length ?? 0) > 0)
     .map((property) => `${property}(${clip.keyframes[property]!.length})`);
   const keys = keyed.length === 0 ? '' : ` keys ${keyed.join(',')}`;
-  const sound = `${isNeutralEq(clip.eq) ? '' : ` eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`}${clip.pitch === 0 ? '' : ` pitch ${clip.pitch}`}${clip.duck === null ? '' : ` duck by ${clip.duck.by} ${clip.duck.amount}dB`}`;
+  const sound = `${isNeutralEq(clip.eq) ? '' : ` eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`}${clip.pitch === 0 ? '' : ` pitch ${clip.pitch}`}${clip.duck === null ? '' : ` duck by ${clip.duck.by} ${clip.duck.amount}dB`}${isNeutralReverb(clip.reverb) ? '' : ` reverb ${clip.reverb!.send}/${clip.reverb!.decay}s`}${isNeutralCompressor(clip.compressor) ? '' : ` comp ${clip.compressor!.threshold}/${clip.compressor!.ratio}`}${isNeutralMultiband(clip.multiband) ? '' : ` multiband ${clip.multiband!.lowHz}/${clip.multiband!.highHz} ${clip.multiband!.low.ratio}/${clip.multiband!.mid.ratio}/${clip.multiband!.high.ratio}`}`;
   const negative = clip.invert > 0 ? ` invert ${at(clip.invert)}` : '';
   const key = clip.selective === null ? '' : ` key ${clip.selective.target} hue ${clip.selective.hue} sat ${clip.selective.saturation}${clip.selective.region === null ? '' : ' region'}`;
   const bars = isNeutralBars(clip.bars)
