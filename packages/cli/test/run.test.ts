@@ -637,6 +637,30 @@ describe('run', () => {
     expect(cleared.tracks[0]!.clips[0]!.keyframes).toEqual({});
   });
 
+  it('stores a bezier speed ramp through set clip --keyframes', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+    const json = JSON.stringify({
+      speed: [
+        { at: 0, value: 1, ease: 'linear' },
+        { at: 2, value: 4, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+      ],
+    });
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes', json, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const keyed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ keyframes: { speed?: Array<{ at: number; value: number; bezier?: number[] }> } }> }>;
+    };
+    expect(keyed.tracks[0]!.clips[0]!.keyframes.speed).toEqual([
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 2, value: 4, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+    ]);
+    /* A named ease other than linear/hold is still refused on speed keys. */
+    const bad = JSON.stringify({ speed: [{ at: 0, value: 1 }, { at: 2, value: 4, ease: 'ease-in' }] });
+    const badLines: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--keyframes', bad], makeIo(badLines))).toBe(1);
+    expect(badLines.err.join('\n')).toMatch(/speed ramp supports only linear and hold easing/);
+  });
+
   it('refuses malformed keyframes before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
