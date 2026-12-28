@@ -7,13 +7,16 @@ const square = makeProject({ tracks: [], width: 320, height: 320 });
 const portrait = makeProject({ tracks: [], width: 1440, height: 1600 });
 
 describe('presets', () => {
-  it('names five canvases', () => {
+  it('names eight canvases including 4K presets', () => {
     expect(PRESETS).toEqual({
       '1080p': { width: 1920, height: 1080 },
       '720p': { width: 1280, height: 720 },
       'vertical-1080': { width: 1080, height: 1920 },
       'square-1080': { width: 1080, height: 1080 },
       'portrait-1440': { width: 1440, height: 1600 },
+      'landscape-4k': { width: 3840, height: 2160 },
+      'portrait-4k': { width: 2160, height: 3840 },
+      'square-4k': { width: 2160, height: 2160 },
     });
   });
 
