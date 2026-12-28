@@ -6,7 +6,7 @@ import { XuemintError } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
-const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj' };
+const PREP_EXTENSION: Record<PreparedMedia['kind'], string> = { video: '.mp4', audio: '.m4a', image: '.png', model: '.obj', html: '.html' };
 
 /**
  * `import` copies a source file into the project without placing it. Optional trim and reframe
