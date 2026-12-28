@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speedSourceSpan } from '@xuemint/schema';
+import { parseProject, speedSourceSpan } from '@xuemint/schema';
 import { atempoChain, compile, filmLength } from '../src/index.js';
 import { captionedProject, caption, fourAndAHalfSeconds, makeProject, twoAudioProject, twoClipProject, videoAsset } from './fixtures.js';
 
@@ -767,5 +767,177 @@ describe('filmLength', () => {
     const partial = makeProject({ fps: 3, tracks: [{ id: 'trk_c1', kind: 'caption', clips: [{ id: 'clp_x', assetId: null, start: 0, duration: 1.1, in: 0, speed: 1, volume: 1, text: { value: 'x', align: 'center', fontSize: 48, color: '#FFFFFF' } }] }] });
     expect(filmLength(partial).frames).toBe(4);
     expect(filmLength(partial).duration).toBeCloseTo(1.333333, 5);
+  });
+});
+describe('task 52 fixes (BL1, BL7, BL8, BL13)', () => {
+  it('zooms a blend layer with scale keyframes and crops back to the canvas', () => {
+    const blended = makeProject({
+      assets: [videoAsset],
+      tracks: [
+        { id: 'trk_bottom', kind: 'video', clips: [{ id: 'clp_b', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null }] },
+        {
+          id: 'trk_top',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_t',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              in: 0,
+              speed: 1,
+              volume: 1,
+              blend: 'screen',
+              text: null,
+              keyframes: {
+                scale: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 1.5, ease: 'linear' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const graph = compile(blended, { projectDir: 'C:/p' }).filterComplex;
+    expect(graph).toContain("scale=w='max(2,trunc(iw*(");
+    expect(graph).toContain("crop=w='min(iw,320)':h='min(ih,180)':x='(iw-ow)/2':y='(ih-oh)/2'");
+    expect(graph).toContain('pad=320:180:(ow-iw)/2:(oh-ih)/2:color=black');
+    expect(graph).toContain('blend=all_mode=screen');
+  });
+
+  it('renders back easing with the overshoot curve shared with text', () => {
+    const graph = compile(
+      makeProject({
+        assets: [videoAsset],
+        tracks: [
+          {
+            id: 'trk_v1',
+            kind: 'video',
+            clips: [
+              {
+                id: 'clp_k',
+                assetId: 'ast_a',
+                start: 0,
+                duration: 2,
+                in: 0,
+                speed: 1,
+                volume: 1,
+                text: null,
+                keyframes: {
+                  scale: [
+                    { at: 0, value: 1, ease: 'linear' },
+                    { at: 2, value: 1.5, ease: 'back' },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      { projectDir: 'C:/p', includeAudio: false },
+    ).filterComplex;
+    expect(graph).toContain('/0.7*1.1,1.1-0.1*(');
+    expect(graph).toContain('/0.3)');
+  });
+
+  it('offsets a windowed art sequence by its first cached frame', () => {
+    const shapeProject = makeProject({
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_sh',
+              assetId: null,
+              start: 0.05,
+              duration: 4,
+              in: 0,
+              speed: 1,
+              volume: 1,
+              text: null,
+              shape: { shapes: [{ kind: 'rect', center: { x: 0.5, y: 0.5 }, size: { w: 0.5, h: 0.5 } }] },
+            },
+          ],
+        },
+      ],
+    });
+    /* Window at 1.25 s snaps to the 1.2 s frame: the clip head is 1.15 s, the cached sequence
+       starts at frame 11 (1.1 s), so the input clock is shifted by 0.05 s. */
+    const shapeGraph = compile(shapeProject, {
+      projectDir: 'C:/p',
+      includeAudio: false,
+      shapeFiles: {
+        clp_sh: { file: 'C:/p/.xuemint/shapes/clp_sh/frame-%06d.png', animated: true, width: 320, height: 180, duration: 4, firstFrame: 11 },
+      },
+      window: { start: 1.25, duration: 0.5 },
+    });
+    expect(shapeGraph.windowStart).toBeCloseTo(1.2, 6);
+    expect(shapeGraph.filterComplex).toContain('trim=start=0.05:duration=');
+
+    const sceneProject = parseProject({
+      schemaVersion: 1,
+      id: 'prj_abc12345',
+      name: 'Demo',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      revision: 0,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      assets: [videoAsset],
+      camera: { enabled: true, z: 1.2 },
+      tracks: [
+        { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_sc', assetId: 'ast_a', start: 0.05, duration: 4, in: 0, speed: 1, volume: 1, text: null }] },
+      ],
+    });
+    const sceneGraph = compile(sceneProject, {
+      projectDir: 'C:/p',
+      includeAudio: false,
+      sceneFiles: {
+        clp_sc: { file: 'C:/p/.xuemint/scene/clp_sc/frame-%06d.png', width: 320, height: 180, duration: 4, firstFrame: 11 },
+      },
+      window: { start: 1.25, duration: 0.5 },
+    });
+    expect(sceneGraph.windowStart).toBeCloseTo(1.2, 6);
+    expect(sceneGraph.filterComplex).toContain('trim=start=0.05:duration=');
+  });
+
+  it('keeps a graded group canvas transparent and limits the group overlay to its span', () => {
+    const project = parseProject({
+      schemaVersion: 1,
+      id: 'prj_abc12345',
+      name: 'Demo',
+      width: 320,
+      height: 180,
+      fps: 10,
+      background: '#0F1F1B',
+      revision: 0,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      assets: [videoAsset],
+      groups: [{ id: 'grp_g', name: 'G', grade: { effects: { glow: 0.5, glowRadius: 20, vignette: 0.4 } } }],
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_a', assetId: 'ast_a', start: 0, duration: 2, in: 0, speed: 1, volume: 1, text: null },
+            { id: 'clp_g', assetId: 'ast_a', start: 2, duration: 2, in: 0, speed: 1, volume: 1, text: null, groupId: 'grp_g' },
+          ],
+        },
+      ],
+    });
+    const graph = compile(project, { projectDir: 'C:/p', includeAudio: false }).filterComplex;
+    /* The group canvas is split into picture and alpha; the alpha is extracted before the grade
+       chain (glow works in gbrp, which has no alpha) and merged back after it. */
+    expect(graph).toMatch(/format=rgba,split\[gpre[^\]]*\]\[ga[^\]]*\]/);
+    expect(graph).toMatch(/\[ga[^\]]*\]alphaextract\[gax[^\]]*\]/);
+    expect(graph).toMatch(/\[goa[^\]]*\]\[gax[^\]]*\]alphamerge\[gom[^\]]*\]/);
+    /* Glow keeps the layer's own alpha too. */
+    expect(graph).toMatch(/alphaextract\[p[^\]]*x\]/);
+    /* The group overlay only runs over the group's span (2..4 s, plus the frame epsilon). */
+    expect(graph).toMatch(/\[gom[^\]]*\]overlay=x=0:y=0:enable='between\(t,1\.975,4\.025\)'/);
   });
 });
