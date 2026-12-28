@@ -8,12 +8,18 @@ import {
   encodersForFormat,
   exportFormatSpec,
   exportPixFmt,
+  isHardwareEncoder,
   type ExportFormat,
 } from '@xuemint/schema';
 
 export type EncoderChoice = { encoder: string; args: string[] };
 
 const BITRATE = '12M';
+
+/** The GPU-backed encoders this ffmpeg build reports (NVENC, QSV, AMF, Media Foundation, VideoToolbox). */
+export function hardwareEncoders(available: readonly string[]): string[] {
+  return available.filter((name) => isHardwareEncoder(name));
+}
 
 /**
  * Encoder options for one delivery format. H.264/H.265 pick a rate target (or CRF for the
