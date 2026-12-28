@@ -4,7 +4,7 @@ import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
-const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'z', 'rotate-x', 'rotate-y', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch', 'motion-strength'] as const;
+const CLIP_FLAGS = ['x', 'y', 'scale', 'rotation', 'z', 'rotate-x', 'rotate-y', 'opacity', 'fade-in', 'fade-out', 'speed', 'volume', 'invert', 'pitch', 'motion-strength', 'shutter-angle', 'shutter-samples', 'shutter-phase'] as const;
 const TRACK_SWITCHES = ['locked', 'hidden', 'muted'] as const;
 
 function field(name: string): string {
@@ -353,7 +353,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
