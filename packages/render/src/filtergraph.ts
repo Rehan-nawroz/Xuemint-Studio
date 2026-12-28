@@ -2353,8 +2353,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       xExpr = `main_w*(${world.x})-overlay_w/2`;
       yExpr = `main_h*(${world.y})-overlay_h/2`;
     } else {
-      xExpr = `main_w*(${ownXExpr})-overlay_w/2`;
-      yExpr = `main_h*(${ownYExpr})-overlay_h/2`;
+      xExpr =
+        linkX !== null
+          ? `main_w*(${linkX})-overlay_w/2`
+          : spatial !== null
+            ? `main_w*(${spatial.x})-overlay_w/2`
+            : xKeys
+              ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
+              : `main_w*${num(clip.x)}-overlay_w/2`;
+      yExpr =
+        linkY !== null
+          ? `main_h*(${linkY})-overlay_h/2`
+          : spatial !== null
+            ? `main_h*(${spatial.y})-overlay_h/2`
+            : yKeys
+              ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
+              : `main_h*${num(clip.y)}-overlay_h/2`;
       if (motionDx !== '0') xExpr += `+main_w*(${motionDx})`;
       if (motionDy !== '0') yExpr += `+main_h*(${motionDy})`;
     }
@@ -2808,8 +2822,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       xExpr = `main_w*(${world.x})-overlay_w/2`;
       yExpr = `main_h*(${world.y})-overlay_h/2`;
     } else {
-      xExpr = `main_w*(${ownXExpr})-overlay_w/2`;
-      yExpr = `main_h*(${ownYExpr})-overlay_h/2`;
+      xExpr =
+        linkX !== null
+          ? `main_w*(${linkX})-overlay_w/2`
+          : spatial !== null
+            ? `main_w*(${spatial.x})-overlay_w/2`
+            : xKeys
+              ? `main_w*(${curveExpr(xKeys, source.start, source.duration, 't')})-overlay_w/2`
+              : `main_w*${num(source.x)}-overlay_w/2`;
+      yExpr =
+        linkY !== null
+          ? `main_h*(${linkY})-overlay_h/2`
+          : spatial !== null
+            ? `main_h*(${spatial.y})-overlay_h/2`
+            : yKeys
+              ? `main_h*(${curveExpr(yKeys, source.start, source.duration, 't')})-overlay_h/2`
+              : `main_h*${num(source.y)}-overlay_h/2`;
       if (motionDx !== '0') xExpr += `+main_w*(${motionDx})`;
       if (motionDy !== '0') yExpr += `+main_h*(${motionDy})`;
     }
