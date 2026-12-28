@@ -92,8 +92,8 @@ export type WarpMesh = z.infer<typeof WarpMeshSchema>;
 export const LiquifyKeySchema = z
   .object({
     at: z.number().finite().min(0).max(86400).describe('Clip-local time of the stroke state in seconds.'),
-    x: z.number().finite().min(WARP_POINT_MIN).max(WARP_POINT_MAX).describe('Stroke centre across the clip box at this time.'),
-    y: z.number().finite().min(WARP_POINT_MIN).max(WARP_POINT_MAX).describe('Stroke centre down the clip box at this time.'),
+    x: z.number().finite().min(WARP_POINT_MIN).max(WARP_POINT_MAX).optional().describe('Stroke centre across the clip box at this time; omit to keep the stroke base x.'),
+    y: z.number().finite().min(WARP_POINT_MIN).max(WARP_POINT_MAX).optional().describe('Stroke centre down the clip box at this time; omit to keep the stroke base y.'),
     strength: z.number().finite().min(0).max(1).describe('Stroke strength 0..1 at this time.'),
   })
   .strict();
@@ -208,7 +208,7 @@ export function warpProblem(warp: Warp, duration?: number): string | null {
     const problem = keyOrderProblem(stroke.keyframes, duration, `Liquify stroke ${index}`);
     if (problem !== null) return problem;
     for (const key of stroke.keyframes) {
-      if (!Number.isFinite(key.x) || !Number.isFinite(key.y) || !Number.isFinite(key.strength)) {
+      if ((key.x !== undefined && !Number.isFinite(key.x)) || (key.y !== undefined && !Number.isFinite(key.y)) || !Number.isFinite(key.strength)) {
         return `Liquify stroke ${index} keyframes must be finite values.`;
       }
       if (key.strength < 0 || key.strength > 1) return `Liquify stroke ${index} keyframe strength must be between 0 and 1.`;
@@ -263,13 +263,17 @@ export function warpMeshAt(mesh: Pick<WarpMesh, 'points' | 'keyframes'>, at: num
 
 /** The liquify stroke's centre and strength at clip-local time `at` (base values when unkeyed). */
 export function liquifyAt(stroke: Pick<LiquifyStroke, 'x' | 'y' | 'strength' | 'keyframes'>, at: number): { x: number; y: number; strength: number } {
+  const xOf = (key: LiquifyKey): number => key.x ?? stroke.x;
+  const yOf = (key: LiquifyKey): number => key.y ?? stroke.y;
   const key = sampleKeys(stroke.keyframes, at, (a, b, f) => ({
     at,
-    x: lerp(a.x, b.x, f),
-    y: lerp(a.y, b.y, f),
+    x: lerp(xOf(a), xOf(b), f),
+    y: lerp(yOf(a), yOf(b), f),
     strength: lerp(a.strength, b.strength, f),
   }));
-  return key === null ? { x: stroke.x, y: stroke.y, strength: stroke.strength } : { x: key.x, y: key.y, strength: key.strength };
+  return key === null
+    ? { x: stroke.x, y: stroke.y, strength: stroke.strength }
+    : { x: xOf(key), y: yOf(key), strength: key.strength };
 }
 
 /** True when the warp leaves every pixel where it was at clip-local time `at`. */
