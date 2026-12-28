@@ -10,6 +10,7 @@ import {
   renderWorkersProblem,
   resolveExportFormat,
   sampleRateProblem,
+  type Compressor,
   type ExportFormat,
   type FilmRange,
   type JobEvent,
@@ -47,6 +48,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     masterGain?: unknown;
     sampleRate?: unknown;
     loudnessRange?: unknown;
+    compressor?: unknown;
     filename?: unknown;
     range?: unknown;
     workers?: unknown;
@@ -80,6 +82,7 @@ export function addRender(queue: RenderQueue, store: ProjectStore, projectDir: s
     ...(body.truePeak === undefined ? {} : { truePeak: body.truePeak as number }),
     ...(body.masterGain === undefined ? {} : { masterGain: body.masterGain as number }),
     ...(body.loudnessRange === undefined ? {} : { loudnessRange: body.loudnessRange as number }),
+    ...(body.compressor === undefined ? {} : { compressor: body.compressor as Compressor | null }),
   };
   const problem = masteringProblem(mastering);
   if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, mastering);
