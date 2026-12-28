@@ -12,6 +12,7 @@ export * from './font-art.js';
 export * from './inspect.js';
 export * from './master.js';
 export * from './mfr.js';
+export * from './html-art.js';
 export * from './model-art.js';
 export * from './particle-art.js';
 export * from './prep.js';
