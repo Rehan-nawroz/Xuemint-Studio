@@ -1624,7 +1624,17 @@ function presetTool(deps: ToolDeps): ToolDefinition {
         const author = deps.author ?? DEFAULT_AUTHOR;
         const kind = presetKind(parsed.preset);
         if (kind === 'sticker') {
-          /* The art is drawn on demand and imported like any other image asset. */
+          /* The art is drawn on demand and imported like any other image asset. The import bumps
+             the revision, so the caller's base revision is checked against the project before
+             the import and the clip ops then apply on the post-import revision. */
+          const before = store.read();
+          if (parsed.baseRevision !== undefined && parsed.baseRevision !== before.revision) {
+            throw new XuemintError(
+              'STALE_REVISION',
+              `This batch was built on revision ${parsed.baseRevision}, but the project is at revision ${before.revision}. Read the project again and re-apply.`,
+              { baseRevision: parsed.baseRevision, currentRevision: before.revision },
+            );
+          }
           const png = stickerPng(parsed.preset);
           if (png === null) throw new XuemintError('INVALID_ARGS', `No sticker named ${parsed.preset}.`, {});
           const assets = join(store.dir, 'assets');
@@ -1648,12 +1658,13 @@ function presetTool(deps: ToolDeps): ToolDefinition {
                 trackId,
                 assetId: asset.id,
                 start: parsed.at ?? 0,
-                duration: asset.duration !== null && asset.duration > 0 ? asset.duration : 5,
+                /* A sticker is a still: it sits for three seconds like a title, whatever the probe says. */
+                duration: 3,
                 scale: 0.35,
               },
             },
           ];
-          const outcome = await store.apply({ ops, baseRevision: parsed.baseRevision, author });
+          const outcome = await store.apply({ ops, baseRevision: project.revision, author });
           return { ok: true, revision: outcome.project.revision, data: changed(outcome.project) };
         }
         const project = store.read();
