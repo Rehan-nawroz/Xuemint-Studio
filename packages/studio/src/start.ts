@@ -325,7 +325,22 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     res.end(text);
   });
   router.add('GET', '/api/library', async ({ res, url }) => {
-    const items = await readLibrary({ q: url.searchParams.get('q') ?? undefined, kind: url.searchParams.get('kind') ?? undefined, orientation: url.searchParams.get('orientation') ?? undefined });
+    const numberParam = (name: string): number | undefined => {
+      const raw = url.searchParams.get(name);
+      if (raw === null || raw.trim() === '') return undefined;
+      const value = Number(raw);
+      return Number.isFinite(value) ? value : undefined;
+    };
+    const items = await readLibrary({
+      q: url.searchParams.get('q') ?? undefined,
+      kind: url.searchParams.get('kind') ?? undefined,
+      orientation: url.searchParams.get('orientation') ?? undefined,
+      tag: url.searchParams.get('tag') ?? undefined,
+      category: url.searchParams.get('category') ?? undefined,
+      bpm: numberParam('bpm'),
+      bpmMin: numberParam('bpmMin'),
+      bpmMax: numberParam('bpmMax'),
+    });
     sendJson(res, 200, { items });
   });
   router.add('GET', '/api/library/:id/file', async ({ req, res, params }) => {
