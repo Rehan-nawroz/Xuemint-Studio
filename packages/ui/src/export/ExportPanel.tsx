@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { formatHasAlpha, snapRange } from '@xuemint/schema';
+import { formatHasAlpha, snapRange, type Compressor } from '@xuemint/schema';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useJob, type StartJob } from './useJob.js';
@@ -47,6 +47,12 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
   const [masterGain, setMasterGain] = useState('');
   const [sampleRate, setSampleRate] = useState('48000');
   const [loudnessRange, setLoudnessRange] = useState('');
+  const [compressorOn, setCompressorOn] = useState(false);
+  const [compThreshold, setCompThreshold] = useState('-18');
+  const [compRatio, setCompRatio] = useState('4');
+  const [compAttack, setCompAttack] = useState('20');
+  const [compRelease, setCompRelease] = useState('250');
+  const [compMakeup, setCompMakeup] = useState('0');
   const [filename, setFilename] = useState('');
   const [poster, setPoster] = useState<string | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
@@ -108,6 +114,15 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
     const peak = numberOrNone(truePeak);
     const gain = numberOrNone(masterGain);
     const lra = numberOrNone(loudnessRange);
+    const compressor: Compressor | undefined = compressorOn
+      ? {
+          threshold: numberOrNone(compThreshold) ?? -18,
+          ratio: numberOrNone(compRatio) ?? 4,
+          attack: numberOrNone(compAttack) ?? 20,
+          release: numberOrNone(compRelease) ?? 250,
+          makeup: numberOrNone(compMakeup) ?? 0,
+        }
+      : undefined;
     const parallel = Number(workers);
     return {
       preset,
@@ -119,6 +134,7 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
       ...(gain === undefined ? {} : { masterGain: gain }),
       sampleRate: Number(sampleRate),
       ...(lra === undefined ? {} : { loudnessRange: lra }),
+      ...(compressor === undefined ? {} : { compressor }),
       ...(filename.trim() === '' ? {} : { filename: filename.trim() }),
       ...(parallel > 1 ? { workers: parallel } : {}),
     };
@@ -268,6 +284,78 @@ export function ExportPanel({ store, dir }: { store: StoreApi<EditorState>; dir:
           />
         </label>
       </div>
+      <label className="export__range-toggle">
+        <input
+          type="checkbox"
+          aria-label={t('export.compressor')}
+          checked={compressorOn}
+          onChange={(changed) => setCompressorOn(changed.target.checked)}
+        />
+        <span>{t('export.compressor')}</span>
+      </label>
+      {compressorOn ? (
+        <>
+          <div className="field-row">
+            <label className="field">
+              <span className="field__label">{t('export.compThreshold')}</span>
+              <input
+                className="field__input"
+                type="number"
+                aria-label={t('export.compThreshold')}
+                placeholder="-18"
+                value={compThreshold}
+                onChange={(changed) => setCompThreshold(changed.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">{t('export.compRatio')}</span>
+              <input
+                className="field__input"
+                type="number"
+                aria-label={t('export.compRatio')}
+                placeholder="4"
+                value={compRatio}
+                onChange={(changed) => setCompRatio(changed.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">{t('export.compMakeup')}</span>
+              <input
+                className="field__input"
+                type="number"
+                aria-label={t('export.compMakeup')}
+                placeholder="0"
+                value={compMakeup}
+                onChange={(changed) => setCompMakeup(changed.target.value)}
+              />
+            </label>
+          </div>
+          <div className="field-row">
+            <label className="field">
+              <span className="field__label">{t('export.compAttack')}</span>
+              <input
+                className="field__input"
+                type="number"
+                aria-label={t('export.compAttack')}
+                placeholder="20"
+                value={compAttack}
+                onChange={(changed) => setCompAttack(changed.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">{t('export.compRelease')}</span>
+              <input
+                className="field__input"
+                type="number"
+                aria-label={t('export.compRelease')}
+                placeholder="250"
+                value={compRelease}
+                onChange={(changed) => setCompRelease(changed.target.value)}
+              />
+            </label>
+          </div>
+        </>
+      ) : null}
       <div className="export__range">
         <label className="export__range-toggle">
           <input
