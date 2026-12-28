@@ -249,7 +249,7 @@ describe('renderProject export formats', () => {
       renderProject(alphaProject, { projectDir: dir, outPath: out, format: 'h264', alpha: true }),
     ).rejects.toMatchObject({
       code: 'INVALID_ARGS',
-      message: 'Format h264 has no alpha channel; use prores4444, webm, png.',
+      message: 'Format h264 has no alpha channel; use prores4444, webm, png, exr, tiff, targa.',
     });
     expect(await exists(out)).toBe(false);
   });
@@ -283,10 +283,10 @@ describe('renderProject export formats', () => {
   it('refuses an unknown format with INVALID_ARGS before writing anything', async () => {
     const out = join(dir, 'bad.mp4');
     await expect(
-      renderProject(project, { projectDir: dir, outPath: out, format: 'av1' as never }),
+      renderProject(project, { projectDir: dir, outPath: out, format: 'vp8' as never }),
     ).rejects.toMatchObject({
       code: 'INVALID_ARGS',
-      message: 'Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.',
+      message: 'Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.',
     });
     expect(await exists(out)).toBe(false);
   });
