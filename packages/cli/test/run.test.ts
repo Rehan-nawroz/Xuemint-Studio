@@ -1487,8 +1487,8 @@ describe('run', () => {
     expect(JSON.parse(pngLines.out.at(-1)!)).toMatchObject({ ok: true });
 
     const unknown: Lines = { out: [], err: [] };
-    expect(await run(['render', dir, '-o', join(root, 'bad.mp4'), '--format', 'av1', '--json'], makeIo(unknown))).toBe(2);
-    expect(unknown.err.join('\n')).toContain('unknown format "av1"; use h264, h265, prores, prores4444, dnxhr, webm, png');
+    expect(await run(['render', dir, '-o', join(root, 'bad.mp4'), '--format', 'vp8', '--json'], makeIo(unknown))).toBe(2);
+    expect(unknown.err.join('\n')).toContain('unknown format "vp8"; use h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg');
   }, 120_000);
 
   it('renders alpha-channel ProRes 4444, WebM and PNG with --alpha and starts a transparent project with --transparent', async () => {
@@ -1522,7 +1522,7 @@ describe('run', () => {
     const refused: Lines = { out: [], err: [] };
     expect(await run(['render', clearDir, '-o', join(root, 'bad.mp4'), '--format', 'h264', '--alpha', '--json'], makeIo(refused))).toBe(1);
     expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
-    expect(refused.out.at(-1)!).toContain('Format h264 has no alpha channel; use prores4444, webm, png.');
+    expect(refused.out.at(-1)!).toContain('Format h264 has no alpha channel; use prores4444, webm, png, exr, tiff, targa.');
   }, 120_000);
 
   it('sets managed colour with the color verb and new --color-working/--color-output/--float, and renders float and HDR outputs', async () => {
