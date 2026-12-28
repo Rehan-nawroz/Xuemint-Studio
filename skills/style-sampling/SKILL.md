@@ -9,11 +9,10 @@ A good episode is one the series' own viewers would take for the next upload: it
 
 ## Sample the style first
 
-1. **Cuts and pacing:** `xuemint compare <dir> --file <reference> --cuts --json` lists every hard cut. Compute the average shot length and the rhythm (fast intro, long middle, quick outro).
-2. **Beats and sound:** `xuemint beats <dir> --file <reference> --json` gives tempo, beats and onsets. Note where cuts land on beats and whether there is music, voice or both.
-3. **Frames and palette:** extract stills with `ffmpeg -ss <t> -i <reference> -frames:v 1 frame.png` at each shot's midpoint and look at them. Sample the dominant colours (background, text, accent) and the typeface weight/case (bold uppercase, serif quotes, boxed captions).
-4. **Graphics inventory:** list every recurring graphic — lower thirds, title cards, chapter cards, stat cards, progress bars, captions, transitions, grain/vignette. Map each to a registry entry: `xuemint registry list --q "<graphic>" --json`.
-5. **Write the style sheet** in the project directory (`STYLE.md`): canvas size and fps, shot lengths, palette hex values, font families and sizes, graphic list with timings, audio plan. No creator names, faces, logos or show names in the sheet or the episode.
+1. **Run the style sampler:** `xuemint style-sample <dir> --file <reference> --write --json` measures pacing (shot count, average/shortest/longest shot, cuts per minute, cut times), look statistics (luma, contrast, saturation, black-and-white share, warmth), the dominant palette, audio tempo and how many cuts land on beats, suggests registry entries, and writes `STYLE.md`.
+2. **Read the frames:** extract stills with `ffmpeg -ss <t> -i <reference> -frames:v 1 frame.png` at each shot's midpoint and look at them. Note the typeface weight/case (bold uppercase, serif quotes, boxed captions) and the layout of each graphic.
+3. **Graphics inventory:** list every recurring graphic — lower thirds, title cards, chapter cards, stat cards, progress bars, captions, transitions, grain/vignette. Map each to a registry entry: `xuemint registry list --q "<graphic>" --json`.
+4. **Finish the style sheet** in `STYLE.md`: add font families and sizes, the graphic list with timings and the audio plan. No creator names, faces, logos or show names in the sheet or the episode.
 
 ## Build the episode
 
