@@ -26,7 +26,7 @@ export type ProjectUpdateArgs = z.infer<typeof projectUpdateArgs>;
 /** Film settings only: clip times are timeline seconds and do not move when the canvas changes. */
 export const projectUpdate = defineOp<ProjectUpdateArgs>({
   name: 'project.update',
-  description: 'Change the film settings: name, canvas size, frame rate, background, transparent background, proxy media or managed colour (workingSpace, output, float, hdr).',
+  description: 'Change the film settings: name, canvas size, frame rate, background (six-digit hex colour behind every clip; new projects default to #000000 black), transparent background, proxy media or managed colour (workingSpace, output, float, hdr).',
   schema: projectUpdateArgs,
   readOnly: false,
   destructive: false,
