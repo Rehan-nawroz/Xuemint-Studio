@@ -729,7 +729,7 @@ export function adjustmentOps(
 }
 
 /** Caption style belongs to the track; create the caption track when the film has none. */
-export function captionStyleOps(project: Project, preset: CaptionPreset): PresetOp[] {
+export function captionStyleOps(project: Project, preset: CaptionPreset, trackId?: string): PresetOp[] {
   const s = preset.style;
   const style: Partial<CaptionStyle> = {
     fontFamily: s.fontFamily,
@@ -782,14 +782,17 @@ export function captionStyleOps(project: Project, preset: CaptionPreset): Preset
     position: preset.position,
     margin: preset.margin,
   };
+  if (trackId !== undefined) {
+    return [{ op: 'track.update', args: { trackId, caption: style } }];
+  }
   const tracks = project.tracks.filter((track) => track.kind === 'caption' && !track.locked);
   if (tracks.length > 0) {
     return tracks.map((track) => ({ op: 'track.update', args: { trackId: track.id, caption: style } }));
   }
-  const trackId = `trk-${preset.id}`;
+  const created = `trk-${preset.id}`;
   return [
-    { op: 'track.add', args: { id: trackId, kind: 'caption' } },
-    { op: 'track.update', args: { trackId, name: 'Captions', caption: style } },
+    { op: 'track.add', args: { id: created, kind: 'caption' } },
+    { op: 'track.update', args: { trackId: created, name: 'Captions', caption: style } },
   ];
 }
 
