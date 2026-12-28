@@ -933,6 +933,54 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('registry takes list or install');
   }, 60_000);
 
+  it('lists, describes and executes control commands against a project', async () => {
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['control', 'list', '--json'], makeIo(listed))).toBe(0);
+    const catalog = JSON.parse(listed.out.at(-1)!) as { ok: boolean; count: number; commands: Array<{ id: string }> };
+    expect(catalog.ok).toBe(true);
+    expect(catalog.count).toBeGreaterThanOrEqual(29);
+    expect(catalog.commands.map((command) => command.id)).toContain('clip.add');
+
+    const readers: Lines = { out: [], err: [] };
+    expect(await run(['control', 'list', '--read-only', '--json'], makeIo(readers))).toBe(0);
+    expect((JSON.parse(readers.out.at(-1)!) as { commands: Array<{ id: string }> }).commands.map((command) => command.id)).toEqual([
+      'project.status',
+      'project.state',
+    ]);
+
+    const described: Lines = { out: [], err: [] };
+    expect(await run(['control', 'describe', 'clip.add', '--json'], makeIo(described))).toBe(0);
+    const schema = JSON.parse(described.out.at(-1)!) as { command: { id: string }; schema: { required: string[] } };
+    expect(schema.command.id).toBe('clip.add');
+    expect(schema.schema.required).toEqual(['trackId', 'start', 'duration']);
+
+    const text: Lines = { out: [], err: [] };
+    expect(await run(['control', 'describe', 'clip.add'], makeIo(text))).toBe(0);
+    expect(text.out.join('\n')).toContain('clip.add — Add clip');
+
+    await newProject();
+    const executed: Lines = { out: [], err: [] };
+    expect(
+      await run(['control', 'execute', dir, 'track.add', '--params', '{"kind":"video","name":"B-roll"}', '--json'], makeIo(executed)),
+    ).toBe(0);
+    const outcome = JSON.parse(executed.out.at(-1)!) as { ok: boolean; command: string; ops: number; revision: number };
+    expect(outcome).toMatchObject({ ok: true, command: 'track.add', ops: 1, revision: 1 });
+
+    const state: Lines = { out: [], err: [] };
+    expect(await run(['control', 'state', dir, '--json'], makeIo(state))).toBe(0);
+    const snapshot = JSON.parse(state.out.at(-1)!) as { ok: boolean; state: { tracks: Array<{ name: string }> } };
+    expect(snapshot.ok).toBe(true);
+    expect(snapshot.state.tracks.some((track) => track.name === 'B-roll')).toBe(true);
+
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['control', 'execute', dir, 'no.such.command', '--json'], makeIo(missing))).toBe(1);
+    expect(JSON.parse(missing.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['control', 'bogus'], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('control takes list, describe, execute, state or screenshot');
+  }, 60_000);
+
   it('analyses a reference video into a reverse plan and a style sheet', async () => {
     await newProject();
     const ref = join(root, 'ref.mp4');
