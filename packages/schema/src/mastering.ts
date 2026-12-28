@@ -6,6 +6,8 @@
  * The schema holds the ranges and defaults so every surface (export panel, MCP, CLI, prompt) agrees.
  */
 
+import { CompressorSchema, isNeutralCompressor, type Compressor } from './audio.js';
+
 export const LOUDNESS_RANGE = { min: -70, max: 0 } as const;
 /** True-peak ceiling in dBTP; values above 0 request a hard-clipped hot master. */
 export const TRUE_PEAK_RANGE = { min: -9, max: 6 } as const;
@@ -25,6 +27,8 @@ export type MasteringInput = {
   masterGain?: number;
   /** Long-term loudness range target (LRA) in LU; omitted leaves the mix's dynamics alone. */
   loudnessRange?: number;
+  /** Master-bus compressor (A18): a downward compressor on the finished mix before the gain and limiter; omitted or ratio 1 leaves the mix alone. */
+  compressor?: Compressor | null;
 };
 
 export type ResolvedMastering = {
@@ -32,6 +36,7 @@ export type ResolvedMastering = {
   truePeak: number | null;
   masterGain: number;
   loudnessRange: number | null;
+  compressor: Compressor | null;
 };
 
 function outOfRange(value: number, range: { min: number; max: number }): boolean {
@@ -52,6 +57,12 @@ export function masteringProblem(input: MasteringInput): string | null {
   if (input.loudnessRange !== undefined && outOfRange(input.loudnessRange, LRA_RANGE)) {
     return `Loudness range must be between ${LRA_RANGE.min} and ${LRA_RANGE.max} LU.`;
   }
+  if (input.compressor !== undefined && input.compressor !== null) {
+    const parsed = CompressorSchema.safeParse(input.compressor);
+    if (!parsed.success) {
+      return `Master compressor: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'value'} ${issue.message}`).join('; ')}`;
+    }
+  }
   return null;
 }
 
@@ -60,16 +71,24 @@ export function resolveMastering(input: MasteringInput): ResolvedMastering {
   const loudness = input.loudness ?? null;
   const masterGain = input.masterGain ?? 0;
   const loudnessRange = input.loudnessRange ?? null;
-  const implied = loudness !== null || masterGain !== 0 || loudnessRange !== null;
+  const compressor = input.compressor === undefined || input.compressor === null ? null : CompressorSchema.parse(input.compressor);
+  const implied = loudness !== null || masterGain !== 0 || loudnessRange !== null || !isNeutralCompressor(compressor);
   return {
     loudness,
     truePeak: input.truePeak ?? (implied ? DEFAULT_TRUE_PEAK : null),
     masterGain,
     loudnessRange,
+    compressor,
   };
 }
 
 /** True when the request changes the mix at all. */
 export function masteringActive(resolved: ResolvedMastering): boolean {
-  return resolved.loudness !== null || resolved.truePeak !== null || resolved.masterGain !== 0 || resolved.loudnessRange !== null;
+  return (
+    resolved.loudness !== null ||
+    resolved.truePeak !== null ||
+    resolved.masterGain !== 0 ||
+    resolved.loudnessRange !== null ||
+    !isNeutralCompressor(resolved.compressor)
+  );
 }
