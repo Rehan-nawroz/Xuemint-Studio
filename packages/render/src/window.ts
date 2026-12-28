@@ -1,4 +1,4 @@
-import { sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
+import { shutterBlurPlan, sliceKeyframes, sliceRotoMasks, speedSourceSpan, touchingBefore, type Clip, type Project, type Track } from '@xuemint/schema';
 
 /**
  * Windowed compilation: compile only the part of a film a still or range render asks for, so
@@ -94,6 +94,12 @@ function rawGraphStart(project: Project, start: number, end: number, fps: number
       }
       if (clip.duck !== null && clip.duck.amount > 0 && clipEnd > start + eps && clip.start < end - eps) {
         raw = Math.min(raw, Math.max(0, start - duckPreroll(clip)));
+      }
+      /* A48 shutter blur samples the clip before the window head: keep the pre-roll in the slice
+         so the keyframes and motion extrapolate across it. */
+      if (crossing && clip.shutterAngle > 0) {
+        const blur = shutterBlurPlan(clip.shutterAngle, clip.shutterSamples, clip.shutterPhase, fps);
+        if (blur !== null) raw = Math.min(raw, Math.max(0, start - blur.preSec));
       }
     }
   }
