@@ -1068,6 +1068,86 @@ describe('run', () => {
     expect(pieces[1]!.start).toBeCloseTo(pieces[0]!.duration, 3);
   }, 60_000);
 
+  it('lists and applies audio FX presets, carves under voice and levels a clip', async () => {
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['audio-fx', 'list', '--json'], makeIo(listed))).toBe(0);
+    const presets = JSON.parse(listed.out.at(-1)!) as { ok: boolean; presets: Array<{ id: string }>; profiles: Array<{ name: string }> };
+    expect(presets.ok).toBe(true);
+    expect(presets.presets.some((preset) => preset.id === 'voice-clean')).toBe(true);
+    expect(presets.profiles.map((profile) => profile.name).sort()).toEqual(['music', 'sfx', 'voice']);
+
+    await newProject();
+    const { ffmpeg } = await resolveFfmpeg();
+    const voice = join(root, 'voice.wav');
+    const music = join(root, 'music.wav');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        [
+          '-y',
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'aevalsrc=0.05*sin(2*PI*440*t):d=2:s=22050[a];aevalsrc=0.6*sin(2*PI*440*t):d=2:s=22050[b];[a][b]concat=n=2:v=0:a=1',
+          voice,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*220*t):d=4:s=22050', music],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    expect(await run(['track', dir, 'add', 'audio', '--name', 'Voice', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['track', dir, 'add', 'audio', '--name', 'Music', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ id: string; kind: string; name: string }> };
+    const audioTracks = doc.tracks.filter((track) => track.kind === 'audio');
+    const voiceTrack = audioTracks.find((track) => track.name === 'Voice')!;
+    const musicTrack = audioTracks.find((track) => track.name === 'Music')!;
+    expect(await run(['add', dir, '--asset', voice, '--track', voiceTrack.id, '--at', '0', '--duration', '4', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['add', dir, '--asset', music, '--track', musicTrack.id, '--at', '0', '--duration', '4', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const placed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ id: string; clips: Array<{ id: string }> }> };
+    const voiceClipId = placed.tracks.find((track) => track.id === voiceTrack.id)!.clips[0]!.id;
+    const musicClipId = placed.tracks.find((track) => track.id === musicTrack.id)!.clips[0]!.id;
+
+    const applied: Lines = { out: [], err: [] };
+    expect(await run(['audio-fx', 'apply', dir, 'voice-clean', '--clip', voiceClipId, '--profile', 'voice', '--json'], makeIo(applied))).toBe(0);
+    const appliedResult = JSON.parse(applied.out.at(-1)!) as { ok: boolean; preset: string; clipIds: string[] };
+    expect(appliedResult.ok).toBe(true);
+    expect(appliedResult.clipIds).toEqual([voiceClipId]);
+
+    const carved: Lines = { out: [], err: [] };
+    expect(await run(['carve', dir, '--voice', voiceTrack.id, '--music', musicTrack.id, '--amount', '14', '--json'], makeIo(carved))).toBe(0);
+    const carvedResult = JSON.parse(carved.out.at(-1)!) as { ok: boolean; clipIds: string[]; duck: { by: string; amount: number } };
+    expect(carvedResult.clipIds).toEqual([musicClipId]);
+    expect(carvedResult.duck).toMatchObject({ by: voiceTrack.id, amount: 14 });
+
+    const levelled: Lines = { out: [], err: [] };
+    expect(await run(['leveller', dir, '--clip', voiceClipId, '--strength', '0.5', '--json'], makeIo(levelled))).toBe(0);
+    const levelledResult = JSON.parse(levelled.out.at(-1)!) as { ok: boolean; applied: boolean; points: number; summary: string };
+    expect(levelledResult.ok).toBe(true);
+    expect(levelledResult.applied).toBe(true);
+    expect(levelledResult.points).toBeGreaterThan(3);
+    expect(levelledResult.summary).toContain('lifting');
+
+    const sections: Lines = { out: [], err: [] };
+    expect(await run(['sections', dir, '--file', voice, '--min-length', '1', '--no-snap', '--json'], makeIo(sections))).toBe(0);
+    const sectionsResult = JSON.parse(sections.out.at(-1)!) as { ok: boolean; spans: Array<{ label: string }> };
+    expect(sectionsResult.ok).toBe(true);
+    expect(sectionsResult.spans.length).toBeGreaterThanOrEqual(1);
+
+    const analyzed: Lines = { out: [], err: [] };
+    expect(await run(['audio-analyze', dir, '--file', voice, '--json'], makeIo(analyzed))).toBe(0);
+    const analyzedResult = JSON.parse(analyzed.out.at(-1)!) as { ok: boolean; loudness: { peakDb: number }; sections: unknown[] };
+    expect(analyzedResult.ok).toBe(true);
+    expect(analyzedResult.loudness.peakDb).toBeLessThan(0);
+  }, 60_000);
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
