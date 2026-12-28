@@ -56,6 +56,7 @@ import { addStickerRoutes } from './routes/stickers.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { addStockRoutes } from './routes/stock.js';
 import { addControlRoutes } from './routes/control.js';
+import { addShareRoutes } from './routes/share.js';
 import { CloudService } from './cloud/service.js';
 import { CLOUD_PROVIDERS } from './cloud/providers.js';
 import type { CloudProvider } from './cloud/types.js';
@@ -560,6 +561,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
 
   addChatRoutes(router, chat);
   addControlRoutes(router, openStore);
+  addShareRoutes(router, { root, openStore, projectDir: (dir) => projectDirPath(root, dir) });
   const acp: AcpRoutes = addAcpRoutes(router, {
     root,
     settingsPath,
