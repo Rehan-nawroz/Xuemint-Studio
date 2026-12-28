@@ -20,11 +20,14 @@ import {
   importLibraryItem,
   importLottie,
   importSvg,
+  installRegistryEntry,
   opNames,
   readLibrary,
   presetKind,
   presetOps,
   registry,
+  registryCategories,
+  searchRegistry,
   shapePlacementOps,
   titlePlacementOps,
   type Author,
@@ -2179,6 +2182,92 @@ function libraryImportTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const REGISTRY_LIST = z
+  .object({
+    q: z.string().max(200).optional().describe('Words to match against ids, names, descriptions, tags and categories (all words must match).'),
+    kind: z.enum(['block', 'component']).optional().describe('Narrow to blocks (self-contained scenes and title cards) or components (effects, transitions, grades, captions, ramps).'),
+    tag: z.string().min(1).max(60).optional().describe('Only entries carrying this tag.'),
+    category: z.string().min(1).max(60).optional().describe('Only entries in this category.'),
+  })
+  .strict();
+
+function registryListTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'registry_list',
+    title: 'registry.list',
+    description:
+      'Search the installable block registry: curated text looks, VFX, transitions, camera moves, grades, caption styles, templates, speed ramps and hand-built multi-layer blocks (lower-third, title-card, end-card, chapter-card, quote-card, stat-card, countdown, progress-bar, subscribe-bug, social-handle, watermark, letterbox-bars, color-wash, film-grain-overlay, vignette-overlay). Each entry carries id, name, kind, category, description and tags. Install one with registry_install.',
+    inputSchema: REGISTRY_LIST,
+    annotations: { title: 'registry.list', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = REGISTRY_LIST.parse(args);
+        const entries = searchRegistry(parsed.q ?? '', {
+          ...(parsed.kind === undefined ? {} : { kind: parsed.kind }),
+          ...(parsed.tag === undefined ? {} : { tag: parsed.tag }),
+          ...(parsed.category === undefined ? {} : { category: parsed.category }),
+        });
+        return { ok: true, revision: 0, data: { count: entries.length, categories: registryCategories(), entries } };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const REGISTRY_INSTALL = z
+  .object({
+    project: PROJECT,
+    id: z.string().min(1).max(80).describe('The registry entry id from registry_list.'),
+    at: z.number().finite().nonnegative().optional().describe('Seconds on the timeline where the block starts (default 0).'),
+    duration: z.number().finite().positive().max(3600).optional().describe('Length of the installed block in seconds (default 3 for composite blocks).'),
+    value: z.string().max(500).optional().describe('Words a text-bearing block carries.'),
+    clipId: z.string().min(1).optional().describe('Aim a clip-scoped preset (vfx, transition, effect, filter, ramp) at one clip instead of every picture clip.'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function registryInstallTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'registry_install',
+    title: 'registry.install',
+    description:
+      'Install one registry entry (from registry_list) into the project as ordinary editable layers: a preset expands through the creative catalogues, a composite block builds its shape and text layers on the timeline. Returns the entry id, operation count, the created track/clip ids when the block made layers, and the updated project.',
+    inputSchema: REGISTRY_INSTALL,
+    annotations: { title: 'registry.install', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      const parsed = REGISTRY_INSTALL.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const author = deps.author ?? DEFAULT_AUTHOR;
+        const project = store.read();
+        const install = installRegistryEntry(project, parsed.id, {
+          ...(parsed.at === undefined ? {} : { at: parsed.at }),
+          ...(parsed.duration === undefined ? {} : { duration: parsed.duration }),
+          ...(parsed.value === undefined ? {} : { value: parsed.value }),
+          ...(parsed.clipId === undefined ? {} : { clipId: parsed.clipId }),
+        });
+        const outcome = await store.apply({
+          ops: install.ops,
+          ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+          author,
+        });
+        return {
+          ok: true,
+          revision: outcome.project.revision,
+          data: {
+            ...changed(outcome.project),
+            entry: install.entry,
+            ops: install.ops.length,
+            ...(install.trackId === undefined ? {} : { trackId: install.trackId }),
+            ...(install.clipId === undefined ? {} : { clipId: install.clipId }),
+            ...(install.start === undefined ? {} : { start: install.start }),
+          },
+        };
+      });
+    },
+  };
+}
+
 function assetListTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_list',
@@ -2216,6 +2305,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     assetListTool(deps),
     libraryListTool(deps),
     libraryImportTool(deps),
+    registryListTool(deps),
+    registryInstallTool(deps),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
