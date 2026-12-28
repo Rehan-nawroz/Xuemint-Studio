@@ -376,7 +376,7 @@ export function LibraryPanel({
     const trackId = track?.id ?? `trk-${kind}-main`;
     const ops: Op[] = [];
     if (track === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind } });
-    const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 5;
+    const duration = asset.duration !== null && asset.duration > 0 ? asset.duration : 3;
     ops.push({ op: 'clip.add', args: { trackId, assetId: asset.id, start: playhead, duration } });
     run(ops);
   }
