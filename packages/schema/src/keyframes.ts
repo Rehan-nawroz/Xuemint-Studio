@@ -5,7 +5,7 @@ import { z } from 'zod';
  * clip end). The ease on a key governs the segment that arrives at it from the key before;
  * the first key's ease is unused and the last key's ease governs the final segment.
  */
-export const EaseSchema = z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'hold']);
+export const EaseSchema = z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'back', 'hold']);
 
 export type Ease = z.infer<typeof EaseSchema>;
 
@@ -115,6 +115,8 @@ export function easeIntegral(ease: Ease, u: number, bezier?: Bezier | null): num
       return t * t - (t * t * t) / 3;
     case 'ease-in-out':
       return t < 0.5 ? (2 * t * t * t) / 3 : t - 0.5 + (2 * (1 - t) * (1 - t) * (1 - t)) / 3;
+    case 'back':
+      return t <= 0.7 ? (1.1 * t * t) / 1.4 : 0.385 + 1.1 * (t - 0.7) - (0.1 * (t - 0.7) * (t - 0.7)) / 0.6;
     default:
       return (t * t) / 2;
   }
@@ -186,6 +188,8 @@ export function easeProgress(ease: Ease, u: number, bezier?: Bezier | null): num
       return 1 - (1 - t) * (1 - t);
     case 'ease-in-out':
       return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+    case 'back':
+      return t <= 0.7 ? (t / 0.7) * 1.1 : 1.1 - 0.1 * ((t - 0.7) / 0.3);
     default:
       return t;
   }
