@@ -22,6 +22,7 @@ import { stillCommand, subsCommand } from './commands/export.js';
 import { renderCommand } from './commands/render.js';
 import { compareCommand } from './commands/compare.js';
 import { beatsCommand } from './commands/beats.js';
+import { exprCommand, scriptCommand } from './commands/expr.js';
 import { libraryCommand } from './commands/library.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
@@ -242,6 +243,16 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'beats <dir> (--file <audio> | --asset <id>) [--start <s>] [--end <s>] [--store] [--json]',
     ops: [],
   },
+  expr: {
+    summary: 'Evaluate an After Effects-style JavaScript expression against the project',
+    usage: 'expr <dir> --expr "<javascript>" [--time <s>] [--value <n|a,b>] [--clip <id>] [--property <name>] [--seed <n>] [--json]',
+    ops: [],
+  },
+  script: {
+    summary: 'Run an After Effects-style script (app.project, layers, properties) and apply its edits',
+    usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
+    ops: ['clip.update'],
+  },
   library: {
     summary: 'Search and import free-library stills, clips, SFX and music',
     usage: 'library list [--q words] [--kind image|video|audio] [--tag whoosh] [--category drums] [--bpm 120] [--bpm-min 90] [--bpm-max 130] [--json] | library import <dir> <id>',
@@ -420,6 +431,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return compareCommand(context);
     case 'beats':
       return beatsCommand(context);
+    case 'expr':
+      return exprCommand(context);
+    case 'script':
+      return scriptCommand(context);
     default:
       throw new UsageError(`unknown command "${verb}"`);
   }
