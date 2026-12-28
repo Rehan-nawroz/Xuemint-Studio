@@ -26,6 +26,7 @@ export type EditorShortcutCommands = {
   slide(direction: -1 | 1): void;
   roll(direction: -1 | 1): void;
   toggleFullscreen(): void;
+  timeRemap(): void;
   stop(): void;
 };
 
@@ -62,6 +63,11 @@ export function useShortcuts(store: StoreApi<EditorState>, commands?: EditorShor
       if (mod && event.altKey && key === 'k') {
         event.preventDefault();
         run?.keyboardShortcuts();
+        return;
+      }
+      if (mod && event.altKey && key === 't') {
+        event.preventDefault();
+        run?.timeRemap();
         return;
       }
       if (mod && key === 'n') {
