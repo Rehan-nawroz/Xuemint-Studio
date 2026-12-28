@@ -79,6 +79,7 @@ export const pt: Messages = {
   'menu.delete': 'Excluir',
   'menu.rippleDelete': 'Exclusão em cascata',
   'menu.closeGap': 'Fechar lacuna',
+  'menu.timeRemap': 'Remapeamento de tempo',
   'menu.play': 'Reproduzir',
   'menu.pause': 'Pausar',
   'menu.stop': 'Parar',
@@ -173,6 +174,7 @@ export const pt: Messages = {
   'shortcut.save': 'Confirmar que o filme foi salvo',
   'shortcut.preferences': 'Abrir preferências',
   'shortcut.shortcuts': 'Mostrar esta lista de atalhos',
+  'shortcut.timeRemap': 'Adicionar um quadro-chave de velocidade no indicador (remapeamento de tempo)',
 
   // Open project dialog
   'openDialog.title': 'Abrir filme',
@@ -717,6 +719,11 @@ export const pt: Messages = {
   'inspector.keyframeCurveReset': 'Limpar curva',
   'inspector.keyframeCurveHandle': 'Alça da curva',
   'inspector.keyframeCurveHint': 'Arraste as alças para moldar o segmento que chega a este quadro-chave. Escolher uma predefinição de suavização limpa a curva.',
+  'inspector.speedGraph': 'Gráfico de velocidade',
+  'inspector.speedGraphHint': 'Arraste um quadro-chave para mudar sua velocidade e tempo; arraste as alças para moldar a rampa.',
+  'inspector.speedGraphKey': 'Quadro-chave de velocidade',
+  'inspector.speedGraphHandle': 'Alça da curva de velocidade',
+  'inspector.speedAtPlayhead': 'No indicador: {speed}×',
   'inspector.easeCustom': 'Curva personalizada',
   'inspector.easeLinear': 'Linear',
   'inspector.easeIn': 'Acelerar',
