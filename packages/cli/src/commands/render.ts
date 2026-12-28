@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EXPORT_FORMATS, isExportFormat, renderWorkersProblem, type ExportFormat, type FilmRange } from '@xuemint/schema';
 import { PluginHost, vfxRegistry } from '@xuemint/plugins';
@@ -38,6 +39,27 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
   const sampleRate = value(parsed, 'sample-rate') === undefined ? undefined : number(parsed, 'sample-rate');
   const loudnessRange = value(parsed, 'loudness-range') === undefined ? undefined : number(parsed, 'loudness-range');
   const workers = value(parsed, 'workers') === undefined ? undefined : number(parsed, 'workers');
+  const compressorRaw = value(parsed, 'compressor');
+  const compressorFile = value(parsed, 'compressor-file');
+  if (compressorRaw !== undefined && compressorFile !== undefined) {
+    throw new UsageError('pass either --compressor or --compressor-file, not both');
+  }
+  let compressor: unknown;
+  if (compressorRaw !== undefined || compressorFile !== undefined) {
+    let text = compressorRaw;
+    if (compressorFile !== undefined) {
+      try {
+        text = readFileSync(resolve(io.cwd, compressorFile), 'utf8');
+      } catch {
+        throw new UsageError(`cannot read compressor file "${compressorFile}"`);
+      }
+    }
+    try {
+      compressor = JSON.parse(text!);
+    } catch {
+      throw new UsageError('--compressor must be JSON, for example \'{"threshold":-18,"ratio":4}\'');
+    }
+  }
   const workersError = renderWorkersProblem(workers);
   if (workersError !== null) throw new UsageError(workersError);
   const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
@@ -53,6 +75,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(masterGain === undefined ? {} : { masterGain }),
     ...(sampleRate === undefined ? {} : { sampleRate }),
     ...(loudnessRange === undefined ? {} : { loudnessRange }),
+    ...(compressor === undefined ? {} : { compressor: compressor as never }),
     ...(range === undefined ? {} : { range }),
     ...(workers === undefined ? {} : { workers }),
     cache: !parsed.switches.has('no-cache'),
