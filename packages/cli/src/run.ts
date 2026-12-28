@@ -24,6 +24,7 @@ import { compareCommand } from './commands/compare.js';
 import { beatsCommand } from './commands/beats.js';
 import { exprCommand, scriptCommand } from './commands/expr.js';
 import { interopCommand } from './commands/interop.js';
+import { reverseCommand, styleSampleCommand } from './commands/reverse.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
 import { setCommand } from './commands/set.js';
@@ -256,6 +257,16 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
   },
+  reverse: {
+    summary: 'Analyse a reference video into a rebuild plan (canvas, cuts, shots, look, palette, beats)',
+    usage: 'reverse <dir> --file <video> [--fps 15] [--threshold 22] [--colors 6] [--write] [--json]',
+    ops: [],
+  },
+  'style-sample': {
+    summary: 'Sample a reference video style (pacing, look, palette, tempo) and suggest registry entries',
+    usage: 'style-sample <dir> --file <video> [--fps 15] [--threshold 22] [--colors 6] [--write] [--json]',
+    ops: [],
+  },
   interop: {
     summary: 'Import Lottie/SVG as shape layers or export FCPXML, OTIO and EDL',
     usage: 'interop <dir> lottie --file <x.json> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> svg --file <x.svg> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> fcpxml|otio|edl [--out <file>]',
@@ -452,6 +463,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return scriptCommand(context);
     case 'interop':
       return interopCommand(context);
+    case 'reverse':
+      return reverseCommand(context);
+    case 'style-sample':
+      return styleSampleCommand(context);
     default:
       throw new UsageError(`unknown command "${verb}"`);
   }
