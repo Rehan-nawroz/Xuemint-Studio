@@ -28,7 +28,15 @@ export const CAMERA_DEFAULTS = {
   fov: DEFAULT_FOV,
   focus: 1,
   aperture: 0,
-} as const;
+  projection: 'perspective' as const,
+};
+
+/** Named orthographic editing views (After Effects Front/Top/Left/Right) plus the custom camera. */
+export const CAMERA_VIEWS = ['front', 'top', 'left', 'right', 'custom'] as const;
+
+export const CameraViewSchema = z.enum(CAMERA_VIEWS);
+
+export type CameraView = (typeof CAMERA_VIEWS)[number];
 
 export const CameraKeySchema = z
   .object({
@@ -66,6 +74,8 @@ export const CameraSchema = z
     focus: z.number().finite().min(0.1).max(8).default(CAMERA_DEFAULTS.focus),
     /** Depth-of-field strength: 0 keeps every depth sharp, 1 blurs far and near layers strongly. */
     aperture: z.number().finite().min(0).max(1).default(CAMERA_DEFAULTS.aperture),
+    /** Projection: perspective (default) shrinks distant layers; orthographic keeps parallel lines parallel. */
+    projection: z.enum(['perspective', 'orthographic']).default(CAMERA_DEFAULTS.projection),
     /** Keyframed camera moves; each key overrides the fields it names and holds the rest. */
     keys: z.array(CameraKeySchema).max(CAMERA_KEYS_MAX).default([]),
   })
@@ -113,6 +123,7 @@ export type CameraState = {
   fov: number;
   focus: number;
   aperture: number;
+  projection: 'perspective' | 'orthographic';
 };
 
 /** The camera at film time `at`: base values with each keyed field interpolated through `keys`. */
@@ -127,6 +138,7 @@ export function cameraAt(camera: Camera, at: number): CameraState {
     fov: camera.fov,
     focus: camera.focus,
     aperture: camera.aperture,
+    projection: camera.projection,
   };
   if (camera.keys.length === 0) return base;
   const keys = [...camera.keys].sort((a, b) => a.at - b.at);
@@ -321,7 +333,26 @@ export function projectWorld(
   const depth = -cam.z;
   const f = focalLength(camera.fov);
   if (depth <= 1e-4) return { x: 0.5, y: 0.5, depth };
+  if (camera.projection === 'orthographic') {
+    const scale = f / Math.max(0.05, camera.z);
+    return { x: 0.5 + cam.x * (scale / aspect), y: 0.5 + cam.y * scale, depth };
+  }
   return { x: 0.5 + (cam.x / depth) * (f / aspect), y: 0.5 + (cam.y / depth) * f, depth };
+}
+
+/**
+ * The camera for a named editing view: Front/Top/Left/Right are orthographic views around the
+ * canvas plane (rotation only, no perspective), `custom` returns the camera unchanged.
+ */
+export function cameraView(view: CameraView, camera: Camera): Camera {
+  if (view === 'custom') return camera;
+  const rotation: Record<Exclude<CameraView, 'custom'>, { rotateX: number; rotateY: number; rotateZ: number }> = {
+    front: { rotateX: 0, rotateY: 0, rotateZ: 0 },
+    top: { rotateX: 90, rotateY: 0, rotateZ: 0 },
+    left: { rotateX: 0, rotateY: -90, rotateZ: 0 },
+    right: { rotateX: 0, rotateY: 90, rotateZ: 0 },
+  };
+  return { ...camera, ...rotation[view], projection: 'orthographic', keys: [] };
 }
 
 /**
@@ -363,7 +394,12 @@ export function layerHomography(
     const cam = apply4(full, lx, ly, 0);
     const depth = -cam.z;
     if (depth <= 1e-4) return null;
-    corners.push({ x: (0.5 + (cam.x / depth) * (f / aspect)) * width, y: (0.5 + (cam.y / depth) * f) * height });
+    if (camera.projection === 'orthographic') {
+      const scale = f / Math.max(0.05, camera.z);
+      corners.push({ x: (0.5 + cam.x * (scale / aspect)) * width, y: (0.5 + cam.y * scale) * height });
+    } else {
+      corners.push({ x: (0.5 + (cam.x / depth) * (f / aspect)) * width, y: (0.5 + (cam.y / depth) * f) * height });
+    }
   }
   const center = projectWorld({ x: cx, y: cy, z: cz }, camera, aspect);
   const a: number[][] = [];
@@ -467,6 +503,7 @@ export function cameraMoved(camera: Camera): boolean {
     camera.rotateY !== 0 ||
     camera.rotateZ !== 0 ||
     camera.fov !== CAMERA_DEFAULTS.fov ||
+    camera.projection !== CAMERA_DEFAULTS.projection ||
     camera.focus !== CAMERA_DEFAULTS.focus ||
     camera.aperture !== 0
   );
