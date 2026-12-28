@@ -49,26 +49,44 @@ describe('mastering ranges and defaults', () => {
 
   it('does nothing when the request is empty', () => {
     const resolved = resolveMastering({});
-    expect(resolved).toEqual({ loudness: null, truePeak: null, masterGain: 0, loudnessRange: null });
+    expect(resolved).toEqual({ loudness: null, truePeak: null, masterGain: 0, loudnessRange: null, compressor: null });
     expect(masteringActive(resolved)).toBe(false);
   });
 
   it('gives a loudness target, range target or gain trim a protective -1.5 dBTP ceiling unless told otherwise', () => {
-    expect(resolveMastering({ loudness: -3.7 })).toEqual({ loudness: -3.7, truePeak: DEFAULT_TRUE_PEAK, masterGain: 0, loudnessRange: null });
-    expect(resolveMastering({ loudness: -3.7, truePeak: 0 })).toEqual({ loudness: -3.7, truePeak: 0, masterGain: 0, loudnessRange: null });
+    expect(resolveMastering({ loudness: -3.7 })).toEqual({ loudness: -3.7, truePeak: DEFAULT_TRUE_PEAK, masterGain: 0, loudnessRange: null, compressor: null });
+    expect(resolveMastering({ loudness: -3.7, truePeak: 0 })).toEqual({ loudness: -3.7, truePeak: 0, masterGain: 0, loudnessRange: null, compressor: null });
     expect(resolveMastering({ loudness: -3.8, truePeak: 2.8, loudnessRange: 7.3 })).toEqual({
       loudness: -3.8,
       truePeak: 2.8,
       masterGain: 0,
       loudnessRange: 7.3,
+      compressor: null,
     });
-    expect(resolveMastering({ masterGain: 6 })).toEqual({ loudness: null, truePeak: DEFAULT_TRUE_PEAK, masterGain: 6, loudnessRange: null });
-    expect(resolveMastering({ masterGain: 6, truePeak: -0.5 })).toEqual({ loudness: null, truePeak: -0.5, masterGain: 6, loudnessRange: null });
-    expect(resolveMastering({ truePeak: -2 })).toEqual({ loudness: null, truePeak: -2, masterGain: 0, loudnessRange: null });
-    expect(resolveMastering({ loudnessRange: 7.3 })).toEqual({ loudness: null, truePeak: DEFAULT_TRUE_PEAK, masterGain: 0, loudnessRange: 7.3 });
+    expect(resolveMastering({ masterGain: 6 })).toEqual({ loudness: null, truePeak: DEFAULT_TRUE_PEAK, masterGain: 6, loudnessRange: null, compressor: null });
+    expect(resolveMastering({ masterGain: 6, truePeak: -0.5 })).toEqual({ loudness: null, truePeak: -0.5, masterGain: 6, loudnessRange: null, compressor: null });
+    expect(resolveMastering({ truePeak: -2 })).toEqual({ loudness: null, truePeak: -2, masterGain: 0, loudnessRange: null, compressor: null });
+    expect(resolveMastering({ loudnessRange: 7.3 })).toEqual({ loudness: null, truePeak: DEFAULT_TRUE_PEAK, masterGain: 0, loudnessRange: 7.3, compressor: null });
     expect(masteringActive(resolveMastering({ loudness: -14 }))).toBe(true);
     expect(masteringActive(resolveMastering({ masterGain: 3 }))).toBe(true);
     expect(masteringActive(resolveMastering({ truePeak: -1 }))).toBe(true);
     expect(masteringActive(resolveMastering({ loudnessRange: 6 }))).toBe(true);
+  });
+
+  it('resolves a master compressor, gives it the protective ceiling and refuses a malformed one', () => {
+    expect(masteringProblem({ compressor: { threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 } })).toBeNull();
+    expect(masteringProblem({ compressor: null })).toBeNull();
+    expect(masteringProblem({ compressor: { ratio: 99 } })).toContain('Master compressor:');
+    expect(masteringProblem({ compressor: { threshold: -80 } })).toContain('Master compressor:');
+    const resolved = resolveMastering({ compressor: { threshold: -24, ratio: 6 } });
+    expect(resolved).toEqual({
+      loudness: null,
+      truePeak: DEFAULT_TRUE_PEAK,
+      masterGain: 0,
+      loudnessRange: null,
+      compressor: { threshold: -24, ratio: 6, attack: 20, release: 250, makeup: 0 },
+    });
+    expect(masteringActive(resolved)).toBe(true);
+    expect(masteringActive(resolveMastering({ compressor: { ratio: 1 } }))).toBe(false);
   });
 });
