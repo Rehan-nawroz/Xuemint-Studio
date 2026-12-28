@@ -32,7 +32,8 @@ import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { lookupRender, renderCacheKey, storeRender } from './cache.js';
-import { audioPass, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan } from './mfr.js';
+import { audioPass, fieldArgs, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan, type FieldOrder } from './mfr.js';
+export { fieldArgs, type FieldOrder } from './mfr.js';
 import { prepareProxies } from './proxy.js';
 import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
@@ -49,6 +50,7 @@ import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
 import { presetCanvas, type PresetName } from './presets.js';
+import { appendRenderLog, renderLogEvent } from './render-log.js';
 import { filmLength } from './timeline-duration.js';
 
 /**
@@ -116,7 +118,42 @@ export type RenderOptions = {
   vfxPlugins?: VfxPluginRegistry;
   /** Decode video inputs with the platform hardware decoder when available (`-hwaccel auto`); also enabled by XUEMINT_HWACCEL=1. */
   hwaccel?: boolean;
+  /** Field rendering: 'upper' (top field first) or 'lower' (bottom field first) writes interlaced output; 'progressive' (default) leaves it alone. */
+  fields?: FieldOrder;
+  /** Run a command after a successful render (for example an upload or notification script); a non-zero exit fails the render. */
+  postRender?: PostRenderAction;
+  /** Append JSON-line render events (start, done, error) to this file. */
+  logPath?: string;
 };
+
+/** A command to run after a successful render. */
+export type PostRenderAction = { command: string; args?: string[] };
+
+/** Run a post-render action; resolves on exit code 0 and rejects with RENDER_FAILED otherwise. */
+export function runPostRender(action: PostRenderAction, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(action.command, action.args ?? [], { stdio: ['ignore', 'ignore', 'pipe'], env });
+    let err = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      err += chunk.toString('utf8');
+    });
+    child.on('error', (error) => {
+      reject(new XuemintError('RENDER_FAILED', `Post-render action "${action.command}" could not start: ${String(error)}`, {}));
+    });
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else {
+        reject(
+          new XuemintError(
+            'RENDER_FAILED',
+            `Post-render action "${action.command}" failed with code ${String(code)}: ${err.trim().split(/\r?\n/).slice(-4).join(' ')}`,
+            { code },
+          ),
+        );
+      }
+    });
+  });
+}
 
 /**
  * What renderProject resolves with once the output is in place: its path (the video file, or the
@@ -143,11 +180,14 @@ function buildArgs(
   sampleRate = 48000,
   alpha = false,
   color: ColorSettings,
+  fields?: FieldOrder,
 ): string[] {
   const spec = exportFormatSpec(format);
   const float = colorFloat(color);
   const x265 = format === 'h265' && codec.encoder === 'libx265' ? x265HdrParams(color) : null;
   const hasAudio = graph.audioLabel !== null && spec.audio !== 'none';
+  /* Formats with no audio stream (GIF, image sequences) drop the audio map from the graph. */
+  const maps = graph.audioLabel !== null && spec.audio === 'none' ? graph.maps.slice(0, -2) : graph.maps;
   const audioArgs = !hasAudio
     ? []
     : spec.audio === 'aac'
@@ -165,7 +205,7 @@ function buildArgs(
     '-y',
     ...graph.inputs,
     ...filterArgs,
-    ...graph.maps,
+    ...maps,
     ...(start > 0 ? ['-ss', num(start)] : []),
     '-t',
     num(duration),
@@ -177,10 +217,12 @@ function buildArgs(
     exportPixFmt(format, alpha, float),
     ...codec.args,
     ...(format === 'h265' ? ['-tag:v', 'hvc1'] : []),
+    ...(format === 'av1' ? ['-tag:v', 'av01'] : []),
     ...(x265 === null ? [] : ['-x265-params', x265]),
     ...(isNeutralColor(color) ? [] : colorOutputTags(color)),
     ...audioArgs,
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
+    ...fieldArgs(fields),
     /* The work file ends in `.part`, so the muxer has to be named. */
     '-f',
     spec.muxer,
@@ -303,6 +345,7 @@ async function assertAssetsReadable(project: Project, projectDir: string): Promi
  *   cancellation.
  */
 export async function renderProject(project: Project, opts: RenderOptions): Promise<RenderResult> {
+  const startedAt = Date.now();
   if (opts.signal?.aborted) throw cancelled();
   const formatError = exportFormatProblem(opts.format);
   if (formatError !== null) throw new XuemintError('INVALID_ARGS', formatError, { format: opts.format });
@@ -319,6 +362,18 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const workersError = renderWorkersProblem(opts.workers);
   if (workersError !== null) throw new XuemintError('INVALID_ARGS', workersError, { workers: opts.workers });
   const workers = opts.workers ?? 1;
+  if (opts.logPath !== undefined) {
+    await appendRenderLog(
+      opts.logPath,
+      renderLogEvent('start', {
+        outPath: opts.outPath,
+        format,
+        preset: opts.preset ?? null,
+        workers,
+        ...(opts.fields === undefined ? {} : { fields: opts.fields }),
+      }),
+    ).catch(() => undefined);
+  }
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -496,7 +551,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
     ...(range === undefined ? {} : { window: { start, duration } }),
     ...(opts.hwaccel === true || process.env.XUEMINT_HWACCEL === '1' ? { hwaccel: true } : {}),
-    ...(spec.sequence ? { includeAudio: false } : {}),
+    ...(spec.sequence || spec.audio === 'none' ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
     ...(color === null ? {} : { color, pixFmt }),
   });
@@ -542,7 +597,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       let doneFrames = 0;
       const renderChunk = async (chunk: ChunkPlan): Promise<void> => {
         const tag = `-chunk-${chunk.index}`;
-        const target = spec.sequence ? join(partPath, 'frame-%06d.png') : join(tempDir, `chunk-${chunk.index}.mkv`);
+        const target = spec.sequence ? join(partPath, `frame-%06d${spec.frameExtension}`) : join(tempDir, `chunk-${chunk.index}.mkv`);
         if (!spec.sequence) targets[chunk.index] = target;
         const chunkGraph = compile(project, {
           projectDir: opts.projectDir,
@@ -693,6 +748,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
             color: project.color,
             duration,
             fps: project.fps,
+            ...(opts.fields === undefined ? {} : { fields: opts.fields }),
           }),
           {
             signal: opts.signal,
@@ -717,15 +773,28 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
         join(opts.projectDir, '.xuemint', `filter-graph-${process.pid}.txt`),
       );
       graphScript = filter.script;
-      const target = spec.sequence ? join(partPath, 'frame-%06d.png') : partPath;
-      await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color), { onProgress: opts.onProgress, signal: opts.signal });
+      const target = spec.sequence ? join(partPath, `frame-%06d${spec.frameExtension}`) : partPath;
+      await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color, opts.fields), { onProgress: opts.onProgress, signal: opts.signal });
     }
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);
     if (cacheKey !== null) await storeRender(opts.projectDir, cacheKey, opts.outPath, spec.sequence).catch(() => undefined);
+    if (opts.postRender !== undefined) await runPostRender(opts.postRender);
+    if (opts.logPath !== undefined) {
+      await appendRenderLog(
+        opts.logPath,
+        renderLogEvent('done', { outPath: opts.outPath, format, frames, duration, elapsedMs: Date.now() - startedAt }),
+      ).catch(() => undefined);
+    }
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
     await rm(partPath, { recursive: true, force: true });
+    if (opts.logPath !== undefined) {
+      await appendRenderLog(
+        opts.logPath,
+        renderLogEvent('error', { outPath: opts.outPath, format, message: error instanceof Error ? error.message : String(error) }),
+      ).catch(() => undefined);
+    }
     throw error;
   } finally {
     if (captions !== null) await rm(captionsPath, { force: true });
