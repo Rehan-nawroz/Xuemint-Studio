@@ -79,6 +79,7 @@ export const hi: Messages = {
   'menu.delete': 'हटाएँ',
   'menu.rippleDelete': 'रिपल डिलीट',
   'menu.closeGap': 'अंतराल भरें',
+  'menu.timeRemap': 'टाइम रीमैप',
   'menu.play': 'चलाएँ',
   'menu.pause': 'पॉज़ करें',
   'menu.stop': 'रोकें',
@@ -173,6 +174,7 @@ export const hi: Messages = {
   'shortcut.save': 'पुष्टि करें कि फ़िल्म सहेजी गई है',
   'shortcut.preferences': 'प्राथमिकताएँ खोलें',
   'shortcut.shortcuts': 'यह शॉर्टकट सूची दिखाएँ',
+  'shortcut.timeRemap': 'प्लेहेड पर स्पीड की जोड़ें (टाइम रीमैप)',
 
   // Open project dialog
   'openDialog.title': 'फ़िल्म खोलें',
@@ -715,6 +717,11 @@ export const hi: Messages = {
   'inspector.keyframeCurveReset': 'वक्र हटाएँ',
   'inspector.keyframeCurveHandle': 'वक्र हैंडल',
   'inspector.keyframeCurveHint': 'इस कीफ़्रेम तक आने वाले खंड को आकार देने के लिए हैंडल खींचें। कोई ईज़ प्रीसेट चुनने पर वक्र हट जाता है।',
+  'inspector.speedGraph': 'स्पीड ग्राफ़',
+  'inspector.speedGraphHint': 'कुंजी की स्पीड और समय बदलने के लिए उसे खींचें; रैंप को आकार देने के लिए हैंडल खींचें।',
+  'inspector.speedGraphKey': 'स्पीड की',
+  'inspector.speedGraphHandle': 'स्पीड कर्व हैंडल',
+  'inspector.speedAtPlayhead': 'प्लेहेड पर: {speed}×',
   'inspector.easeCustom': 'कस्टम वक्र',
   'inspector.easeLinear': 'रैखिक',
   'inspector.easeIn': 'धीमी शुरुआत',
