@@ -1732,6 +1732,32 @@ describe('run', () => {
     expect(badEdge.err.join('\n')).toMatch(/invalid|enum|reflect/i);
   });
 
+  it('sets shutter-angle motion blur on a picture clip and refuses out-of-range values', async () => {
+    await newProject();
+    const clipId = await placeFixture('0', '2');
+
+    expect(await run(['set', dir, 'clip', clipId, '--shutter-angle', '180', '--shutter-samples', '12', '--shutter-phase', '0'], makeIo({ out: [], err: [] }))).toBe(0);
+    let updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ shutterAngle: number; shutterSamples: number; shutterPhase: number }> }>;
+    };
+    let clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
+    expect(clip.shutterAngle).toBe(180);
+    expect(clip.shutterSamples).toBe(12);
+    expect(clip.shutterPhase).toBe(0);
+
+    expect(await run(['set', dir, 'clip', clipId, '--shutter-angle', '0'], makeIo({ out: [], err: [] }))).toBe(0);
+    updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as typeof updated;
+    clip = updated.tracks.find((track) => track.kind === 'video')!.clips[0]!;
+    expect(clip.shutterAngle).toBe(0);
+
+    const badAngle: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--shutter-angle', '400'], makeIo(badAngle))).toBe(1);
+    expect(badAngle.err.join('\n')).toMatch(/shutterAngle|400/);
+    const badSamples: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--shutter-samples', '1'], makeIo(badSamples))).toBe(1);
+    expect(badSamples.err.join('\n')).toMatch(/shutterSamples|1/);
+  });
+
   it('adds a named track in one command', async () => {
     await newProject();
     const lines: Lines = { out: [], err: [] };
