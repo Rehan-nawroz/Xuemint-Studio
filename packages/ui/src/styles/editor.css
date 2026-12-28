@@ -1643,3 +1643,14 @@ button.chat-step__row:focus-visible { outline: 2px solid var(--focus); outline-o
 .templates-panel__add { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .templates-panel__add .field__input { height: 24px; min-width: 0; flex: 1 1 70px; padding: 0 6px; font-size: 11px; }
 .templates-panel__add .button { min-height: 24px; padding: 0 8px; font-size: 11px; }
+.speedgraph { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-sunken); }
+.speedgraph__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.speedgraph__title { color: var(--text-soft); font-size: 11px; font-weight: 600; }
+.speedgraph__readout { color: var(--text-soft); font: 11px/1.4 var(--font-mono); }
+.speedgraph__graph { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto; touch-action: none; user-select: none; }
+.speedgraph__label { fill: var(--muted); font-size: 8px; }
+.speedgraph__key { fill: var(--accent-ink); stroke: var(--surface); stroke-width: 2; cursor: grab; outline: none; }
+.speedgraph__key.is-active { fill: var(--accent); }
+.speedgraph__key:active { cursor: grabbing; }
+.speedgraph__key:focus-visible { stroke: var(--accent); stroke-width: 3; }
+.speedgraph__hint { color: var(--muted); font-size: 10.5px; line-height: 1.45; }
