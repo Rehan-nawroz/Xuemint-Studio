@@ -51,7 +51,7 @@ export function Inspector({
 
   if (selectedGroup !== undefined) {
     return (
-      <div className="inspector">
+      <div className="inspector" data-automation-id="inspector">
         <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
         <FilmSection project={project} store={store} />
         <GroupSection group={selectedGroup} project={project} store={store} />
@@ -62,7 +62,7 @@ export function Inspector({
 
   if (selectedTrack !== undefined && selectedClip !== undefined && selectedClip.text !== null) {
     return (
-      <div className="inspector">
+      <div className="inspector" data-automation-id="inspector">
         <TextPanel store={store} dir={dir} track={selectedTrack} clip={selectedClip} onDone={() => store.getState().clearSelection()} />
         <TrackSection track={selectedTrack} store={store} />
       </div>
@@ -70,7 +70,7 @@ export function Inspector({
   }
 
   return (
-    <div className="inspector">
+    <div className="inspector" data-automation-id="inspector">
       <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
       <FilmSection project={project} store={store} />
       <CameraSection project={project} store={store} />
