@@ -30,6 +30,7 @@ import { audioAnalyzeCommand, audioFxCommand, carveCommand, levellerCommand, sec
 import { batchCommand, distributeCommand, workerCommand } from './commands/batch.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
+import { controlCommand } from './commands/control.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -336,6 +337,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'registry list [--q words] [--kind block|component] [--tag tag] [--category category] [--json] | registry install <dir> <id> [--at 0] [--duration 3] [--text "..."] [--clip <id>] [--json]',
     ops: ['track.add', 'clip.add', 'clip.setText', 'clip.setShape', 'clip.update'],
   },
+  control: {
+    summary: 'Scriptable control channel: list commands, execute one, read state, screenshot a page',
+    usage: 'control list [--q words] [--read-only] [--json] | control describe <id> [--json] | control execute <dir> <id> [--params \'{...}\' | --params-file <file.json>] [--json] | control state <dir> [--json] | control screenshot --url <url> -o <file.png> [--width 1440] [--height 900] [--wait 500] [--json]',
+    ops: ['project.status', 'project.state', 'project.undo', 'project.redo', 'project.update', 'timeline.clear', 'track.add', 'track.update', 'track.remove', 'clip.add', 'clip.update', 'clip.move', 'clip.trim', 'clip.split', 'clip.remove', 'clip.duplicate', 'clip.setText', 'text.add', 'shape.add', 'particles.add', 'adjustment.add', 'null.add', 'preset.apply', 'registry.install', 'audio.fx', 'carve', 'comp.add', 'comp.remove', 'marker.add'],
+  },
   clear: {
     summary: 'Remove every clip and track, or empty the tracks with --keep-tracks',
     usage: 'clear <dir> [--keep-tracks]',
@@ -590,6 +596,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'registry') {
       return await registryCommand(parsed, io, json);
+    }
+    if (verb === 'control') {
+      return await controlCommand(parsed, io, json);
     }
     if (verb === 'audio-fx') {
       return await audioFxCommand(parsed, io, json);
