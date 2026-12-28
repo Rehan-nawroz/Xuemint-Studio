@@ -320,7 +320,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
       if (windowed && info === undefined) continue;
       const asset = clip.assetId === null ? undefined : assets.get(clip.assetId);
       const compFile = isComp ? opts.compFiles![clip.compId!] : undefined;
-      if (!isComp && clip.particles === null && clip.model === null && (asset === undefined || asset.kind === 'audio')) continue;
+      if (!isComp && clip.particles === null && clip.model === null && (asset === undefined || asset.kind === 'audio' || asset.kind === 'html')) continue;
       const head = info?.head ?? 0;
       const span = info === undefined ? clip.duration : Math.min(info.duration, Math.max(0, plan!.graphDuration - info.start));
       const totalFrames = Math.max(1, Math.ceil(clip.duration * fps - 1e-9));
