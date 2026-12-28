@@ -79,6 +79,7 @@ export const es: Messages = {
   'menu.delete': 'Eliminar',
   'menu.rippleDelete': 'Borrado en cascada',
   'menu.closeGap': 'Cerrar hueco',
+  'menu.timeRemap': 'Remapeo de tiempo',
   'menu.play': 'Reproducir',
   'menu.pause': 'Pausar',
   'menu.stop': 'Detener',
@@ -173,6 +174,7 @@ export const es: Messages = {
   'shortcut.save': 'Confirmar que la película está guardada',
   'shortcut.preferences': 'Abrir preferencias',
   'shortcut.shortcuts': 'Mostrar esta lista de atajos',
+  'shortcut.timeRemap': 'Añadir un fotograma clave de velocidad en el cabezal (remapeo de tiempo)',
 
   // Open project dialog
   'openDialog.title': 'Abrir película',
@@ -717,6 +719,11 @@ export const es: Messages = {
   'inspector.keyframeCurveReset': 'Quitar curva',
   'inspector.keyframeCurveHandle': 'Tirador de curva',
   'inspector.keyframeCurveHint': 'Arrastra los tiradores para dar forma al segmento que llega a este fotograma clave. Elegir un preajuste de suavizado borra la curva.',
+  'inspector.speedGraph': 'Gráfica de velocidad',
+  'inspector.speedGraphHint': 'Arrastra un fotograma clave para cambiar su velocidad y tiempo; arrastra los tiradores para dar forma a la rampa.',
+  'inspector.speedGraphKey': 'Fotograma clave de velocidad',
+  'inspector.speedGraphHandle': 'Tirador de la curva de velocidad',
+  'inspector.speedAtPlayhead': 'En el cabezal: {speed}×',
   'inspector.easeCustom': 'Curva personalizada',
   'inspector.easeLinear': 'Lineal',
   'inspector.easeIn': 'Acelerar',
