@@ -23,6 +23,7 @@ import { renderCommand } from './commands/render.js';
 import { compareCommand } from './commands/compare.js';
 import { beatsCommand } from './commands/beats.js';
 import { exprCommand, scriptCommand } from './commands/expr.js';
+import { interopCommand } from './commands/interop.js';
 import { libraryCommand } from './commands/library.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
@@ -253,6 +254,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
   },
+  interop: {
+    summary: 'Import Lottie/SVG as shape layers or export FCPXML, OTIO and EDL',
+    usage: 'interop <dir> lottie --file <x.json> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> svg --file <x.svg> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> fcpxml|otio|edl [--out <file>]',
+    ops: ['clip.add', 'clip.setShape', 'clip.setText'],
+  },
   library: {
     summary: 'Search and import free-library stills, clips, SFX and music',
     usage: 'library list [--q words] [--kind image|video|audio] [--tag whoosh] [--category drums] [--bpm 120] [--bpm-min 90] [--bpm-max 130] [--json] | library import <dir> <id>',
@@ -435,6 +441,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return exprCommand(context);
     case 'script':
       return scriptCommand(context);
+    case 'interop':
+      return interopCommand(context);
     default:
       throw new UsageError(`unknown command "${verb}"`);
   }
