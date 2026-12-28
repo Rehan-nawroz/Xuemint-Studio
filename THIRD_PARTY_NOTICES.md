@@ -19,6 +19,7 @@ and third-party bundled material under other licenses are not taken.
 | HyperFrames file | Xuemint file | What was taken |
 |---|---|---|
 | `docs/guides/performance.mdx` | `docs/gpu.md` | Performance guidance on hardware encode/decode and what remains CPU-bound, adapted to Xuemint's FFmpeg renderer. |
+| `docs/guides/rendering.mdx`, `docs/guides/4k-rendering.mdx` | `packages/render/src/presets.ts`, `packages/schema/src/export-format.ts` | The 4K delivery presets (`landscape-4k`, `portrait-4k`, `square-4k`) and the delivery format coverage (GIF, image sequences, AV1), reimplemented on Xuemint's preset and export format tables. |
 
 ## EffectCraft
 
@@ -35,6 +36,7 @@ and third-party bundled material under other licenses are not taken.
 | `crates/lottie/src`, `crates/svg/src`, `crates/interchange/src`, `docs/file-format-parity.md` | `packages/core/src/interop.ts` | The interchange format coverage and conversion design: Lottie shape/solid/text layers to editable shape and text layers, SVG rect/circle/ellipse/polygon/polyline/path to shape items, and FCPXML 1.9 / OpenTimelineIO / CMX3600 EDL timeline export; reimplemented in TypeScript. |
 | `crates/engine/src`, `docs/architecture.md` | `packages/schema/src/scene3d.ts`, `packages/core/src/ops/scene3d.ts` | The orthographic projection mode and named Front/Top/Left/Right editing views from the 3D compositor design, reimplemented on Xuemint's 2.5D camera model. |
 | `docs/hardware-parity.md` | `packages/schema/src/export-format.ts`, `packages/render/src/encoder.ts`, `packages/render/src/filtergraph.ts`, `docs/gpu.md` | The hardware-encoder preference order (NVENC/QSV/AMF/Media Foundation/VideoToolbox) and hardware decode option design, reimplemented on Xuemint's FFmpeg encoder selection. |
+| `crates/export/src/{lib,encode,hevc_av1,exr_out,webm,webm_av1}.rs`, `docs/architecture.md` | `packages/schema/src/export-format.ts`, `packages/render/src/encoder.ts`, `packages/render/src/audio-export.ts`, `packages/render/src/render-log.ts`, `packages/render/src/render.ts` | The delivery format list and options: AV1, GIF, EXR/TIFF/Targa/JPEG image sequences, WAV/AIFF audio export, field rendering, post-render actions and render logs, reimplemented with FFmpeg in TypeScript. |
 
 ## License texts
 
