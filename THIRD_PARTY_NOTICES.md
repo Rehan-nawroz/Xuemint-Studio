@@ -18,7 +18,7 @@ and third-party bundled material under other licenses are not taken.
 
 | HyperFrames file | Xuemint file | What was taken |
 |---|---|---|
-| (none yet) | | |
+| `docs/guides/performance.mdx` | `docs/gpu.md` | Performance guidance on hardware encode/decode and what remains CPU-bound, adapted to Xuemint's FFmpeg renderer. |
 
 ## EffectCraft
 
@@ -34,6 +34,7 @@ and third-party bundled material under other licenses are not taken.
 | `crates/expr/src`, `crates/script/src`, `docs/scripting-parity.md` | `packages/render/src/expressions.ts`, `packages/render/src/scripting.ts` | The After Effects expression and scripting object-model semantics (`time`, `value`, `wiggle`, `loopOut`/`loopIn`, `thisComp.layer`, `thisLayer`, `thisProperty`, `linear`/`ease`, vector maths; `app.project`, comps, layers, properties, `setValue`) reimplemented in TypeScript on a `node:vm` sandbox with code generation disabled. |
 | `crates/lottie/src`, `crates/svg/src`, `crates/interchange/src`, `docs/file-format-parity.md` | `packages/core/src/interop.ts` | The interchange format coverage and conversion design: Lottie shape/solid/text layers to editable shape and text layers, SVG rect/circle/ellipse/polygon/polyline/path to shape items, and FCPXML 1.9 / OpenTimelineIO / CMX3600 EDL timeline export; reimplemented in TypeScript. |
 | `crates/engine/src`, `docs/architecture.md` | `packages/schema/src/scene3d.ts`, `packages/core/src/ops/scene3d.ts` | The orthographic projection mode and named Front/Top/Left/Right editing views from the 3D compositor design, reimplemented on Xuemint's 2.5D camera model. |
+| `docs/hardware-parity.md` | `packages/schema/src/export-format.ts`, `packages/render/src/encoder.ts`, `packages/render/src/filtergraph.ts`, `docs/gpu.md` | The hardware-encoder preference order (NVENC/QSV/AMF/Media Foundation/VideoToolbox) and hardware decode option design, reimplemented on Xuemint's FFmpeg encoder selection. |
 
 ## License texts
 
