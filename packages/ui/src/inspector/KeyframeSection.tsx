@@ -23,10 +23,11 @@ const EASE_KEYS: Record<Ease, MessageKey> = {
   'ease-in': 'inspector.easeIn',
   'ease-out': 'inspector.easeOut',
   'ease-in-out': 'inspector.easeInOut',
+  back: 'inspector.easeBack',
   hold: 'inspector.easeHold',
 };
 
-const EASES: Ease[] = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'hold'];
+const EASES: Ease[] = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'back', 'hold'];
 
 /* A ramp's integral is only defined for linear and hold segments. */
 const SPEED_EASES: Ease[] = ['linear', 'hold'];
@@ -67,6 +68,7 @@ const PRESET_BEZIER: Record<Ease, Bezier> = {
   'ease-in': [0.42, 0, 1, 1],
   'ease-out': [0, 0, 0.58, 1],
   'ease-in-out': [0.42, 0, 0.58, 1],
+  back: [0.34, 1.4, 0.64, 1],
   hold: [0, 0, 1, 1],
 };
 
@@ -200,12 +202,12 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
   const locked = track.locked;
   const picture = track.kind === 'video';
   const blend = clip.blend !== 'normal';
-  /* Blend layers scale to fill the canvas, so only rotation, speed and volume are animatable there. */
+  /* Blend layers scale to fill the canvas, so position and opacity are fixed; scale, rotation, speed and volume animate. */
   const properties: KeyframeProperty[] = picture
     ? clip.nullObject
       ? ['scale', 'x', 'y', 'rotation', 'opacity']
       : blend
-        ? ['rotation', 'speed', 'volume']
+        ? ['scale', 'rotation', 'speed', 'volume']
         : ['scale', 'x', 'y', 'rotation', 'z', 'rotateX', 'rotateY', 'opacity', 'speed', 'volume']
     : ['speed', 'volume'];
   if (properties.length === 0) return null;
