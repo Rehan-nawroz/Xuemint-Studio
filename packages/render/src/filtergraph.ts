@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import {
   BEZIER_STEPS,
+  bezierIntegral,
   bezierSamples,
   blendIdentityColor,
   buildGradeLut,
@@ -371,8 +372,9 @@ function curveExpr(keys: Keys, start: number, duration: number, time: string): s
 
 /**
  * Piecewise inverse of the speed ramp: turns a source offset in seconds (`offset`, an ffmpeg
- * expression using T after a PTS-STARTPTS reset) into local timeline seconds. Ramps are linear
- * between keys, so each piece is a quadratic inverse; holds are the linear case.
+ * expression using T after a PTS-STARTPTS reset) into local timeline seconds. Linear ramps
+ * invert as one quadratic per key segment, holds as the linear case, and a bezier key inverts
+ * the shared sample table piece by piece (each piece is linear in speed, so quadratic in time).
  */
 function speedPtsExpr(keys: Keys, speed: number, offset: string): string {
   if (keys.length === 1) return `(${offset})/${num(keys[0]!.value)}`;
@@ -387,14 +389,40 @@ function speedPtsExpr(keys: Keys, speed: number, offset: string): string {
     const sA = sAt[index - 1]!;
     const sB = sAt[index]!;
     const span = b.at - a.at;
-    const d = `((${offset})-${num(sA)})`;
-    let piece: string;
     if (span <= 0 || b.ease === 'hold' || a.value === b.value) {
-      piece = `${num(a.at)}+${d}/${num(a.value)}`;
-    } else {
-      const m = (b.value - a.value) / span;
-      piece = `${num(a.at)}+(-${num(a.value)}+sqrt(max(0,${num(a.value * a.value)}+${num(2 * m)}*${d})))/${num(m)}`;
+      const piece = `${num(a.at)}+((${offset})-${num(sA)})/${num(a.value)}`;
+      expr = `if(lt(${offset},${num(sB)}),${piece},${expr})`;
+      continue;
     }
+    if (b.bezier) {
+      const samples = bezierSamples(b.bezier);
+      const steps = samples.length - 1;
+      let inner = expr;
+      for (let piece = steps - 1; piece >= 0; piece -= 1) {
+        const u0 = piece / steps;
+        const u1 = (piece + 1) / steps;
+        const t0 = a.at + span * u0;
+        const t1 = a.at + span * u1;
+        const v0 = a.value + (b.value - a.value) * samples[piece]!;
+        const v1 = a.value + (b.value - a.value) * samples[piece + 1]!;
+        const o0 = sA + a.value * (t0 - a.at) + (b.value - a.value) * span * bezierIntegral(b.bezier, u0);
+        const o1 = sA + a.value * (t1 - a.at) + (b.value - a.value) * span * bezierIntegral(b.bezier, u1);
+        const d = `((${offset})-${num(o0)})`;
+        let pieceExpr: string;
+        if (v1 === v0 || t1 <= t0) {
+          pieceExpr = `${num(t0)}+${d}/${num(v0)}`;
+        } else {
+          const m = (v1 - v0) / (t1 - t0);
+          pieceExpr = `${num(t0)}+(-${num(v0)}+sqrt(max(0,${num(v0 * v0)}+${num(2 * m)}*${d})))/${num(m)}`;
+        }
+        inner = piece === steps - 1 ? pieceExpr : `if(lt(${offset},${num(o1)}),${pieceExpr},${inner})`;
+      }
+      expr = `if(lt(${offset},${num(sB)}),${inner},${expr})`;
+      continue;
+    }
+    const m = (b.value - a.value) / span;
+    const d = `((${offset})-${num(sA)})`;
+    const piece = `${num(a.at)}+(-${num(a.value)}+sqrt(max(0,${num(a.value * a.value)}+${num(2 * m)}*${d})))/${num(m)}`;
     expr = `if(lt(${offset},${num(sB)}),${piece},${expr})`;
   }
   if (first.at > 0) {
