@@ -10,6 +10,7 @@ import { prepareProxies } from './proxy.js';
 import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
+import { prepareHtml } from './html-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
 import { prepareInpaint } from './inpaint.js';
@@ -98,6 +99,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps, window: artWindow });
+  const html = await prepareHtml(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps, ffmpeg, window: artWindow });
   const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
@@ -115,6 +117,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
+    htmlFiles: html.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
     vfxPlugins,
@@ -145,6 +148,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
+    htmlFiles: html.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
     vfxPlugins,
