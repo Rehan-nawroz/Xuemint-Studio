@@ -188,6 +188,8 @@ describe('the MCP surface', () => {
       'canvas_read',
       'film_inspect',
       'font_import',
+      'library_import',
+      'library_list',
       'lut_import',
       'motion_init',
       'motion_list',
@@ -447,7 +449,7 @@ describe('the MCP surface', () => {
     expect(cleared.isError).toBe(false);
     expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
   });
 
   it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
@@ -481,7 +483,7 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body.code).toBe('INVALID_ARGS');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
   });
 
   it('links properties through project_apply and notes links in the timeline', async () => {
@@ -517,7 +519,7 @@ describe('the MCP surface', () => {
     expect(removed.isError).toBe(false);
     expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
   });
 
   it('stores data series through project_apply and links counter and data sources', async () => {
@@ -567,7 +569,7 @@ describe('the MCP surface', () => {
     expect(after).not.toContain('data: levels');
     expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
@@ -575,7 +577,7 @@ describe('the MCP surface', () => {
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
     /* audio_beats writes only with store: true, so it is not advertised as read-only. */
-    const readers = new Set(['project_read', 'asset_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list']);
+    const readers = new Set(['project_read', 'asset_list', 'library_list', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -1016,6 +1018,107 @@ describe('the MCP surface', () => {
     expect(tool?.description).toContain('alpha');
   });
 
+  it('searches the sound library by tag and BPM and imports a sound as an asset', async () => {
+    const audioProbe = async (file: string) =>
+      file.endsWith('.mp3') ? { kind: 'audio' as const, duration: 4, width: null, height: null } : stubProbe();
+    const library = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: audioProbe }),
+      render: renderProject,
+      version: '0.0.0',
+      author: { kind: 'agent', name: 'test' },
+    });
+    try {
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const response = await library.client.callTool({ name, arguments: args });
+        return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+      };
+      const listed = await call('library_list', { tag: 'whoosh' });
+      expect(listed.isError).toBe(false);
+      const whooshes = (listed.body.data as { items: Array<{ id: string; kind: string; tags: string[]; category: string }> }).items;
+      expect(whooshes.length).toBeGreaterThanOrEqual(4);
+      expect(whooshes.every((item) => item.kind === 'audio' && item.tags.includes('whoosh') && item.category === 'whoosh')).toBe(true);
+
+      const drums = await call('library_list', { category: 'drums', bpmMin: 100, bpmMax: 130 });
+      expect(drums.isError).toBe(false);
+      const loops = (drums.body.data as { items: Array<{ id: string; bpm: number | null; loop: boolean }> }).items;
+      expect(loops.map((item) => item.bpm)).toEqual([100, 120, 128]);
+      expect(loops.every((item) => item.loop)).toBe(true);
+
+      const imported = await call('library_import', { project: dir, id: 'drums-120' });
+      expect(imported.isError).toBe(false);
+      const asset = (imported.body.data as { asset: { id: string; kind: string; path: string; duration: number | null; origin?: string; license?: string } }).asset;
+      expect(asset).toMatchObject({ kind: 'audio', origin: 'library', license: 'CC0-1.0' });
+      expect(asset.path).toMatch(/.mp3$/);
+      expect(asset.duration).toBeGreaterThan(0);
+      const assets = await call('asset_list', { project: dir });
+      expect((assets.body.data as { assets: Array<{ id: string }> }).assets.map((entry) => entry.id)).toContain(asset.id);
+
+      const missing = await call('library_import', { project: dir, id: 'no-such-sound' });
+      expect(missing.isError).toBe(true);
+      expect(missing.body.code).toBe('INVALID_ARGS');
+    } finally {
+      await library.close();
+    }
+  });
+
+  it('notes reverb, compressor and multiband EQ on the timeline and clears them', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const added = await call('clip_add', { project: dir, id: 'clp_snd', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2 });
+    expect(added.isError).toBe(false);
+    const updated = await call('clip_update', {
+      project: dir,
+      clipId: 'clp_snd',
+      reverb: { send: 0.5, decay: 2, predelay: 20 },
+      compressor: { threshold: -18, ratio: 4, attack: 20, release: 250, makeup: 0 },
+      multiband: { lowHz: 200, highHz: 4000, low: { ratio: 4 }, mid: { ratio: 3 }, high: { ratio: 2 } },
+    });
+    expect(updated.isError).toBe(false);
+    const timeline = (updated.body.data as { timeline: string }).timeline;
+    expect(timeline).toContain('reverb 0.5/2s');
+    expect(timeline).toContain('comp -18/4');
+    expect(timeline).toContain('multiband 200/4000 4/3/2');
+
+    const cleared = await call('clip_update', { project: dir, clipId: 'clp_snd', reverb: null, compressor: null, multiband: null });
+    expect(cleared.isError).toBe(false);
+    const after = (cleared.body.data as { timeline: string }).timeline;
+    expect(after).not.toContain('reverb');
+    expect(after).not.toContain('comp -18');
+    expect(after).not.toContain('multiband');
+
+    const refused = await harness.client.callTool({ name: 'clip_update', arguments: { project: dir, clipId: 'clp_snd', multiband: { lowHz: 4000, highHz: 200 } } });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('highHz');
+  });
+
+  it('passes a master compressor to the renderer and refuses a bad one', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
+      calls.push(options);
+      return { outPath: join(root, 'stub.mp4'), duration: 0, frames: 0 };
+    };
+    const stub = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: stubRender as unknown as typeof renderProject,
+      version: '0.0.0',
+      author: { kind: 'agent', name: 'test' },
+    });
+    try {
+      const ok = await stub.client.callTool({
+        name: 'project_render',
+        arguments: { project: dir, compressor: { threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 } },
+      });
+      expect(ok.isError).toBeFalsy();
+      const bad = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, compressor: { ratio: 99 } } });
+      expect(bad.isError).toBeTruthy();
+    } finally {
+      await stub.close();
+    }
+    expect(calls[0]).toMatchObject({ compressor: { threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 } });
+  });
+
   it('passes a preset and mastering controls to the renderer', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
@@ -1378,7 +1481,7 @@ describe('the MCP surface', () => {
 
   it('creates adjustment layers, notes their grade and bypasses them', async () => {
     const listed = (await harness.client.listTools()).tools;
-    expect(listed).toHaveLength(48);
+    expect(listed).toHaveLength(50);
     for (const name of ['clip_update', 'clip_add']) {
       const tool = listed.find((candidate) => candidate.name === name);
       expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
@@ -2279,7 +2382,7 @@ describe('the MCP surface', () => {
     expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
     expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
     expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
     expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
@@ -2344,7 +2447,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
     const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
     expect(added.isError).toBe(false);
@@ -2376,7 +2479,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(48);
+    expect(tools).toHaveLength(50);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
     const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
     expect(added.isError).toBe(false);
@@ -2431,7 +2534,7 @@ describe('the MCP surface', () => {
         return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
       };
       const tools = (await pluginHarness.client.listTools()).tools;
-      expect(tools).toHaveLength(48);
+      expect(tools).toHaveLength(50);
       expect(tools.map((tool) => tool.name)).toContain('vfx_list');
       const listed = await call('vfx_list', {});
       expect(listed.isError).toBe(false);
