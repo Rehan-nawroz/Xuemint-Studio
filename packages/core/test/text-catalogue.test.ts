@@ -13,6 +13,7 @@ import {
   findText,
   presetOps,
   templateOps,
+  titlePlacementOps,
   type Author,
 } from '../src/index.js';
 
@@ -178,5 +179,48 @@ describe('A14 text preset catalogue', () => {
       const applied = applyBatch(doc, { author: A, ops }).project;
       expect(() => parseProject(applied)).not.toThrow();
     }
+  });
+
+  it('places a title on the earliest free caption slot and opens a new track instead of past the film end', () => {
+    const doc = parseProject({
+      ...emptyDoc(),
+      tracks: [
+        {
+          id: 'trk_c1',
+          kind: 'caption',
+          clips: [
+            { id: 'clp_t1', assetId: null, start: 0, duration: 6.33, text: { value: 'A' } },
+            { id: 'clp_t2', assetId: null, start: 9.15, duration: 6.35, text: { value: 'B' } },
+          ],
+        },
+      ],
+    });
+    /* The first caption track is full from 0-6.33 s and 9.15-15.5 s: a 3 s title at 6.333 s
+       would land at 15.5 s, past the film end, so a new caption track takes it at the playhead. */
+    const blocked = titlePlacementOps(doc, 6.333);
+    expect(blocked.start).toBe(6.333);
+    expect(blocked.trackId).not.toBe('trk_c1');
+    expect(blocked.ops[0]).toMatchObject({ op: 'track.add', args: { id: blocked.trackId, kind: 'caption' } });
+    expect(blocked.ops[1]).toMatchObject({ op: 'clip.add', args: { trackId: blocked.trackId, start: 6.333, duration: 3 } });
+    const applied = applyBatch(doc, { author: A, ops: blocked.ops }).project;
+    expect(applied.tracks.find((track) => track.id === blocked.trackId)?.clips[0]?.start).toBe(6.333);
+
+    /* A second caption track with a free slot at the playhead wins over the full first track. */
+    const twoTracks = parseProject({
+      ...doc,
+      tracks: [
+        ...doc.tracks,
+        { id: 'trk_c2', kind: 'caption', clips: [{ id: 'clp_t3', assetId: null, start: 0, duration: 1, text: { value: 'C' } }] },
+      ],
+    });
+    const placed = titlePlacementOps(twoTracks, 1.5);
+    expect(placed.trackId).toBe('trk_c2');
+    expect(placed.start).toBe(1.5);
+    expect(placed.ops.some((op) => op.op === 'track.add')).toBe(false);
+
+    /* With no caption track at all, one is created at the playhead. */
+    const bare = titlePlacementOps(emptyDoc(), 2);
+    expect(bare.start).toBe(2);
+    expect(bare.ops[0]).toMatchObject({ op: 'track.add', args: { kind: 'caption' } });
   });
 });
