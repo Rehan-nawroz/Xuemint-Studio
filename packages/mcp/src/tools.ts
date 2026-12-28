@@ -64,6 +64,7 @@ import {
   alphaProblem,
   describeColor,
   describePluginVfx,
+  describeShutter,
   describeTemplate,
   describeTemplateClip,
   templateOfComp,
@@ -375,6 +376,7 @@ export function timelineOf(project: Project): string {
       if (clip.volume !== 1) notes.push(`vol ${clip.volume}`);
       if (clip.look !== 'none') notes.push(`look ${clip.look} ${clip.lookStrength}`);
       if (clip.motion !== 'none') notes.push(`motion ${clip.motion} ${clip.motionStrength}`);
+      if (clip.shutterAngle > 0) notes.push(describeShutter(clip));
       if (clip.z !== 0) notes.push(`z ${clip.z}`);
       if (clip.rotateX !== 0 || clip.rotateY !== 0) notes.push(`tilt ${clip.rotateX}/${clip.rotateY}`);
       if (clip.effects.length > 0) notes.push(`vfx ${clip.effects.map((e) => `${e.id}:${e.strength}`).join(',')}`);
