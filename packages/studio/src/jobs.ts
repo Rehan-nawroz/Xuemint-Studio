@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ExportFormat, FilmRange, JobEvent, Project } from '@xuemint/schema';
+import type { Compressor, ExportFormat, FilmRange, JobEvent, Project } from '@xuemint/schema';
 import { XuemintError, exportFormatSpec, resolveExportFormat } from '@xuemint/schema';
 import { renderProject, type PresetName, type RenderResult, type VfxPluginRegistry } from '@xuemint/render';
 
@@ -23,6 +23,8 @@ export type RenderRequest = {
   masterGain?: number;
   sampleRate?: number;
   loudnessRange?: number;
+  /** Master-bus compressor (A18): a downward compressor on the finished mix before the gain and limiter. */
+  compressor?: Compressor | null;
   range?: FilmRange;
   /** Parallel frame workers, 1..8 (Multi-Frame Rendering, A44). */
   workers?: number;
@@ -166,6 +168,7 @@ export class RenderQueue {
         ...(request.masterGain === undefined ? {} : { masterGain: request.masterGain }),
         ...(request.sampleRate === undefined ? {} : { sampleRate: request.sampleRate }),
         ...(request.loudnessRange === undefined ? {} : { loudnessRange: request.loudnessRange }),
+        ...(request.compressor === undefined ? {} : { compressor: request.compressor }),
         ...(request.range === undefined ? {} : { range: request.range }),
         ...(request.workers === undefined ? {} : { workers: request.workers }),
         ...(request.cache === undefined ? {} : { cache: request.cache }),
