@@ -211,6 +211,30 @@ describe('layer group render', () => {
     expect(isRed(await pixelAt(monoStill.outPath, 32, 90))).toBe(true);
   });
 
+  it('keeps a graded group transparent outside its members and limits it to the group span', async () => {
+    /* The group starts at 1 s with a glow + vignette grade; the red clip runs 0-2 s underneath.
+       Before the group's first clip the film must show the red clip, not an opaque graded canvas. */
+    const project = parseProject(
+      baseDoc({
+        groups: [{ id: 'grp_glow', name: 'Glow', grade: { effects: { glow: 0.5, glowRadius: 20, vignette: 0.4 } } }],
+        tracks: [
+          videoTrack('trk_a', [{ id: 'clp_red', assetId: 'ast_red', start: 0, duration: 2, x: 0.5, y: 0.5, scale: 1 }]),
+          videoTrack('trk_b', [{ id: 'clp_green', assetId: 'ast_green', start: 1, duration: 1, x: 0.5, y: 0.5, scale: 0.5, groupId: 'grp_glow' }]),
+        ],
+      }),
+    );
+    const before = await exportStill(project, { projectDir: dir, at: 0.5, outPath: join(dir, 'grp-glow-before.png') });
+    expect(isRed(await pixelAt(before.outPath, 160, 90))).toBe(true);
+    expect(isRed(await pixelAt(before.outPath, 10, 10))).toBe(true);
+    /* Inside the group span the green member shows through the graded group canvas. */
+    const during = await exportStill(project, { projectDir: dir, at: 1.5, outPath: join(dir, 'grp-glow-during.png') });
+    const centre = await pixelAt(during.outPath, 160, 90);
+    expect(centre.g).toBeGreaterThan(120);
+    expect(centre.r).toBeLessThan(120);
+    /* Outside the group's member the graded canvas stays transparent: the red clip shows. */
+    expect(isRed(await pixelAt(during.outPath, 10, 10))).toBe(true);
+  });
+
   it('follows group keyframes and motion over the group span and composes with a null object in the group', async () => {
     const project = parseProject(
       baseDoc({
