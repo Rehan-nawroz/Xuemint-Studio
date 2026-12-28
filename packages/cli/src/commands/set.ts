@@ -181,6 +181,30 @@ function duckArg(context: CommandContext): unknown {
   }
 }
 
+/** Inline JSON or a JSON file for one flag pair (--name / --name-file); null clears. */
+function jsonArg(context: CommandContext, name: string, example: string): unknown {
+  const { parsed, io } = context;
+  const inline = value(parsed, name);
+  const file = value(parsed, `${name}-file`);
+  if (inline !== undefined && file !== undefined) {
+    throw new UsageError(`pass either --${name} or --${name}-file, not both`);
+  }
+  if (inline === undefined && file === undefined) return undefined;
+  let text = inline;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(resolve(io.cwd, file), 'utf8');
+    } catch {
+      throw new UsageError(`cannot read ${name} file "${file}"`);
+    }
+  }
+  try {
+    return JSON.parse(text!) as unknown;
+  } catch {
+    throw new UsageError(`--${name} must be JSON, for example ${example}`);
+  }
+}
+
 /** Advanced grade arrives as inline JSON or a JSON file; {} resets every grade field. */
 function gradeArg(context: CommandContext): unknown {
   const { parsed, io } = context;
@@ -339,6 +363,12 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (eq !== undefined) args.eq = eq;
     const duck = duckArg(context);
     if (duck !== undefined) args.duck = duck;
+    const reverb = jsonArg(context, 'reverb', '\'{"send":0.5,"decay":2}\' or null');
+    if (reverb !== undefined) args.reverb = reverb;
+    const compressor = jsonArg(context, 'compressor', '\'{"threshold":-18,"ratio":4}\' or null');
+    if (compressor !== undefined) args.compressor = compressor;
+    const multiband = jsonArg(context, 'multiband', '\'{"lowHz":200,"highHz":4000,"low":{"ratio":4}}\' or null');
+    if (multiband !== undefined) args.multiband = multiband;
     const grade = gradeArg(context);
     if (grade !== undefined) args.grade = grade;
     if (parsed.switches.has('above-text')) args.aboveText = true;
@@ -353,7 +383,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
