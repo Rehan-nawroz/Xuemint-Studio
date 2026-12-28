@@ -25,6 +25,8 @@ import {
   importLottie,
   importSvg,
   installRegistryEntry,
+  lintProject,
+  lintSummary,
   listControlCommands,
   opNames,
   readLibrary,
@@ -2945,6 +2947,43 @@ function controlTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const PROJECT_LINT = z
+  .object({
+    project: PROJECT,
+    includeInfo: z.boolean().optional().describe('Include info findings such as empty tracks and unused assets (default true).'),
+    minContrast: z.number().finite().min(1).max(21).optional().describe('Minimum contrast ratio for normal-size text (default 4.5); large text uses 3.'),
+    strict: z.boolean().optional().describe('Treat warnings as failures in the passed flag.'),
+  })
+  .strict();
+
+function projectLintTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_lint',
+    title: 'project.lint',
+    description:
+      'Lint a project document without rendering: dangling asset/composition/matte/parent/group references, missing asset files, text overflow past the frame, WCAG contrast of text against the background, shapes drawn outside the canvas, overlapping captions, fade/transition/keyframe/volume/speed sanity, empty tracks and compositions, unused assets. Returns counts, a passed flag and the list of findings with rule ids, severities, clip/track/asset ids and hints.',
+    inputSchema: PROJECT_LINT,
+    annotations: { title: 'project.lint', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = PROJECT_LINT.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const project = store.read();
+        const report = lintProject(project, {
+          root: store.dir,
+          ...(parsed.includeInfo === undefined ? {} : { includeInfo: parsed.includeInfo }),
+          ...(parsed.minContrast === undefined ? {} : { minContrast: parsed.minContrast }),
+        });
+        const passed = report.errors === 0 && (parsed.strict !== true || report.warnings === 0);
+        return {
+          ok: true,
+          revision: project.revision,
+          data: { ...lintSummary(report), passed, strict: parsed.strict === true, issues: report.issues },
+        };
+      });
+    },
+  };
+}
+
 function assetListTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'asset_list',
@@ -2985,6 +3024,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     registryListTool(deps),
     registryInstallTool(deps),
     controlTool(deps),
+    projectLintTool(deps),
     applyTool(deps),
     presetTool(deps),
     fontImportTool(deps),
