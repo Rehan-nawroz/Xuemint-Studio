@@ -114,6 +114,8 @@ export type RenderOptions = {
   workers?: number;
   /** Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
   vfxPlugins?: VfxPluginRegistry;
+  /** Decode video inputs with the platform hardware decoder when available (`-hwaccel auto`); also enabled by XUEMINT_HWACCEL=1. */
+  hwaccel?: boolean;
 };
 
 /**
@@ -493,6 +495,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     vfxPlugins,
     ...(kernels === null ? {} : { vfxKernelFiles: kernels.files }),
     ...(range === undefined ? {} : { window: { start, duration } }),
+    ...(opts.hwaccel === true || process.env.XUEMINT_HWACCEL === '1' ? { hwaccel: true } : {}),
     ...(spec.sequence ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
     ...(color === null ? {} : { color, pixFmt }),
