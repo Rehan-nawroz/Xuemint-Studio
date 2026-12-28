@@ -41,7 +41,7 @@ export function Transport({
   }
 
   return (
-    <div className="transport">
+    <div className="transport" data-automation-id="transport">
       <div className="transport__scrub-row">
         <span className="transport__time transport__time--current" aria-label={t('transport.currentTime')}>
           {formatTimecode(playhead, fps)}
@@ -74,6 +74,7 @@ export function Transport({
           <button
             type="button"
             className="transport__play"
+            data-automation-id="transport-play"
             aria-label={playing ? t('menu.pause') : t('menu.play')}
             title={playing ? t('transport.pauseTitle') : t('transport.playTitle')}
             disabled={duration <= 0}
