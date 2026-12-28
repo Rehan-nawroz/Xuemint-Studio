@@ -79,6 +79,7 @@ export const fr: Messages = {
   'menu.delete': 'Supprimer',
   'menu.rippleDelete': 'Suppression par propagation',
   'menu.closeGap': "Fermer l'écart",
+  'menu.timeRemap': 'Remappage temporel',
   'menu.play': 'Lecture',
   'menu.pause': 'Pause',
   'menu.stop': 'Arrêter',
@@ -173,6 +174,7 @@ export const fr: Messages = {
   'shortcut.save': 'Confirmer que le film est enregistré',
   'shortcut.preferences': 'Ouvrir les préférences',
   'shortcut.shortcuts': 'Afficher cette liste de raccourcis',
+  'shortcut.timeRemap': 'Ajouter une clé de vitesse à la tête de lecture (remappage temporel)',
 
   // Open project dialog
   'openDialog.title': 'Ouvrir un film',
@@ -717,6 +719,11 @@ export const fr: Messages = {
   'inspector.keyframeCurveReset': 'Effacer la courbe',
   'inspector.keyframeCurveHandle': 'Poignée de courbe',
   'inspector.keyframeCurveHint': 'Faites glisser les poignées pour façonner le segment qui arrive à cette image clé. Choisir un préréglage de lissage efface la courbe.',
+  'inspector.speedGraph': 'Graphique de vitesse',
+  'inspector.speedGraphHint': 'Faites glisser une clé pour changer sa vitesse et son temps ; faites glisser les poignées pour façonner la rampe.',
+  'inspector.speedGraphKey': 'Clé de vitesse',
+  'inspector.speedGraphHandle': 'Poignée de la courbe de vitesse',
+  'inspector.speedAtPlayhead': 'À la tête de lecture : {speed}×',
   'inspector.easeCustom': 'Courbe personnalisée',
   'inspector.easeLinear': 'Linéaire',
   'inspector.easeIn': 'Entrée',
