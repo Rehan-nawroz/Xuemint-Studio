@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parseProject, type Project } from '@xuemint/schema';
-import { applyBatch, type Author, type OpInvocation } from '../src/index.js';
+import { applyBatch, getOp, type Author, type OpInvocation } from '../src/index.js';
 
 const A: Author = { kind: 'agent', name: 'test' };
 
@@ -178,6 +178,12 @@ it('updates the canvas', () => {
     ops: [{ op: 'project.update', args: { width: 640, height: 360, background: '#D6336C' } }],
   });
   expect(out.project).toMatchObject({ width: 640, height: 360, background: '#D6336C', fps: 10 });
+});
+
+it('names the background and its black default in the project.update description', () => {
+  const description = getOp('project.update').description;
+  expect(description).toContain('background');
+  expect(description).toContain('#000000');
 });
 
 it('toggles the transparent background through project.update', () => {
