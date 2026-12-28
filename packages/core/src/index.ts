@@ -1,6 +1,7 @@
 export * from './apply.js';
 export * from './audio-fx.js';
 export * from './captions.js';
+export * from './commands.js';
 export * from './create.js';
 export * from './film.js';
 export * from './history.js';
