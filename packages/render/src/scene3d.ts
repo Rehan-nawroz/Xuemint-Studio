@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import {
   XuemintError,
@@ -21,8 +21,10 @@ import {
   type ModelGeometry,
   type Project,
 } from '@xuemint/schema';
+import { artFingerprint, artFrameRange, openArtCache, pruneArtCache, removeDir, writeArtCacheMeta } from './art-cache.js';
 import { readModelGeometry } from './model-art.js';
 import { encodePng } from './sticker-art.js';
+import { clipWindowInfo, windowProject } from './window.js';
 
 /**
  * 2.5D scene renderer (A33): every picture clip the virtual camera projects is decoded to raw
@@ -38,6 +40,8 @@ export type SceneFile = {
   width: number;
   height: number;
   duration: number;
+  /** Clip frame index of sequence frame 1 (0 when the sequence starts at the clip start). */
+  firstFrame: number;
 };
 
 export type PreparedScene = {
@@ -51,6 +55,8 @@ export type PrepareSceneOptions = {
   ffmpeg: string;
   /** Rendered composition mezzanines; when given, only composition clips are warped (second pass). */
   compFiles?: Record<string, { file: string; duration: number; width: number; height: number }>;
+  /** Render window: only clips in the window are warped and only the frames the graph reads. */
+  window?: { start: number; duration: number };
 };
 
 function runDecode(ffmpeg: string, args: string[]): Promise<Buffer> {
@@ -242,16 +248,46 @@ function isIdentity(h: NonNullable<ReturnType<typeof layerHomography>>): boolean
   );
 }
 
+/** The clip fields the warp reads: a change to any of them re-warps the clip. */
+function sceneClipKey(clip: Clip): unknown {
+  return {
+    id: clip.id,
+    assetId: clip.assetId,
+    compId: clip.compId,
+    particles: clip.particles,
+    model: clip.model,
+    start: clip.start,
+    duration: clip.duration,
+    in: clip.in,
+    speed: clip.speed,
+    keyframes: clip.keyframes,
+    x: clip.x,
+    y: clip.y,
+    z: clip.z,
+    rotateX: clip.rotateX,
+    rotateY: clip.rotateY,
+    scale: clip.scale,
+    rotation: clip.rotation,
+    motion: clip.motion,
+    motionStrength: clip.motionStrength,
+    crop: clip.crop,
+    flipH: clip.flipH,
+    flipV: clip.flipV,
+  };
+}
+
 /**
- * Warp every 3D-projected picture clip into `<project>/.xuemint/scene/<clipId>/`; the returned map
- * is what `compile` reads for `sceneFiles`. Without `compFiles` only asset clips are warped; with
- * it only composition clips are warped from their rendered mezzanines.
+ * Warp the 3D-projected picture clips the graph reads into `<project>/.xuemint/scene/<clipId>/`;
+ * the returned map is what `compile` reads for `sceneFiles`. Without `compFiles` only asset clips
+ * are warped; with it only composition clips are warped from their rendered mezzanines. Frames
+ * are cached by input fingerprint (clip, camera, lights, source) and clip frame range, so a still
+ * only warps the frames it shows and a later render reuses them until an input changes.
  */
 export async function prepareScene3d(project: Project, opts: PrepareSceneOptions): Promise<PreparedScene> {
   const files: Record<string, SceneFile> = {};
   const created: string[] = [];
   const cleanup = async (): Promise<void> => {
-    for (const dir of created) await rm(dir, { recursive: true, force: true });
+    for (const dir of created) await removeDir(dir);
   };
   if (!scene3dActive(project)) return { files, cleanup };
   const width = project.width;
@@ -259,86 +295,122 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
   const fps = opts.fps;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const modelGeometries = new Map<string, ModelGeometry>();
+  const plan = opts.window === undefined ? null : windowProject(project, opts.window.start, opts.window.duration, fps);
+  const windows = new Map<string, { head: number; start: number; duration: number }>();
+  if (plan !== null) {
+    for (const track of plan.project.tracks) {
+      for (const clip of track.clips) {
+        windows.set(clip.id, { head: clipWindowInfo(clip)?.head ?? 0, start: clip.start, duration: clip.duration });
+      }
+    }
+  }
+  const rootTracks = new Set(project.tracks.map((track) => track.id));
   const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
   const compPass = opts.compFiles !== undefined;
   for (const track of tracks) {
     if (track.hidden) continue;
+    const windowed = plan !== null && rootTracks.has(track.id);
     for (const clip of track.clips) {
       if (clip.text !== null || clip.shape !== null || clip.adjustment || clip.nullObject) continue;
       if (clip.assetId === null && clip.compId === null && clip.particles === null) continue;
       if (!clipNeeds3d(clip, project)) continue;
       const isComp = clip.compId !== null;
       if (isComp !== compPass) continue;
-      const frames = Math.max(1, Math.ceil(clip.duration * fps - 1e-9));
-      const span = speedSourceSpan(clip.speed, clip.keyframes.speed, 0, clip.duration);
+      const info = windowed ? windows.get(clip.id) : undefined;
+      if (windowed && info === undefined) continue;
+      const asset = clip.assetId === null ? undefined : assets.get(clip.assetId);
+      const compFile = isComp ? opts.compFiles![clip.compId!] : undefined;
+      if (!isComp && clip.particles === null && clip.model === null && (asset === undefined || asset.kind === 'audio')) continue;
+      const head = info?.head ?? 0;
+      const span = info === undefined ? clip.duration : Math.min(info.duration, Math.max(0, plan!.graphDuration - info.start));
+      const totalFrames = Math.max(1, Math.ceil(clip.duration * fps - 1e-9));
+      const range = artFrameRange(head, span, fps, totalFrames);
+      const fingerprint = artFingerprint({
+        clip: sceneClipKey(clip),
+        camera: project.camera,
+        lights: project.lights,
+        width,
+        height,
+        fps,
+        source: asset === undefined ? null : (asset.sha256 ?? asset.path),
+        comp: compFile === undefined ? null : compFile.file,
+      });
+      const dir = join(opts.projectDir, '.xuemint', 'scene', clip.id);
+      const cache = await openArtCache(dir, fingerprint, range);
+      if (cache.hit) {
+        files[clip.id] = { file: join(dir, 'frame-%06d.png'), width, height, duration: clip.duration, firstFrame: cache.firstFrame };
+        continue;
+      }
+      const firstFrame = cache.firstFrame;
+      const lastFrame = cache.lastFrame;
+      const count = lastFrame - firstFrame + 1;
+      const startAt = firstFrame / fps;
+      const endAt = (lastFrame + 1) / fps;
+      const sourceSeek = clip.in + speedSourceSpan(clip.speed, clip.keyframes.speed, 0, startAt);
+      const sourceSpan = speedSourceSpan(clip.speed, clip.keyframes.speed, startAt, endAt);
       let raw: Buffer;
       if (isComp) {
-        const comp = opts.compFiles![clip.compId!]!;
+        const comp = compFile!;
         const path = isAbsolute(comp.file) ? comp.file : join(opts.projectDir, comp.file);
         const args = ['-hide_banner', '-loglevel', 'error', '-nostats'];
-        if (clip.in > 0) args.push('-ss', num(clip.in));
-        args.push('-t', num(span + 0.5), '-i', path);
+        if (sourceSeek > 0) args.push('-ss', num(sourceSeek));
+        args.push('-t', num(sourceSpan + 0.5), '-i', path);
         const vf = [
           'setpts=PTS-STARTPTS',
           clip.speed === 1 ? null : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`,
           `fps=${num(fps)}`,
           'format=rgba',
         ].filter((part): part is string => part !== null);
-        args.push('-vf', vf.join(','), '-frames:v', String(frames), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
+        args.push('-vf', vf.join(','), '-frames:v', String(count), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
         raw = await runDecode(opts.ffmpeg, args);
       } else if (clip.particles !== null) {
         /* A particle layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
-        raw = Buffer.alloc(frames * width * height * 4);
-        for (let frame = 0; frame < frames; frame += 1) {
-          const raster = rasterizeParticleLayer(clip.particles, frame / fps, width, height);
-          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, frame * width * height * 4);
+        raw = Buffer.alloc(count * width * height * 4);
+        for (let j = 0; j < count; j += 1) {
+          const raster = rasterizeParticleLayer(clip.particles, (firstFrame + j) / fps, width, height);
+          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, j * width * height * 4);
         }
       } else if (clip.model !== null) {
         /* A model layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
-        const asset = assets.get(clip.assetId!);
         if (asset === undefined) continue;
         let geometry = modelGeometries.get(asset.id);
         if (geometry === undefined) {
           geometry = await readModelGeometry(opts.projectDir, asset);
           modelGeometries.set(asset.id, geometry);
         }
-        raw = Buffer.alloc(frames * width * height * 4);
-        for (let frame = 0; frame < frames; frame += 1) {
-          const raster = rasterizeModelLayer(clip.model, geometry, frame / fps, width, height);
-          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, frame * width * height * 4);
+        raw = Buffer.alloc(count * width * height * 4);
+        for (let j = 0; j < count; j += 1) {
+          const raster = rasterizeModelLayer(clip.model, geometry, (firstFrame + j) / fps, width, height);
+          Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, j * width * height * 4);
         }
       } else {
-        const asset = assets.get(clip.assetId!);
-        if (asset === undefined || asset.kind === 'audio') continue;
-        const path = isAbsolute(asset.path) ? asset.path : join(opts.projectDir, asset.path);
+        const source = asset!;
+        const path = isAbsolute(source.path) ? source.path : join(opts.projectDir, source.path);
         const filter = sourceFilter(clip, width, height);
         const args = ['-hide_banner', '-loglevel', 'error', '-nostats'];
-        if (asset.kind === 'image') {
-          args.push('-loop', '1', '-framerate', num(fps), '-t', num(clip.duration), '-i', path);
-          args.push('-vf', filter, '-frames:v', String(frames), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
+        if (source.kind === 'image') {
+          args.push('-loop', '1', '-framerate', num(fps), '-t', num(endAt - startAt), '-i', path);
+          args.push('-vf', filter, '-frames:v', String(count), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
         } else {
-          if (clip.in > 0) args.push('-ss', num(clip.in));
-          args.push('-t', num(span + 0.5), '-i', path);
+          if (sourceSeek > 0) args.push('-ss', num(sourceSeek));
+          args.push('-t', num(sourceSpan + 0.5), '-i', path);
           const vf = [
             'setpts=PTS-STARTPTS',
             clip.speed === 1 ? null : `setpts=(PTS-STARTPTS)/${num(clip.speed)}`,
             `fps=${num(fps)}`,
             filter,
           ].filter((part): part is string => part !== null);
-          args.push('-vf', vf.join(','), '-frames:v', String(frames), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
+          args.push('-vf', vf.join(','), '-frames:v', String(count), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
         }
         raw = await runDecode(opts.ffmpeg, args);
       }
       const frameBytes = width * height * 4;
       const decoded = Math.floor(raw.length / frameBytes);
       if (decoded === 0) continue;
-      const dir = join(opts.projectDir, '.xuemint', 'scene', clip.id);
-      await rm(dir, { recursive: true, force: true });
-      await mkdir(dir, { recursive: true });
-      created.push(dir);
-      for (let frame = 0; frame < frames; frame += 1) {
-        const index = Math.min(decoded - 1, frame);
+      for (let j = 0; j < count; j += 1) {
+        const index = Math.min(decoded - 1, j);
         const src = raw.subarray(index * frameBytes, (index + 1) * frameBytes);
+        const frame = firstFrame + j;
         const at = frame / fps;
         const camera = cameraAt(project.camera, clip.start + at);
         const homography = layerHomography(clip, at, camera, width / height, width, height);
@@ -349,11 +421,14 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         } else {
           out = warpSceneFrame(src, width, height, homography, camera, project.lights);
         }
-        const file = join(dir, `frame-${String(frame + 1).padStart(6, '0')}.png`);
+        const file = join(dir, `frame-${String(j + 1).padStart(6, '0')}.png`);
         await writeFile(file, encodePng(width, height, out));
       }
-      files[clip.id] = { file: join(dir, 'frame-%06d.png'), width, height, duration: clip.duration };
+      await writeArtCacheMeta(dir, fingerprint, firstFrame, lastFrame);
+      created.push(dir);
+      files[clip.id] = { file: join(dir, 'frame-%06d.png'), width, height, duration: clip.duration, firstFrame };
     }
   }
+  await pruneArtCache(join(opts.projectDir, '.xuemint', 'scene'), 1200);
   return { files, cleanup };
 }
