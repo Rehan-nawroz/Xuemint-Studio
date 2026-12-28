@@ -79,6 +79,7 @@ export const ja: Messages = {
   'menu.delete': '削除',
   'menu.rippleDelete': 'リップル削除',
   'menu.closeGap': '間隔を詰める',
+  'menu.timeRemap': 'タイムリマップ',
   'menu.play': '再生',
   'menu.pause': '一時停止',
   'menu.stop': '停止',
@@ -173,6 +174,7 @@ export const ja: Messages = {
   'shortcut.save': 'フィルムの保存を確認',
   'shortcut.preferences': '環境設定を開く',
   'shortcut.shortcuts': 'このショートカット一覧を表示',
+  'shortcut.timeRemap': '再生ヘッドにスピードキーを追加（タイムリマップ）',
 
   // Open project dialog
   'openDialog.title': 'フィルムを開く',
@@ -717,6 +719,11 @@ export const ja: Messages = {
   'inspector.keyframeCurveReset': 'カーブを解除',
   'inspector.keyframeCurveHandle': 'カーブハンドル',
   'inspector.keyframeCurveHint': 'ハンドルをドラッグして、このキーフレームに到着する区間の形を調整します。イーズプリセットを選ぶとカーブは解除されます。',
+  'inspector.speedGraph': 'スピードグラフ',
+  'inspector.speedGraphHint': 'キーをドラッグしてスピードと時間を変更し、ハンドルをドラッグしてランプを形作ります。',
+  'inspector.speedGraphKey': 'スピードキー',
+  'inspector.speedGraphHandle': 'スピードカーブハンドル',
+  'inspector.speedAtPlayhead': '再生ヘッド位置：{speed}×',
   'inspector.easeCustom': 'カスタムカーブ',
   'inspector.easeLinear': 'リニア',
   'inspector.easeIn': 'イーズイン',
