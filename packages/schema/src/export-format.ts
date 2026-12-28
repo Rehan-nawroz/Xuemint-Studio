@@ -6,7 +6,7 @@
  */
 
 /** Delivery formats a render accepts. */
-export const EXPORT_FORMATS = ['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png'] as const;
+export const EXPORT_FORMATS = ['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg'] as const;
 
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
@@ -15,7 +15,7 @@ export const DEFAULT_EXPORT_FORMAT: ExportFormat = 'h264';
 
 export type ExportAudioCodec = 'aac' | 'pcm_s16le' | 'opus' | 'none';
 
-export type ExportMuxer = 'mp4' | 'mov' | 'webm' | 'image2';
+export type ExportMuxer = 'mp4' | 'mov' | 'webm' | 'gif' | 'image2';
 
 export type EncoderCandidates = {
   /** Fallback list for platforms with no entry of their own. */
@@ -33,6 +33,8 @@ export type ExportFormatSpec = {
   summary: string;
   /** File extension for single-file outputs; empty for image sequences. */
   extension: string;
+  /** Frame file extension for image sequences (`.png`, `.exr`, ...); empty for single-file formats. */
+  frameExtension: string;
   /** True when the output is a directory of numbered frames. */
   sequence: boolean;
   audio: ExportAudioCodec;
@@ -66,12 +68,20 @@ export function isHardwareEncoder(name: string): boolean {
   return /_(nvenc|qsv|amf|mf|videotoolbox|vaapi)$/.test(name);
 }
 
+const AV1_ENCODERS: EncoderCandidates = {
+  default: ['libsvtav1', 'libaom-av1'],
+  darwin: ['libsvtav1', 'libaom-av1'],
+  win32: ['av1_nvenc', 'av1_qsv', 'av1_amf', 'libsvtav1', 'libaom-av1'],
+  linux: ['av1_nvenc', 'av1_qsv', 'libsvtav1', 'libaom-av1'],
+};
+
 const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
   h264: {
     id: 'h264',
     label: 'H.264',
     summary: 'H.264 in MP4 with AAC audio; the default, played everywhere.',
     extension: '.mp4',
+    frameExtension: '',
     sequence: false,
     audio: 'aac',
     muxer: 'mp4',
@@ -86,6 +96,7 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     label: 'H.265',
     summary: 'H.265/HEVC in MP4 with AAC audio; smaller files of the same quality.',
     extension: '.mp4',
+    frameExtension: '',
     sequence: false,
     audio: 'aac',
     muxer: 'mp4',
@@ -95,11 +106,27 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     alphaArgs: [],
     encoders: H265_ENCODERS,
   },
+  av1: {
+    id: 'av1',
+    label: 'AV1',
+    summary: 'AV1 in MP4 with AAC audio (SVT-AV1, libaom or a hardware AV1 encoder); the smallest files.',
+    extension: '.mp4',
+    frameExtension: '',
+    sequence: false,
+    audio: 'aac',
+    muxer: 'mp4',
+    pixFmt: 'yuv420p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
+    encoders: AV1_ENCODERS,
+  },
   prores: {
     id: 'prores',
     label: 'ProRes',
     summary: 'ProRes 422 HQ in MOV with 16-bit PCM audio.',
     extension: '.mov',
+    frameExtension: '',
     sequence: false,
     audio: 'pcm_s16le',
     muxer: 'mov',
@@ -114,6 +141,7 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     label: 'ProRes 4444',
     summary: 'ProRes 4444 in MOV with 16-bit PCM audio; carries an alpha channel when alpha is on.',
     extension: '.mov',
+    frameExtension: '',
     sequence: false,
     audio: 'pcm_s16le',
     muxer: 'mov',
@@ -128,6 +156,7 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     label: 'DNxHR',
     summary: 'DNxHR HQ in MOV with 16-bit PCM audio.',
     extension: '.mov',
+    frameExtension: '',
     sequence: false,
     audio: 'pcm_s16le',
     muxer: 'mov',
@@ -142,6 +171,7 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     label: 'WebM VP9',
     summary: 'WebM with VP9 and Opus audio; carries an alpha channel (yuva420p) when alpha is on.',
     extension: '.webm',
+    frameExtension: '',
     sequence: false,
     audio: 'opus',
     muxer: 'webm',
@@ -151,11 +181,27 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     alphaArgs: ['-auto-alt-ref', '0'],
     encoders: { default: ['libvpx-vp9'] },
   },
+  gif: {
+    id: 'gif',
+    label: 'GIF',
+    summary: 'Animated GIF (looping, 256 colours), no audio; best for short clips and previews.',
+    extension: '.gif',
+    frameExtension: '',
+    sequence: false,
+    audio: 'none',
+    muxer: 'gif',
+    pixFmt: 'rgb8',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
+    encoders: { default: ['gif'] },
+  },
   png: {
     id: 'png',
     label: 'PNG',
     summary: 'PNG image sequence in a folder (frame-000001.png, frame-000002.png, ...), no audio; RGBA when alpha is on.',
     extension: '',
+    frameExtension: '.png',
     sequence: true,
     audio: 'none',
     muxer: 'image2',
@@ -164,6 +210,66 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     alphaPixFmt: 'rgba',
     alphaArgs: [],
     encoders: { default: ['png'] },
+  },
+  exr: {
+    id: 'exr',
+    label: 'EXR',
+    summary: '32-bit float OpenEXR image sequence in a folder (frame-000001.exr, ...), no audio; linear float RGBA when alpha is on.',
+    extension: '',
+    frameExtension: '.exr',
+    sequence: true,
+    audio: 'none',
+    muxer: 'image2',
+    pixFmt: 'gbrpf32le',
+    alpha: true,
+    alphaPixFmt: 'gbrapf32le',
+    alphaArgs: [],
+    encoders: { default: ['exr'] },
+  },
+  tiff: {
+    id: 'tiff',
+    label: 'TIFF',
+    summary: 'TIFF image sequence in a folder (frame-000001.tif, ...), no audio; RGBA when alpha is on, 16-bit when float.',
+    extension: '',
+    frameExtension: '.tif',
+    sequence: true,
+    audio: 'none',
+    muxer: 'image2',
+    pixFmt: 'rgb24',
+    alpha: true,
+    alphaPixFmt: 'rgba',
+    alphaArgs: [],
+    encoders: { default: ['tiff'] },
+  },
+  targa: {
+    id: 'targa',
+    label: 'Targa',
+    summary: 'Targa (TGA) image sequence in a folder (frame-000001.tga, ...), no audio; BGRA when alpha is on.',
+    extension: '',
+    frameExtension: '.tga',
+    sequence: true,
+    audio: 'none',
+    muxer: 'image2',
+    pixFmt: 'bgr24',
+    alpha: true,
+    alphaPixFmt: 'bgra',
+    alphaArgs: [],
+    encoders: { default: ['targa'] },
+  },
+  jpeg: {
+    id: 'jpeg',
+    label: 'JPEG',
+    summary: 'JPEG image sequence in a folder (frame-000001.jpg, ...), no audio; small files for review.',
+    extension: '',
+    frameExtension: '.jpg',
+    sequence: true,
+    audio: 'none',
+    muxer: 'image2',
+    pixFmt: 'yuvj420p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
+    encoders: { default: ['mjpeg'] },
   },
 };
 
@@ -229,7 +335,8 @@ export function exportPixFmt(format: ExportFormat, alpha = false, float = false)
   const spec = EXPORT_FORMAT_SPECS[format];
   if (float) {
     if (format === 'png') return alpha ? 'rgba64be' : 'rgb48be';
-    if (format === 'h265') return 'yuv420p10le';
+    if (format === 'tiff') return alpha ? 'rgba64le' : 'rgb48le';
+    if (format === 'h265' || format === 'av1') return 'yuv420p10le';
     if (format === 'webm' && !alpha) return 'yuv420p10le';
   }
   return alpha && spec.alphaPixFmt !== null ? spec.alphaPixFmt : spec.pixFmt;
