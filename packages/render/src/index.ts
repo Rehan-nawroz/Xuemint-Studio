@@ -39,4 +39,5 @@ export * from './still.js';
 export * from './subtitles.js';
 export * from './timeline-duration.js';
 export * from './tracking.js';
+export * from './transcribe.js';
 export * from './vfx-plugin.js';
