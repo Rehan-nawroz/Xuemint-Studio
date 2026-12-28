@@ -1,7 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { ProjectStore } from '@xuemint/core';
-import { PLUGIN_PERMISSIONS, PluginHost, type PluginPermission, type PluginProjectBridge } from '@xuemint/plugins';
-import { probeMedia } from '@xuemint/render';
+import { PLUGIN_PERMISSIONS, PluginHost, loadWasmEffect, type PluginPermission, type PluginProjectBridge } from '@xuemint/plugins';
+import { EffectHelper, probeMedia } from '@xuemint/render';
 import { UsageError, value, type ParsedArgs } from '../flags.js';
 
 type PluginIo = {
@@ -135,5 +136,54 @@ export async function pluginCommand(parsed: ParsedArgs, io: PluginIo, json: bool
     }
   }
 
-  throw new UsageError(`unknown plugin command "${action}"; use list, install, remove, enable, disable or run`);
+  if (action === 'wasm') {
+    const file = rest[0];
+    if (file === undefined) throw new UsageError('plugin wasm needs a .wasm file: xuemint plugin wasm ./effect.wasm [--json]');
+    const effect = await loadWasmEffect(await readFile(resolve(io.cwd, file)));
+    show(io, json, { apiVersion: effect.apiVersion, manifest: effect.manifest }, [
+      `${effect.manifest.id}  ${effect.manifest.name}  ${effect.manifest.version}  ABI ${effect.apiVersion}`,
+      `${effect.manifest.category}${effect.manifest.description === '' ? '' : ` — ${effect.manifest.description}`}`,
+      `${effect.manifest.params.length} parameter(s)`,
+    ]);
+    return 0;
+  }
+
+  if (action === 'helper') {
+    const command = value(parsed, 'command');
+    if (command === undefined) {
+      throw new UsageError('plugin helper needs --command <program> [--args \'["arg1","arg2"]\'] [--json]');
+    }
+    const rawArgs = value(parsed, 'args');
+    let args: string[] = [];
+    if (rawArgs !== undefined) {
+      let parsedArgs: unknown;
+      try {
+        parsedArgs = JSON.parse(rawArgs);
+      } catch {
+        throw new UsageError('--args must be a JSON array of strings');
+      }
+      if (!Array.isArray(parsedArgs) || parsedArgs.some((entry) => typeof entry !== 'string')) {
+        throw new UsageError('--args must be a JSON array of strings');
+      }
+      args = parsedArgs as string[];
+    }
+    const helper = await EffectHelper.start({ command, args, timeoutMs: 10_000 });
+    try {
+      const hello = await helper.hello();
+      const described = await helper.describe();
+      show(io, json, { hello, effects: described.effects, errors: described.errors }, [
+        `${hello.name}${hello.helper_version === undefined ? '' : ` ${hello.helper_version}`} — ${described.effects.length} effect(s)`,
+        ...described.effects.map((effect) => {
+          const manifest = effect.manifest as { id?: string; name?: string };
+          return `${manifest.id ?? '?'}  ${manifest.name ?? ''}`;
+        }),
+        ...described.errors.map((error) => `error: ${error}`),
+      ]);
+      return 0;
+    } finally {
+      await helper.close();
+    }
+  }
+
+  throw new UsageError(`unknown plugin command "${action}"; use list, install, remove, enable, disable, run, wasm or helper`);
 }
