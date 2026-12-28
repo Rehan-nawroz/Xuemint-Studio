@@ -163,6 +163,8 @@ export type CompileOptions = {
   /* Compile only [start, start+duration) as a graph whose clock starts at 0, seeking each clip's
      input and dropping clips outside the window. */
   window?: WindowSpec;
+  /* Decode video inputs with the platform hardware decoder when available (`-hwaccel auto`). */
+  hwaccel?: boolean;
   /* Rendered composition mezzanines keyed by comp id; `compId` clips read them like media. */
   compFiles?: Record<string, CompFile>;
   /* Per-instance composition mezzanines for template comp clips, keyed by clip id (A46); a clip with an entry reads `comp:<clipId>` instead of its comp's base file. */
@@ -1167,7 +1169,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     } else if (assetId.startsWith('html:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
-    else inputs.push('-i', path);
+    else inputs.push(...(opts.hwaccel === true && asset.kind === 'video' ? ['-hwaccel', 'auto'] : []), '-i', path);
     return inputIndex.get(assetId)!;
   }
 
@@ -1225,6 +1227,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     nextInput += 1;
     if (proxy !== undefined) proxyInputs.add(index);
     if (seekFrom > 0) inputs.push('-ss', num(seekFrom));
+    if (opts.hwaccel === true && asset.kind === 'video') inputs.push('-hwaccel', 'auto');
     /* Half a second of slack: the branch's own `trim` cuts to the exact span. */
     inputs.push('-t', num(span + 0.5), '-i', path);
     const chosen = { index, seeked: true };
