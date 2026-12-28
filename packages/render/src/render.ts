@@ -395,15 +395,16 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   }
   /* Shape layers rasterise to PNGs first: the graph reads them like media, so every clip feature
      applies, and compositions holding shape clips can render to their mezzanines. */
-  const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
+  const artWindow = { start, duration };
+  const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* 3D model layers rasterise to PNGs first, like shape layers. */
-  const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps });
+  const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Particle layers rasterise to PNGs first, like shape layers. */
-  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps });
+  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   /* 3D-projected clips warp to canvas-sized PNG sequences before the graph reads them. */
-  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg, window: artWindow });
   /* Stabilised clips warp through their correction path to canvas-sized PNG sequences. */
   const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   /* Content-aware filled clips bake their inpaint masks into canvas-sized PNG sequences. */
@@ -437,6 +438,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     fps: project.fps,
     ffmpeg,
     compFiles: prepared.files,
+    window: artWindow,
   });
   const sceneFiles = { ...scene.files, ...sceneComps.files };
   /* Mastering measures the raw mix before the final graph is compiled, so the limiter ceiling
@@ -722,15 +724,10 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
     await prepared.cleanup();
-    await sceneComps.cleanup();
-    await scene.cleanup();
     await stabilize.cleanup();
     await inpaint.cleanup();
     await warp.cleanup();
     await subject.cleanup();
-    await shapes.cleanup();
-    await models.cleanup();
-    await particles.cleanup();
     await fonts.cleanup();
     await kernels?.cleanup();
   }
