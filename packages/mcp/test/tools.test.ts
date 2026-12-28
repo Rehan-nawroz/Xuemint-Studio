@@ -1779,6 +1779,51 @@ describe('the MCP surface', () => {
     expect(body.data.timeline).toContain('motion dutch-right');
   });
 
+  it('carries the four ramp-* speed presets in preset_apply and accepts bezier speed keys', async () => {
+    const listed = (await harness.client.listTools()).tools;
+    const presetTool = listed.find((candidate) => candidate.name === 'preset_apply');
+    expect(presetTool?.description).toContain('ramp-fast-in, ramp-slow-mo, ramp-freeze, ramp-whip');
+    const enumValues = (presetTool?.inputSchema as { properties?: { preset?: { enum?: string[] } } }).properties?.preset?.enum ?? [];
+    expect(enumValues.filter((id) => id.startsWith('ramp-'))).toEqual(['ramp-fast-in', 'ramp-slow-mo', 'ramp-freeze', 'ramp-whip']);
+
+    const added = await harness.client.callTool({
+      name: 'clip_add',
+      arguments: { project: dir, id: 'clp_ramp', trackId: 'trk_v1', start: 0, duration: 2, assetId: 'ast_a' },
+    });
+    expect(added.isError).toBeFalsy();
+    const applied = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'ramp-slow-mo', clipId: 'clp_ramp' },
+    });
+    expect(applied.isError).toBeFalsy();
+    const body = JSON.parse(text(applied)) as { data: { timeline: string; project: { tracks: Array<{ clips: Array<{ id: string; keyframes: { speed?: Array<{ at: number; value: number; bezier?: number[] }> } }> }> } } };
+    expect(body.data.timeline).toContain('keys speed(4)');
+    const clip = body.data.project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === 'clp_ramp');
+    expect(clip?.keyframes.speed?.map((key) => [key.at, key.value])).toEqual([[0, 1], [0.7, 0.25], [1.3, 0.25], [2, 1]]);
+    expect(clip?.keyframes.speed?.[1]?.bezier).toEqual([0.42, 0, 0.58, 1]);
+
+    const custom = await harness.client.callTool({
+      name: 'clip_update',
+      arguments: {
+        project: dir,
+        clipId: 'clp_ramp',
+        keyframes: {
+          speed: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 2, value: 4, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+          ],
+        },
+      },
+    });
+    expect(custom.isError).toBeFalsy();
+    const customBody = JSON.parse(text(custom)) as { data: { timeline: string } };
+    expect(customBody.data.timeline).toContain('keys speed(2)');
+    const read = await harness.client.callTool({ name: 'project_read', arguments: { project: dir } });
+    const readBody = JSON.parse(text(read)) as { data: { project: { tracks: Array<{ clips: Array<{ id: string; keyframes: { speed?: Array<{ bezier?: number[] }> } }> }> } } };
+    const stored = readBody.data.project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === 'clp_ramp');
+    expect(stored?.keyframes.speed?.[1]?.bezier).toEqual([0.42, 0, 0.58, 1]);
+  });
+
   it('renders the film to a file', async () => {
     const captionDir = join(root, 'captions');
     const captionProject = parseProject({
