@@ -109,6 +109,15 @@ describe('mergeProjects', () => {
     expect(both.project.tracks[0]!.clips[0]!.pluginEffects).toEqual([ref]);
   });
 
+  it('merges shutter-angle motion blur as scalars', () => {
+    const one = mergeProjects(makeDoc(), makeDoc(), edited({ shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 }));
+    expect(one.conflicts).toEqual([]);
+    expect(one.project.tracks[0]!.clips[0]).toMatchObject({ shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 });
+    const both = mergeProjects(makeDoc(), edited({ shutterAngle: 180 }), edited({ shutterAngle: 90 }));
+    expect(both.conflicts).toEqual([{ path: 'tracks/trk_v1/clips/clp_a/shutterAngle', kind: 'both-modified', winner: 'ours' }]);
+    expect(both.project.tracks[0]!.clips[0]!.shutterAngle).toBe(180);
+  });
+
   it('merges managed colour field by field', () => {
     const base = makeDoc();
     const theirs = { ...makeDoc(), color: { ...base.color, workingSpace: 'acescg' as const } };
