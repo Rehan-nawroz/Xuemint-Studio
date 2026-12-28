@@ -89,11 +89,17 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
       return { outPath: opts.outPath, cached: true };
     }
   }
-  const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps: project.fps });
-  const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps });
-  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps });
+  const fps = project.fps;
+  const film = filmLength(project, fps);
+  /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
+  const frame = Math.min(Math.max(0, film.frames - 1), Math.max(0, Math.ceil(opts.at * fps - 1e-6)));
+  const at = frame / fps;
+  const artWindow = { start: at, duration: 1 / fps };
+  const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps, window: artWindow });
+  const models = await prepareModels(project, { projectDir: opts.projectDir, fps, window: artWindow });
+  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
-  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
+  const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps, ffmpeg, window: artWindow });
   const stabilize = await prepareStabilize(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const inpaint = await prepareInpaint(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
   const warp = await prepareWarp(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg });
@@ -116,16 +122,12 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   });
   const sceneComps = await prepareScene3d(project, {
     projectDir: opts.projectDir,
-    fps: project.fps,
+    fps,
     ffmpeg,
     compFiles: prepared.files,
+    window: artWindow,
   });
   const sceneFiles = { ...scene.files, ...sceneComps.files };
-  const fps = project.fps;
-  const film = filmLength(project, fps);
-  /* The frame whose timestamp is at or after `at`, matching an output-side seek. */
-  const frame = Math.min(Math.max(0, film.frames - 1), Math.max(0, Math.ceil(opts.at * fps - 1e-6)));
-  const at = frame / fps;
   /* Managed colour: stills are RGB PNGs, so the output transform ends in the PNG pixel format (16-bit when float). */
   const color = colorGradeSpec(project.color, true);
   const pixFmt = exportPixFmt('png', project.transparentBackground, colorFloat(project.color));
@@ -201,15 +203,10 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
     await prepared.cleanup();
-    await sceneComps.cleanup();
-    await scene.cleanup();
     await stabilize.cleanup();
     await inpaint.cleanup();
     await warp.cleanup();
     await subject.cleanup();
-    await shapes.cleanup();
-    await models.cleanup();
-    await particles.cleanup();
     await fonts.cleanup();
     await kernels?.cleanup();
   }
