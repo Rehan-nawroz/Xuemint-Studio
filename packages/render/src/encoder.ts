@@ -31,6 +31,10 @@ export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_E
   switch (format) {
     case 'h265':
       return encoder === 'libx265' ? ['-crf', '20'] : ['-b:v', BITRATE];
+    case 'av1':
+      if (encoder === 'libsvtav1') return ['-crf', '32', '-preset', '6'];
+      if (encoder === 'libaom-av1') return ['-crf', '32', '-b:v', '0', '-cpu-used', '6'];
+      return ['-b:v', BITRATE];
     case 'prores':
       return encoder === 'prores_ks' ? ['-profile:v', '3', '-vendor', 'apl0'] : ['-profile:v', '3'];
     case 'prores4444':
@@ -39,7 +43,15 @@ export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_E
       return ['-profile:v', 'dnxhr_hq'];
     case 'webm':
       return [...(alpha ? ['-auto-alt-ref', '0'] : []), '-crf', '32', '-b:v', '0'];
+    case 'gif':
+      return ['-loop', '0'];
+    case 'jpeg':
+      return ['-q:v', '2'];
+    case 'exr':
+      return ['-compression', 'zip'];
     case 'png':
+    case 'tiff':
+    case 'targa':
       return [];
     case 'h264':
     default:
