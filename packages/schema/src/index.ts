@@ -1,4 +1,5 @@
 export * from './audio.js';
+export * from './audio-fx.js';
 export * from './bars.js';
 export * from './board.js';
 export * from './captions.js';
