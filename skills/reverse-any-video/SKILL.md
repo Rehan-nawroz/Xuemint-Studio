@@ -9,8 +9,8 @@ The result is a Xuemint project directory whose render matches the original fram
 
 ## The original decides the frame
 
-1. **Probe the original** with `ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,duration -of json <video>`. Create the project at that exact size and rate: `xuemint new <dir> --size <w>x<h> --fps <rate>`. Keep NTSC rates as fractions (`30000/1001` → `--fps 29.97` is close; prefer the exact rational when the project supports it).
-2. **Measure the cuts:** `xuemint compare <dir> --file <video> --cuts --json` lists every hard cut with its time. Every shot starts at its listed time; write times as frame ÷ fps rounded down (frame 83 at 30 fps is `2.766666`).
+1. **Analyse the original first:** `xuemint reverse <dir> --file <video> --write --json` probes the canvas, frame rate, duration, frames, audio, codec and VFR/HDR flags, detects the cuts, lists the shots, measures the look (luma, contrast, saturation, black-and-white share, warmth), samples the palette and detects audio beats, then writes `REVERSE.md` with the `xuemint new` settings to start from. Create the project at that exact size and rate: `xuemint new <dir> --size <w>x<h> --fps <rate>`.
+2. **Measure the cuts:** the plan's `cuts` list every hard cut with its time (`xuemint compare <dir> --file <video> --cuts --json` is the raw cut detector). Every shot starts at its listed time; write times as frame ÷ fps rounded down (frame 83 at 30 fps is `2.766666`).
 3. **The sound is the original's:** import the video with `xuemint add <dir> --asset <video>` and keep its audio on the timeline (or `xuemint audio <dir> -o mix.wav` to check the mix); mute or trim clips as needed.
 4. **Read consecutive frames wherever something changes:** `xuemint still <dir> --at <t> -o frame.png` renders a frame from the project; `ffmpeg -ss <t> -i <video> -frames:v 1 frame.png` reads the original. Look at each cut, entrance, exit and transition a few frames either side — sheets a second apart miss 1–3-frame timing, which way things enter and leave, and one-frame flashes.
 
@@ -33,7 +33,7 @@ The result is a Xuemint project directory whose render matches the original fram
 ## Check once, at the end
 
 1. While building, check a few moments without rendering: `xuemint still <dir> --at <t> -o check.png` and compare with the original frame.
-2. When every shot has content: `xuemint render <dir> -o out.mp4 --format h264` and `xuemint compare <dir> --file out.mp4 --reference <original> --json`. The comparison reports per-frame difference, the duration, and the worst moments.
+2. When every shot has content: `xuemint render <dir> -o out.mp4 --format h264` and `xuemint compare <dir> --file out.mp4 --reference <original> --json`. The comparison reports per-frame difference, the duration, and the worst moments. Check the look matches the plan's statistics (luma, contrast, saturation, warmth) and adjust the grade until it does.
 3. Fix what it names that you can see: a missing cut or element, a wrong time, size, weight or colour. Render and compare once more, then stop.
 4. Write a short `REVERSE.md` in the project directory: what is rebuilt, what is approximate (a substituted font), and the last comparison's numbers.
 
