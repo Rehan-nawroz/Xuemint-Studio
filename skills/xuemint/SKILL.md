@@ -24,7 +24,7 @@ Run commands as `xuemint <command> [options]` from the project's parent director
 - **Existing project:** `xuemint status <dir> --json` and `xuemint ops --json` (the full operation catalogue) before editing; `xuemint undo <dir>` reverts the last batch.
 - **Dress the film:** `xuemint registry list --kind block` for title cards, lower thirds, end cards, quote cards, stat cards, social bugs and overlays; `--kind component` for VFX, transitions, camera moves, grades, caption styles and speed ramps.
 - **Audio:** `xuemint beats <dir> --asset <id> --store` detects tempo and beats; `xuemint audio <dir> -o mix.wav` exports the mix; `xuemint render` masters loudness with `--loudness -14 --true-peak -1.5`.
-- **Captions:** `xuemint subs <dir> --format srt -o captions.srt` exports the caption track.
+- **Captions:** `xuemint captions <dir> import --file captions.srt` or `xuemint captions <dir> transcribe --file <audio|video>` fills the caption track; `xuemint recut <dir> --clip <id>` removes long pauses; `xuemint subs <dir> --format srt -o captions.srt` exports the caption track.
 - **Interchange:** `xuemint interop <dir> lottie --file anim.json`, `xuemint interop <dir> svg --file art.svg`, and `xuemint interop <dir> fcpxml|otio|edl --out <file>`.
 - **Render:** `xuemint render <dir> -o out.mp4 [--format h264|h265|av1|prores|prores4444|dnxhr|webm|gif|png|exr|tiff|targa|jpeg] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range a:b] [--alpha] [--hwaccel] [--fields progressive|upper|lower] [--post-render <cmd>] [--log <file.jsonl>]`.
 
@@ -34,6 +34,7 @@ Run commands as `xuemint <command> [options]` from the project's parent director
 | --- | --- |
 | Exact CLI commands, flags and exit codes | `/xuemint-cli` |
 | Find and install a ready-made block or effect | `/xuemint-registry` |
+| Add captions, transcribe speech or remove pauses | `/captions-and-recuts` |
 | Rebuild an existing video as an editable project | `/reverse-any-video` |
 | Make a new episode in a proven video style | `/style-sampling` |
 | Expressions and After Effects-style scripts | `xuemint expr <dir> --expr "<js>"`, `xuemint script <dir> --file script.js` |
