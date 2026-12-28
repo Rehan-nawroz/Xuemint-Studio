@@ -99,9 +99,9 @@ describe('export format', () => {
   });
 
   it('lists encoder candidates per platform, falling back to the default list', () => {
-    expect(encodersForFormat('h264', 'win32')).toEqual(['h264_mf', 'libopenh264']);
+    expect(encodersForFormat('h264', 'win32')).toEqual(['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264']);
     expect(encodersForFormat('h264', 'darwin')).toEqual(['h264_videotoolbox', 'libopenh264']);
-    expect(encodersForFormat('h264', 'linux')).toEqual(['libopenh264']);
+    expect(encodersForFormat('h264', 'linux')).toEqual(['h264_nvenc', 'h264_qsv', 'libopenh264']);
     expect(encodersForFormat('h264', 'freebsd')).toEqual([]);
     expect(encodersForFormat('h265', 'win32')).toContain('libx265');
     expect(encodersForFormat('h265', 'darwin')[0]).toBe('hevc_videotoolbox');
