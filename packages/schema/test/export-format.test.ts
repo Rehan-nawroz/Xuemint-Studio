@@ -20,7 +20,7 @@ import {
 
 describe('export format', () => {
   it('offers H.264, H.265, ProRes, ProRes 4444, DNxHR, WebM and PNG with H.264 as the default', () => {
-    expect(EXPORT_FORMATS).toEqual(['h264', 'h265', 'prores', 'prores4444', 'dnxhr', 'webm', 'png']);
+    expect(EXPORT_FORMATS).toEqual(['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg']);
     expect(DEFAULT_EXPORT_FORMAT).toBe('h264');
     expect(resolveExportFormat(undefined)).toBe('h264');
     expect(resolveExportFormat('prores')).toBe('prores');
@@ -34,8 +34,8 @@ describe('export format', () => {
   it('is neutral when no format is asked for and names the allowed ones otherwise', () => {
     expect(exportFormatProblem(undefined)).toBeNull();
     for (const format of EXPORT_FORMATS) expect(exportFormatProblem(format)).toBeNull();
-    expect(exportFormatProblem('av1')).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
-    expect(exportFormatProblem(1080)).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
+    expect(exportFormatProblem('vp8')).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
+    expect(exportFormatProblem(1080)).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
   });
 
   it('gives each format its container, audio codec, pixel format and sequence flag', () => {
@@ -51,7 +51,7 @@ describe('export format', () => {
   });
 
   it('marks ProRes 4444, WebM VP9 and PNG as alpha-capable and picks their alpha pixel formats', () => {
-    expect(EXPORT_FORMATS.filter((format) => formatHasAlpha(format))).toEqual(['prores4444', 'webm', 'png']);
+    expect(EXPORT_FORMATS.filter((format) => formatHasAlpha(format))).toEqual(['prores4444', 'webm', 'png', 'exr', 'tiff', 'targa']);
     expect(formatHasAlpha('h264')).toBe(false);
     expect(formatHasAlpha('h265')).toBe(false);
     expect(formatHasAlpha('prores')).toBe(false);
@@ -85,8 +85,8 @@ describe('export format', () => {
   it('refuses alpha on formats without an alpha channel and resolves the default from the project', () => {
     expect(alphaProblem('h264', undefined)).toBeNull();
     expect(alphaProblem('h264', false)).toBeNull();
-    expect(alphaProblem('h264', true)).toBe('Format h264 has no alpha channel; use prores4444, webm, png.');
-    expect(alphaProblem('prores', true)).toBe('Format prores has no alpha channel; use prores4444, webm, png.');
+    expect(alphaProblem('h264', true)).toBe('Format h264 has no alpha channel; use prores4444, webm, png, exr, tiff, targa.');
+    expect(alphaProblem('prores', true)).toBe('Format prores has no alpha channel; use prores4444, webm, png, exr, tiff, targa.');
     expect(alphaProblem('prores4444', true)).toBeNull();
     expect(alphaProblem('webm', true)).toBeNull();
     expect(alphaProblem('png', true)).toBeNull();
