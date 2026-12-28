@@ -122,7 +122,11 @@ import {
   prepMedia,
   probeMedia,
   isolateSubject,
+  renderReverseMarkdown,
+  renderStyleMarkdown,
+  reversePlan,
   runScript,
+  styleSample,
   stickerPng,
   trackClip,
   type PreparedMedia,
@@ -1296,6 +1300,87 @@ function interopTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const REVERSE_PLAN = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).max(300).describe('Reference video path, relative to the project directory (for example assets/reference.mp4) or absolute.'),
+    fps: z.number().finite().min(1).max(60).optional().describe('Cut-detection sampling rate in fps (default 15).'),
+    threshold: z.number().finite().min(1).max(255).optional().describe('Cut-detection mean grey difference threshold (default 22).'),
+    colors: z.number().int().min(1).max(16).optional().describe('Number of palette colours to return (default 6).'),
+    write: z.boolean().optional().describe('Write the plan as REVERSE.md in the project directory.'),
+  })
+  .strict();
+
+function reversePlanTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'reverse_plan',
+    title: 'reverse.plan',
+    description:
+      'Analyse a reference video into a rebuild plan: probe (canvas, fps, duration, frames, audio, codec, VFR/HDR flags), detected cuts, shot list, look statistics (luma, contrast, saturation, black-and-white share, warmth), dominant palette colours, audio tempo/beats/onsets and the `xuemint new` settings a rebuild should start from. Pass `write: true` to save the plan as REVERSE.md in the project directory.',
+    inputSchema: REVERSE_PLAN,
+    annotations: { title: 'reverse.plan', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = REVERSE_PLAN.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const target = resolve(root, parsed.file);
+        const plan = await reversePlan(target, {
+          ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
+          ...(parsed.threshold === undefined ? {} : { threshold: parsed.threshold }),
+          ...(parsed.colors === undefined ? {} : { paletteColors: parsed.colors }),
+        });
+        const markdown = renderReverseMarkdown(plan);
+        if (parsed.write === true) await writeFile(resolve(root, 'REVERSE.md'), markdown, 'utf8');
+        return {
+          ok: true,
+          revision: store.read().revision,
+          data: { ...plan, markdown, ...(parsed.write === true ? { written: 'REVERSE.md' } : {}) },
+        };
+      });
+    },
+  };
+}
+
+const STYLE_SAMPLE = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).max(300).describe('Reference video path, relative to the project directory (for example assets/reference.mp4) or absolute.'),
+    fps: z.number().finite().min(1).max(60).optional().describe('Cut-detection sampling rate in fps (default 15).'),
+    threshold: z.number().finite().min(1).max(255).optional().describe('Cut-detection mean grey difference threshold (default 22).'),
+    colors: z.number().int().min(1).max(16).optional().describe('Number of palette colours to return (default 6).'),
+    write: z.boolean().optional().describe('Write the style sheet as STYLE.md in the project directory.'),
+  })
+  .strict();
+
+function styleSampleTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'style_sample',
+    title: 'style.sample',
+    description:
+      'Sample the style of a reference video for a new episode: pacing (shot count, average/shortest/longest shot, cuts per minute, cut times), look statistics, dominant palette, audio tempo and how many cuts land on beats, plus suggested registry entry ids and notes. Pass `write: true` to save the style sheet as STYLE.md in the project directory.',
+    inputSchema: STYLE_SAMPLE,
+    annotations: { title: 'style.sample', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = STYLE_SAMPLE.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const target = resolve(root, parsed.file);
+        const sheet = await styleSample(target, {
+          ...(parsed.fps === undefined ? {} : { fps: parsed.fps }),
+          ...(parsed.threshold === undefined ? {} : { threshold: parsed.threshold }),
+          ...(parsed.colors === undefined ? {} : { paletteColors: parsed.colors }),
+        });
+        if (parsed.write === true) await writeFile(resolve(root, 'STYLE.md'), sheet.markdown, 'utf8');
+        return {
+          ok: true,
+          revision: store.read().revision,
+          data: { ...sheet, ...(parsed.write === true ? { written: 'STYLE.md' } : {}) },
+        };
+      });
+    },
+  };
+}
+
 const TRACK = z
   .object({
     project: PROJECT,
@@ -2320,6 +2405,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     expressionTool(deps),
     scriptTool(deps),
     interopTool(deps),
+    reversePlanTool(deps),
+    styleSampleTool(deps),
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
