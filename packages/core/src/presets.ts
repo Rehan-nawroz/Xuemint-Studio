@@ -4,6 +4,7 @@ import {
   XuemintError,
   type CaptionStyle,
   type GradePatch,
+  type Keyframe,
   type Look,
   type ParticlePreset,
   type Project,
@@ -99,6 +100,60 @@ export type TemplatePreset = {
   caption: string;
   transition: 'dissolve' | 'fade' | 'slide' | 'flash';
 };
+
+/** A speed-ramp preset: speed keys as fractions of the clip's duration (0 = start, 1 = end). */
+export type SpeedRampPreset = {
+  id: string;
+  name: string;
+  note: string;
+  keys: Array<{ at: number; value: number; bezier?: [number, number, number, number] }>;
+};
+
+export const SPEED_RAMP_PRESETS: SpeedRampPreset[] = [
+  {
+    id: 'ramp-fast-in',
+    name: 'Fast in',
+    note: 'Starts at 4× and eases down to normal speed by the midpoint.',
+    keys: [
+      { at: 0, value: 4 },
+      { at: 0.5, value: 1, bezier: [0.42, 0, 0.58, 1] },
+      { at: 1, value: 1 },
+    ],
+  },
+  {
+    id: 'ramp-slow-mo',
+    name: 'Slow motion',
+    note: 'Normal speed, a 0.25× slow-motion valley in the middle, then back to normal.',
+    keys: [
+      { at: 0, value: 1 },
+      { at: 0.35, value: 0.25, bezier: [0.42, 0, 0.58, 1] },
+      { at: 0.65, value: 0.25 },
+      { at: 1, value: 1, bezier: [0.42, 0, 0.58, 1] },
+    ],
+  },
+  {
+    id: 'ramp-freeze',
+    name: 'Freeze frame',
+    note: 'Normal speed, a near-freeze at 0.01× (the slowest speed allowed) across the middle, then back to normal.',
+    keys: [
+      { at: 0, value: 1 },
+      { at: 0.4, value: 0.01, bezier: [0.42, 0, 0.58, 1] },
+      { at: 0.6, value: 0.01 },
+      { at: 1, value: 1, bezier: [0.42, 0, 0.58, 1] },
+    ],
+  },
+  {
+    id: 'ramp-whip',
+    name: 'Whip',
+    note: 'Normal speed, an 8× whip through the middle, then back to normal.',
+    keys: [
+      { at: 0, value: 1 },
+      { at: 0.4, value: 8, bezier: [0.42, 0, 0.58, 1] },
+      { at: 0.6, value: 8 },
+      { at: 1, value: 1, bezier: [0.42, 0, 0.58, 1] },
+    ],
+  },
+];
 
 export const STICKER_PRESETS: StickerPreset[] = [
   { id: 'sticker-star', name: 'Star', category: 'shapes' },
@@ -290,6 +345,9 @@ export function findCaption(id: string): CaptionPreset | undefined {
 }
 export function findTemplate(id: string): TemplatePreset | undefined {
   return TEMPLATE_PRESETS.find((preset) => preset.id === id);
+}
+export function findRamp(id: string): SpeedRampPreset | undefined {
+  return SPEED_RAMP_PRESETS.find((preset) => preset.id === id);
 }
 
 /* ---- placement helpers ---- */
@@ -594,6 +652,38 @@ export function vfxOps(project: Project, preset: VfxPreset, clipId?: string): Pr
   }));
 }
 
+/** The speed keys of a ramp preset scaled to a clip's duration (keys are fractions of the clip). */
+export function speedRampKeys(preset: SpeedRampPreset, duration: number): Keyframe[] {
+  const keys: Keyframe[] = [];
+  for (const key of preset.keys) {
+    const at = Math.min(duration, Math.max(0, Number((key.at * duration).toFixed(3))));
+    const entry: Keyframe = {
+      at,
+      value: key.value,
+      ease: 'linear',
+      ...(key.bezier === undefined ? {} : { bezier: [key.bezier[0], key.bezier[1], key.bezier[2], key.bezier[3]] as [number, number, number, number] }),
+    };
+    const previous = keys[keys.length - 1];
+    if (previous !== undefined && Math.abs(previous.at - at) < 1e-9) keys[keys.length - 1] = entry;
+    else keys.push(entry);
+  }
+  return keys;
+}
+
+/** A speed ramp preset: speed keys scaled to the clip's duration, merged into its keyframes. */
+export function rampOps(project: Project, preset: SpeedRampPreset, clipId?: string): PresetOp[] {
+  const ops: PresetOp[] = [];
+  for (const target of targets(project, clipId)) {
+    const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === target.clipId);
+    if (clip === undefined) continue;
+    ops.push({
+      op: 'clip.update',
+      args: { clipId: clip.id, keyframes: { ...clip.keyframes, speed: speedRampKeys(preset, clip.duration) } },
+    });
+  }
+  return ops;
+}
+
 /** A transition preset: attaches the arrival transition to a clip that sits on a cut. */
 export function transitionOps(project: Project, preset: TransitionPreset, clipId?: string): PresetOp[] {
   const candidates = clipId !== undefined ? targets(project, clipId) : pictureClips(project);
@@ -722,7 +812,7 @@ export function templateOps(project: Project, preset: TemplatePreset, playhead: 
 }
 
 /** Every preset id the tools accept, grouped by what the id dresses. */
-export function presetKind(id: string): 'text' | 'sticker' | 'effect' | 'vfx' | 'transition' | 'filter' | 'caption' | 'template' | null {
+export function presetKind(id: string): 'text' | 'sticker' | 'effect' | 'vfx' | 'transition' | 'filter' | 'caption' | 'template' | 'ramp' | null {
   if (findText(id) !== undefined) return 'text';
   if (findSticker(id) !== undefined) return 'sticker';
   if (findEffect(id) !== undefined) return 'effect';
@@ -731,6 +821,7 @@ export function presetKind(id: string): 'text' | 'sticker' | 'effect' | 'vfx' | 
   if (findFilter(id) !== undefined) return 'filter';
   if (findCaption(id) !== undefined) return 'caption';
   if (findTemplate(id) !== undefined) return 'template';
+  if (findRamp(id) !== undefined) return 'ramp';
   return null;
 }
 
@@ -760,5 +851,6 @@ export function presetOps(project: Project, request: PresetRequest): PresetOp[] 
   if (kind === 'filter') return filterOps(project, findFilter(request.preset)!, request.clipId);
   if (kind === 'caption') return captionStyleOps(project, findCaption(request.preset)!);
   if (kind === 'template') return templateOps(project, findTemplate(request.preset)!, request.at ?? 0);
+  if (kind === 'ramp') return rampOps(project, findRamp(request.preset)!, request.clipId);
   return [];
 }
