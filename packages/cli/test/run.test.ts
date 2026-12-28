@@ -782,6 +782,112 @@ describe('run', () => {
     expect(JSON.parse(badPitch.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
   });
 
+  it('sets reverb, compressor and multiband EQ on a sound clip and clears them', async () => {
+    const voiced = join(root, 'voiced-fx.mp4');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'lavfi', '-i', 'color=c=blue:s=64x36:r=5:d=3',
+          '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3',
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', voiced,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    await newProject();
+    expect(await run(['add', dir, '--asset', voiced, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const placed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: Array<{ id: string }> }> };
+    const clipId = placed.tracks[0]!.clips[0]!.id;
+
+    const reverb = JSON.stringify({ send: 0.5, decay: 2 });
+    const compressor = JSON.stringify({ threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 });
+    const multiband = JSON.stringify({ lowHz: 200, highHz: 4000, low: { ratio: 4 }, mid: { ratio: 3 }, high: { ratio: 2 } });
+    expect(
+      await run(['set', dir, 'clip', clipId, '--reverb', reverb, '--compressor', compressor, '--multiband', multiband, '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    type FxClip = {
+      reverb: { send: number; decay: number; predelay: number } | null;
+      compressor: { threshold: number; ratio: number; attack: number; release: number; makeup: number } | null;
+      multiband: { lowHz: number; highHz: number; low: { ratio: number }; mid: { ratio: number }; high: { ratio: number } } | null;
+    };
+    const updated = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: FxClip[] }> };
+    const clip = updated.tracks[0]!.clips[0]!;
+    expect(clip.reverb).toMatchObject({ send: 0.5, decay: 2, predelay: 20 });
+    expect(clip.compressor).toMatchObject({ threshold: -24, ratio: 6, attack: 5, release: 120, makeup: 3 });
+    expect(clip.multiband).toMatchObject({ lowHz: 200, highHz: 4000, low: { ratio: 4 }, mid: { ratio: 3 }, high: { ratio: 2 } });
+
+    const reverbFile = join(dir, 'reverb.json');
+    await writeFile(reverbFile, JSON.stringify({ send: 0.8, decay: 3 }), 'utf8');
+    const compressorFile = join(dir, 'compressor.json');
+    await writeFile(compressorFile, JSON.stringify({ threshold: -12, ratio: 8 }), 'utf8');
+    const multibandFile = join(dir, 'multiband.json');
+    await writeFile(multibandFile, JSON.stringify({ lowHz: 150, highHz: 5000, high: { ratio: 5 } }), 'utf8');
+    expect(
+      await run(
+        ['set', dir, 'clip', clipId, '--reverb-file', reverbFile, '--compressor-file', compressorFile, '--multiband-file', multibandFile, '--json'],
+        makeIo({ out: [], err: [] }),
+      ),
+    ).toBe(0);
+    const replaced = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: FxClip[] }> };
+    expect(replaced.tracks[0]!.clips[0]!.reverb).toMatchObject({ send: 0.8, decay: 3 });
+    expect(replaced.tracks[0]!.clips[0]!.compressor).toMatchObject({ threshold: -12, ratio: 8 });
+    expect(replaced.tracks[0]!.clips[0]!.multiband).toMatchObject({ lowHz: 150, highHz: 5000, high: { ratio: 5 } });
+
+    expect(await run(['set', dir, 'clip', clipId, '--reverb', 'null', '--compressor', 'null', '--multiband', 'null', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: FxClip[] }> };
+    expect(cleared.tracks[0]!.clips[0]).toMatchObject({ reverb: null, compressor: null, multiband: null });
+
+    const badReverb: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--reverb', 'not json'], makeIo(badReverb))).toBe(2);
+    expect(badReverb.err.join('\n')).toContain('--reverb must be JSON');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--compressor', compressor, '--compressor-file', compressorFile], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('not both');
+    const badMultiband: Lines = { out: [], err: [] };
+    expect(await run(['set', dir, 'clip', clipId, '--multiband', '{"lowHz":4000,"highHz":200}', '--json'], makeIo(badMultiband))).toBe(1);
+    expect(JSON.parse(badMultiband.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  });
+
+  it('lists the sound library by tag and BPM and imports a sound into a project', async () => {
+    const listed: Lines = { out: [], err: [] };
+    expect(await run(['library', 'list', '--tag', 'whoosh', '--json'], makeIo(listed))).toBe(0);
+    const whooshes = JSON.parse(listed.out.at(-1)!) as { ok: boolean; items: Array<{ id: string; kind: string; tags: string[]; category: string }> };
+    expect(whooshes.ok).toBe(true);
+    expect(whooshes.items.length).toBeGreaterThanOrEqual(4);
+    expect(whooshes.items.every((item) => item.kind === 'audio' && item.tags.includes('whoosh') && item.category === 'whoosh')).toBe(true);
+
+    const drums: Lines = { out: [], err: [] };
+    expect(await run(['library', 'list', '--category', 'drums', '--bpm-min', '100', '--bpm-max', '130', '--json'], makeIo(drums))).toBe(0);
+    const loops = JSON.parse(drums.out.at(-1)!) as { items: Array<{ id: string; bpm: number; loop: boolean }> };
+    expect(loops.items.map((item) => item.bpm)).toEqual([100, 120, 128]);
+    expect(loops.items.every((item) => item.loop)).toBe(true);
+
+    const text: Lines = { out: [], err: [] };
+    expect(await run(['library', 'list', '--q', 'thunder'], makeIo(text))).toBe(0);
+    expect(text.out.join('\n')).toContain('ambience-thunder');
+    expect(text.out.at(-1)).toMatch(/^\d+ items?$/);
+
+    await newProject();
+    const imported: Lines = { out: [], err: [] };
+    expect(await run(['library', 'import', dir, 'drums-120', '--json'], makeIo(imported))).toBe(0);
+    const result = JSON.parse(imported.out.at(-1)!) as { ok: boolean; asset: { id: string; kind: string; path: string; duration: number | null; origin?: string } };
+    expect(result.ok).toBe(true);
+    expect(result.asset).toMatchObject({ kind: 'audio', origin: 'library' });
+    expect(result.asset.duration).toBeGreaterThan(0);
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { assets: Array<{ id: string; kind: string }> };
+    expect(document.assets.some((asset) => asset.id === result.asset.id && asset.kind === 'audio')).toBe(true);
+
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['library', 'import', dir, 'no-such-sound', '--json'], makeIo(missing))).toBe(1);
+    expect(JSON.parse(missing.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+
+    const usage: Lines = { out: [], err: [] };
+    expect(await run(['library', 'bogus'], makeIo(usage))).toBe(2);
+    expect(usage.err.join('\n')).toContain('library takes list or import');
+  }, 60_000);
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
@@ -1668,6 +1774,25 @@ describe('run', () => {
     const refusedRange: Lines = { out: [], err: [] };
     expect(await run(['render', dir, '-o', out, '--loudness-range', '31', '--json'], makeIo(refusedRange))).toBe(1);
     expect(JSON.parse(refusedRange.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+  }, 60_000);
+
+  it('passes a master compressor to the renderer and refuses a bad one', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const out = join(root, 'compressed.mp4');
+    expect(
+      await run(['render', dir, '-o', out, '--compressor', '{"threshold":-24,"ratio":6,"attack":5,"release":120,"makeup":3}', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const probe = await probeMedia(out);
+    expect(probe.duration).not.toBeNull();
+    const refused: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--compressor', '{"ratio":99}', '--json'], makeIo(refused))).toBe(1);
+    expect(JSON.parse(refused.out.at(-1)!)).toMatchObject({ ok: false, code: 'INVALID_ARGS' });
+    const compressorFile = join(dir, 'compressor.json');
+    await writeFile(compressorFile, JSON.stringify({ threshold: -18, ratio: 4 }), 'utf8');
+    const both: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', out, '--compressor', '{"ratio":4}', '--compressor-file', compressorFile], makeIo(both))).toBe(2);
+    expect(both.err.join('\n')).toContain('not both');
   }, 60_000);
 
   it('renders audio at the requested sample rate and refuses unsupported rates', async () => {
