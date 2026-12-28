@@ -1,5 +1,8 @@
 import {
   AudioEqSchema,
+  CompressorSchema,
+  MultibandSchema,
+  ReverbSchema,
   BarsSchema,
   BlendSchema,
   ClipEffectsSchema,
@@ -129,6 +132,21 @@ export const clipUpdateArgs = z
       .describe(
         "Duck this clip's sound while another track plays: {by: trigger track id, amount?: dB drop 0..24 (default 12), attack?: ms 1..2000 (15), release?: ms 10..5000 (250), threshold?: dB -60..0 (-30)}. Send the complete object; null clears ducking.",
       ),
+    reverb: ReverbSchema.nullable()
+      .optional()
+      .describe(
+        "Reverb send on the clip's sound: {send 0..1 (0.35), decay seconds 0.1..8 (1.8), predelay ms 0..200 (20)}; a wet tail of decaying echoes. Send the complete object; null clears it.",
+      ),
+    compressor: CompressorSchema.nullable()
+      .optional()
+      .describe(
+        "Compressor on the clip's sound: {threshold dB -60..0 (-18), ratio 1..20 (4), attack ms 0.01..2000 (20), release ms 1..9000 (250), makeup dB 0..24 (0)}. Send the complete object; null clears it.",
+      ),
+    multiband: MultibandSchema.nullable()
+      .optional()
+      .describe(
+        "Multiband dynamic EQ on the clip's sound: {lowHz 20..2000 (200), highHz 1000..20000 (4000), low/mid/high: {threshold dB -60..0 (-18), ratio 1..20 (3), makeup dB -12..24 (0)}}. Send the complete object; null clears it.",
+      ),
     look: LookSchema.optional().describe('A named grade: none, warm, cool, mono, vintage, cinematic, vivid.'),
     lookStrength: z.number().finite().min(0).max(1).optional().describe('How far the named look is applied.'),
     brightness: z.number().finite().min(-1).max(1).optional(),
@@ -191,7 +209,7 @@ export type ClipUpdateArgs = z.infer<typeof clipUpdateArgs>;
 export const clipUpdate = defineOp<ClipUpdateArgs>({
   name: 'clip.update',
   description:
-    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, shutter-angle motion blur (shutterAngle 0..360 degrees, shutterSamples 2..16, shutterPhase -360..360), transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
+    'Change a clip\'s placement, look or sound: opacity, fades, speed, volume, EQ, pitch, ducking under another track, reverb send, compressor, multiband dynamic EQ, the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur — merged section by section), selective colour key, invert, crop, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject; null clears it), above-text layering, adjustment layers (adjustment: true on an empty video-track clip turns it into an adjustment layer whose look/grade/effects/selective/invert filter the composite of every layer beneath it; false bypasses it), null objects (nullObject: true on an empty video-track clip turns it into an invisible controller whose transform, keyframes and motion drive its children), parenting (parentId: another picture, composition or null clip on the same timeline whose position, scale and rotation — not opacity — this clip inherits through the chain; null clears it), composition clips (compId: play a project composition instead of an asset; null clears it), flips, shutter-angle motion blur (shutterAngle 0..360 degrees, shutterSamples 2..16, shutterPhase -360..360), transition or keyframes (scale, x, y, rotation, opacity, speed — a speed track is a speed ramp — and volume). Words and text style ride on clip.setText.',
   schema: clipUpdateArgs,
   readOnly: false,
   destructive: false,
@@ -253,6 +271,9 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.eq !== undefined) merged.eq = args.eq;
     if (args.pitch !== undefined) merged.pitch = args.pitch;
     if (args.duck !== undefined) merged.duck = args.duck;
+    if (args.reverb !== undefined) merged.reverb = args.reverb;
+    if (args.compressor !== undefined) merged.compressor = args.compressor;
+    if (args.multiband !== undefined) merged.multiband = args.multiband;
     if (args.look !== undefined) merged.look = args.look;
     if (args.lookStrength !== undefined) merged.lookStrength = args.lookStrength;
     if (args.brightness !== undefined) merged.brightness = args.brightness;
