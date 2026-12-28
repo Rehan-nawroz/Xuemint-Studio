@@ -86,6 +86,7 @@ import { activePluginRefs, emitPluginVfxStack, type VfxKernelFile, type VfxPlugi
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
+import type { HtmlFile } from './html-art.js';
 import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
 import type { ShapeFile } from './shape-art.js';
@@ -172,6 +173,8 @@ export type CompileOptions = {
   modelFiles?: Record<string, ModelFile>;
   /* Rasterised particle layers keyed by clip id; `particles` clips read them like media. */
   particleFiles?: Record<string, ParticleFile>;
+  /* Captured HTML/WebGL layers keyed by clip id; `.html` asset clips read them like media. */
+  htmlFiles?: Record<string, HtmlFile>;
   /* 3D-warped picture sequences keyed by clip id; projected clips read them like media. */
   sceneFiles?: Record<string, SceneFile>;
   /* Stabilised picture sequences keyed by clip id; stabilised clips read them like media. */
@@ -999,6 +1002,21 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const htmlFiles = opts.htmlFiles ?? {};
+  /* Captured HTML layers join the asset table under `html:<clipId>`: a numbered PNG sequence at
+     the project frame rate, captured from the page in headless Chrome. */
+  for (const [clipId, html] of Object.entries(htmlFiles)) {
+    assets.set(`html:${clipId}`, {
+      id: `html:${clipId}`,
+      kind: 'video',
+      path: html.file,
+      duration: html.duration,
+      width: html.width,
+      height: html.height,
+      hasAudio: false,
+    });
+  }
+
   const sceneFiles = opts.sceneFiles ?? {};
   /* 3D-warped clips join the asset table under `scene:<clipId>`: a canvas-sized PNG sequence at
      the project frame rate, already projected through the camera. */
@@ -1146,6 +1164,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const particles = particleFiles[assetId.slice('particles:'.length)];
       if (particles?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
       else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
+    } else if (assetId.startsWith('html:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
     else inputs.push('-i', path);
     return inputIndex.get(assetId)!;
@@ -1180,7 +1200,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             ? `model:${clip.id}`
             : clip.shape !== null
               ? `shape:${clip.id}`
-              : compSource(clip);
+              : htmlFiles[clip.id] !== undefined
+                ? `html:${clip.id}`
+                : compSource(clip);
     const asset = assets.get(sourceId);
     if (
       !asset ||
@@ -1188,6 +1210,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.shape !== null ||
       clip.model !== null ||
       clip.particles !== null ||
+      htmlFiles[clip.id] !== undefined ||
       sceneFiles[clip.id] !== undefined ||
       stabilizeFiles[clip.id] !== undefined ||
       inpaintFiles[clip.id] !== undefined ||
@@ -1239,7 +1262,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
             ? `model:${clip.id}`
             : clip.shape !== null
               ? `shape:${clip.id}`
-              : compSource(clip);
+              : htmlFiles[clip.id] !== undefined
+                ? `html:${clip.id}`
+                : compSource(clip);
       const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
@@ -2372,7 +2397,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? (modelFiles[clip.id]?.firstFrame ?? 0)
           : clip.particles !== null
             ? (particleFiles[clip.id]?.firstFrame ?? 0)
-            : 0;
+            : (htmlFiles[clip.id]?.firstFrame ?? 0);
     const artIn = (value: number): number => {
       const offset = value - artFirstFrame / fps;
       return offset < 1e-6 ? 0 : offset;
