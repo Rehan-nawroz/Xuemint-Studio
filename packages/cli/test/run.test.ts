@@ -1059,6 +1059,55 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('timecode needs seconds or a timecode');
   }, 60_000);
 
+  it('writes a share page and a publish folder from the newest render', async () => {
+    await newProject();
+    const outDir = join(dir, 'out');
+    await mkdir(outDir, { recursive: true });
+    await writeFile(join(outDir, 'film-1080p-1.mp4'), 'fake-film');
+    await writeFile(join(outDir, 'poster.jpg'), 'fake-poster');
+    await writeFile(join(dir, 'captions.srt'), '1\n00:00:00,000 --> 00:00:01,000\nHello\n');
+
+    const shared: Lines = { out: [], err: [] };
+    expect(
+      await run(['share', dir, '-o', join(dir, 'share.html'), '--poster', 'out/poster.jpg', '--captions', 'captions.srt', '--json'], makeIo(shared)),
+    ).toBe(0);
+    const share = JSON.parse(shared.out.at(-1)!) as { ok: boolean; page: string; video: string; poster: string; captions: string };
+    expect(share.ok).toBe(true);
+    expect(share.video).toBe('out/film-1080p-1.mp4');
+    expect(share.captions).toBe('captions.vtt');
+    const html = await readFile(join(dir, 'share.html'), 'utf8');
+    expect(html).toContain('<xuemint-player src="out/film-1080p-1.mp4" poster="out/poster.jpg" captions="captions.vtt" controls>');
+    expect(html).toContain("customElements.define('xuemint-player'");
+    expect(await readFile(join(dir, 'captions.vtt'), 'utf8')).toContain('WEBVTT');
+
+    const pubDir = join(dir, 'site');
+    const published: Lines = { out: [], err: [] };
+    expect(
+      await run(['publish', dir, '--out', pubDir, '--poster', 'out/poster.jpg', '--captions', 'captions.srt', '--title', 'Trip', '--json'], makeIo(published)),
+    ).toBe(0);
+    const publish = JSON.parse(published.out.at(-1)!) as { ok: boolean; dir: string; files: string[]; video: string; poster: string; captions: string };
+    expect(publish.ok).toBe(true);
+    expect(publish.files).toEqual(expect.arrayContaining(['index.html', 'player.js', 'film.mp4', 'poster.jpg', 'captions.vtt', 'share.json']));
+    const index = await readFile(join(pubDir, 'index.html'), 'utf8');
+    expect(index).toContain('<script src="player.js"></script>');
+    expect(index).toContain('<xuemint-player src="film.mp4" poster="poster.jpg" captions="captions.vtt" controls>');
+    expect(await readFile(join(pubDir, 'film.mp4'), 'utf8')).toBe('fake-film');
+    expect(await readFile(join(pubDir, 'player.js'), 'utf8')).toContain("customElements.define('xuemint-player'");
+    const manifest = JSON.parse(await readFile(join(pubDir, 'share.json'), 'utf8')) as {
+      title: string;
+      video: string;
+      poster: string;
+      captions: string;
+      generator: string;
+    };
+    expect(manifest).toMatchObject({ title: 'Trip', video: 'film.mp4', poster: 'poster.jpg', captions: 'captions.vtt', generator: 'xuemint' });
+
+    const missing: Lines = { out: [], err: [] };
+    await rm(outDir, { recursive: true, force: true });
+    expect(await run(['share', dir, '--json'], makeIo(missing))).toBe(2);
+    expect(missing.err.join('\n')).toContain('No rendered film was found');
+  }, 60_000);
+
   it('analyses a reference video into a reverse plan and a style sheet', async () => {
     await newProject();
     const ref = join(root, 'ref.mp4');
