@@ -4,7 +4,9 @@ import { skillLabel, skillPlaybook } from './skills.js';
 export type PromptInput = { project: Project; dir: string; revision: number; skill?: SkillId | null };
 
 /* Persona and rules are the floor; the cut list is what yields when a turn has to fit somewhere. */
-const LIMIT = 8500;
+const LIMIT = 14000;
+/* The cut list keeps at least this much room: the playbook yields from the end before the cut does. */
+const CUT_FLOOR = 1600;
 
 export const EDITOR_NAME = 'Xuemint Editor';
 
@@ -20,7 +22,7 @@ const PERSONA = [
 ].join('\n');
 
 /** How the film is actually cut here, so one request becomes one small, correct set of steps. */
-const PLAYBOOK = [
+const PLAYBOOK_LINES = [
   'Editing playbook:',
   '- Times are seconds; treat that as the truth from each write.',
   '- Drop head/tail with clip.trim.',
@@ -69,7 +71,8 @@ const PLAYBOOK = [
   '- Preview one frame without rendering: project_still {at, width?} png.',
   '- On failure, fix arguments and retry once; never delete a clip.',
   '- voice_over makes a voice-over, image_generate an image plate; clip.add places them. Both cost credit.',
-].join('\n');
+];
+const PLAYBOOK = PLAYBOOK_LINES.join('\n');
 
 const RULES = [
   'Rules:',
@@ -179,11 +182,17 @@ function groupLine(project: Project, group: LayerGroup, linkNotes?: Map<string, 
   return notes.join(' ');
 }
 
-function trackLine(track: Track, linkNotes?: Map<string, string>, templates?: Map<string, Template>): string {
+/** The short form of a clip line: id, span, in-point and words, for a film too large for full details. */
+function compactClipLine(clip: Clip): string {
+  const label = clip.text === null ? '' : ` "${clip.text.value.slice(0, 20)}"`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}`;
+}
+
+function trackLine(track: Track, linkNotes?: Map<string, string>, templates?: Map<string, Template>, compact = false): string {
   const flags = [track.locked ? 'locked' : '', track.hidden ? 'hidden' : '', track.muted ? 'muted' : ''].filter((flag) => flag !== '');
   const head = `- ${track.id} ${track.kind}${track.name === '' ? '' : ` "${track.name}"`}${flags.length === 0 ? '' : ` [${flags.join(', ')}]`}`;
   if (track.clips.length === 0) return `${head}: (empty)`;
-  return `${head}:\n  ${track.clips.map((clip) => clipLine(clip, linkNotes, templates)).join('\n  ')}`;
+  return `${head}:\n  ${track.clips.map((clip) => (compact ? compactClipLine(clip) : clipLine(clip, linkNotes, templates))).join('\n  ')}`;
 }
 
 /** Links are briefed up to this many characters; the rest stay one project_read away. */
@@ -279,36 +288,55 @@ export function systemPrompt(input: PromptInput): string {
   ].join('\n');
   const templates = new Map(project.templates.map((template) => [template.compId, template]));
   const timeline = project.tracks.map((track) => trackLine(track, linkNotes, templates));
+  const compactTimeline = project.tracks.map((track) => trackLine(track, linkNotes, templates, true));
   const allAssets = project.assets.slice(0, 12).map((asset) => `- ${asset.id} ${asset.kind} ${asset.path}`);
   const hiddenAssets = project.assets.length - allAssets.length;
-  const tailOf = (lines: string[]): string => {
+  const tailOf = (lines: string[], playbook: string): string => {
     const dropped = allAssets.length - lines.length + hiddenAssets;
     const list = [...lines, ...(dropped > 0 ? [`- +${dropped} more`] : [])];
-    return [PLAYBOOK, skillSection, RULES, list.length === 0 ? '' : `Assets:\n${list.join('\n')}`]
+    return [playbook, skillSection, RULES, list.length === 0 ? '' : `Assets:\n${list.join('\n')}`]
       .filter((part) => part !== '')
       .join('\n\n');
   };
   /* A skill playbook is added on top, so the cut list keeps the same room it has without one. */
   const limit = LIMIT + skillSection.length;
-  /* The playbook and asset list must leave room for the cut list; drop trailing asset lines first. */
   const marker = '- ... timeline truncated';
+  const compactNote = '- (compact cut: details on project_read)';
+  const fullCut = timeline.join('\n');
+  const compactCut = `${compactNote}\n${compactTimeline.join('\n')}`;
+  const assemble = (cut: string, assets: string[], playbook: string): string =>
+    `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tailOf(assets, playbook)}`;
+  /* The full cut list when it fits, dropping trailing asset lines first; a feature-rich film that
+     cannot carry every clip line's details falls back to the compact cut list (id, span,
+     in-point, words) so every clip still reaches the agent. */
   let assetLines = allAssets;
-  let tail = tailOf(assetLines);
-  let fixed = `${head}\n\n${tail}`;
-  while (assetLines.length > 0 && fixed.length + 1 + marker.length > limit) {
+  while (assetLines.length > 0 && assemble(fullCut, assetLines, PLAYBOOK).length > limit) {
     assetLines = assetLines.slice(0, -1);
-    tail = tailOf(assetLines);
-    fixed = `${head}\n\n${tail}`;
   }
-  const room = Math.max(0, limit - fixed.length - 2);
-  let cut = timeline.join('\n');
+  if (assemble(fullCut, assetLines, PLAYBOOK).length <= limit) return assemble(fullCut, assetLines, PLAYBOOK);
+  assetLines = allAssets;
+  while (assetLines.length > 0 && assemble(compactCut, assetLines, PLAYBOOK).length > limit) {
+    assetLines = assetLines.slice(0, -1);
+  }
+  if (assemble(compactCut, assetLines, PLAYBOOK).length <= limit) return assemble(compactCut, assetLines, PLAYBOOK);
+  /* Still too long: trim the playbook from the end so the cut list keeps CUT_FLOOR characters of
+     room, then keep whole clip lines up to the last line break that fits before the marker. */
+  let playbookLines = PLAYBOOK_LINES;
+  const fixed = (): string => `${head}\n\n${tailOf(assetLines, playbookLines.join('\n'))}`;
+  while (assetLines.length > 0 && fixed().length + 1 + marker.length > limit) {
+    assetLines = assetLines.slice(0, -1);
+  }
+  while (playbookLines.length > 1 && limit - fixed().length - 2 < CUT_FLOOR) {
+    playbookLines = playbookLines.slice(0, -1);
+  }
+  const room = Math.max(0, limit - fixed().length - 2);
+  let cut = compactTimeline.join('\n');
   if (cut.length > room) {
-    /* Keep whole clip lines: cut at the last line break that fits before the marker. */
     const budget = Math.max(0, room - marker.length - 1);
     const kept = cut.slice(0, budget);
     const lastBreak = kept.lastIndexOf('\n');
     const body = lastBreak > 0 ? kept.slice(0, lastBreak) : '';
     cut = body === '' ? marker : `${body}\n${marker}`;
   }
-  return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tail}`;
+  return `${head}\n${cut === '' ? '- (no tracks)' : cut}\n\n${tailOf(assetLines, playbookLines.join('\n'))}`;
 }
