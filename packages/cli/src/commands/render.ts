@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EXPORT_FORMATS, isExportFormat, renderWorkersProblem, type ExportFormat, type FilmRange } from '@xuemint/schema';
 import { PluginHost, vfxRegistry } from '@xuemint/plugins';
-import { PRESETS, renderProject, type PresetName } from '@xuemint/render';
+import { PRESETS, renderProject, type FieldOrder, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
@@ -62,6 +62,21 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
   }
   const workersError = renderWorkersProblem(workers);
   if (workersError !== null) throw new UsageError(workersError);
+  const fieldsRaw = value(parsed, 'fields');
+  let fields: FieldOrder | undefined;
+  if (fieldsRaw !== undefined) {
+    if (fieldsRaw !== 'progressive' && fieldsRaw !== 'upper' && fieldsRaw !== 'lower') {
+      throw new UsageError('--fields must be progressive, upper or lower');
+    }
+    fields = fieldsRaw;
+  }
+  const postRaw = value(parsed, 'post-render');
+  const postRender =
+    postRaw === undefined
+      ? undefined
+      : { command: postRaw, args: (value(parsed, 'post-render-args') ?? '').split(' ').filter((part) => part !== '') };
+  const logRaw = value(parsed, 'log');
+  const logPath = logRaw === undefined ? undefined : resolve(io.cwd, logRaw);
   const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
   const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
   const rendered = await renderProject(project, {
@@ -81,6 +96,9 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     cache: !parsed.switches.has('no-cache'),
     ...(parsed.switches.has('proxies') ? { proxies: true } : {}),
     ...(parsed.switches.has('hwaccel') ? { hwaccel: true } : {}),
+    ...(fields === undefined ? {} : { fields }),
+    ...(postRender === undefined ? {} : { postRender }),
+    ...(logPath === undefined ? {} : { logPath }),
     vfxPlugins,
   });
   const target = preset === undefined ? '' : ` at ${preset}`;
