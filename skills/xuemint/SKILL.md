@@ -26,6 +26,7 @@ Run commands as `xuemint <command> [options]` from the project's parent director
 - **Audio:** `xuemint beats <dir> --asset <id> --store` detects tempo and beats; `xuemint audio <dir> -o mix.wav` exports the mix; `xuemint render` masters loudness with `--loudness -14 --true-peak -1.5`.
 - **Captions:** `xuemint captions <dir> import --file captions.srt` or `xuemint captions <dir> transcribe --file <audio|video>` fills the caption track; `xuemint recut <dir> --clip <id>` removes long pauses; `xuemint subs <dir> --format srt -o captions.srt` exports the caption track.
 - **Interchange:** `xuemint interop <dir> lottie --file anim.json`, `xuemint interop <dir> svg --file art.svg`, and `xuemint interop <dir> fcpxml|otio|edl --out <file>`.
+- **Batch and distributed render:** `xuemint batch <dir> --rows rows.json --out "renders/{index}-{name}.mp4"` renders one output per row with row variables applied; `xuemint distribute <dir> -o out.mp4 --queue ./queue --chunks 4` splits the film into chunks for `xuemint worker --queue ./queue` machines and joins the results.
 - **Render:** `xuemint render <dir> -o out.mp4 [--format h264|h265|av1|prores|prores4444|dnxhr|webm|gif|png|exr|tiff|targa|jpeg] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range a:b] [--alpha] [--hwaccel] [--fields progressive|upper|lower] [--post-render <cmd>] [--log <file.jsonl>]`.
 
 ## What to read
