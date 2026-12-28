@@ -79,6 +79,7 @@ export const ru: Messages = {
   'menu.delete': 'Удалить',
   'menu.rippleDelete': 'Удаление со сдвигом',
   'menu.closeGap': 'Закрыть промежуток',
+  'menu.timeRemap': 'Ремап времени',
   'menu.play': 'Воспроизвести',
   'menu.pause': 'Пауза',
   'menu.stop': 'Стоп',
@@ -173,6 +174,7 @@ export const ru: Messages = {
   'shortcut.save': 'Подтвердить сохранение фильма',
   'shortcut.preferences': 'Открыть параметры',
   'shortcut.shortcuts': 'Показать этот список сочетаний',
+  'shortcut.timeRemap': 'Добавить ключ скорости на курсоре (ремап времени)',
 
   // Open project dialog
   'openDialog.title': 'Открыть фильм',
@@ -717,6 +719,11 @@ export const ru: Messages = {
   'inspector.keyframeCurveReset': 'Убрать кривую',
   'inspector.keyframeCurveHandle': 'Маркер кривой',
   'inspector.keyframeCurveHint': 'Перетаскивайте маркеры, чтобы задать форму сегмента, приходящего к этому ключу. Выбор предустановки сглаживания сбрасывает кривую.',
+  'inspector.speedGraph': 'График скорости',
+  'inspector.speedGraphHint': 'Перетаскивайте ключ, чтобы изменить скорость и время; тяните маркеры, чтобы задать форму разгона.',
+  'inspector.speedGraphKey': 'Ключ скорости',
+  'inspector.speedGraphHandle': 'Маркер кривой скорости',
+  'inspector.speedAtPlayhead': 'На курсоре: {speed}×',
   'inspector.easeCustom': 'Пользовательская кривая',
   'inspector.easeLinear': 'Линейно',
   'inspector.easeIn': 'Ускорение',
