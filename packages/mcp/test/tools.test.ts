@@ -2503,4 +2503,29 @@ describe('the MCP surface', () => {
     const after = await call('project_read', { project: dir });
     expect((after.body.data as { project: { templates: unknown[] } }).project.templates).toEqual([]);
   });
+
+  it('sets shutter-angle motion blur through clip_add and clip_update and prints it on the timeline', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const tools = (await harness.client.listTools()).tools;
+    const clipAdd = tools.find((tool) => tool.name === 'clip_add')!;
+    const clipUpdate = tools.find((tool) => tool.name === 'clip_update')!;
+    expect(JSON.stringify(clipAdd.inputSchema)).toContain('shutterAngle');
+    expect(JSON.stringify(clipUpdate.inputSchema)).toContain('shutterSamples');
+
+    const added = await call('clip_add', { project: dir, id: 'clp_blur', trackId: 'trk_v1', assetId: 'ast_a', start: 0, duration: 2, shutterAngle: 180 });
+    expect(added.isError).toBe(false);
+    expect((added.body.data as { timeline: string }).timeline).toContain('shutter 180°');
+    const custom = await call('clip_update', { project: dir, clipId: 'clp_blur', shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 });
+    expect(custom.isError).toBe(false);
+    expect((custom.body.data as { timeline: string }).timeline).toContain('shutter 180° x12 0°');
+    const cleared = await call('clip_update', { project: dir, clipId: 'clp_blur', shutterAngle: 0 });
+    expect(cleared.isError).toBe(false);
+    expect((cleared.body.data as { timeline: string }).timeline).not.toContain('shutter');
+    const bad = await harness.client.callTool({ name: 'clip_update', arguments: { project: dir, clipId: 'clp_blur', shutterAngle: 400 } });
+    expect(bad.isError).toBe(true);
+    expect(text(bad)).toContain('shutterAngle');
+  });
 });
