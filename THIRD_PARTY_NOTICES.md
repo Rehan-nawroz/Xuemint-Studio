@@ -32,6 +32,7 @@ and third-party bundled material under other licenses are not taken.
 |---|---|---|
 | `crates/effects/src/catalog.rs`, `docs/effects.md` | `packages/schema/src/effects.ts`, `packages/render/src/vfx.ts` | Effect names, categories and parameter intent for the layer styles (Drop Shadow, Inner/Outer Glow, Bevel, Satin, Stroke), time effects (Echo, Posterize Time, Time Displacement), Keylight and simulation effects (Rainfall, Caustics, Wave World, Shatter), plus the blend mode names pinlight, subtract, divide, grainmerge and grainextract; reimplemented as FFmpeg filter chains in TypeScript. |
 | `crates/expr/src`, `crates/script/src`, `docs/scripting-parity.md` | `packages/render/src/expressions.ts`, `packages/render/src/scripting.ts` | The After Effects expression and scripting object-model semantics (`time`, `value`, `wiggle`, `loopOut`/`loopIn`, `thisComp.layer`, `thisLayer`, `thisProperty`, `linear`/`ease`, vector maths; `app.project`, comps, layers, properties, `setValue`) reimplemented in TypeScript on a `node:vm` sandbox with code generation disabled. |
+| `crates/lottie/src`, `crates/svg/src`, `crates/interchange/src`, `docs/file-format-parity.md` | `packages/core/src/interop.ts` | The interchange format coverage and conversion design: Lottie shape/solid/text layers to editable shape and text layers, SVG rect/circle/ellipse/polygon/polyline/path to shape items, and FCPXML 1.9 / OpenTimelineIO / CMX3600 EDL timeline export; reimplemented in TypeScript. |
 
 ## License texts
 
