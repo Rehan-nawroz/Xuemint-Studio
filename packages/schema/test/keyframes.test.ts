@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   BEZIER_STEPS,
   SCHEMA_VERSION,
+  bezierIntegral,
   bezierProgress,
   bezierSamples,
   cubicBezierProgress,
+  easeIntegral,
   easeProgress,
   evaluateKeyframes,
   parseProject,
@@ -86,6 +88,39 @@ describe('keyframe helpers', () => {
     expect(evaluateKeyframes(keys, 0, 1)).toBeCloseTo(10 * bezierProgress(over, 0.5), 10);
     expect(evaluateKeyframes(keys, 0, 1)).not.toBeCloseTo(5, 1);
     expect(evaluateKeyframes(keys, 0, 3)).toBe(10);
+  });
+
+  it('integrates eased and bezier speed curves into source seconds', () => {
+    /* easeIntegral is the area under the eased progress curve. */
+    expect(easeIntegral('linear', 1)).toBeCloseTo(0.5, 12);
+    expect(easeIntegral('linear', 0.5)).toBeCloseTo(0.125, 12);
+    expect(easeIntegral('ease-in', 1)).toBeCloseTo(1 / 3, 12);
+    expect(easeIntegral('ease-out', 1)).toBeCloseTo(2 / 3, 12);
+    expect(easeIntegral('ease-in-out', 0.5)).toBeCloseTo(1 / 12, 12);
+    expect(easeIntegral('ease-in-out', 1)).toBeCloseTo(0.5, 12);
+    expect(easeIntegral('hold', 1)).toBe(0);
+    /* The bezier integral matches the trapezoid area of the shared sample table. */
+    const curve = [0.42, 0, 0.58, 1] as [number, number, number, number];
+    const samples = bezierSamples(curve);
+    let area = 0;
+    for (let i = 0; i < BEZIER_STEPS; i += 1) area += (samples[i]! + samples[i + 1]!) / 2 / BEZIER_STEPS;
+    expect(bezierIntegral(curve, 1)).toBeCloseTo(area, 12);
+    expect(bezierIntegral(curve, 0)).toBe(0);
+    /* A bezier speed ramp: 1 -> 3 over 2 s with an ease-in-out curve integrates to 2 + 4 * area. */
+    const bezierKeys: Keyframe[] = [
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 2, value: 3, ease: 'linear', bezier: curve },
+    ];
+    expect(speedSourceSpan(1, bezierKeys, 0, 2)).toBeCloseTo(2 + 4 * area, 10);
+    /* A symmetric ease-in-out bezier spends half the ramp below the midpoint: 0..1 s is slower. */
+    expect(speedSourceSpan(1, bezierKeys, 0, 1)).toBeLessThan(2);
+    expect(speedSourceSpan(1, bezierKeys, 0, 1) + speedSourceSpan(1, bezierKeys, 1, 2)).toBeCloseTo(speedSourceSpan(1, bezierKeys, 0, 2), 10);
+    /* An overshooting bezier (y > 1) can consume more source than the linear ramp. */
+    const over: Keyframe[] = [
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 2, value: 2, ease: 'linear', bezier: [0.3, 1.8, 0.6, 1.4] },
+    ];
+    expect(speedSourceSpan(1, over, 0, 2)).toBeGreaterThan(3);
   });
 
   it('integrates a speed curve into source seconds', () => {
@@ -189,7 +224,7 @@ describe('Clip keyframe validation', () => {
     expect(project.tracks[0]!.clips[0]!.keyframes.speed).toHaveLength(2);
   });
 
-  it('stores a bezier curve on keys, clamps its x handles and refuses it on speed keys', () => {
+  it('stores a bezier curve on keys, clamps its x handles and allows it on speed keys', () => {
     const project = parseProject(
       clipDoc({
         keyframes: {
@@ -212,18 +247,26 @@ describe('Clip keyframe validation', () => {
     expect(() =>
       parseProject(clipDoc({ keyframes: { scale: [{ at: 0, value: 1 }, { at: 2, value: 2, bezier: [0.4, Number.NaN, 0.2, 1] }] } })),
     ).toThrow();
+    const ramped = parseProject(
+      clipDoc({
+        keyframes: {
+          speed: [
+            { at: 0, value: 1, ease: 'linear' },
+            { at: 2, value: 2, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+          ],
+        },
+      }),
+    );
+    expect(ramped.tracks[0]!.clips[0]!.keyframes.speed![1]).toEqual({
+      at: 2,
+      value: 2,
+      ease: 'linear',
+      bezier: [0.42, 0, 0.58, 1],
+    });
+    /* Named eases other than linear/hold stay refused on speed keys. */
     expect(() =>
-      parseProject(
-        clipDoc({
-          keyframes: {
-            speed: [
-              { at: 0, value: 1, ease: 'linear' },
-              { at: 2, value: 2, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
-            ],
-          },
-        }),
-      ),
-    ).toThrow(/custom bezier curve is not allowed on speed keys/);
+      parseProject(clipDoc({ keyframes: { speed: [{ at: 0, value: 1 }, { at: 2, value: 2, ease: 'ease-in' }] } })),
+    ).toThrow(/speed ramp supports only linear and hold easing/);
   });
 
   it('refuses keyframes on text clips and position/scale/opacity keys on blend layers', () => {
