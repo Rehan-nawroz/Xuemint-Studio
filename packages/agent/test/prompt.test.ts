@@ -1103,4 +1103,35 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_plain 4.00→6.00 in 0.00\n');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs bezier speed ramps and the ramp presets and notes the speed keys on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            {
+              id: 'clp_ramp',
+              assetId: 'ast_a',
+              start: 0,
+              duration: 2,
+              keyframes: {
+                speed: [
+                  { at: 0, value: 1, ease: 'linear' },
+                  { at: 2, value: 4, ease: 'linear', bezier: [0.42, 0, 0.58, 1] },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('A speed track is a speed ramp (bezier ok): picture+sound retime.');
+    expect(prompt).toContain('template-*, ramp-*.');
+    expect(prompt).toContain('clp_ramp 0.00→2.00 in 0.00 keys speed(2)');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
