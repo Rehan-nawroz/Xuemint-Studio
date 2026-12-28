@@ -721,6 +721,38 @@ describe('the MCP surface', () => {
     expect(arcClip?.text?.curve).toBeGreaterThan(0);
   });
 
+  it('applies a sticker preset with a base revision in one call and defaults it to three seconds', async () => {
+    const read = async () => {
+      const response = await harness.client.callTool({ name: 'project_read', arguments: { project: dir } });
+      return (JSON.parse(text(response)) as { revision: number; data: { project: { revision: number; assets: unknown[] } } }).data.project;
+    };
+    const before = await read();
+    const placed = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'sticker-star', at: 1, baseRevision: before.revision },
+    });
+    expect(placed.isError).toBeFalsy();
+    const body = JSON.parse(text(placed)) as {
+      ok: boolean;
+      revision: number;
+      data: { project: { assets: unknown[]; tracks: Array<{ clips: Array<{ assetId: string | null; start: number; duration: number }> }> } };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.data.project.assets.length).toBe(before.assets.length + 1);
+    const sticker = body.data.project.tracks.flatMap((track) => track.clips).find((clip) => clip.assetId !== null && clip.assetId !== 'ast_a');
+    expect(sticker).toMatchObject({ start: 1, duration: 3 });
+    /* A stale base revision is refused before the sticker asset is imported. */
+    const stale = await harness.client.callTool({
+      name: 'preset_apply',
+      arguments: { project: dir, preset: 'sticker-star', at: 2, baseRevision: before.revision },
+    });
+    expect(stale.isError).toBe(true);
+    expect(JSON.parse(text(stale))).toMatchObject({ ok: false, code: 'STALE_REVISION' });
+    const after = await read();
+    expect(after.revision).toBe(body.revision);
+    expect(after.assets.length).toBe(before.assets.length + 1);
+  });
+
   it('renders at a preset', async () => {
     const presetDir = join(root, 'preset');
     const presetProject = parseProject({
