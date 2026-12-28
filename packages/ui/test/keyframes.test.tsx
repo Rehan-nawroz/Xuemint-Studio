@@ -396,16 +396,17 @@ describe('keyframe inspector', () => {
     expect(fake.ops).toEqual([{ op: 'clip.update', args: { clipId: 'clp_a', keyframes: {} } }]);
   });
 
-  it('limits blend layers to rotation, speed and volume and audio clips to speed and volume', () => {
+  it('limits blend layers to scale, rotation, speed and volume and audio clips to speed and volume', () => {
     const blend = makeProject({
       tracks: [makeTrack({ clips: [makeClip({ blend: 'screen' })] })],
     });
     renderInspector(blend);
-    expect(screen.queryByRole('button', { name: 'Add key: Scale' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add key: Scale' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add key: Rotation' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add key: Speed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add key: Volume' })).toBeInTheDocument();
-    expect(screen.getByText(/only rotation, speed and volume/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add key: Opacity' })).not.toBeInTheDocument();
+    expect(screen.getByText(/only scale, rotation, speed and volume/i)).toBeInTheDocument();
   });
 
   it('shows speed and volume for an audio clip', () => {
