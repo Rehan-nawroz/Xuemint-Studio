@@ -426,17 +426,17 @@ describe('render jobs', () => {
 
   it('refuses an unknown export format or a bad alpha request before queueing', async () => {
     await projectWithClip();
-    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'av1' });
+    const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'vp8' });
     expect(refused.status).toBe(400);
     expect(refused.body.error.code).toBe('INVALID_ARGS');
-    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
+    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
     const numeric = await call(studio, 'POST', 'api/projects/trip/renders', { format: 5 });
     expect(numeric.status).toBe(400);
-    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, prores, prores4444, dnxhr, webm, png.');
+    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
     const noAlpha = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264', alpha: true });
     expect(noAlpha.status).toBe(400);
     expect(noAlpha.body.error.code).toBe('INVALID_ARGS');
-    expect(noAlpha.body.error.message).toBe('Format h264 has no alpha channel; use prores4444, webm, png.');
+    expect(noAlpha.body.error.message).toBe('Format h264 has no alpha channel; use prores4444, webm, png, exr, tiff, targa.');
     const badAlpha = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'webm', alpha: 'yes' });
     expect(badAlpha.status).toBe(400);
     expect(badAlpha.body.error.message).toBe('Alpha must be true or false.');
