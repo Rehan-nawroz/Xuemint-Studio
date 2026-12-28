@@ -223,6 +223,7 @@ describe('the MCP surface', () => {
       'track',
       'stabilize',
       'subject',
+      'timecode',
       'vfx_list',
       'warp',
     ];
@@ -463,7 +464,7 @@ describe('the MCP surface', () => {
     expect(cleared.isError).toBe(false);
     expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
   });
 
   it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
@@ -497,7 +498,7 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body.code).toBe('INVALID_ARGS');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
   });
 
   it('links properties through project_apply and notes links in the timeline', async () => {
@@ -533,7 +534,7 @@ describe('the MCP surface', () => {
     expect(removed.isError).toBe(false);
     expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
   });
 
   it('stores data series through project_apply and links counter and data sources', async () => {
@@ -583,7 +584,7 @@ describe('the MCP surface', () => {
     expect(after).not.toContain('data: levels');
     expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
@@ -591,7 +592,7 @@ describe('the MCP surface', () => {
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
     /* audio_beats writes only with store: true, so it is not advertised as read-only. */
-    const readers = new Set(['project_read', 'project_lint', 'asset_list', 'library_list', 'registry_list', 'audio_sections', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list']);
+    const readers = new Set(['project_read', 'project_lint', 'timecode', 'asset_list', 'library_list', 'registry_list', 'audio_sections', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -1215,6 +1216,27 @@ describe('the MCP surface', () => {
     expect(data.passed).toBe(false);
     expect(data.errors).toBe(1);
     expect(data.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining(['missing-asset', 'low-contrast']));
+  });
+
+  it('formats and parses timecode through the timecode tool', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const formatted = await call('timecode', { action: 'format', value: 60, fps: 29.97 });
+    expect(formatted.isError).toBe(false);
+    expect(formatted.body.data).toMatchObject({
+      timecode: '00;00;59;28',
+      frames: 1798,
+      dropFrame: true,
+      rate: { num: 30000, den: 1001 },
+    });
+    const parsed = await call('timecode', { action: 'parse', value: '00;01;00;02', fps: 29.97 });
+    expect(parsed.isError).toBe(false);
+    expect(parsed.body.data).toMatchObject({ frames: 1800, dropFrame: true });
+    const bad = await call('timecode', { action: 'parse', value: 'nope', fps: 30 });
+    expect(bad.isError).toBe(true);
+    expect(bad.body.code).toBe('INVALID_ARGS');
   });
 
   it('analyses a reference video with reverse_plan and style_sample', async () => {
@@ -1870,7 +1892,7 @@ describe('the MCP surface', () => {
 
   it('creates adjustment layers, notes their grade and bypasses them', async () => {
     const listed = (await harness.client.listTools()).tools;
-    expect(listed).toHaveLength(64);
+    expect(listed).toHaveLength(65);
     for (const name of ['clip_update', 'clip_add']) {
       const tool = listed.find((candidate) => candidate.name === name);
       expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
@@ -2771,7 +2793,7 @@ describe('the MCP surface', () => {
     expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
     expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
     expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
     expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
@@ -2836,7 +2858,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
     const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
     expect(added.isError).toBe(false);
@@ -2868,7 +2890,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
     const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
     expect(added.isError).toBe(false);
@@ -2923,7 +2945,7 @@ describe('the MCP surface', () => {
         return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
       };
       const tools = (await pluginHarness.client.listTools()).tools;
-      expect(tools).toHaveLength(64);
+      expect(tools).toHaveLength(65);
       expect(tools.map((tool) => tool.name)).toContain('vfx_list');
       const listed = await call('vfx_list', {});
       expect(listed.isError).toBe(false);
