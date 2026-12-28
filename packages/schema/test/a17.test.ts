@@ -52,11 +52,13 @@ describe('A17 schemas: transitions, VFX & blend modes', () => {
     expect(glitchCutOffset(1)).toBe(0);
   });
 
-  it('ships 48 unique VFX primitives across 6 categories and enforces stack limit on clips', () => {
-    expect(VFX_IDS.length).toBe(48);
-    expect(new Set(VFX_IDS).size).toBe(48);
+  it('ships 62 unique VFX primitives across 10 categories and enforces stack limit on clips', () => {
+    expect(VFX_IDS.length).toBe(62);
+    expect(new Set(VFX_IDS).size).toBe(62);
     const categories = new Set(VFX_IDS.map((id) => vfxCategory(id)));
-    expect(categories).toEqual(new Set(['glitch', 'light', 'blur', 'stylize', 'distort', 'film']));
+    expect(categories).toEqual(
+      new Set(['glitch', 'light', 'blur', 'stylize', 'distort', 'film', 'layer', 'time', 'key', 'sim']),
+    );
 
     const validClip = ClipSchema.safeParse({
       id: 'c1',
@@ -90,9 +92,9 @@ describe('A17 schemas: transitions, VFX & blend modes', () => {
     expect(onText.success).toBe(false);
   });
 
-  it('keeps all 7 legacy blends and expands to 16 modes with neutral colours and CSS mapping', () => {
-    expect(BLEND_MODES.length).toBe(16);
-    expect(new Set(BLEND_MODES).size).toBe(16);
+  it('keeps all 7 legacy blends and expands to 21 modes with neutral colours and CSS mapping', () => {
+    expect(BLEND_MODES.length).toBe(21);
+    expect(new Set(BLEND_MODES).size).toBe(21);
     for (const legacy of ['normal', 'screen', 'add', 'lighten', 'multiply', 'darken', 'difference'] as const) {
       expect(BlendSchema.parse(legacy)).toBe(legacy);
     }
