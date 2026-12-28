@@ -1080,4 +1080,27 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('clp_plain 2.00→4.00 in 0.00 template Title package\n');
     expect(prompt.length).toBeLessThanOrEqual(8500);
   });
+
+  it('briefs shutter-angle motion blur and notes it on the cut line', () => {
+    const film = parseProject({
+      ...project,
+      tracks: [
+        {
+          id: 'trk_v1',
+          kind: 'video',
+          clips: [
+            { id: 'clp_shutter', assetId: 'ast_a', start: 0, duration: 2, shutterAngle: 180 },
+            { id: 'clp_custom', assetId: 'ast_a', start: 2, duration: 2, shutterAngle: 180, shutterSamples: 12, shutterPhase: 0 },
+            { id: 'clp_plain', assetId: 'ast_a', start: 4, duration: 2 },
+          ],
+        },
+      ],
+    });
+    const prompt = systemPrompt({ project: film, dir: 'trip', revision: 0 });
+    expect(prompt).toContain('shutterAngle 0..360 (0 off), shutterSamples 2..16, shutterPhase -360..360.');
+    expect(prompt).toContain('clp_shutter 0.00→2.00 in 0.00 shutter 180°');
+    expect(prompt).toContain('clp_custom 2.00→4.00 in 0.00 shutter 180° x12 0°');
+    expect(prompt).toContain('clp_plain 4.00→6.00 in 0.00\n');
+    expect(prompt.length).toBeLessThanOrEqual(8500);
+  });
 });
