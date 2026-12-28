@@ -12,6 +12,7 @@ import {
   colorWorkingBackFilter,
   type ColorGradeSpec,
   duckRatio,
+  evaluateSpatialPath,
   GLITCH_CUT_STEPS,
   gradeCubeFor,
   groupSpan,
@@ -40,10 +41,12 @@ import {
   motionEdgePad,
   motionExpressions,
   motionMaxAngle,
+  motionPathKeys,
   parseHex,
   resolveGrade,
   resolveSampleRate,
   resolveSelective,
+  retimeRovingKeys,
   resolveTextStyle,
   rotationCoverZoomExpr,
   shutterBlurPlan,
@@ -305,9 +308,10 @@ function outgoingTransition(clip: Clip, cut: Cut | undefined): ActiveTransition 
 
 type Keys = readonly Keyframe[];
 
-/** A track with at least one key; empty or missing tracks fall back to the base field. */
+/** A track with at least one key; empty or missing tracks fall back to the base field. Roving keys are re-timed first. */
 function activeKeys(keys: readonly Keyframe[] | undefined): Keys | null {
-  return keys && keys.length > 0 ? keys : null;
+  if (!keys || keys.length === 0) return null;
+  return keys.some((key) => key.roving === true) ? retimeRovingKeys(keys) : keys;
 }
 
 /** ffmpeg's expression evaluator runs out of stack past ~96 nested `if()`s. */
@@ -383,6 +387,48 @@ function curveExpr(keys: Keys, start: number, duration: number, time: string): s
     expr = `if(lt(${local},${num(keys[index]!.at)}),${segment(index)},${expr})`;
   }
   return `if(lt(${local},${num(keys[0]!.at)}),${num(keys[0]!.value)},${expr})`;
+}
+
+/** Piecewise-linear ffmpeg expression for evenly spaced samples over [start, start + duration] in `time`. */
+function sampledCurveExpr(samples: readonly number[], start: number, duration: number, time: string): string {
+  const n = samples.length - 1;
+  const local = `min(max(${time}-${num(start)},0),${num(duration)})`;
+  const u = `(${local}/${num(duration)})`;
+  const slopes: number[] = [];
+  for (let i = 0; i < n; i += 1) slopes.push(n * (samples[i + 1]! - samples[i]!));
+  const terms: string[] = [`${num(samples[0]!)}`, `${num(slopes[0]!)}*${u}`];
+  for (let i = 1; i < n; i += 1) {
+    const delta = slopes[i]! - slopes[i - 1]!;
+    if (Math.abs(delta) < 1e-12) continue;
+    terms.push(`${num(delta)}*max(0,${u}-${num(i / n)})`);
+  }
+  return sumExpr(terms);
+}
+
+/**
+ * Spatial motion-path expressions for x and y when both keyframe tracks carry spatial Bezier
+ * handles and share key times; null for plain per-axis curves. The arc-length path is sampled
+ * into a piecewise-linear table the same way custom bezier eases are.
+ */
+function spatialPathExprs(
+  xKeys: Keys | null,
+  yKeys: Keys | null,
+  start: number,
+  duration: number,
+  time: string,
+): { x: string; y: string } | null {
+  if (xKeys === null || yKeys === null || duration <= 0) return null;
+  const path = motionPathKeys(xKeys, yKeys);
+  if (path === null) return null;
+  const samples = 32;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const point = evaluateSpatialPath(path, (duration * i) / samples);
+    xs.push(point.x);
+    ys.push(point.y);
+  }
+  return { x: sampledCurveExpr(xs, start, duration, time), y: sampledCurveExpr(ys, start, duration, time) };
 }
 
 /**
@@ -2009,8 +2055,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       Math.max(clip.duration * clip.speed, 0.01),
       graphStart,
     );
-    const xBase = linkX ?? (xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, T)})` : num(clip.x));
-    const yBase = linkY ?? (yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, T)})` : num(clip.y));
+    const spatial = linkX === null && linkY === null ? spatialPathExprs(xKeys, yKeys, clip.start, clip.duration, T) : null;
+    const xBase = linkX ?? (spatial !== null ? `(${spatial.x})` : xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, T)})` : num(clip.x));
+    const yBase = linkY ?? (spatial !== null ? `(${spatial.y})` : yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, T)})` : num(clip.y));
     const x = linkX !== null ? linkX : motion.dx !== '0' ? `(${xBase}+(${motion.dx}))` : xBase;
     const y = linkY !== null ? linkY : motion.dy !== '0' ? `(${yBase}+(${motion.dy}))` : yBase;
     const scaleBase = linkScale ?? (scaleKeys ? `(${curveExpr(scaleKeys, clip.start, clip.duration, T)})` : num(clip.scale));
@@ -2294,8 +2341,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         : null,
     ];
     emitVisual(`[${input}:v]`, `mt${mi}`, chainPrefix, clip, chainPreMasks, chainSuffix, `[ovm${mi}]`, scaleFilter, boxW, boxH, rotateFilter);
-    const ownXExpr = linkX !== null ? `(${linkX})` : xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, 't')})` : num(clip.x);
-    const ownYExpr = linkY !== null ? `(${linkY})` : yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, 't')})` : num(clip.y);
+    const spatial = linkX === null && linkY === null ? spatialPathExprs(xKeys, yKeys, clip.start, clip.duration, 't') : null;
+    const ownXExpr = linkX !== null ? `(${linkX})` : spatial !== null ? `(${spatial.x})` : xKeys ? `(${curveExpr(xKeys, clip.start, clip.duration, 't')})` : num(clip.x);
+    const ownYExpr = linkY !== null ? `(${linkY})` : spatial !== null ? `(${spatial.y})` : yKeys ? `(${curveExpr(yKeys, clip.start, clip.duration, 't')})` : num(clip.y);
     const ownXWithMotion = motionDx !== '0' ? `(${ownXExpr}+(${motionDx}))` : ownXExpr;
     const ownYWithMotion = motionDy !== '0' ? `(${ownYExpr}+(${motionDy}))` : ownYExpr;
     let xExpr: string;
@@ -2305,18 +2353,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       xExpr = `main_w*(${world.x})-overlay_w/2`;
       yExpr = `main_h*(${world.y})-overlay_h/2`;
     } else {
-      xExpr =
-        linkX !== null
-          ? `main_w*(${linkX})-overlay_w/2`
-          : xKeys
-            ? `main_w*(${curveExpr(xKeys, clip.start, clip.duration, 't')})-overlay_w/2`
-            : `main_w*${num(clip.x)}-overlay_w/2`;
-      yExpr =
-        linkY !== null
-          ? `main_h*(${linkY})-overlay_h/2`
-          : yKeys
-            ? `main_h*(${curveExpr(yKeys, clip.start, clip.duration, 't')})-overlay_h/2`
-            : `main_h*${num(clip.y)}-overlay_h/2`;
+      xExpr = `main_w*(${ownXExpr})-overlay_w/2`;
+      yExpr = `main_h*(${ownYExpr})-overlay_h/2`;
       if (motionDx !== '0') xExpr += `+main_w*(${motionDx})`;
       if (motionDy !== '0') yExpr += `+main_h*(${motionDy})`;
     }
@@ -2758,8 +2796,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       }
     }
     const end = Math.min(source.start + source.duration + freeze, duration);
-    const ownXExpr = linkX !== null ? `(${linkX})` : xKeys ? `(${curveExpr(xKeys, source.start, source.duration, 't')})` : num(source.x);
-    const ownYExpr = linkY !== null ? `(${linkY})` : yKeys ? `(${curveExpr(yKeys, source.start, source.duration, 't')})` : num(source.y);
+    const spatial = linkX === null && linkY === null ? spatialPathExprs(xKeys, yKeys, source.start, source.duration, 't') : null;
+    const ownXExpr = linkX !== null ? `(${linkX})` : spatial !== null ? `(${spatial.x})` : xKeys ? `(${curveExpr(xKeys, source.start, source.duration, 't')})` : num(source.x);
+    const ownYExpr = linkY !== null ? `(${linkY})` : spatial !== null ? `(${spatial.y})` : yKeys ? `(${curveExpr(yKeys, source.start, source.duration, 't')})` : num(source.y);
     const ownXWithMotion = motionDx !== '0' ? `(${ownXExpr}+(${motionDx}))` : ownXExpr;
     const ownYWithMotion = motionDy !== '0' ? `(${ownYExpr}+(${motionDy}))` : ownYExpr;
     let xExpr: string;
@@ -2769,18 +2808,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       xExpr = `main_w*(${world.x})-overlay_w/2`;
       yExpr = `main_h*(${world.y})-overlay_h/2`;
     } else {
-      xExpr =
-        linkX !== null
-          ? `main_w*(${linkX})-overlay_w/2`
-          : xKeys
-            ? `main_w*(${curveExpr(xKeys, source.start, source.duration, 't')})-overlay_w/2`
-            : `main_w*${num(source.x)}-overlay_w/2`;
-      yExpr =
-        linkY !== null
-          ? `main_h*(${linkY})-overlay_h/2`
-          : yKeys
-            ? `main_h*(${curveExpr(yKeys, source.start, source.duration, 't')})-overlay_h/2`
-            : `main_h*${num(source.y)}-overlay_h/2`;
+      xExpr = `main_w*(${ownXExpr})-overlay_w/2`;
+      yExpr = `main_h*(${ownYExpr})-overlay_h/2`;
       if (motionDx !== '0') xExpr += `+main_w*(${motionDx})`;
       if (motionDy !== '0') yExpr += `+main_h*(${motionDy})`;
     }
