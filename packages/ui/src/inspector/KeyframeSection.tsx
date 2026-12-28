@@ -93,6 +93,38 @@ function round3(value: number): number {
   return Number(value.toFixed(3));
 }
 
+/* Speed graph geometry: x = local time 0..duration, y = log10(speed) from 0.01 to 100. */
+const SPEED_W = 260;
+const SPEED_H = 160;
+const SPEED_PAD_X = 18;
+const SPEED_PAD_Y = 14;
+const SPEED_PLOT_W = SPEED_W - SPEED_PAD_X * 2;
+const SPEED_PLOT_H = SPEED_H - SPEED_PAD_Y * 2;
+const SPEED_MIN = KEYFRAME_RANGES.speed.min;
+const SPEED_MAX = KEYFRAME_RANGES.speed.max;
+const SPEED_LOG_MIN = Math.log10(SPEED_MIN);
+const SPEED_LOG_MAX = Math.log10(SPEED_MAX);
+
+function speedGraphX(at: number, duration: number): number {
+  return SPEED_PAD_X + clamp(duration > 0 ? at / duration : 0, 0, 1) * SPEED_PLOT_W;
+}
+
+function speedGraphY(speed: number): number {
+  const log = Math.log10(clamp(speed, SPEED_MIN, SPEED_MAX));
+  return SPEED_PAD_Y + ((SPEED_LOG_MAX - log) / (SPEED_LOG_MAX - SPEED_LOG_MIN)) * SPEED_PLOT_H;
+}
+
+function pointerSpeedPoint(svg: SVGSVGElement, event: ReactPointerEvent<SVGCircleElement>, duration: number): { at: number; speed: number } {
+  const rect = svg.getBoundingClientRect();
+  const width = rect.width > 0 ? rect.width : SPEED_W;
+  const height = rect.height > 0 ? rect.height : SPEED_H;
+  const px = ((event.clientX - rect.left) / width) * SPEED_W;
+  const py = ((event.clientY - rect.top) / height) * SPEED_H;
+  const at = clamp(((px - SPEED_PAD_X) / SPEED_PLOT_W) * duration, 0, duration);
+  const log = SPEED_LOG_MAX - ((py - SPEED_PAD_Y) / SPEED_PLOT_H) * (SPEED_LOG_MAX - SPEED_LOG_MIN);
+  return { at, speed: clamp(10 ** log, SPEED_MIN, SPEED_MAX) };
+}
+
 function pointerCurvePoint(svg: SVGSVGElement, event: ReactPointerEvent<SVGCircleElement>): { x: number; y: number } {
   const rect = svg.getBoundingClientRect();
   const width = rect.width > 0 ? rect.width : GRAPH_W;
@@ -153,6 +185,16 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     moved: boolean;
   } | null>(null);
   const graphRef = useRef<SVGSVGElement | null>(null);
+  const [speedDraft, setSpeedDraft] = useState<Keyframe[] | null>(null);
+  const speedDragRef = useRef<{
+    pointerId: number;
+    mode: 'key' | 'handle';
+    index: number;
+    handle: 0 | 1;
+    keys: Keyframe[];
+    moved: boolean;
+  } | null>(null);
+  const speedSvgRef = useRef<SVGSVGElement | null>(null);
   if (clip.text !== null || (clip.assetId === null && !clip.nullObject)) return null;
 
   const locked = track.locked;
@@ -172,6 +214,34 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, keyframes } }]);
   };
 
+  const speedKeys = speedDraft ?? clip.keyframes.speed ?? [];
+  const speedPath =
+    speedKeys.length === 0
+      ? ''
+      : Array.from({ length: 65 }, (_, i) => {
+          const at = (i / 64) * clip.duration;
+          const value = evaluateKeyframes(speedKeys, clip.speed, at);
+          return `${i === 0 ? 'M' : 'L'}${speedGraphX(at, clip.duration).toFixed(2)},${speedGraphY(value).toFixed(2)}`;
+        }).join(' ');
+  const speedSelected = curveKey?.property === 'speed' ? curveKey.index : null;
+  const speedSegment =
+    speedSelected !== null && speedSelected > 0 && speedKeys[speedSelected - 1] !== undefined && speedKeys[speedSelected] !== undefined
+      ? { a: speedKeys[speedSelected - 1]!, b: speedKeys[speedSelected]! }
+      : null;
+  const speedHandles =
+    speedSegment !== null && speedSegment.b.ease !== 'hold' && speedSegment.a.value !== speedSegment.b.value
+      ? (() => {
+          const { a, b } = speedSegment;
+          const bezier = b.bezier ?? PRESET_BEZIER[b.ease];
+          return {
+            a,
+            b,
+            h1: { at: a.at + bezier[0] * (b.at - a.at), speed: a.value + bezier[1] * (b.value - a.value) },
+            h2: { at: a.at + bezier[2] * (b.at - a.at), speed: a.value + bezier[3] * (b.value - a.value) },
+          };
+        })()
+      : null;
+
   const hasAny = KEYFRAME_PROPERTIES.some((property) => (clip.keyframes[property] ?? []).length > 0);
   const local = clamp(playhead - clip.start, 0, clip.duration);
   const selectedKeys = curveKey === null ? [] : (clip.keyframes[curveKey.property] ?? []);
@@ -184,8 +254,7 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     selectedKey !== undefined &&
     selectedBezier !== null &&
     selectedKey.ease !== 'hold' &&
-    curveKey !== null &&
-    curveKey.property !== 'speed';
+    curveKey !== null;
   const curveSamples = graphVisible ? bezierSamples(selectedBezier!) : [];
   const curvePath = curveSamples
     .map((value, i) => `${i === 0 ? 'M' : 'L'}${graphX(i / (curveSamples.length - 1)).toFixed(2)},${graphY(value).toFixed(2)}`)
@@ -313,6 +382,89 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     setKey(curveKey.property, curveKey.index, { ease: selectedKey.ease, bezier: rounded });
   }
 
+  function commitSpeed(keys: Keyframe[]): void {
+    update(withTrack(clip.keyframes, 'speed', keys));
+  }
+
+  function startSpeedDrag(event: ReactPointerEvent<SVGCircleElement>, mode: 'key' | 'handle', index: number, handle: 0 | 1 = 0): void {
+    if (locked) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const keys = speedKeys.map((key) => ({ ...key }));
+    speedDragRef.current = { pointerId: event.pointerId, mode, index, handle, keys, moved: false };
+    setSpeedDraft(keys);
+  }
+
+  function moveSpeedDrag(event: ReactPointerEvent<SVGCircleElement>): void {
+    const drag = speedDragRef.current;
+    const svg = speedSvgRef.current;
+    if (drag === null || svg === null || event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = pointerSpeedPoint(svg, event, clip.duration);
+    const keys = drag.keys.map((key) => ({ ...key }));
+    if (drag.mode === 'key') {
+      const key = keys[drag.index];
+      if (key === undefined) return;
+      const previous = keys[drag.index - 1];
+      const next = keys[drag.index + 1];
+      const low = previous === undefined ? 0 : previous.at + 0.01;
+      const high = next === undefined ? clip.duration : next.at - 0.01;
+      const at = Number(clamp(point.at, Math.min(low, high), Math.max(low, high)).toFixed(2));
+      keys[drag.index] = { ...key, at, value: Number(point.speed.toFixed(3)) };
+    } else {
+      const a = keys[drag.index - 1];
+      const b = keys[drag.index];
+      if (a === undefined || b === undefined || b.at <= a.at || a.value === b.value) return;
+      const base = b.bezier ?? PRESET_BEZIER[b.ease];
+      const next: Bezier = [base[0], base[1], base[2], base[3]];
+      const x = round3(clamp((point.at - a.at) / (b.at - a.at), 0, 1));
+      const y = round3(clamp((point.speed - a.value) / (b.value - a.value), -2, 3));
+      if (drag.handle === 0) {
+        next[0] = x;
+        next[1] = y;
+      } else {
+        next[2] = x;
+        next[3] = y;
+      }
+      keys[drag.index] = { ...b, ease: b.ease === 'hold' ? 'linear' : b.ease, bezier: next };
+    }
+    drag.keys = keys;
+    drag.moved = true;
+    setSpeedDraft(keys);
+  }
+
+  function endSpeedDrag(event: ReactPointerEvent<SVGCircleElement>, commit: boolean): void {
+    const drag = speedDragRef.current;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    event.stopPropagation();
+    speedDragRef.current = null;
+    setSpeedDraft(null);
+    if (commit && drag.moved) commitSpeed(drag.keys);
+  }
+
+  function nudgeSpeedKey(event: ReactKeyboardEvent<SVGCircleElement>, index: number): void {
+    if (locked) return;
+    const keys = speedKeys.map((key) => ({ ...key }));
+    const key = keys[index];
+    if (key === undefined) return;
+    const step = event.shiftKey ? 0.25 : 0.05;
+    const factor = event.shiftKey ? 1.5 : 1.1;
+    if (event.key === 'ArrowUp') key.value = Number(clamp(key.value * factor, SPEED_MIN, SPEED_MAX).toFixed(3));
+    else if (event.key === 'ArrowDown') key.value = Number(clamp(key.value / factor, SPEED_MIN, SPEED_MAX).toFixed(3));
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const previous = keys[index - 1];
+      const next = keys[index + 1];
+      const low = previous === undefined ? 0 : previous.at + 0.01;
+      const high = next === undefined ? clip.duration : next.at - 0.01;
+      const at = key.at + (event.key === 'ArrowLeft' ? -step : step);
+      key.at = Number(clamp(at, Math.min(low, high), Math.max(low, high)).toFixed(2));
+    } else return;
+    event.preventDefault();
+    commitSpeed(keys);
+  }
+
   return (
     <section className="inspector__section keyframes" aria-label={t('inspector.keyframes')}>
       <div className="finishing__head">
@@ -415,7 +567,7 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                     <button
                       type="button"
                       className={`button button--ghost finishing__reset keyframes__curve${curveKey?.property === property && curveKey.index === index ? ' is-active' : ''}`}
-                      disabled={locked || index === 0 || property === 'speed' || key.ease === 'hold'}
+                      disabled={locked || index === 0 || key.ease === 'hold'}
                       aria-label={`${t('inspector.keyframeCurve')}: ${label} ${index + 1}`}
                       aria-pressed={curveKey?.property === property && curveKey.index === index}
                       title={t('inspector.keyframeCurveHint')}
@@ -436,6 +588,109 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                 ))}
               </div>
             )}
+            {property === 'speed' && keys.length > 0 ? (
+              <div className="speedgraph" data-testid="speed-graph">
+                <div className="speedgraph__head">
+                  <span className="speedgraph__title">{t('inspector.speedGraph')}</span>
+                  <output className="speedgraph__readout">
+                    {t('inspector.speedAtPlayhead', { speed: evaluateKeyframes(speedKeys, clip.speed, local).toFixed(2) })}
+                  </output>
+                </div>
+                <svg
+                  ref={speedSvgRef}
+                  className="speedgraph__graph"
+                  viewBox={`0 0 ${SPEED_W} ${SPEED_H}`}
+                  aria-label={t('inspector.speedGraph')}
+                >
+                  <rect className="bezier__plot" x={SPEED_PAD_X} y={SPEED_PAD_Y} width={SPEED_PLOT_W} height={SPEED_PLOT_H} rx={3} />
+                  {[0.1, 1, 10].map((mark) => (
+                    <g key={mark}>
+                      <line
+                        className="bezier__guide"
+                        x1={SPEED_PAD_X}
+                        y1={speedGraphY(mark)}
+                        x2={SPEED_PAD_X + SPEED_PLOT_W}
+                        y2={speedGraphY(mark)}
+                      />
+                      <text className="speedgraph__label" x={SPEED_PAD_X + 3} y={speedGraphY(mark) - 2}>
+                        {mark}×
+                      </text>
+                    </g>
+                  ))}
+                  <line
+                    className="bezier__guide"
+                    x1={speedGraphX(local, clip.duration)}
+                    y1={SPEED_PAD_Y}
+                    x2={speedGraphX(local, clip.duration)}
+                    y2={SPEED_PAD_Y + SPEED_PLOT_H}
+                  />
+                  <path className="bezier__path" d={speedPath} />
+                  {speedHandles !== null && speedSelected !== null ? (
+                    <>
+                      <line
+                        className="bezier__arm"
+                        x1={speedGraphX(speedHandles.a.at, clip.duration)}
+                        y1={speedGraphY(speedHandles.a.value)}
+                        x2={speedGraphX(speedHandles.h1.at, clip.duration)}
+                        y2={speedGraphY(speedHandles.h1.speed)}
+                      />
+                      <line
+                        className="bezier__arm"
+                        x1={speedGraphX(speedHandles.b.at, clip.duration)}
+                        y1={speedGraphY(speedHandles.b.value)}
+                        x2={speedGraphX(speedHandles.h2.at, clip.duration)}
+                        y2={speedGraphY(speedHandles.h2.speed)}
+                      />
+                      <circle
+                        className="bezier__handle"
+                        data-speed-handle="1"
+                        cx={speedGraphX(speedHandles.h1.at, clip.duration)}
+                        cy={speedGraphY(speedHandles.h1.speed)}
+                        r={5}
+                        tabIndex={0}
+                        aria-label={`${t('inspector.speedGraphHandle')} 1`}
+                        onPointerDown={(event) => startSpeedDrag(event, 'handle', speedSelected, 0)}
+                        onPointerMove={moveSpeedDrag}
+                        onPointerUp={(event) => endSpeedDrag(event, true)}
+                        onPointerCancel={(event) => endSpeedDrag(event, false)}
+                      />
+                      <circle
+                        className="bezier__handle"
+                        data-speed-handle="2"
+                        cx={speedGraphX(speedHandles.h2.at, clip.duration)}
+                        cy={speedGraphY(speedHandles.h2.speed)}
+                        r={5}
+                        tabIndex={0}
+                        aria-label={`${t('inspector.speedGraphHandle')} 2`}
+                        onPointerDown={(event) => startSpeedDrag(event, 'handle', speedSelected, 1)}
+                        onPointerMove={moveSpeedDrag}
+                        onPointerUp={(event) => endSpeedDrag(event, true)}
+                        onPointerCancel={(event) => endSpeedDrag(event, false)}
+                      />
+                    </>
+                  ) : null}
+                  {speedKeys.map((key, index) => (
+                    <circle
+                      key={`speed-${index}`}
+                      className={`speedgraph__key${speedSelected === index ? ' is-active' : ''}`}
+                      data-speed-key={index}
+                      cx={speedGraphX(key.at, clip.duration)}
+                      cy={speedGraphY(key.value)}
+                      r={6}
+                      tabIndex={0}
+                      aria-label={`${t('inspector.speedGraphKey')} ${index + 1}`}
+                      aria-valuetext={`${key.at}s ${key.value}×`}
+                      onKeyDown={(event) => nudgeSpeedKey(event, index)}
+                      onPointerDown={(event) => startSpeedDrag(event, 'key', index)}
+                      onPointerMove={moveSpeedDrag}
+                      onPointerUp={(event) => endSpeedDrag(event, true)}
+                      onPointerCancel={(event) => endSpeedDrag(event, false)}
+                    />
+                  ))}
+                </svg>
+                <p className="speedgraph__hint">{t('inspector.speedGraphHint')}</p>
+              </div>
+            ) : null}
             {keys.length > 0 &&
             graphVisible &&
             curveKey !== null &&
