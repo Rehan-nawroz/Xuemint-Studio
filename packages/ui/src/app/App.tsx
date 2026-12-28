@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { durationOf, newId, type Asset, type Clip, type Project } from '@xuemint/schema';
+import { durationOf, evaluateKeyframes, newId, type Asset, type Clip, type Project } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { StudioClient } from '../api/client.js';
 import { ErrorBoundary } from '../components/ErrorBoundary.js';
@@ -390,6 +390,21 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     void state.apply(ops);
   }
 
+  function timeRemap(): void {
+    const state = store.getState();
+    const found = currentSelection();
+    if (state.project === null || found === null) return;
+    const target = found.clip;
+    const track = trackOf(state.project, target.id);
+    if (track?.locked === true || target.text !== null || target.nullObject) return;
+    const keys = target.keyframes.speed ?? [];
+    const at = Number(Math.min(target.duration, Math.max(0, state.playhead - target.start)).toFixed(2));
+    if (keys.some((key) => Math.abs(key.at - at) < 0.005)) return;
+    const value = Number(evaluateKeyframes(keys, target.speed, at).toFixed(2));
+    const next = [...keys, { at, value, ease: 'linear' as const }].sort((a, b) => a.at - b.at);
+    void state.apply([{ op: 'clip.update', args: { clipId: target.id, keyframes: { ...target.keyframes, speed: next } } }]);
+  }
+
   function nudgeClip(kind: 'slip' | 'slide' | 'roll', direction: -1 | 1): void {
     const state = store.getState();
     const found = currentSelection();
@@ -556,6 +571,7 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
     slide: (direction) => nudgeClip('slide', direction),
     roll: (direction) => nudgeClip('roll', direction),
     toggleFullscreen: () => void toggleFullscreen(),
+    timeRemap,
     stop,
   };
   useShortcuts(store, commands);
@@ -630,6 +646,8 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
         { label: t('menu.delete'), shortcut: 'Del', disabled: !canDelete, onSelect: remove },
         { label: t('menu.rippleDelete'), shortcut: '⇧ Del', disabled: !canDelete, onSelect: rippleDelete },
         { label: t('menu.closeGap'), shortcut: 'Alt Del', disabled: !canCloseGap, onSelect: closeGap },
+        { separator: true },
+        { label: t('menu.timeRemap'), shortcut: 'Ctrl Alt T', disabled: clip === undefined || locked || clip.text !== null, onSelect: timeRemap },
       ],
     },
     {
