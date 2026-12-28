@@ -31,6 +31,7 @@ import { batchCommand, distributeCommand, workerCommand } from './commands/batch
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
 import { controlCommand } from './commands/control.js';
+import { lintCommand } from './commands/lint.js';
 import { setCommand } from './commands/set.js';
 import { listOperations } from './commands/ops.js';
 import { pluginCommand } from './commands/plugin.js';
@@ -337,6 +338,11 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'registry list [--q words] [--kind block|component] [--tag tag] [--category category] [--json] | registry install <dir> <id> [--at 0] [--duration 3] [--text "..."] [--clip <id>] [--json]',
     ops: ['track.add', 'clip.add', 'clip.setText', 'clip.setShape', 'clip.update'],
   },
+  lint: {
+    summary: 'Lint a project for broken references, missing files, text overflow, contrast, shape bounds and motion issues',
+    usage: 'lint <dir> [--strict] [--json]',
+    ops: [],
+  },
   control: {
     summary: 'Scriptable control channel: list commands, execute one, read state, screenshot a page',
     usage: 'control list [--q words] [--read-only] [--json] | control describe <id> [--json] | control execute <dir> <id> [--params \'{...}\' | --params-file <file.json>] [--json] | control state <dir> [--json] | control screenshot --url <url> -o <file.png> [--width 1440] [--height 900] [--wait 500] [--json]',
@@ -599,6 +605,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (verb === 'control') {
       return await controlCommand(parsed, io, json);
+    }
+    if (verb === 'lint') {
+      return await lintCommand(parsed, io, json);
     }
     if (verb === 'audio-fx') {
       return await audioFxCommand(parsed, io, json);
