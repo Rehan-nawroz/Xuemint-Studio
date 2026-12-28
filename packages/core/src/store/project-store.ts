@@ -94,7 +94,7 @@ async function loadOrCreate(root: string): Promise<Project> {
       width: 1920,
       height: 1080,
       fps: 30,
-      background: '#0F1F1B',
+      background: '#000000',
       transparentBackground: false,
       proxies: false,
       color: { ...COLOR_DEFAULTS, hdr: { ...COLOR_DEFAULTS.hdr } },
