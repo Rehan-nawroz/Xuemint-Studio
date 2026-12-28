@@ -99,7 +99,7 @@ function kernelClipAsset(project: Project, clip: Clip): boolean {
   if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) return false;
   if (clip.adjustment || clip.nullObject || clip.compId !== null || clip.assetId === null) return false;
   const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
-  return asset !== undefined && asset.kind !== 'audio';
+  return asset !== undefined && asset.kind !== 'audio' && asset.kind !== 'html';
 }
 
 /**
