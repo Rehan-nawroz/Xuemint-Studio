@@ -1,0 +1,20 @@
+{
+  "name": "xuemint",
+  "description": "Edit a film from the terminal or an agent: timeline operations, creative registry, captions, audio, expressions, interchange and rendering for Xuemint Studio.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Xuemint Studio",
+    "url": "https://github.com/Rehan-nawroz/Xuemint-Studio"
+  },
+  "homepage": "https://github.com/Rehan-nawroz/Xuemint-Studio#readme",
+  "repository": "https://github.com/Rehan-nawroz/Xuemint-Studio",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "xuemint",
+    "video",
+    "editing",
+    "timeline",
+    "captions",
+    "agent-skills"
+  ]
+}
