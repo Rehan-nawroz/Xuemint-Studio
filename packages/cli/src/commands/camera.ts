@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { CAMERA_VIEWS, cameraView, type CameraView } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
@@ -42,7 +43,7 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
     const project = store.read();
     const cam = project.camera;
     const lines = [
-      `camera: ${cam.enabled ? 'on' : 'off'} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''}`,
+      `camera: ${cam.enabled ? 'on' : 'off'} ${cam.projection} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''}`,
       ...project.lights.map(
         (light) => `light ${light.id}: ${light.x},${light.y},${light.z} ${light.color} intensity ${light.intensity} radius ${light.radius}`,
       ),
@@ -95,18 +96,50 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
       'camera light needs add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--id <id>], update <lightId> [flags] or rm <lightId>',
     );
   }
+  if (action === 'view') {
+    const viewRaw = value(parsed, 'view') ?? 'front';
+    if (!(CAMERA_VIEWS as readonly string[]).includes(viewRaw)) {
+      throw new UsageError(`--view must be one of ${CAMERA_VIEWS.join(', ')}`);
+    }
+    const project = store.read();
+    const next = cameraView(viewRaw as CameraView, project.camera);
+    const result = await store.apply({
+      author,
+      ops: [
+        {
+          op: 'camera.set',
+          args: {
+            enabled: true,
+            projection: next.projection,
+            rotateX: next.rotateX,
+            rotateY: next.rotateY,
+            rotateZ: next.rotateZ,
+            keys: next.keys,
+          },
+        },
+      ],
+    });
+    return { project: result.project, note: `Camera set to the ${viewRaw} view (${next.projection}).` };
+  }
   const args: Record<string, unknown> = {};
   if (parsed.switches.has('enabled')) args.enabled = true;
   else if (parsed.switches.has('disabled')) args.enabled = false;
   for (const name of CAMERA_FLAGS) {
     if (value(parsed, name) !== undefined) args[field(name)] = number(parsed, name);
   }
+  const projection = value(parsed, 'projection');
+  if (projection !== undefined) {
+    if (projection !== 'perspective' && projection !== 'orthographic') {
+      throw new UsageError('--projection must be perspective or orthographic');
+    }
+    args.projection = projection;
+  }
   const keys = keysArg(context);
   if (keys !== undefined) args.keys = keys;
   if (parsed.switches.has('reset')) args.reset = true;
   if (Object.keys(args).length === 0) {
     throw new UsageError(
-      'camera needs --enabled|--disabled, --x, --y, --z, --rotate-x, --rotate-y, --rotate-z, --fov, --focus, --aperture, --keys, --keys-file, --reset, show, or light add|update|rm',
+      'camera needs --enabled|--disabled, --x, --y, --z, --rotate-x, --rotate-y, --rotate-z, --fov, --focus, --aperture, --projection perspective|orthographic, --keys, --keys-file, --reset, show, view --view front|top|left|right|custom, or light add|update|rm',
     );
   }
   const result = await store.apply({ author, ops: [{ op: 'camera.set', args }] });
