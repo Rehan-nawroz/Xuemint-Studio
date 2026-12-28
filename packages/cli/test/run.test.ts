@@ -994,6 +994,80 @@ describe('run', () => {
     expect(usage.err.join('\n')).toContain('reverse needs --file');
   }, 60_000);
 
+  it('imports SRT captions and recuts a clip by removing pauses', async () => {
+    await newProject();
+    const srt = join(root, 'captions.srt');
+    await writeFile(srt, '1\n00:00:00,500 --> 00:00:02,000\nHello there\n\n2\n00:00:02,500 --> 00:00:04,000\nSecond line\n', 'utf8');
+    const imported: Lines = { out: [], err: [] };
+    expect(await run(['captions', dir, 'import', '--file', srt, '--style', 'caption-clean', '--json'], makeIo(imported))).toBe(0);
+    const result = JSON.parse(imported.out.at(-1)!) as { ok: boolean; trackId: string; cues: number; clipIds: string[] };
+    expect(result.ok).toBe(true);
+    expect(result.cues).toBe(2);
+    expect(result.clipIds).toHaveLength(2);
+    const document = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ id: string; kind: string; caption: { fontFamily: string } | null; clips: Array<{ text: { value: string } | null }> }>;
+    };
+    const caption = document.tracks.find((track) => track.kind === 'caption')!;
+    expect(caption.clips.map((clip) => clip.text!.value)).toEqual(['Hello there', 'Second line']);
+    expect(caption.caption!.fontFamily).toBe('Arial');
+
+    const media = join(root, 'talk.mp4');
+    const { ffmpeg } = await resolveFfmpeg();
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        ffmpeg,
+        [
+          '-y',
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=0x224466:s=160x120:r=10:d=4',
+          '-f',
+          'lavfi',
+          '-i',
+          'aevalsrc=0.8*sin(2*PI*440*t)*(lt(t\\,1)+gte(t\\,2.5)):d=4:s=16000',
+          '-shortest',
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          media,
+        ],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    const added: Lines = { out: [], err: [] };
+    expect(await run(['add', dir, '--asset', media, '--at', '0', '--duration', '4', '--json'], makeIo(added))).toBe(0);
+    const placed = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ id: string; assetId: string | null }> }>;
+    };
+    const clipId = placed.tracks.find((track) => track.kind === 'video')!.clips.find((clip) => clip.assetId !== null)!.id;
+    const dry: Lines = { out: [], err: [] };
+    expect(await run(['recut', dir, '--clip', clipId, '--min-pause', '0.5', '--dry-run', '--json'], makeIo(dry))).toBe(0);
+    const dryResult = JSON.parse(dry.out.at(-1)!) as { ok: boolean; removed: number; ranges: Array<{ start: number; end: number }>; applied: boolean };
+    expect(dryResult.ok).toBe(true);
+    expect(dryResult.applied).toBe(false);
+    expect(dryResult.removed).toBeGreaterThan(0.8);
+    expect(dryResult.ranges.length).toBe(2);
+    const recut: Lines = { out: [], err: [] };
+    expect(await run(['recut', dir, '--clip', clipId, '--min-pause', '0.5', '--json'], makeIo(recut))).toBe(0);
+    const recutResult = JSON.parse(recut.out.at(-1)!) as { ok: boolean; applied: boolean; pieces: string[]; removed: number };
+    expect(recutResult.applied).toBe(true);
+    expect(recutResult.pieces.length).toBe(2);
+    expect(recutResult.pieces[0]).toBe(clipId);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ kind: string; clips: Array<{ id: string; start: number; duration: number }> }>;
+    };
+    const pieces = after.tracks.find((track) => track.kind === 'video')!.clips.filter((clip) => recutResult.pieces.includes(clip.id));
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]!.start).toBe(0);
+    expect(pieces[1]!.start).toBeCloseTo(pieces[0]!.duration, 3);
+  }, 60_000);
+
   it('refuses malformed selective JSON before touching the project', async () => {
     await newProject();
     const clipId = await placeFixture('0', '2');
