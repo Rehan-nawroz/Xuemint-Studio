@@ -22,6 +22,7 @@ const SHORTCUTS: Array<[string, MessageKey]> = [
   ['Ctrl I / E', 'shortcut.importExport'],
   ['Ctrl S', 'shortcut.save'],
   ['Ctrl Shift ,', 'shortcut.preferences'],
+  ['Ctrl Alt T', 'shortcut.timeRemap'],
   ['Ctrl Alt K', 'shortcut.shortcuts'],
 ];
 
