@@ -38,6 +38,7 @@ export type XuemintErrorCode =
   | 'ASSET_UNREADABLE'
   | 'FFMPEG_MISSING'
   | 'ENCODER_MISSING'
+  | 'CHROME_MISSING'
   | 'RENDER_FAILED'
   | 'FORBIDDEN_HOST'
   | 'UNAUTHORIZED'
