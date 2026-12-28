@@ -25,6 +25,7 @@ import { beatsCommand } from './commands/beats.js';
 import { exprCommand, scriptCommand } from './commands/expr.js';
 import { interopCommand } from './commands/interop.js';
 import { reverseCommand, styleSampleCommand } from './commands/reverse.js';
+import { captionsCommand, recutCommand } from './commands/captions.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
 import { setCommand } from './commands/set.js';
@@ -257,6 +258,17 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
   },
+  captions: {
+    summary: 'Import SRT/VTT/JSON captions or transcribe speech into caption clips',
+    usage:
+      'captions <dir> import --file <captions.srt|vtt|json> [--track <id>] [--replace] [--style caption-clean] [--at 0] [--max-chars 42] [--max-duration 4] [--json] | captions <dir> transcribe --file <audio|video> [--language en] [--model <ggml.bin>] [--engine auto|ffmpeg|whisper|whisper-cli|command] [--command <program>] [--command-args "<args>"] [--out <file.srt|vtt>] [--track <id>] [--replace] [--style ...] [--json]',
+    ops: ['track.add', 'track.update', 'clip.add', 'clip.remove'],
+  },
+  recut: {
+    summary: 'Remove long pauses from a clip by detecting silences and joining the kept stretches',
+    usage: 'recut <dir> --clip <clipId> [--min-pause 0.6] [--padding 0.08] [--noise -35] [--no-ripple] [--dry-run] [--json]',
+    ops: ['clip.recut'],
+  },
   reverse: {
     summary: 'Analyse a reference video into a rebuild plan (canvas, cuts, shots, look, palette, beats)',
     usage: 'reverse <dir> --file <video> [--fps 15] [--threshold 22] [--colors 6] [--write] [--json]',
@@ -463,6 +475,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return scriptCommand(context);
     case 'interop':
       return interopCommand(context);
+    case 'captions':
+      return captionsCommand(context);
+    case 'recut':
+      return recutCommand(context);
     case 'reverse':
       return reverseCommand(context);
     case 'style-sample':
