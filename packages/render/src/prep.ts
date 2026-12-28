@@ -59,6 +59,7 @@ const OUTPUT_EXTENSIONS: Record<MediaProbe['kind'], string[]> = {
   audio: ['.m4a', '.aac', '.mp4', '.wav'],
   image: ['.png', '.jpg', '.jpeg', '.webp'],
   model: ['.obj', '.gltf', '.glb'],
+  html: [],
 };
 
 function runCommand(bin: string, args: string[]): Promise<{ code: number; stderr: string }> {
@@ -245,6 +246,9 @@ export async function prepMedia(input: string, output: string, options: PrepMedi
   const probe = await probeMedia(input, options.ffprobePath === undefined ? {} : { ffprobePath: options.ffprobePath });
   if (probe.kind === 'model') {
     throw new XuemintError('INVALID_ARGS', 'A 3D model file cannot be trimmed or reframed; import it as is.');
+  }
+  if (probe.kind === 'html') {
+    throw new XuemintError('INVALID_ARGS', 'An HTML layer is captured at render time and cannot be trimmed or reframed; import it as is.');
   }
   const trim = resolveTrim(options.trim, probe);
   const reframe = resolveReframe(options.reframe, probe);
