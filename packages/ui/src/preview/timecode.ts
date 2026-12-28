@@ -1,12 +1,10 @@
-const pad = (value: number): string => String(Math.max(0, Math.floor(value))).padStart(2, '0');
+import { formatTimecode as formatSchemaTimecode, isDropFrameRate } from '@xuemint/schema';
 
-/** Frame-accurate timecode in the hours:minutes:seconds:frames shape editors use. */
-export function formatTimecode(seconds: number, fps: number): string {
+/** Frame-accurate SMPTE timecode; NTSC drop-frame rates (29.97, 59.94) use `;` separators and skip frame numbers. */
+export function formatTimecode(seconds: number, fps: number, dropFrame?: boolean): string {
   const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 25;
   const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
-  const whole = Math.floor(safe);
-  const frames = Math.min(Math.floor(safeFps) - 1, Math.floor((safe - whole) * safeFps + 1e-6));
-  return `${pad(whole / 3600)}:${pad((whole % 3600) / 60)}:${pad(whole % 60)}:${pad(frames)}`;
+  return formatSchemaTimecode(safe, safeFps, { dropFrame: dropFrame ?? isDropFrameRate(safeFps) });
 }
 
 /** A shorter clock for tight transport rows. */
