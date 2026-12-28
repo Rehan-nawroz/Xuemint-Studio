@@ -42,6 +42,7 @@ import {
   resolveSelective,
   resolveTextStyle,
   rotationCoverZoomExpr,
+  shutterBlurPlan,
   simplifyTrackSamples,
   speedSourceSpan,
   trackFor,
@@ -1070,7 +1071,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
    */
   const visualInputs = new Map<string, { index: number; seeked: boolean }>();
 
-  function clipInput(clip: Clip, span: number): { index: number; seeked: boolean } {
+  function clipInput(clip: Clip, span: number, seekFrom: number = clip.in): { index: number; seeked: boolean } {
     const sourceId =
       vfxKernelFiles[clip.id] !== undefined
         ? `vfx:${clip.id}`
@@ -1109,7 +1110,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const index = nextInput;
     nextInput += 1;
     if (proxy !== undefined) proxyInputs.add(index);
-    if (clip.in > 0) inputs.push('-ss', num(clip.in));
+    if (seekFrom > 0) inputs.push('-ss', num(seekFrom));
     /* Half a second of slack: the branch's own `trim` cuts to the exact span. */
     inputs.push('-t', num(span + 0.5), '-i', path);
     const chosen = { index, seeked: true };
@@ -2298,10 +2299,22 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const span = speedKeys
       ? speedSourceSpan(source.speed, speedKeys, 0, source.duration)
       : source.duration * source.speed;
-    const { index: input, seeked } = clipInput(source, span);
+    /* A48 shutter-angle motion blur: the chain is pre-rolled and tailed so the shifted
+       sub-frame window still covers the clip's first and last frames. The pre-roll is capped by
+       the source's in-point and by the graph clock (it never starts before graph time 0). */
+    const blur = shutterBlurPlan(source.shutterAngle, source.shutterSamples, source.shutterPhase, fps);
+    const preSrcMax = blur === null ? 0 : speedKeys ? speedSourceSpan(source.speed, speedKeys, -blur.preSec, 0) : source.speed * blur.preSec;
+    const tailSrc = blur === null ? 0 : speedKeys ? speedSourceSpan(source.speed, speedKeys, source.duration, source.duration + blur.tailSec) : source.speed * blur.tailSec;
+    const preSrcAvail = blur === null ? 0 : Math.min(preSrcMax, source.in);
+    const preSecAvail = blur === null || preSrcMax <= 0 ? 0 : blur.preSec * (preSrcAvail / preSrcMax);
+    const preSecActual = Math.min(preSecAvail, Math.max(0, source.start));
+    const preSrcActual = blur === null || blur.preSec <= 0 ? 0 : preSrcMax * (preSecActual / blur.preSec);
+    const trimStart = blur === null ? source.in : source.in - preSrcActual;
+    const trimDur = span + preSrcActual + tailSrc;
+    const { index: input, seeked } = clipInput(source, trimDur, trimStart);
     const firstTrim = seeked
-      ? `trim=start=0:duration=${num(span)}`
-      : `trim=start=${num(source.in)}:duration=${num(span)}`;
+      ? `trim=start=0:duration=${num(trimDur)}`
+      : `trim=start=${num(trimStart)}:duration=${num(trimDur)}`;
     /* A windowed source may have had its head sliced: probe the motion on the full film clock so a
        zoom or shake mid-source keeps the same phase the full render had. */
     const slice = clipWindowInfo(source);
@@ -2479,13 +2492,15 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       ...(speedKeys
         ? [
             'setpts=PTS-STARTPTS',
-            `setpts='round((${speedPtsExpr(speedKeys, source.speed, 'T')}+${num(source.start)})/TB)'`,
+            `setpts='round((${speedPtsExpr(speedKeys, source.speed, preSrcActual > 0 ? `(T-${num(preSrcActual)})` : 'T')}+${num(source.start)})/TB)'`,
           ]
         : [
             source.speed === 1
-              ? `setpts=PTS-STARTPTS+round(${num(source.start)}/TB)`
-              : `setpts=round((PTS-STARTPTS)/${num(source.speed)}+${num(source.start)}/TB)`,
+              ? `setpts=PTS-STARTPTS+round(${num(source.start - preSecActual)}/TB)`
+              : `setpts=round((PTS-STARTPTS)/${num(source.speed)}+${num(source.start - preSecActual)}/TB)`,
           ]),
+      blur === null ? null : `fps=${num(fps * blur.upsample)}`,
+      blur === null ? null : `tpad=stop_mode=clone:stop_duration=${num(blur.tailSec + 0.1)}`,
       gradeChain(source, clipColor),
     ];
     /* Dip to white / black: the stage paints the incoming source with a tint that ramps to full at
@@ -2618,19 +2633,46 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       }
       xExpr += `+if(lt(t-${num(source.start)},${num(d)}),main_w*(${jExpr}),0)`;
     }
+    /* A48: place the clip's picture on a transparent canvas at sub-frame positions, average the
+       shutter window with tmix and return to the output rate as a full-canvas layer. */
+    let ovLabel = `[ov${index}]`;
+    let placedX = xExpr;
+    let placedY = yExpr;
+    if (blur !== null) {
+      const sub = fps * blur.upsample;
+      const canvasStart = source.start - preSecActual;
+      const canvasEnd = end + blur.tailSec;
+      const canvasDur = Math.max(0.01, canvasEnd - canvasStart);
+      /* Align the tmix output grid with the film's frame grid: the shift is rounded to a whole
+         sub-frame so the selected frames land exactly on k / fps. */
+      const offset = Math.round((blur.shiftSec - canvasStart) * sub);
+      const shiftSec = canvasStart + offset / sub;
+      const firstJ = ((offset % blur.upsample) + blur.upsample) % blur.upsample;
+      const firstPts = (firstJ - offset) / sub;
+      segments.push(
+        `color=c=black@0:s=${width}x${height}:r=${num(sub)}:d=${num(canvasDur)},format=rgba,setpts=PTS+${num(canvasStart)}/TB[mbc${index}]`,
+      );
+      segments.push(`[mbc${index}][ov${index}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass,format=rgba[mbp${index}]`);
+      segments.push(
+        `[mbp${index}]setpts=PTS-${num(shiftSec)}/TB,tmix=frames=${blur.frames}:weights='${blur.weights.join(' ')}',select='eq(mod(n-${offset},${blur.upsample}),0)',setpts=PTS-STARTPTS+${num(firstPts)}/TB,format=rgba[mb${index}]`,
+      );
+      ovLabel = `[mb${index}]`;
+      placedX = '0';
+      placedY = '0';
+    }
     /* Track matte: the target is laid out on a transparent full canvas at its own x/y, then its
        alpha is multiplied by the matte layer's alpha or luma (inverted variants included) in
        canvas space, and the masked full-canvas picture is what the overlay/transition draws. */
-    let layerLabel = `[ov${index}]`;
-    let layerX = xExpr;
-    let layerY = yExpr;
+    let layerLabel = ovLabel;
+    let layerX = placedX;
+    let layerY = placedY;
     const matte = source.matte;
     const matteIdx = matte !== null ? matteIndex.get(matte.clipId) : undefined;
     if (matte !== null && matteIdx !== undefined) {
       const mt = `[mt${matteIdx}]`;
       segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[tb${index}]`);
       segments.push(
-        `[tb${index}][ov${index}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
+        `[tb${index}]${ovLabel}overlay=x='${placedX}':y='${placedY}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
       );
       const mk = `[mk${index}]`;
       if (matte.mode === 'alpha') {
