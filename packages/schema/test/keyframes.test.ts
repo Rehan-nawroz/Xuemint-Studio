@@ -269,18 +269,42 @@ describe('Clip keyframe validation', () => {
     ).toThrow(/speed ramp supports only linear and hold easing/);
   });
 
-  it('refuses keyframes on text clips and position/scale/opacity keys on blend layers', () => {
+  it('refuses keyframes on text clips and position/opacity keys on blend layers', () => {
     expect(() =>
       parseProject(clipDoc({ assetId: null, text: { value: 'Hi', align: 'center', fontSize: 48, color: '#FFFFFF' }, keyframes: { scale: [{ at: 0, value: 1 }] } })),
     ).toThrow();
-    for (const property of ['scale', 'x', 'y', 'opacity']) {
+    for (const property of ['x', 'y', 'opacity']) {
       expect(() =>
-        parseProject(clipDoc({ blend: 'screen', keyframes: { [property]: [{ at: 0, value: property === 'x' || property === 'y' || property === 'opacity' ? 0.5 : 1 }] } })),
+        parseProject(clipDoc({ blend: 'screen', keyframes: { [property]: [{ at: 0, value: 0.5 }] } })),
       ).toThrow();
     }
     const allowed = parseProject(
-      clipDoc({ blend: 'screen', keyframes: { rotation: [{ at: 0, value: 10 }], speed: [{ at: 0, value: 2 }] } }),
+      clipDoc({
+        blend: 'screen',
+        keyframes: {
+          scale: [{ at: 0, value: 1 }, { at: 2, value: 1.4 }],
+          rotation: [{ at: 0, value: 10 }],
+          speed: [{ at: 0, value: 2 }],
+        },
+      }),
     );
+    expect(allowed.tracks[0]!.clips[0]!.keyframes.scale).toHaveLength(2);
     expect(allowed.tracks[0]!.clips[0]!.keyframes.rotation).toHaveLength(1);
+  });
+
+  it('accepts back easing on clip keyframes and overshoots before settling', () => {
+    const project = parseProject(
+      clipDoc({ keyframes: { scale: [{ at: 0, value: 1 }, { at: 1, value: 2, ease: 'back' }] } }),
+    );
+    const keys = project.tracks[0]!.clips[0]!.keyframes.scale!;
+    expect(keys[1]!.ease).toBe('back');
+    /* The back curve reaches 1.1x the travel at 70% and settles at 1 at the key. */
+    expect(evaluateKeyframes(keys, 1, 0.7)).toBeCloseTo(1 + 1.1, 6);
+    expect(evaluateKeyframes(keys, 1, 1)).toBeCloseTo(2, 6);
+    expect(evaluateKeyframes(keys, 1, 0.35)).toBeCloseTo(1.55, 6);
+    expect(easeProgress('back', 0.35)).toBeCloseTo(0.55, 6);
+    /* The curve matches the text back easing: 0.385 area by the 0.7 overshoot peak, 0.7 in all. */
+    expect(easeIntegral('back', 0.7)).toBeCloseTo(0.385, 6);
+    expect(easeIntegral('back', 1)).toBeCloseTo(0.7, 6);
   });
 });
