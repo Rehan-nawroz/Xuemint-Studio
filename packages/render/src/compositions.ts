@@ -32,6 +32,7 @@ import type { StabilizeFile } from './stabilize.js';
 import type { SubjectFile } from './subject.js';
 import type { VfxKernelFile, VfxPluginRegistry } from './vfx-plugin.js';
 import { filterComplexArgs } from './filter-script.js';
+import type { HtmlFile } from './html-art.js';
 import { prepareShapes } from './shape-art.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { filmLength } from './timeline-duration.js';
@@ -58,6 +59,8 @@ export type PrepareCompositionsOptions = {
   modelFiles?: Record<string, ModelFile>;
   /** Rasterised particle layers keyed by clip id (comps may hold particle clips too). */
   particleFiles?: Record<string, ParticleFile>;
+  /** Captured HTML/WebGL layers keyed by clip id (comps may hold HTML clips too). */
+  htmlFiles?: Record<string, HtmlFile>;
   /** 3D-warped picture sequences keyed by clip id (comps may hold 3D clips too). */
   sceneFiles?: Record<string, SceneFile>;
   /** Stabilised picture sequences keyed by clip id (comps may hold stabilised clips too). */
@@ -278,6 +281,7 @@ async function renderComp(
   subjectFiles?: Record<string, SubjectFile>,
   modelFiles?: Record<string, ModelFile>,
   particleFiles?: Record<string, ParticleFile>,
+  htmlFiles?: Record<string, HtmlFile>,
   proxyFiles?: Record<string, string>,
   vfxPlugins?: VfxPluginRegistry,
   vfxKernelFiles?: Record<string, VfxKernelFile>,
@@ -297,6 +301,7 @@ async function renderComp(
     ...(subjectFiles === undefined ? {} : { subjectFiles }),
     ...(modelFiles === undefined ? {} : { modelFiles }),
     ...(particleFiles === undefined ? {} : { particleFiles }),
+    ...(htmlFiles === undefined ? {} : { htmlFiles }),
     ...(proxyFiles === undefined ? {} : { proxyFiles }),
     ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
     ...(vfxKernelFiles === undefined ? {} : { vfxKernelFiles }),
@@ -487,6 +492,7 @@ export async function prepareCompositions(
       opts.subjectFiles,
       opts.modelFiles,
       opts.particleFiles,
+      opts.htmlFiles,
       opts.proxyFiles,
       opts.vfxPlugins,
       opts.vfxKernelFiles,
