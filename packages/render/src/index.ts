@@ -15,6 +15,7 @@ export * from './graph-cut.js';
 export * from './inspect.js';
 export * from './matte-helper.js';
 export * from './master.js';
+export * from './measure.js';
 export * from './mfr.js';
 export * from './html-art.js';
 export * from './model-art.js';
