@@ -42,6 +42,7 @@ function setup(playhead = 2, locked = false) {
     rippleDelete: command('ripple'),
     closeGap: command('close-gap'),
     toggleFullscreen: command('fullscreen'),
+    timeRemap: command('time-remap'),
     stop: command('stop'),
   };
   renderHook(() => useShortcuts(store, commands));
@@ -88,6 +89,7 @@ describe('useShortcuts', () => {
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     fireEvent.keyDown(window, { key: '<', code: 'Comma', ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: 't', ctrlKey: true, altKey: true });
     fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'x', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
@@ -104,6 +106,7 @@ describe('useShortcuts', () => {
       'save',
       'preferences',
       'shortcuts',
+      'time-remap',
       'copy',
       'cut',
       'paste',
