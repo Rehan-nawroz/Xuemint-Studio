@@ -1,5 +1,6 @@
 import {
   defaultShapeItem,
+  durationOf,
   newId,
   XuemintError,
   type CaptionStyle,
@@ -365,14 +366,33 @@ function freeStart(project: Project, trackId: string, at: number, duration: numb
 
 export type TitlePlacement = { ops: PresetOp[]; trackId: string; clipId: string; start: number };
 
-/** Put an editable title on the first free caption track, creating one when needed. */
+/**
+ * Put an editable title on the caption track whose first free slot at/after the playhead is
+ * earliest, creating a track when needed. When every caption track is full past the film end, a
+ * new caption track takes the title at the playhead instead of pushing it past the end.
+ */
 export function titlePlacementOps(project: Project, playhead: number, duration = 3): TitlePlacement {
-  const existing = project.tracks.find((track) => track.kind === 'caption' && !track.locked);
+  const captionTracks = project.tracks.filter((track) => track.kind === 'caption' && !track.locked);
+  const filmEnd = durationOf(project);
+  let existing: Track | undefined;
+  let start = Math.max(0, playhead);
+  let best = Number.POSITIVE_INFINITY;
+  for (const track of captionTracks) {
+    const slot = freeStart(project, track.id, playhead, duration);
+    if (slot < best) {
+      best = slot;
+      existing = track;
+      start = slot;
+    }
+  }
+  if (existing === undefined || (best >= filmEnd - 1e-6 && playhead < filmEnd - 1e-6)) {
+    existing = undefined;
+    start = Math.round(Math.max(0, playhead) * 1000) / 1000;
+  }
   const trackId = existing?.id ?? newId('trk');
   const clipId = newId('clp');
   const ops: PresetOp[] = [];
   if (existing === undefined) ops.push({ op: 'track.add', args: { id: trackId, kind: 'caption' } });
-  const start = freeStart(project, trackId, playhead, duration);
   const fontSize = Math.round(Math.min(160, Math.max(56, project.height * 0.09)));
   ops.push({
     op: 'clip.add',
