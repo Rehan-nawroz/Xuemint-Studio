@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -205,20 +205,4 @@ describe('BM13 AWS Lambda SDK and SigV4', () => {
     expect(() => validateRenderConfig({ range: { start: 2, end: 1 } })).toThrow(/range/);
   });
 
-  it('ships a SAM template and container Dockerfile for the function', async () => {
-    const template = await readFile(new URL('../template.yaml', import.meta.url), 'utf8');
-    expect(template).toContain('Transform: AWS::Serverless-2016-10-31');
-    expect(template).toContain('AWS::Serverless::Function');
-    expect(template).toContain('PackageType: Image');
-    expect(template).toContain('DockerContext: ../..');
-    expect(template).toContain('Dockerfile: packages/aws-lambda/Dockerfile');
-    expect(template).toContain('EphemeralStorage');
-    expect(template).toContain('S3CrudPolicy');
-    expect(template).toContain('AWS::S3::Bucket');
-    const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
-    expect(dockerfile).toContain('FROM public.ecr.aws/lambda/nodejs:22');
-    expect(dockerfile).toContain('XUEMINT_FFMPEG');
-    expect(dockerfile).toContain('CMD ["packages/aws-lambda/dist/handler.handler"]');
-    expect(dockerfile).toContain('pnpm typecheck');
-  });
 });

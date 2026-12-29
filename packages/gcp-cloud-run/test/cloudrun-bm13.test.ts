@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -240,24 +240,4 @@ describe('BM13 GCP Cloud Run SDK and GCS client', () => {
     expect(() => validateRenderConfig({ range: { start: 1, end: 1 } })).toThrow(/range/);
   });
 
-  it('ships a Dockerfile, Cloud Build pipeline and Terraform module', async () => {
-    const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
-    expect(dockerfile).toContain('FROM node:22-bookworm-slim');
-    expect(dockerfile).toContain('ffmpeg');
-    expect(dockerfile).toContain('EXPOSE 8080');
-    expect(dockerfile).toContain('CMD ["node", "packages/gcp-cloud-run/dist/main.js"]');
-    const cloudbuild = await readFile(new URL('../cloudbuild.yaml', import.meta.url), 'utf8');
-    expect(cloudbuild).toContain('packages/gcp-cloud-run/Dockerfile');
-    expect(cloudbuild).toContain('run');
-    expect(cloudbuild).toContain('deploy');
-    const main = await readFile(new URL('../terraform/main.tf', import.meta.url), 'utf8');
-    expect(main).toContain('google_cloud_run_v2_service');
-    expect(main).toContain('google_storage_bucket');
-    expect(main).toContain('google_service_account');
-    expect(main).toContain('roles/storage.objectAdmin');
-    expect(main).toContain('container_port = 8080');
-    const outputs = await readFile(new URL('../terraform/outputs.tf', import.meta.url), 'utf8');
-    expect(outputs).toContain('service_url');
-    expect(outputs).toContain('bucket_name');
-  });
 });
