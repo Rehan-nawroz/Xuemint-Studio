@@ -925,6 +925,8 @@ const STILL = z
       .boolean()
       .optional()
       .describe('Reuse and fill the still cache under .xuemint/cache/stills/ (default true): an unchanged film at the same time returns the cached PNG. Pass false to force a fresh still.'),
+    pathtrace: z.boolean().optional().describe('Render the 3D scene with the CPU path tracer (soft shadows, intersecting layers, indirect light) instead of the raster graph.'),
+    samples: z.number().int().min(1).max(64).optional().describe('Path-tracing samples per pixel when pathtrace is on (defaults to the camera pathSamples, 8).'),
   })
   .strict();
 
@@ -999,6 +1001,8 @@ function stillTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.width === undefined ? {} : { width: parsed.width }),
           cache: parsed.cache !== false,
           ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
+          ...(parsed.pathtrace === true ? { pathtrace: true } : {}),
+          ...(parsed.samples === undefined ? {} : { samples: parsed.samples }),
         });
         const data = await readFile(outPath);
         if (
