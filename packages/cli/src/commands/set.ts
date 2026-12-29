@@ -361,6 +361,8 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     }
     const eq = eqArg(context);
     if (eq !== undefined) args.eq = eq;
+    const eqBands = jsonArg(context, 'eq-bands', '\'[{"kind":"peaking","hz":250,"gain":-3,"q":1.2}]\' or []');
+    if (eqBands !== undefined) args.eqBands = eqBands;
     const duck = duckArg(context);
     if (duck !== undefined) args.duck = duck;
     const reverb = jsonArg(context, 'reverb', '\'{"send":0.5,"decay":2}\' or null');
@@ -383,7 +385,7 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
     if (Object.keys(args).length === 1) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --eq-bands, --eq-bands-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });

@@ -11,7 +11,7 @@ function parseValue(raw: string | undefined): number | number[] | undefined {
 }
 
 /**
- * Evaluate an After Effects-style JavaScript expression against the project at a film time.
+ * Evaluate a JavaScript expression against the project at a film time.
  * Read-only: prints the number or vector the expression returns.
  */
 export async function exprCommand(context: CommandContext): Promise<CommandResult> {
@@ -38,7 +38,7 @@ export async function exprCommand(context: CommandContext): Promise<CommandResul
 }
 
 /**
- * Run an After Effects-style script (`app.project`, comps, layers, properties) against the
+ * Run a script (`app.project`, comps, layers, properties) against the
  * project. Every `setValue` becomes a `clip.update` operation applied through the store unless
  * `--dry-run` is given.
  */

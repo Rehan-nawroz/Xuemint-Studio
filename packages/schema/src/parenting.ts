@@ -1,5 +1,5 @@
 /**
- * Parenting and null objects, mirroring After Effects: a clip may name another clip on the same
+ * Parenting and null objects, following standard compositing: a clip may name another clip on the same
  * timeline as its parent and inherit the parent's transform (position, scale and rotation — not
  * opacity) through the whole chain; a null object is an invisible controller layer with no
  * picture or sound whose transform, keyframes and motion drive every child.
@@ -155,7 +155,7 @@ export interface LayerTransform {
 }
 
 /**
- * Compose a child's own transform with its parent's, After Effects style: the child's centre is
+ * Compose a child's own transform with its parent's, layer-style: the child's centre is
  * a point in the parent's layer space (canvas fractions, where the parent's anchor is the canvas
  * centre 0.5/0.5), and the parent's transform maps it to the parent's position, scaled and turned
  * around that anchor in pixel space (`aspect` is canvas width / height). Scale multiplies and

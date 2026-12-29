@@ -13,8 +13,10 @@ import {
   TEMPLATE_PRESETS,
   TRANSITION_PRESETS,
   VFX_PRESETS,
+  audioFxJobOps,
   audioFxOps,
   captionImportOps,
+  carveBandOps,
   carveOps,
   createProjectAt,
   describeControlCommand,
@@ -55,12 +57,14 @@ import {
   titlePlacementOps,
   vectorImportOps,
   type Author,
+  type CarveClipMeasure,
   type ImportOp,
   type ImportTextDraft,
   type ProjectStore,
 } from '@xuemint/core';
 import { vfxRegistry, type PluginHost } from '@xuemint/plugins';
 import {
+  AUDIO_FX_JOBS,
   AssetOriginSchema,
   CAMERA_DEFAULTS,
   DEFAULT_EXPORT_FORMAT,
@@ -75,6 +79,7 @@ import {
   STABILIZE_ROLLING_SHUTTER_DEFAULT,
   STABILIZE_SMOOTHNESS_DEFAULT,
   SUBJECT_MODES,
+  findAudioFxJob,
   LiquifyStrokeSchema,
   WARP_KEYS_MAX,
   WARP_MESH_MAX,
@@ -145,6 +150,7 @@ import {
   groupSpan,
   isNeutralBars,
   isNeutralEq,
+  isNeutralEqBands,
   isNeutralMasks,
   isNeutralRoto,
   matteSourceIds,
@@ -154,6 +160,14 @@ import {
   type Project,
 } from '@xuemint/schema';
 import {
+  DEFAULT_TARGET_LUFS,
+  absoluteLoudnessPlan,
+  absoluteOutcome,
+  analyzeRhythm,
+  audioNormalizationPlan,
+  carveClips,
+  carveVolumeKeys,
+  measureLoudness,
   detectBeats,
   evaluateProjectExpression,
   exportStill,
@@ -178,6 +192,8 @@ import {
   transcribe,
   stickerPng,
   trackClip,
+  type CarveClipInput,
+  type NormalizationTrack,
   type PreparedMedia,
   type PresetName,
   type renderProject,
@@ -488,6 +504,9 @@ export function timelineOf(project: Project): string {
         );
       }
       if (!isNeutralEq(clip.eq)) notes.push(`eq ${clip.eq.low}/${clip.eq.mid}/${clip.eq.high}`);
+      if (!isNeutralEqBands(clip.eqBands)) {
+        notes.push(`eqBands ${clip.eqBands.map((band) => `${band.kind} ${band.hz}Hz ${band.gain}dB q${band.q}`).join(', ')}`);
+      }
       if (clip.pitch !== 0) notes.push(`pitch ${clip.pitch}`);
       if (clip.duck !== null) notes.push(`duck by ${clip.duck.by} ${clip.duck.amount}dB`);
       if (!isNeutralReverb(clip.reverb)) notes.push(`reverb ${clip.reverb!.send}/${clip.reverb!.decay}s`);
@@ -1152,7 +1171,7 @@ const EXPRESSION = z
       .string()
       .min(1)
       .max(8000)
-      .describe('An After Effects-style JavaScript expression, for example `time * 2`, `wiggle(2, 0.05)` or `thisComp.layer("clp_1").x + 0.1`.'),
+      .describe('A JavaScript expression, for example `time * 2`, `wiggle(2, 0.05)` or `thisComp.layer("clp_1").x + 0.1`.'),
     time: z.number().finite().default(0).describe('Film time in seconds the expression evaluates at.'),
     value: z
       .union([z.number().finite(), z.array(z.number().finite()).min(1).max(4)])
@@ -1169,7 +1188,7 @@ function expressionTool(deps: ToolDeps): ToolDefinition {
     name: 'expression_eval',
     title: 'expression.eval',
     description:
-      'Evaluate an After Effects-style JavaScript expression against the project at a film time. The sandbox exposes `time`, `value`, `frameRate`, `thisComp` (with `layer(nameOrIndex)`), `thisLayer`, `thisProperty`, `wiggle`, `loopOut`, `loopIn`, `linear`, `ease`, `clamp`, `random`, `seedRandom`, `noise`, vector maths (`length`, `normalize`, `add`, `sub`, `mul`, `div`) and `Math`. Read-only; returns the number or vector the expression produces.',
+      'Evaluate a JavaScript expression against the project at a film time. The sandbox exposes `time`, `value`, `frameRate`, `thisComp` (with `layer(nameOrIndex)`), `thisLayer`, `thisProperty`, `wiggle`, `loopOut`, `loopIn`, `linear`, `ease`, `clamp`, `random`, `seedRandom`, `noise`, vector maths (`length`, `normalize`, `add`, `sub`, `mul`, `div`) and `Math`. Read-only; returns the number or vector the expression produces.',
     inputSchema: EXPRESSION,
     annotations: { title: 'expression.eval', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -1196,7 +1215,7 @@ const SCRIPT = z
       .string()
       .min(1)
       .max(200000)
-      .describe('An After Effects-style script body. It sees `app.project` (layers, comps, properties); `layer.property("x").setValue(0.5)` records a clip.update operation. Return a JSON value to report it.'),
+      .describe('A script body. It sees `app.project` (layers, comps, properties); `layer.property("x").setValue(0.5)` records a clip.update operation. Return a JSON value to report it.'),
     apply: z
       .boolean()
       .default(true)
@@ -1209,7 +1228,7 @@ function scriptTool(deps: ToolDeps): ToolDefinition {
     name: 'script_run',
     title: 'script.run',
     description:
-      'Run an After Effects-style script against the project. The sandbox exposes `app.project` (name, width, height, fps, duration, layers, comps, activeComp, layer(nameOrIndex)), layer objects (`name`, `index`, `start`, `duration`, `inPoint`, `outPoint`, `property(name)` with `value`/`setValue(v)`, `setProperty(name, v)`), `alert`/`write` for messages and `app.version`. Property names: position ([x, y]), x, y, scale, rotation, opacity, volume, start, duration, inPoint/in. Every setValue becomes a `clip.update` operation applied through the store when `apply` is true.',
+      'Run a script against the project. The sandbox exposes `app.project` (name, width, height, fps, duration, layers, comps, activeComp, layer(nameOrIndex)), layer objects (`name`, `index`, `start`, `duration`, `inPoint`, `outPoint`, `property(name)` with `value`/`setValue(v)`, `setProperty(name, v)`), `alert`/`write` for messages and `app.version`. Property names: position ([x, y]), x, y, scale, rotation, opacity, volume, start, duration, inPoint/in. Every setValue becomes a `clip.update` operation applied through the store when `apply` is true.',
     inputSchema: SCRIPT,
     annotations: { title: 'script.run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1269,7 +1288,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
     name: 'interop',
     title: 'interop',
     description:
-      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `psd` imports Photoshop pixel, solid and text layers; `pdf`, `ai` and `eps` import vector shapes, text and images; `aep` imports After Effects text and shape layers from a composition; `figma` imports Figma frames, shapes and text from a local JSON export or the Figma API (`ref` + `token`); `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL; `aaf` and `omf` export AAF Edit Protocol or OMF 2.0 audio/video interchange files; `blender` exports a Blender Python camera animation script. Exports are returned as text (or base64 for aaf/omf) or written to `out`.',
+      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `psd` imports Photoshop pixel, solid and text layers; `pdf`, `ai` and `eps` import vector shapes, text and images; `aep` imports text and shape layers from a composition; `figma` imports Figma frames, shapes and text from a local JSON export or the Figma API (`ref` + `token`); `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL; `aaf` and `omf` export AAF Edit Protocol or OMF 2.0 audio/video interchange files; `blender` exports a Blender Python camera animation script. Exports are returned as text (or base64 for aaf/omf) or written to `out`.',
     inputSchema: INTEROP,
     annotations: { title: 'interop', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1871,7 +1890,7 @@ function audioFxTool(deps: ToolDeps): ToolDefinition {
     name: 'audio_fx',
     title: 'audio.fx',
     description:
-      'Audio FX chain presets and profiles: `list` returns the presets (voice-clean, voice-broadcast, voice-warm, voice-phone, voice-radio, rumble-cut, boom-tame, harsh-tame, music-bed, music-cinematic, music-lofi, sfx-punch, loud, quiet) and profiles (voice, music, sfx); `apply` expands a preset (optionally over a profile) into clip sound settings — three-band EQ, compressor, reverb send, volume, pitch and fades — on every clip of the audio tracks, or on clipId.',
+      'Audio FX chain presets, profiles and jobs: `list` returns the presets (voice-clean, voice-broadcast, voice-warm, voice-phone, voice-radio, rumble-cut, boom-tame, harsh-tame, music-bed, music-cinematic, music-lofi, sfx-punch, loud, quiet, megaphone, lofi-tape, pa-system, intercom, chipmunk, giant, monster, room-tight, room-natural, hall, slap-echo, dub-throw), profiles (voice, music, sfx) and jobs (tame-boominess, reduce-mud, reduce-boxiness, add-clarity, soften-harshness); `apply` expands a preset (optionally over a profile) into clip sound settings — three-band EQ, parametric eqBands, compressor, reverb send, volume, pitch and fades — on every clip of the audio tracks, or on clipId; a job id adds its peaking band to the clips\' eqBands instead.',
     inputSchema: AUDIO_FX,
     annotations: { title: 'audio.fx', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1880,7 +1899,7 @@ function audioFxTool(deps: ToolDeps): ToolDefinition {
         return {
           ok: true,
           revision: 0,
-          data: { presets: AUDIO_FX_PRESETS, profiles: Object.values(AUDIO_FX_PROFILES) },
+          data: { presets: AUDIO_FX_PRESETS, profiles: Object.values(AUDIO_FX_PROFILES), jobs: AUDIO_FX_JOBS },
         };
       }
       if (parsed.preset === undefined) {
@@ -1888,6 +1907,28 @@ function audioFxTool(deps: ToolDeps): ToolDefinition {
       }
       if (parsed.profile !== undefined && findAudioFxProfile(parsed.profile) === undefined) {
         return failure(new XuemintError('INVALID_ARGS', `No audio FX profile "${parsed.profile}".`, {}));
+      }
+      const job = findAudioFxJob(parsed.preset);
+      if (job !== undefined) {
+        if (parsed.profile !== undefined) {
+          return failure(new XuemintError('INVALID_ARGS', '`profile` applies to presets, not jobs.', {}));
+        }
+        return withStore(deps, parsed.project, async (store) => {
+          const project = store.read();
+          const applied = audioFxJobOps(project, job.id, {
+            ...(parsed.clipId === undefined ? {} : { clipId: parsed.clipId }),
+          });
+          const outcome = await store.apply({
+            ops: applied.ops,
+            ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+            author: deps.author ?? DEFAULT_AUTHOR,
+          });
+          return {
+            ok: true,
+            revision: outcome.project.revision,
+            data: { job: job.id, clipIds: applied.clipIds, ops: applied.ops.length, project: outcome.project, timeline: timelineOf(outcome.project) },
+          };
+        });
       }
       return withStore(deps, parsed.project, async (store) => {
         const project = store.read();
@@ -1919,22 +1960,93 @@ const CARVE = z
     attack: z.number().finite().min(1).max(2000).optional().describe('Attack in ms (default 15).'),
     release: z.number().finite().min(10).max(5000).optional().describe('Release in ms (default 250).'),
     threshold: z.number().finite().min(-60).max(0).optional().describe('Voice threshold in dB (default -30).'),
+    strength: z.number().finite().min(0).max(1).optional().describe('Measured band-dip carve, 0..1 (default when given: 0.25): analyses the voice and bed audio, writes peaking eqBands to dip and the duck envelope as volume keyframes instead of sidechain ducking.'),
     baseRevision: BASE_REVISION,
   })
   .strict();
+
+function carveTargets(project: Project, voiceTrackId: string, musicTrackId: string | undefined) {
+  if (musicTrackId !== undefined) {
+    const music = project.tracks.find((track) => track.id === musicTrackId);
+    if (music === undefined) throw new XuemintError('TRACK_NOT_FOUND', `No track ${musicTrackId} in this project.`, { trackId: musicTrackId });
+    if (music.id === voiceTrackId) {
+      throw new XuemintError('INVALID_ARGS', `Track ${voiceTrackId} cannot be carved under itself; pick the music track.`, { trackId: voiceTrackId });
+    }
+    if (music.kind === 'caption') {
+      throw new XuemintError('INVALID_ARGS', `Track ${music.id} is a caption track; carve ducks sound tracks.`, { trackId: music.id });
+    }
+    return [music];
+  }
+  const audioTracks = project.tracks.filter((track) => track.id !== voiceTrackId && track.kind === 'audio' && !track.locked);
+  return audioTracks.length > 0 ? audioTracks : project.tracks.filter((track) => track.id !== voiceTrackId && track.kind === 'video' && !track.locked);
+}
 
 function carveTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'carve',
     title: 'carve',
     description:
-      'Voiceover carve: duck the music track (or every other sound track) under the voice track with sidechain ducking, so the bed dips whenever the voice speaks. Sets `duck` on each target clip with the voice track as trigger.',
+      'Voiceover carve: make room for the voice track under the music. Without `strength`, duck the music track (or every other sound track) under the voice track with sidechain ducking, setting `duck` on each target clip with the voice track as trigger. With `strength` (0..1), measure the voice and bed audio: dip the bands the voice occupies (peaking eqBands on each bed clip) and write the level envelope as volume keyframes.',
     inputSchema: CARVE,
     annotations: { title: 'carve', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
       const parsed = CARVE.parse(args);
       return withStore(deps, parsed.project, async (store) => {
         const project = store.read();
+        if (parsed.strength !== undefined) {
+          const voice = project.tracks.find((track) => track.id === parsed.voiceTrackId);
+          if (voice === undefined) throw new XuemintError('TRACK_NOT_FOUND', `No track ${parsed.voiceTrackId} in this project.`, { trackId: parsed.voiceTrackId });
+          if (voice.kind === 'caption') {
+            throw new XuemintError('INVALID_ARGS', `Track ${parsed.voiceTrackId} is a caption track; carve needs the voice track with sound.`, { trackId: parsed.voiceTrackId });
+          }
+          const fileOf = (clip: { assetId: string | null }): string | null => {
+            if (clip.assetId === null) return null;
+            const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+            return asset === undefined || asset.kind === 'image' ? null : resolve(store.dir, asset.path);
+          };
+          const voiceClips: CarveClipInput[] = voice.clips.flatMap((clip) => {
+            const file = fileOf(clip);
+            return file === null ? [] : [{ id: clip.id, file, start: clip.start, duration: clip.duration, in: clip.in, speed: clip.speed }];
+          });
+          if (voiceClips.length === 0) {
+            throw new XuemintError('INVALID_ARGS', `Voice track ${parsed.voiceTrackId} plays no media with sound to measure.`, { trackId: parsed.voiceTrackId });
+          }
+          const bedClips: CarveClipInput[] = carveTargets(project, parsed.voiceTrackId, parsed.musicTrackId).flatMap((track) =>
+            track.clips.flatMap((clip) => {
+              const file = fileOf(clip);
+              return file === null ? [] : [{ id: clip.id, file, start: clip.start, duration: clip.duration, in: clip.in, speed: clip.speed }];
+            }),
+          );
+          const reports = await carveClips(voiceClips, bedClips, parsed.strength);
+          const measures: CarveClipMeasure[] = reports.map((report) => ({
+            clipId: report.clipId,
+            bands: report.bands,
+            volumeKeys: carveVolumeKeys(report.duck, report.duration),
+          }));
+          if (measures.length === 0) {
+            throw new XuemintError('INVALID_ARGS', 'No music clips overlap the voice track; nothing to carve.', { voiceTrackId: parsed.voiceTrackId });
+          }
+          const carved = carveBandOps(project, measures);
+          const outcome = await store.apply({
+            ops: carved.ops,
+            ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+            author: deps.author ?? DEFAULT_AUTHOR,
+          });
+          return {
+            ok: true,
+            revision: outcome.project.revision,
+            data: {
+              mode: 'band-dip',
+              voiceTrackId: parsed.voiceTrackId,
+              clipIds: carved.clipIds,
+              strength: parsed.strength,
+              bands: measures.reduce((count, measure) => count + measure.bands.length, 0),
+              summary: reports[0]?.summary ?? '',
+              project: outcome.project,
+              timeline: timelineOf(outcome.project),
+            },
+          };
+        }
         const carved = carveOps(project, parsed.voiceTrackId, {
           ...(parsed.musicTrackId === undefined ? {} : { musicTrackId: parsed.musicTrackId }),
           ...(parsed.amount === undefined ? {} : { amount: parsed.amount }),
@@ -2049,6 +2161,144 @@ function audioSectionsTool(deps: ToolDeps): ToolDefinition {
           }
           const report = await detectSections(file, options);
           return { ok: true, revision: store.read().revision, data: report };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const AUDIO_RHYTHM = z
+  .object({
+    project: PROJECT,
+    file: z.string().min(1).max(300).describe('Audio or video file, relative to the project directory or absolute.'),
+    start: z.number().finite().min(0).optional().describe('Window start on the source clock, in seconds (default 0).'),
+    end: z.number().finite().min(0).optional().describe('Window end on the source clock, in seconds (default end of file).'),
+  })
+  .strict();
+
+function audioRhythmTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'audio_rhythm',
+    title: 'audio.rhythm',
+    description:
+      'Analyse the rhythm of an audio or video file: beats with a confidence (log-band spectral flux, autocorrelation tempo with a log-normal prior, Ellis dynamic-programming beat placement), downbeats with a meter (3 or 4 beats per bar) from low-end hits and harmonic change, and a tempo value plus a curve over ±4 s windows.',
+    inputSchema: AUDIO_RHYTHM,
+    annotations: { title: 'audio.rhythm', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = AUDIO_RHYTHM.parse(args);
+        return withStore(deps, parsed.project, async (store) => {
+          const file = resolve(resolve(store.dir), parsed.file);
+          if (parsed.start !== undefined && parsed.end !== undefined && parsed.end <= parsed.start) {
+            throw new XuemintError('INVALID_ARGS', 'end must be greater than start.', { start: parsed.start, end: parsed.end });
+          }
+          const report = await analyzeRhythm(file, {
+            ...(parsed.start === undefined ? {} : { start: parsed.start }),
+            ...(parsed.end === undefined ? {} : { end: parsed.end }),
+          });
+          return { ok: true, revision: store.read().revision, data: report };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const NORMALIZE_AUDIO = z
+  .object({
+    project: PROJECT,
+    clipId: z.string().min(1).max(120).describe('The media clip to normalize.'),
+    lufs: z.number().finite().max(-0.1).optional().describe('Target integrated loudness in LUFS (negative, default -16).'),
+    referenceClipId: z.string().min(1).max(120).optional().describe("Match this clip's played loudness instead of an absolute target."),
+    tolerance: z.number().finite().min(0).max(20).optional().describe('LU within which the clip counts as already matching (default 0.5).'),
+    dryRun: z.boolean().optional().describe('Return the plan without writing the volume.'),
+    baseRevision: BASE_REVISION,
+  })
+  .strict();
+
+function normalizeAudioTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'normalize_audio',
+    title: 'normalize.audio',
+    description:
+      "Measure a clip's played window with FFmpeg EBU R128 (integrated LUFS and true peak) and write the volume that brings it to an absolute LUFS target (default -16) or matches another clip's loudness. The gain is capped by the +12 dB authoring ceiling and a -1.5 dBFS true-peak ceiling; the plan names which limit stopped it. Returns the plan, outcome (matched, held or change) and whether the volume was written; dryRun returns the plan only.",
+    inputSchema: NORMALIZE_AUDIO,
+    annotations: { title: 'normalize.audio', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = NORMALIZE_AUDIO.parse(args);
+        return withStore(deps, parsed.project, async (store) => {
+          const project = store.read();
+          const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === parsed.clipId);
+          if (clip === undefined) throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.clipId} in this project.`, { clipId: parsed.clipId });
+          if (clip.assetId === null) {
+            throw new XuemintError('INVALID_ARGS', `Clip ${parsed.clipId} plays no media asset; normalize_audio needs a clip with sound.`, { clipId: parsed.clipId });
+          }
+          const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+          if (asset === undefined) {
+            throw new XuemintError('ASSET_NOT_FOUND', `Clip ${parsed.clipId} points at missing asset ${clip.assetId}.`, { clipId: parsed.clipId, assetId: clip.assetId });
+          }
+          if (parsed.lufs !== undefined && parsed.referenceClipId !== undefined) {
+            throw new XuemintError('INVALID_ARGS', 'Pass `lufs` or `referenceClipId`, not both.', {});
+          }
+          const target: NormalizationTrack = {
+            id: clip.id,
+            volume: clip.volume,
+            ...(await measureLoudness(resolve(store.dir, asset.path), { start: clip.in, end: clip.in + clip.duration * clip.speed })),
+          };
+          const tolerance = parsed.tolerance ?? 0.5;
+          let plan: ReturnType<typeof absoluteLoudnessPlan> | ReturnType<typeof audioNormalizationPlan>;
+          let mode: 'absolute' | 'reference';
+          let outcome: string;
+          if (parsed.referenceClipId !== undefined) {
+            if (parsed.referenceClipId === parsed.clipId) {
+              throw new XuemintError('INVALID_ARGS', 'Reference and target must be different clips.', { clipId: parsed.clipId });
+            }
+            const refClip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === parsed.referenceClipId);
+            if (refClip === undefined) throw new XuemintError('CLIP_NOT_FOUND', `No clip ${parsed.referenceClipId} in this project.`, { clipId: parsed.referenceClipId });
+            if (refClip.assetId === null) {
+              throw new XuemintError('INVALID_ARGS', `Clip ${parsed.referenceClipId} plays no media asset; normalize_audio needs a reference with sound.`, { clipId: parsed.referenceClipId });
+            }
+            const refAsset = project.assets.find((candidate) => candidate.id === refClip.assetId);
+            if (refAsset === undefined) {
+              throw new XuemintError('ASSET_NOT_FOUND', `Clip ${parsed.referenceClipId} points at missing asset ${refClip.assetId}.`, { clipId: parsed.referenceClipId, assetId: refClip.assetId });
+            }
+            const reference: NormalizationTrack = {
+              id: refClip.id,
+              volume: refClip.volume,
+              ...(await measureLoudness(resolve(store.dir, refAsset.path), { start: refClip.in, end: refClip.in + refClip.duration * refClip.speed })),
+            };
+            const refPlan = audioNormalizationPlan(reference, target);
+            plan = refPlan;
+            mode = 'reference';
+            outcome = Math.abs(refPlan.changeDb) > tolerance ? 'change' : Math.abs(refPlan.projectedLufs - refPlan.referenceLufs) <= tolerance ? 'matched' : 'held';
+          } else {
+            const absPlan = absoluteLoudnessPlan(target, parsed.lufs ?? DEFAULT_TARGET_LUFS);
+            plan = absPlan;
+            mode = 'absolute';
+            outcome = absoluteOutcome(absPlan, tolerance);
+          }
+          const volume = Math.min(4, Math.max(0, Math.round(plan.volume * 10000) / 10000));
+          if (parsed.dryRun === true || outcome === 'matched') {
+            return {
+              ok: true,
+              revision: project.revision,
+              data: { mode, clipId: parsed.clipId, ...plan, volume, applied: false, outcome, tolerance },
+            };
+          }
+          const result = await store.apply({
+            ops: [{ op: 'clip.update', args: { clipId: parsed.clipId, volume } }],
+            ...(parsed.baseRevision === undefined ? {} : { baseRevision: parsed.baseRevision }),
+            author: deps.author ?? DEFAULT_AUTHOR,
+          });
+          return {
+            ok: true,
+            revision: result.project.revision,
+            data: { mode, clipId: parsed.clipId, ...plan, volume, applied: true, outcome, tolerance, project: result.project, timeline: timelineOf(result.project) },
+          };
         });
       } catch (error) {
         return failure(error);
@@ -3378,6 +3628,8 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     carveTool(deps),
     levellerTool(deps),
     audioSectionsTool(deps),
+    audioRhythmTool(deps),
+    normalizeAudioTool(deps),
     batchRenderTool(deps),
     renderDistributeTool(deps),
     trackTool(deps),

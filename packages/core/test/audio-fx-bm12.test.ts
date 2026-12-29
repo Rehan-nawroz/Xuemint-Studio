@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseProject, type Project } from '@xuemint/schema';
-import { applyBatch, audioFxOps, carveOps, type Author } from '../src/index.js';
+import { applyBatch, audioFxJobOps, audioFxOps, carveBandOps, carveOps, type Author } from '../src/index.js';
 
 const A: Author = { kind: 'agent', name: 'test' };
 
@@ -90,5 +90,70 @@ describe('BM12 audio FX chain and voiceover carve', () => {
     });
     expect(() => carveOps(noMusic, 'trk_voice')).toThrow(/No music clips/);
     expect(() => carveOps(noMusic, 'trk_cap')).toThrow(/caption track/);
+  });
+
+  it('applies named jobs as peaking eqBands on the target clips', () => {
+    const project = fixture();
+    const applied = audioFxJobOps(project, 'add-clarity', { clipId: 'clp_voice' });
+    expect(applied.clipIds).toEqual(['clp_voice']);
+    expect(applied.preset.id).toBe('add-clarity');
+    expect(applied.ops[0]).toEqual({
+      op: 'clip.update',
+      args: { clipId: 'clp_voice', eqBands: [{ kind: 'peaking', hz: 3000, gain: 2.5, q: 1 }] },
+    });
+    const once = applyBatch(project, { at: '2026-02-02T00:00:00.000Z', author: A, ops: applied.ops }).project;
+    expect(once.tracks[1]!.clips[0]!.eqBands).toEqual([{ kind: 'peaking', hz: 3000, gain: 2.5, q: 1 }]);
+
+    const again = applyBatch(once, { at: '2026-02-02T00:00:00.000Z', author: A, ops: audioFxJobOps(once, 'add-clarity', { clipId: 'clp_voice' }).ops }).project;
+    expect(again.tracks[1]!.clips[0]!.eqBands).toHaveLength(1);
+
+    const both = applyBatch(again, { at: '2026-02-02T00:00:00.000Z', author: A, ops: audioFxJobOps(again, 'reduce-mud', { clipId: 'clp_voice' }).ops }).project;
+    expect(both.tracks[1]!.clips[0]!.eqBands).toEqual([
+      { kind: 'peaking', hz: 3000, gain: 2.5, q: 1 },
+      { kind: 'peaking', hz: 250, gain: -3, q: 1.2 },
+    ]);
+    expect(() => audioFxJobOps(project, 'no-such-job')).toThrow(/No audio FX job/);
+    expect(() => audioFxJobOps(project, 'add-clarity', { clipId: 'clp_missing' })).toThrow(/No clip/);
+
+    const full = parseProject({
+      ...project,
+      tracks: project.tracks.map((track, index) =>
+        index === 1
+          ? { ...track, clips: track.clips.map((clip) => ({ ...clip, eqBands: Array.from({ length: 8 }, (_, i) => ({ kind: 'peaking' as const, hz: 100 + i * 50, gain: -1, q: 1 })) })) }
+          : track,
+      ),
+    });
+    expect(() => audioFxJobOps(full, 'add-clarity', { clipId: 'clp_voice' })).toThrow(/already has 8 EQ bands/);
+  });
+
+  it('writes a measured carve as eqBands and volume keyframes on the bed clip', () => {
+    const project = fixture();
+    const keys = [
+      { at: 0, value: 1, ease: 'linear' as const },
+      { at: 0.5, value: 0.5, ease: 'linear' as const },
+      { at: 4, value: 1, ease: 'linear' as const },
+    ];
+    const carved = carveBandOps(project, [
+      {
+        clipId: 'clp_music',
+        bands: [
+          { freq: 250, gainDb: -6, q: 1.4 },
+          { freq: 1000, gainDb: -4, q: 1.4 },
+        ],
+        volumeKeys: keys,
+      },
+    ]);
+    expect(carved.clipIds).toEqual(['clp_music']);
+    const out = applyBatch(project, { at: '2026-02-02T00:00:00.000Z', author: A, ops: carved.ops }).project;
+    const music = out.tracks[2]!.clips[0]!;
+    expect(music.eqBands).toEqual([
+      { kind: 'peaking', hz: 250, gain: -6, q: 1.4 },
+      { kind: 'peaking', hz: 1000, gain: -4, q: 1.4 },
+    ]);
+    expect(music.keyframes.volume).toEqual(keys);
+    expect(out.tracks[1]!.clips[0]!.eqBands).toEqual([]);
+    expect(out.tracks[1]!.clips[0]!.keyframes.volume).toBeUndefined();
+    expect(() => carveBandOps(project, [])).toThrow(/No bed clips to carve/);
+    expect(() => carveBandOps(project, [{ clipId: 'clp_missing', bands: [], volumeKeys: [] }])).toThrow(/No clip/);
   });
 });

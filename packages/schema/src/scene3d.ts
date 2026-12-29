@@ -33,7 +33,7 @@ export const CAMERA_DEFAULTS = {
   pathSamples: 8,
 };
 
-/** Named orthographic editing views (After Effects Front/Top/Left/Right) plus the custom camera. */
+/** Named orthographic editing views (Front/Top/Left/Right) plus the custom camera. */
 export const CAMERA_VIEWS = ['front', 'top', 'left', 'right', 'custom'] as const;
 
 export const CameraViewSchema = z.enum(CAMERA_VIEWS);

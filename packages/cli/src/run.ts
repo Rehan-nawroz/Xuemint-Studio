@@ -26,7 +26,7 @@ import { exprCommand, scriptCommand } from './commands/expr.js';
 import { interopCommand } from './commands/interop.js';
 import { reverseCommand, styleSampleCommand } from './commands/reverse.js';
 import { captionsCommand, recutCommand } from './commands/captions.js';
-import { audioAnalyzeCommand, audioFxCommand, carveCommand, levellerCommand, sectionsCommand } from './commands/audio-fx.js';
+import { audioAnalyzeCommand, audioFxCommand, carveCommand, levellerCommand, normalizeAudioCommand, rhythmCommand, sectionsCommand } from './commands/audio-fx.js';
 import { batchCommand, distributeCommand, workerCommand } from './commands/batch.js';
 import { libraryCommand } from './commands/library.js';
 import { registryCommand } from './commands/registry.js';
@@ -255,12 +255,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   expr: {
-    summary: 'Evaluate an After Effects-style JavaScript expression against the project',
+    summary: 'Evaluate an reference-style JavaScript expression against the project',
     usage: 'expr <dir> --expr "<javascript>" [--time <s>] [--value <n|a,b>] [--clip <id>] [--property <name>] [--seed <n>] [--json]',
     ops: [],
   },
   script: {
-    summary: 'Run an After Effects-style script (app.project, layers, properties) and apply its edits',
+    summary: 'Run a sandboxed script (app.project, layers, properties) and apply its edits',
     usage: 'script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]',
     ops: ['clip.update'],
   },
@@ -280,13 +280,13 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   'audio-fx': {
-    summary: 'List and apply audio FX chain presets (voice, music, repair, character, utility)',
-    usage: 'audio-fx list [--json] | audio-fx apply <dir> <preset> [--clip <id>] [--profile voice|music|sfx] [--json]',
+    summary: 'List and apply audio FX chain presets, profiles and jobs (voice, music, repair, character, space, utility)',
+    usage: 'audio-fx list [--json] | audio-fx apply <dir> <preset|job> [--clip <id>] [--profile voice|music|sfx] [--json]',
     ops: ['clip.update'],
   },
   carve: {
-    summary: 'Duck the music track(s) under a voice track (voiceover carve)',
-    usage: 'carve <dir> --voice <trackId> [--music <trackId>] [--amount 12] [--attack 15] [--release 250] [--threshold -30] [--json]',
+    summary: 'Make room for the voice track under the music: sidechain ducking, or measured band dips with --strength',
+    usage: 'carve <dir> --voice <trackId> [--music <trackId>] [--amount 12] [--attack 15] [--release 250] [--threshold -30] [--strength 0.25] [--json]',
     ops: ['clip.update'],
   },
   leveller: {
@@ -303,6 +303,16 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     summary: 'Report tempo, beats, onsets, sections and loudness for one file',
     usage: 'audio-analyze <dir> --file <audio|video> [--min-length 4] [--no-snap] [--json]',
     ops: [],
+  },
+  rhythm: {
+    summary: 'Report beats, downbeats, meter and a tempo curve for one file',
+    usage: 'rhythm <dir> --file <audio|video> [--start 0] [--end] [--json]',
+    ops: [],
+  },
+  'normalize-audio': {
+    summary: 'Normalize a clip\'s loudness to a LUFS target or match a reference clip',
+    usage: 'normalize-audio <dir> --clip <clipId> [--lufs -16] [--reference <clipId>] [--tolerance 0.5] [--dry-run] [--json]',
+    ops: ['clip.update'],
   },
   captions: {
     summary: 'Import SRT/VTT/JSON captions or transcribe speech into caption clips',
@@ -558,6 +568,10 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return sectionsCommand(context);
     case 'audio-analyze':
       return audioAnalyzeCommand(context);
+    case 'rhythm':
+      return rhythmCommand(context);
+    case 'normalize-audio':
+      return normalizeAudioCommand(context);
     case 'captions':
       return captionsCommand(context);
     case 'recut':

@@ -45,6 +45,41 @@ export function isNeutralEq(eq: AudioEq | null | undefined): boolean {
   return !eq || (eq.low === 0 && eq.mid === 0 && eq.high === 0);
 }
 
+/** How many parametric bands one clip may carry, and the ranges each band accepts. */
+export const MAX_EQ_BANDS = 8;
+
+export const EQ_BAND_RANGE = {
+  hz: { min: 20, max: 20000 },
+  gain: { min: -24, max: 24 },
+  q: { min: 0.1, max: 20 },
+} as const;
+
+export type AudioEqBandKind = 'peaking' | 'lowshelf' | 'highshelf' | 'highpass' | 'lowpass';
+
+/**
+ * One parametric EQ band on a clip's sound: a peaking filter or a shelf at `hz` with `gain`
+ * in dB, or a highpass/lowpass cut at `hz` (gain unused). `q` sets the bandwidth or the
+ * steepness of the cut.
+ */
+export const AudioEqBandSchema = z
+  .object({
+    kind: z.enum(['peaking', 'lowshelf', 'highshelf', 'highpass', 'lowpass']).default('peaking'),
+    hz: z.number().finite().min(EQ_BAND_RANGE.hz.min).max(EQ_BAND_RANGE.hz.max),
+    gain: z.number().finite().min(EQ_BAND_RANGE.gain.min).max(EQ_BAND_RANGE.gain.max).default(0),
+    q: z.number().finite().min(EQ_BAND_RANGE.q.min).max(EQ_BAND_RANGE.q.max).default(1),
+  })
+  .strict();
+
+export type AudioEqBand = z.infer<typeof AudioEqBandSchema>;
+
+export const AUDIO_EQ_BANDS_NONE: AudioEqBand[] = [];
+
+/** True when there are no bands or every band is a gain-less shelf/peak at 0 dB (cuts always act). */
+export function isNeutralEqBands(bands: readonly AudioEqBand[] | null | undefined): boolean {
+  if (!bands || bands.length === 0) return true;
+  return bands.every((band) => (band.kind === 'highpass' || band.kind === 'lowpass' ? false : band.gain === 0));
+}
+
 /**
  * Ducking: drop this clip's sound while another track (`by`) plays. The renderer mixes the
  * trigger track into a key signal and runs a sidechain compressor on the clip; `amount` is the

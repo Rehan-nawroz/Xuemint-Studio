@@ -4,7 +4,7 @@ import { XuemintError, type Project } from '@xuemint/schema';
 /** A value an expression may return: a number or a vector of numbers. */
 export type ExpressionValue = number | number[];
 
-/** One layer as the expression object model sees it (AE-style `thisComp.layer(...)`). */
+/** One layer as the expression object model sees it (expression-style `thisComp.layer(...)`). */
 export type ExpressionLayerSnapshot = {
   name: string;
   index: number;
@@ -43,7 +43,7 @@ export type ExpressionOptions = {
 const DEFAULT_TIMEOUT_MS = 50;
 
 /**
- * The bootstrap runs inside the sandbox and defines the After Effects expression object model
+ * The bootstrap runs inside the sandbox and defines the expression object model
  * (`time`, `value`, `wiggle`, `loopOut`, `thisComp.layer`, vector maths, interpolation helpers)
  * from a plain JSON snapshot. No host object or function is ever handed to the sandbox, so the
  * expression cannot reach `process`, `require` or the host realm.
@@ -236,7 +236,7 @@ function cleanValue(raw: unknown): ExpressionValue {
 }
 
 /**
- * Evaluate one After Effects-style JavaScript expression against a context snapshot. The code
+ * Evaluate one JavaScript expression against a context snapshot. The code
  * runs in a fresh `node:vm` context with code generation disabled and a short timeout; only the
  * JSON snapshot crosses the boundary, so the sandbox has no access to Node or the host realm.
  */

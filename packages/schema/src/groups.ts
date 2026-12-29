@@ -1,5 +1,5 @@
 /**
- * Layer groups, mirroring After Effects' grouped scene hierarchy: a named, selectable group of
+ * Layer groups, a grouped scene hierarchy: a named, selectable group of
  * picture, composition and null object clips on the film's video tracks that behaves as one
  * object — a shared transform (position, scale, rotation, opacity, keyframes and motion), a
  * collapse state for the timeline, and a group-level effect applied to the composite of its

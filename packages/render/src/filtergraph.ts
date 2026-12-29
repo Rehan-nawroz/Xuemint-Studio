@@ -25,6 +25,7 @@ import {
   isNeutralEffects,
   isNeutralCompressor,
   isNeutralEq,
+  isNeutralEqBands,
   isNeutralGrade,
   isNeutralMultiband,
   isNeutralReverb,
@@ -61,6 +62,7 @@ import {
   XuemintError,
   type Asset,
   type AudioEq,
+  type AudioEqBand,
   type AudioSource,
   type Clip,
   type Compressor,
@@ -859,6 +861,25 @@ export function audioEqChain(eq: AudioEq): string {
   if (eq.low !== 0) parts.push(`bass=g=${num(eq.low)}:f=${num(eq.lowHz)}`);
   if (eq.mid !== 0) parts.push(`equalizer=f=${num(eq.midHz)}:t=q:w=1:g=${num(eq.mid)}`);
   if (eq.high !== 0) parts.push(`treble=g=${num(eq.high)}:f=${num(eq.highHz)}`);
+  return parts.join(',');
+}
+
+/**
+ * Parametric EQ bands as ffmpeg filters: a highpass/lowpass cut at `hz`, a low/high shelf
+ * (bass/treble with `t=q`) or a peaking equalizer at `hz` with `gain` and `q`. Neutral bands
+ * and an empty list return '' so untouched sounds keep their exact graph.
+ */
+export function audioEqBandsChain(bands: readonly AudioEqBand[] | null | undefined): string {
+  if (isNeutralEqBands(bands)) return '';
+  const parts: string[] = [];
+  for (const band of bands ?? []) {
+    if (band.kind === 'highpass') parts.push(`highpass=f=${num(band.hz)}:poles=2`);
+    else if (band.kind === 'lowpass') parts.push(`lowpass=f=${num(band.hz)}:poles=2`);
+    else if (band.gain === 0) continue;
+    else if (band.kind === 'lowshelf') parts.push(`bass=g=${num(band.gain)}:f=${num(band.hz)}:t=q:w=${num(band.q)}`);
+    else if (band.kind === 'highshelf') parts.push(`treble=g=${num(band.gain)}:f=${num(band.hz)}:t=q:w=${num(band.q)}`);
+    else parts.push(`equalizer=f=${num(band.hz)}:t=q:w=${num(band.q)}:g=${num(band.gain)}`);
+  }
   return parts.join(',');
 }
 
@@ -3150,8 +3171,14 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? `volume=volume='${curveExpr(volumeKeys, 0, clip.duration, 't')}':eval=frame`
           : `volume=${num(clip.volume)}`;
     const eqPart = audioEqChain(clip.eq);
+    const eqBandsPart = audioEqBandsChain(clip.eqBands);
     const pitchPart = pitchChain(clip.pitch);
-    const preChain = [volumePart, eqPart === '' ? null : eqPart, pitchPart === '' ? null : pitchPart]
+    const preChain = [
+      volumePart,
+      eqPart === '' ? null : eqPart,
+      eqBandsPart === '' ? null : eqBandsPart,
+      pitchPart === '' ? null : pitchPart,
+    ]
       .filter((part): part is string => part !== null)
       .join(',');
     const reverbPart = reverbChain(clip.reverb);

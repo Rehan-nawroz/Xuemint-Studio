@@ -14,7 +14,7 @@ import { ParticleLayerSchema } from './particles.js';
 import { StabilizeSchema, stabilizeProblem } from './stabilize.js';
 import { SubjectSchema, subjectProblem } from './subject.js';
 import { WarpSchema, warpProblem } from './warp.js';
-import { AudioAnalysisSchema, AudioEqSchema, AUDIO_EQ_NONE, CompressorSchema, DuckSchema, MultibandSchema, ReverbSchema, audioTableProblem, isNeutralEq } from './audio.js';
+import { AudioAnalysisSchema, AudioEqBandSchema, AudioEqSchema, AUDIO_EQ_BANDS_NONE, AUDIO_EQ_NONE, CompressorSchema, DuckSchema, MAX_EQ_BANDS, MultibandSchema, ReverbSchema, audioTableProblem, isNeutralEq } from './audio.js';
 import { DataSeriesSchema, dataTableProblem } from './data.js';
 import { GradeSchema, isNeutralAdvancedGrade, LutSchema, neutralGrade } from './grade.js';
 import { LookSchema } from './looks.js';
@@ -316,6 +316,8 @@ export const ClipSchema = z
     volume: z.number().finite().min(0).max(4).default(1),
     /** Three-band tone control on the clip's sound (dB gains and Hz band centres). */
     eq: AudioEqSchema.default(AUDIO_EQ_NONE),
+    /** Parametric EQ bands on the clip's sound (peaking, shelves, highpass/lowpass cuts). */
+    eqBands: z.array(AudioEqBandSchema).max(MAX_EQ_BANDS).default(AUDIO_EQ_BANDS_NONE),
     /** Pitch shift in semitones, ±12; speed is unchanged. */
     pitch: z.number().finite().min(-12).max(12).default(0),
     /** Duck this clip's sound while another track plays (sidechain compressor). */

@@ -17,7 +17,7 @@ export type ScriptOptions = {
 const DEFAULT_TIMEOUT_MS = 1000;
 
 /**
- * The scripting bootstrap builds the After Effects-style `app.project` object model inside the
+ * The scripting bootstrap builds the `app.project` object model inside the
  * sandbox from a plain JSON snapshot. `property(...).setValue(...)` records a `clip.update`
  * operation instead of mutating the project directly, so a script goes through the same
  * validation and history as every other edit.
@@ -163,7 +163,7 @@ function snapshot(project: Project) {
 }
 
 /**
- * Run an After Effects-style script against a project snapshot. The script sees `app.project`
+ * Run a script against a project snapshot. The script sees `app.project`
  * (layers, comps, properties) and returns a JSON value; every `setValue` becomes a `clip.update`
  * operation in the result, ready to be applied with `project_apply` or `store.apply`.
  */

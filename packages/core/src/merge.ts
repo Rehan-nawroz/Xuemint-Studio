@@ -291,6 +291,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     audioFadeIn: mergeScalar(base.audioFadeIn, ours.audioFadeIn, theirs.audioFadeIn, `${path}/audioFadeIn`, conflicts),
     audioFadeOut: mergeScalar(base.audioFadeOut, ours.audioFadeOut, theirs.audioFadeOut, `${path}/audioFadeOut`, conflicts),
     eq: mergeScalar(base.eq, ours.eq, theirs.eq, `${path}/eq`, conflicts),
+    eqBands: mergeScalar(base.eqBands, ours.eqBands, theirs.eqBands, `${path}/eqBands`, conflicts),
     pitch: mergeScalar(base.pitch, ours.pitch, theirs.pitch, `${path}/pitch`, conflicts),
     duck: mergeScalar(base.duck, ours.duck, theirs.duck, `${path}/duck`, conflicts),
     reverb: mergeScalar(base.reverb, ours.reverb, theirs.reverb, `${path}/reverb`, conflicts),

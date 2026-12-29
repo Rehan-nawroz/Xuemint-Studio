@@ -1,6 +1,6 @@
 import type { Blend } from '@xuemint/schema';
 
-/* ------------------------------------------------------------------ After Effects AEP import (BM4) */
+/* ------------------------------------------------------------------ AEP import (BM4) */
 
 export type AepChunk = {
   type: string;
@@ -183,10 +183,10 @@ function parseChunks(bytes: Uint8Array, start: number, end: number): AepChunk[] 
   return chunks;
 }
 
-/** Parse the RIFX `Egg!` container of an After Effects project into a chunk tree. */
+/** Parse the RIFX `Egg!` container of an AEP project into a chunk tree. */
 export function parseRifx(bytes: Uint8Array): AepChunk[] {
   if (bytes.length < 12 || fourcc(bytes, 0) !== 'RIFX') throw new Error('AEP: not a RIFX file');
-  if (fourcc(bytes, 8) !== 'Egg!') throw new Error('AEP: RIFX file is not an After Effects project (missing Egg! form type)');
+  if (fourcc(bytes, 8) !== 'Egg!') throw new Error('AEP: RIFX file is not an AEP project (missing Egg! form type)');
   const total = Math.min(bytes.length, u32(bytes, 4));
   return parseChunks(bytes, 12, total);
 }
@@ -466,7 +466,7 @@ function parseItem(list: AepChunk, items: AepItem[], compositions: AepCompositio
 }
 
 /**
- * Parse an After Effects `.aep` project: project depth, expression engine, the item tree
+ * Parse an AEP `.aep` project: project depth, expression engine, the item tree
  * (folders, compositions, footage), composition settings and layers with their flags, timing,
  * blend mode, transform values, text content and effect names.
  */

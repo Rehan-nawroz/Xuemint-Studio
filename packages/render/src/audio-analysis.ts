@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { XuemintError, type Keyframe } from '@xuemint/schema';
 import { detectBeats } from './beats.js';
 import { resolveFfmpeg } from './ffmpeg.js';
+import { rhythmFromChannels, snapper, type SnapReport } from './rhythm.js';
 
 /**
  * Audio analysis beyond beats: section detection (band and chroma features, self-similarity and
@@ -30,7 +31,7 @@ const LEVELLER_RELEASE_S = 0.9;
 
 export type AudioSection = { start: number; end: number; label: string };
 
-export type SectionsReport = { duration: number; spans: AudioSection[]; beats: number[] };
+export type SectionsReport = { duration: number; spans: AudioSection[]; beats: number[]; snap?: SnapReport };
 
 export type LevellerPoint = { t: number; v: number };
 
@@ -277,19 +278,6 @@ function medianInterval(times: readonly number[]): number | null {
   return gaps[Math.floor(gaps.length / 2)] ?? null;
 }
 
-function snapToBeats(time: number, beats: readonly number[], tolerance: number): number {
-  let best = time;
-  let nearest = tolerance;
-  for (const beat of beats) {
-    const delta = Math.abs(beat - time);
-    if (delta <= nearest) {
-      nearest = delta;
-      best = beat;
-    }
-  }
-  return best;
-}
-
 export type SectionOptions = {
   /** Shortest section in seconds (default 4). */
   minSeconds?: number;
@@ -313,12 +301,9 @@ export async function detectSections(file: string, options: SectionOptions = {})
   const duration = round(samples.length / ANALYSIS_RATE);
   const blocks = blockFeatures(bandFrames(samples, ANALYSIS_RATE));
   const minBlocks = Math.max(1, Math.round((options.minSeconds ?? 4) / BLOCK_SECONDS));
-  const beatsReport = await detectBeats({
-    file,
-    ...(options.start === undefined ? {} : { start: options.start }),
-    ...(options.end === undefined ? {} : { end: options.end }),
-  });
-  const beats = beatsReport.beats.map((beat) => round(beat - start));
+  /* Section boundaries snap to the rhythm tracker's beats (Ellis DP), the same beat list
+     HyperFrames' sections() uses; the snapper reports how far each boundary moved. */
+  const beats = rhythmFromChannels([samples], ANALYSIS_RATE).beats.times;
   if (blocks.length < 2 * minBlocks) {
     return { duration, spans: [{ start: 0, end: duration, label: 'A' }], beats };
   }
@@ -326,11 +311,12 @@ export async function detectSections(file: string, options: SectionOptions = {})
   const edges = [0, ...boundaryBlocks(curve, minBlocks), blocks.length];
   const letters = sectionLabels(blocks, edges);
   const tolerance = (medianInterval(beats) ?? 0) / 2;
+  const onBeat = snapper(beats, tolerance, 'signal beats');
   const times = edges.map((edge, i) =>
-    i === 0 ? 0 : i === edges.length - 1 ? duration : round(options.snap === false ? edge * BLOCK_SECONDS : snapToBeats(edge * BLOCK_SECONDS, beats, tolerance)),
+    i === 0 ? 0 : i === edges.length - 1 ? duration : round(options.snap === false ? edge * BLOCK_SECONDS : onBeat.snap(edge * BLOCK_SECONDS)),
   );
   const spans: AudioSection[] = letters.map((label, index) => ({ start: times[index]!, end: times[index + 1]!, label }));
-  return { duration, spans, beats };
+  return { duration, spans, beats, ...(options.snap === false ? {} : { snap: onBeat.report() }) };
 }
 
 function windowDb(samples: Float32Array, start: number, size: number): number {

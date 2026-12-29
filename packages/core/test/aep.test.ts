@@ -71,7 +71,7 @@ function makeAep(): Uint8Array {
     chunk('cdat', cdat([80])),
     tdmn('ADBE Group End'),
   ]);
-  const text = list('tdgp', [tdmn('ADBE Text Document'), chunk('Utf8', bytesOf('Hello AE')), tdmn('ADBE Group End')]);
+  const text = list('tdgp', [tdmn('ADBE Text Document'), chunk('Utf8', bytesOf('Hello AEP')), tdmn('ADBE Group End')]);
   const effects = list('tdgp', [tdmn('ADBE Gaussian Blur 2'), tdmn('ADBE Group End')]);
   const tdgp = list('tdgp', [
     tdmn('ADBE Transform Group'),
@@ -142,7 +142,7 @@ function makeAep(): Uint8Array {
   return concat(bytesOf('RIFX'), u32(body.length + 4), body);
 }
 
-describe('BM4 interop: After Effects AEP import', () => {
+describe('BM4 interop: AEP import', () => {
   it('parses the RIFX container and project settings', () => {
     const chunks = parseRifx(makeAep());
     expect(chunks.map((chunk) => chunk.type)).toEqual(['nhed', 'LIST', 'LIST']);
@@ -175,7 +175,7 @@ describe('BM4 interop: After Effects AEP import', () => {
     expect(layer.transform.scale).toEqual([100, 100, 100]);
     expect(layer.transform.rotation).toBe(15);
     expect(layer.transform.opacity).toBe(80);
-    expect(layer.text).toEqual({ value: 'Hello AE' });
+    expect(layer.text).toEqual({ value: 'Hello AEP' });
     expect(layer.effects).toEqual(['ADBE Gaussian Blur 2']);
     expect(project.items.map((item) => [item.name, item.type])).toEqual([
       ['Main Comp', 'composition'],
@@ -199,7 +199,7 @@ describe('BM4 interop: After Effects AEP import', () => {
     expect(layer.blend).toBe('multiply');
     expect(layer.visible).toBe(true);
     expect(layer.threeD).toBe(true);
-    expect(layer.text?.value).toBe('Hello AE');
+    expect(layer.text?.value).toBe('Hello AEP');
     expect(layer.effects).toEqual(['ADBE Gaussian Blur 2']);
     expect(imported.footage).toEqual([{ name: 'clip.mp4', width: 1280, height: 720, fps: 24, duration: 12 }]);
   });

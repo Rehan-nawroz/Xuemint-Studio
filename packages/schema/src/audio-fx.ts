@@ -5,7 +5,9 @@
  * settings over the profile and expands into ordinary `clip.update` arguments.
  */
 
-export type AudioFxCategory = 'voice' | 'music' | 'repair' | 'character' | 'utility';
+import type { AudioEqBand } from './audio.js';
+
+export type AudioFxCategory = 'voice' | 'music' | 'repair' | 'character' | 'space' | 'utility';
 
 export type AudioFxProfileName = 'voice' | 'music' | 'sfx';
 
@@ -21,6 +23,7 @@ export type AudioFxPreset = {
   category: AudioFxCategory;
   description: string;
   eq?: AudioFxEq;
+  eqBands?: AudioEqBand[];
   compressor?: AudioFxCompressor;
   reverb?: AudioFxReverb;
   volume?: number;
@@ -176,6 +179,157 @@ export const AUDIO_FX_PRESETS: AudioFxPreset[] = [
     description: 'Drops the level to sit under other sound.',
     volume: 0.6,
   },
+  {
+    id: 'megaphone',
+    name: 'Megaphone',
+    category: 'character',
+    description: 'Shouted through a horn, with the slap that comes with it.',
+    eqBands: [
+      { kind: 'highpass', hz: 700, gain: 0, q: 0.707 },
+      { kind: 'lowpass', hz: 4000, gain: 0, q: 0.707 },
+      { kind: 'peaking', hz: 1900, gain: 14, q: 3 },
+      { kind: 'peaking', hz: 3200, gain: 6, q: 3 },
+    ],
+    compressor: { threshold: -20, ratio: 6, attack: 3, release: 100, makeup: 4 },
+    reverb: { send: 0.28, decay: 0.12, predelay: 65 },
+  },
+  {
+    id: 'lofi-tape',
+    name: 'Tape',
+    category: 'character',
+    description: 'Worn, warm and slightly unsteady, like a played-out cassette.',
+    eqBands: [
+      { kind: 'lowpass', hz: 6500, gain: 0, q: 0.707 },
+      { kind: 'lowshelf', hz: 120, gain: 2, q: 1 },
+    ],
+    compressor: { threshold: -14, ratio: 2, attack: 20, release: 250, makeup: 1 },
+  },
+  {
+    id: 'pa-system',
+    name: 'Tannoy',
+    category: 'character',
+    description: 'Announced across a concourse.',
+    eqBands: [
+      { kind: 'highpass', hz: 250, gain: 0, q: 0.707 },
+      { kind: 'lowpass', hz: 5000, gain: 0, q: 0.707 },
+      { kind: 'peaking', hz: 2400, gain: 9, q: 2 },
+    ],
+    reverb: { send: 0.25, decay: 1.4, predelay: 40 },
+  },
+  {
+    id: 'intercom',
+    name: 'Intercom',
+    category: 'character',
+    description: 'Buzzed through a door panel, squelch and all.',
+    eqBands: [
+      { kind: 'highpass', hz: 500, gain: 0, q: 0.707 },
+      { kind: 'lowpass', hz: 3000, gain: 0, q: 0.707 },
+      { kind: 'peaking', hz: 2000, gain: 6, q: 2 },
+    ],
+    compressor: { threshold: -24, ratio: 8, attack: 2, release: 80, makeup: 4 },
+  },
+  {
+    id: 'chipmunk',
+    name: 'Chipmunk',
+    category: 'character',
+    description: 'Small, fast and squeaky.',
+    pitch: 7,
+    eqBands: [{ kind: 'highshelf', hz: 4000, gain: 3, q: 1 }],
+  },
+  {
+    id: 'giant',
+    name: 'Giant',
+    category: 'character',
+    description: 'Huge, slow and deep.',
+    pitch: -5,
+    eqBands: [{ kind: 'lowshelf', hz: 150, gain: 4, q: 1 }],
+    compressor: { threshold: -18, ratio: 3, attack: 10, release: 120, makeup: 2 },
+  },
+  {
+    id: 'monster',
+    name: 'Monster',
+    category: 'character',
+    description: 'Deep, rough and too close.',
+    pitch: -8,
+    compressor: { threshold: -20, ratio: 5, attack: 5, release: 150, makeup: 3 },
+    reverb: { send: 0.22, decay: 0.7, predelay: 15 },
+  },
+  {
+    id: 'room-tight',
+    name: 'Tight Room',
+    category: 'space',
+    description: 'A small hard room: presence without wash.',
+    reverb: { send: 0.18, decay: 0.35, predelay: 8 },
+  },
+  {
+    id: 'room-natural',
+    name: 'Natural Room',
+    category: 'space',
+    description: 'Sounds recorded somewhere rather than nowhere.',
+    reverb: { send: 0.25, decay: 1, predelay: 20 },
+  },
+  {
+    id: 'hall',
+    name: 'Hall',
+    category: 'space',
+    description: 'Long and open, for something that should sit far back.',
+    reverb: { send: 0.4, decay: 2.8, predelay: 35 },
+  },
+  {
+    id: 'slap-echo',
+    name: 'Slap Echo',
+    category: 'space',
+    description: 'One quick repeat: rockabilly vocal, not a wash.',
+    reverb: { send: 0.22, decay: 0.12, predelay: 110 },
+  },
+  {
+    id: 'dub-throw',
+    name: 'Dub Throw',
+    category: 'space',
+    description: 'Repeats that trail off well behind the beat.',
+    reverb: { send: 0.3, decay: 1.6, predelay: 200 },
+  },
+];
+
+/** Named jobs: a single peaking band with its frequency already chosen, for the complaints authors hear. */
+export type AudioFxJob = {
+  id: string;
+  name: string;
+  does: string;
+  band: { hz: number; gain: number; q: number };
+};
+
+export const AUDIO_FX_JOBS: AudioFxJob[] = [
+  { id: 'tame-boominess', name: 'Tame Boominess', does: 'Too much low-end body, so it booms.', band: { hz: 200, gain: -4, q: 1.4 } },
+  { id: 'reduce-mud', name: 'Reduce Mud', does: 'Muffled, like it is behind cardboard.', band: { hz: 250, gain: -3, q: 1.2 } },
+  { id: 'reduce-boxiness', name: 'Reduce Boxiness', does: 'Sounds like a small room, or a box.', band: { hz: 400, gain: -3, q: 1.4 } },
+  { id: 'add-clarity', name: 'Add Clarity', does: 'It is hard to make out because it sits back.', band: { hz: 3000, gain: 2.5, q: 1 } },
+  { id: 'soften-harshness', name: 'Soften Harshness', does: 'Harsh and tiring to listen to.', band: { hz: 3200, gain: -3, q: 1.6 } },
+];
+
+export function findAudioFxJob(id: string): AudioFxJob | undefined {
+  return AUDIO_FX_JOBS.find((job) => job.id === id);
+}
+
+/** The clip sound arguments for a job: one peaking band to merge into the clip's `eqBands`. */
+export function audioFxJobArgs(job: AudioFxJob): { eqBands: AudioEqBand[] } {
+  return { eqBands: [{ kind: 'peaking', hz: job.band.hz, gain: job.band.gain, q: job.band.q }] };
+}
+
+/** Bass, middle and treble as parametric bands (the 3-band EQ layout). */
+export const AUDIO_FX_EQ_3: readonly AudioEqBand[] = [
+  { kind: 'lowshelf', hz: 200, gain: 0, q: 1 },
+  { kind: 'peaking', hz: 1000, gain: 0, q: 0.9 },
+  { kind: 'highshelf', hz: 4000, gain: 0, q: 1 },
+];
+
+/** Five named bands: bass, warmth, middle, clarity and air. */
+export const AUDIO_FX_EQ_5: readonly AudioEqBand[] = [
+  { kind: 'lowshelf', hz: 160, gain: 0, q: 1 },
+  { kind: 'peaking', hz: 350, gain: 0, q: 1 },
+  { kind: 'peaking', hz: 1000, gain: 0, q: 0.9 },
+  { kind: 'peaking', hz: 3000, gain: 0, q: 1 },
+  { kind: 'highshelf', hz: 9000, gain: 0, q: 1 },
 ];
 
 export function findAudioFxPreset(id: string): AudioFxPreset | undefined {
@@ -210,6 +364,7 @@ export function audioFxPresetArgs(preset: AudioFxPreset, profile?: AudioFxProfil
   const fadeOut = preset.fadeOut ?? base?.fadeOut;
   return {
     ...(eq === undefined ? {} : { eq }),
+    ...(preset.eqBands === undefined ? {} : { eqBands: preset.eqBands }),
     ...(compressor === undefined ? {} : { compressor }),
     ...(reverb === undefined ? {} : { reverb }),
     ...(volume === undefined ? {} : { volume }),

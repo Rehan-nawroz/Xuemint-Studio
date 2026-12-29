@@ -39,7 +39,7 @@ Run commands as `xuemint <command> [options]` from the project's parent director
 | Shape the sound: presets, carve, leveller, sections | `/audio-fx` |
 | Rebuild an existing video as an editable project | `/reverse-any-video` |
 | Make a new episode in a proven video style | `/style-sampling` |
-| Expressions and After Effects-style scripts | `xuemint expr <dir> --expr "<js>"`, `xuemint script <dir> --file script.js` |
+| Expressions and sandboxed scripts | `xuemint expr <dir> --expr "<js>"`, `xuemint script <dir> --file script.js` |
 | Plugins and custom VFX | `xuemint plugin list`, `xuemint vfx <dir> list` |
 
 ## Keep it editable

@@ -1,6 +1,8 @@
 import {
+  AudioEqBandSchema,
   AudioEqSchema,
   CompressorSchema,
+  MAX_EQ_BANDS,
   MultibandSchema,
   ReverbSchema,
   BarsSchema,
@@ -135,6 +137,13 @@ export const clipUpdateArgs = z
     eq: AudioEqSchema.optional().describe(
       'Three-band tone control on the sound: {low, mid, high in dB -24..24 (0 leaves the band alone), lowHz?, midHz?, highHz? band centres in Hz}. Send the complete object; all gains 0 clears it.',
     ),
+    eqBands: z
+      .array(AudioEqBandSchema)
+      .max(MAX_EQ_BANDS)
+      .optional()
+      .describe(
+        'Parametric EQ bands on the sound (up to 8): [{kind: peaking|lowshelf|highshelf|highpass|lowpass (default peaking), hz 20..20000, gain dB -24..24 (0), q 0.1..20 (1)}]. Peaking and shelf bands act through gain; highpass/lowpass cut at hz. Send the complete list; [] clears them.',
+      ),
     pitch: z.number().finite().min(-12).max(12).optional().describe('Pitch shift in semitones, -12..12; the clip keeps its length. 0 leaves it alone.'),
     duck: DuckSchema.nullable()
       .optional()
@@ -308,6 +317,7 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.speed !== undefined) merged.speed = args.speed;
     if (args.volume !== undefined) merged.volume = args.volume;
     if (args.eq !== undefined) merged.eq = args.eq;
+    if (args.eqBands !== undefined) merged.eqBands = args.eqBands;
     if (args.pitch !== undefined) merged.pitch = args.pitch;
     if (args.duck !== undefined) merged.duck = args.duck;
     if (args.reverb !== undefined) merged.reverb = args.reverb;

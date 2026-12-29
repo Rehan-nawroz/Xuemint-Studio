@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Track matte modes, mirroring After Effects' track matte choices: the matte layer's alpha
+ * Track matte modes, mirroring standard track matte choices: the matte layer's alpha
  * (straight or inverted) or its luminance (straight or inverted) masks the target clip.
  */
 export const MATTE_MODES = ['alpha', 'alpha-inverted', 'luma', 'luma-inverted'] as const;

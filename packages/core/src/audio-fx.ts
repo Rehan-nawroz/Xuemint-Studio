@@ -1,11 +1,16 @@
 import {
   DuckSchema,
+  MAX_EQ_BANDS,
   XuemintError,
+  audioFxJobArgs,
   audioFxPresetArgs,
+  findAudioFxJob,
   findAudioFxPreset,
   findAudioFxProfile,
+  type AudioEqBand,
   type AudioFxPreset,
   type AudioFxProfileName,
+  type Keyframe,
   type Project,
 } from '@xuemint/schema';
 import type { PresetOp } from './presets.js';
@@ -54,6 +59,26 @@ export function audioFxOps(project: Project, presetId: string, options: AudioFxA
   const clipIds = audioTargets(project, options.clipId);
   const ops: PresetOp[] = clipIds.map((clipId) => ({ op: 'clip.update', args: { clipId, ...args } }));
   return { preset, ops, clipIds };
+}
+
+/** Expand a named job (one peaking band at a chosen frequency) onto the target clips' `eqBands`. */
+export function audioFxJobOps(project: Project, jobId: string, options: AudioFxApplyOptions = {}): AudioFxApply {
+  const job = findAudioFxJob(jobId);
+  if (job === undefined) {
+    throw new XuemintError('INVALID_ARGS', `No audio FX job "${jobId}". List them with audio-fx list.`, { job: jobId });
+  }
+  const band = audioFxJobArgs(job).eqBands[0]!;
+  const clipIds = audioTargets(project, options.clipId);
+  const ops: PresetOp[] = clipIds.map((clipId) => {
+    const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId)!;
+    const same = (existing: AudioEqBand): boolean => existing.kind === band.kind && existing.hz === band.hz;
+    const kept = clip.eqBands.filter((existing) => !same(existing));
+    if (kept.length + 1 > MAX_EQ_BANDS) {
+      throw new XuemintError('INVALID_ARGS', `Clip ${clipId} already has ${MAX_EQ_BANDS} EQ bands; clear one before adding ${job.name}.`, { clipId, job: job.id });
+    }
+    return { op: 'clip.update', args: { clipId, eqBands: [...kept, band] } };
+  });
+  return { preset: { id: job.id, name: job.name, category: 'repair', description: job.does }, ops, clipIds };
 }
 
 export type CarveOptions = {
@@ -119,4 +144,36 @@ export function carveOps(project: Project, voiceTrackId: string, options: CarveO
   }
   const ops: PresetOp[] = clipIds.map((clipId) => ({ op: 'clip.update', args: { clipId, duck } }));
   return { ops, clipIds, voiceTrackId, duck };
+}
+
+export type CarveBandInput = { freq: number; gainDb: number; q: number };
+
+export type CarveClipMeasure = {
+  clipId: string;
+  /** Peaking bands to dip the bed in: centre Hz, gain dB (negative cuts) and Q. */
+  bands: readonly CarveBandInput[];
+  /** Linear volume keyframes on the clip's own clock (from the measured duck envelope). */
+  volumeKeys: readonly Keyframe[];
+};
+
+/**
+ * Apply a measured voiceover carve: write the analysed peaking bands onto each bed clip's
+ * `eqBands` (replacing any earlier carve bands) and the duck envelope onto `keyframes.volume`.
+ */
+export function carveBandOps(project: Project, measures: readonly CarveClipMeasure[]): { ops: PresetOp[]; clipIds: string[] } {
+  if (measures.length === 0) {
+    throw new XuemintError('INVALID_ARGS', 'No bed clips to carve: the voice and music clips do not overlap.', {});
+  }
+  const ops: PresetOp[] = [];
+  const clipIds: string[] = [];
+  for (const measure of measures) {
+    const clip = project.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === measure.clipId);
+    if (clip === undefined) throw new XuemintError('CLIP_NOT_FOUND', `No clip ${measure.clipId} in this project.`, { clipId: measure.clipId });
+    const eqBands: AudioEqBand[] = measure.bands.slice(0, MAX_EQ_BANDS).map((band) => ({ kind: 'peaking', hz: band.freq, gain: band.gainDb, q: band.q }));
+    const args: Record<string, unknown> = { clipId: measure.clipId, eqBands };
+    if (measure.volumeKeys.length > 0) args.keyframes = { ...clip.keyframes, volume: measure.volumeKeys };
+    ops.push({ op: 'clip.update', args });
+    clipIds.push(measure.clipId);
+  }
+  return { ops, clipIds };
 }

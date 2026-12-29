@@ -23,7 +23,11 @@ and third-party bundled material under other licenses are not taken.
 | `skills/{hyperframes,hyperframes-cli,hyperframes-registry,reverse-any-video,style-sampling}/SKILL.md` | `skills/xuemint/SKILL.md`, `skills/xuemint-cli/SKILL.md`, `skills/xuemint-registry/SKILL.md`, `skills/reverse-any-video/SKILL.md`, `skills/style-sampling/SKILL.md` | The agent skill pack structure (frontmatter name/description, work loop, contract, registry search-before-building, reverse-a-video and style-sampling workflows), rewritten for Xuemint's project directories, CLI verbs, MCP tools and registry; HyperFrames branding, usage notes, billing and HeyGen-specific steps removed. |
 | `plugin.json`, `skills/.claude-plugin/plugin.json`, `gemini-extension.json` | `plugin.json`, `skills/.claude-plugin/plugin.json`, `gemini-extension.json` | The coding-agent plugin manifest layout (agent-plugins.org schema, Claude Code plugin manifest, Gemini extension manifest), rewritten with Xuemint's name, description, version, author and license. |
 | `packages/cli/src/commands/batchRender.ts`, `docs/concepts/variables.mdx`, `docs/guides/deploy.mdx` | `packages/schema/src/batch.ts`, `packages/render/src/batch.ts`, `packages/render/src/distributed.ts`, `docs/deploy.md` | The batch render design (rows file, `{index}`/`{key}` output templates, collision checks, per-row manifest with resume and fail-fast, variable validation against template properties), reimplemented in TypeScript with Xuemint's template values and `{{key}}` text placeholders, plus a shared-queue distributed render protocol. |
-| `packages/core/src/audioSections.ts`, `packages/core/src/audioLeveller.ts`, `packages/core/src/audioFxPresets.ts`, `packages/core/src/audioFxProfiles.ts`, `docs/guides/voice-and-audio.mdx`, `docs/guides/music-to-video.mdx` | `packages/render/src/audio-analysis.ts`, `packages/schema/src/audio-fx.ts`, `packages/core/src/audio-fx.ts`, `skills/audio-fx/SKILL.md` | The section-detection design (band and chroma block features, self-similarity, Foote checkerboard novelty, beat snapping, section labels), the adaptive leveller (windowed RMS, 80th-percentile target, attack/release smoothing, move-only points, 12 dB caps), and the audio FX preset/profile idea (voice, music, repair, character, utility presets layered over profiles), reimplemented in TypeScript on Xuemint's clip sound controls and FFmpeg renderer. |
+| `packages/core/src/audioSections.ts`, `packages/core/src/audioLeveller.ts`, `packages/core/src/audioFxPresets.ts`, `packages/core/src/audioFxProfiles.ts`, `docs/guides/voice-and-audio.mdx`, `docs/guides/music-to-video.mdx` | `packages/render/src/audio-analysis.ts`, `packages/schema/src/audio-fx.ts`, `packages/core/src/audio-fx.ts`, `skills/audio-fx/SKILL.md` | The section-detection design (band and chroma block features, self-similarity, Foote checkerboard novelty, beat snapping, section labels), the adaptive leveller (windowed RMS, 80th-percentile target, attack/release smoothing, move-only points, 12 dB caps), and the audio FX preset/profile idea (voice, music, repair, character, space, utility presets layered over profiles), reimplemented in TypeScript on Xuemint's clip sound controls and FFmpeg renderer. |
+| `packages/core/src/audioRhythm.ts`, `packages/core/src/audioSnap.ts`, `packages/core/src/audioSteps.ts`, `packages/core/src/audioResample.ts` | `packages/render/src/rhythm.ts`, `packages/render/src/audio-analysis.ts`, `packages/cli/src/commands/audio-fx.ts`, `packages/mcp/src/tools.ts` | The rhythm analysis ported to TypeScript on FFmpeg-decoded PCM: log-band spectral-flux onset curves, autocorrelation tempo with a log-normal prior, Ellis (2007) dynamic-programming beat placement with local period tracking, downbeat meter/phase from low-end hits and harmonic change, the tempo curve, local beat evidence, the windowed-sinc resampler, and the `snapper` that moves section boundaries onto beats and reports how far they moved. Generators were flattened to synchronous functions; the CLI `rhythm` verb and MCP `audio_rhythm` tool expose it. |
+| `packages/core/src/audioCarve.ts` | `packages/render/src/carve.ts`, `packages/schema/src/audio.ts`, `packages/render/src/filtergraph.ts`, `packages/core/src/audio-fx.ts`, `packages/cli/src/commands/audio-fx.ts`, `packages/mcp/src/tools.ts` | The voiceover carve by band dip: strength-to-profile curve, legacy settings normalisation, track-name classification hints, clip overlap and source mixing, Welch power spectrum band selection with the intelligibility bias, per-band dynamic envelopes, the level duck envelope with attack/release smoothing and tail release, and the summary; reimplemented as peaking `eqBands` and volume keyframes on the bed clip (`carve --strength`, MCP `carve` `strength`). The Web Audio FX-chain node model was not ported. |
+| `packages/core/src/audioFx.ts`, `packages/core/src/audioFxEq.ts`, `packages/core/src/audioFxJobs.ts`, `packages/core/src/audioFxPresets.ts`, `packages/core/src/audioFxProfiles.ts` | `packages/schema/src/audio.ts`, `packages/schema/src/audio-fx.ts`, `packages/core/src/ops/clip-update.ts`, `packages/core/src/audio-fx.ts`, `packages/render/src/filtergraph.ts`, `packages/cli/src/commands/audio-fx.ts`, `packages/mcp/src/tools.ts` | The audio FX chain catalogue adapted to Xuemint's clip sound controls: parametric EQ bands (`eqBands`: peaking, low/high shelf, highpass/lowpass) rendered as FFmpeg filters, the named peaking jobs (tame-boominess, reduce-mud, reduce-boxiness, add-clarity, soften-harshness), the 3-band and 5-band EQ band tables, and the character/space presets (megaphone, lofi-tape, pa-system, intercom, chipmunk, giant, monster, room-tight, room-natural, hall, slap-echo, dub-throw) mapped onto EQ, compressor, reverb, pitch and volume. Presets that need a gate, saturator, bitcrusher or chorus node were left out rather than faked. |
+| `packages/studio-server/src/helpers/loudness.ts`, `packages/core/src/audioGain.ts`, `packages/cli/src/commands/normalize-audio.ts` | `packages/render/src/loudness.ts`, `packages/cli/src/commands/audio-fx.ts`, `packages/mcp/src/tools.ts` | The loudness normalisation design: FFmpeg `ebur128=peak=true:dualmono=true` measurement over the played window (input-side `-ss`/`-t`), the EBU R128 summary parser, absolute LUFS and reference-clip normalisation plans fitted under the +12 dB authoring ceiling and the -1.5 dBFS true-peak ceiling, and the matched/held/change outcome, reimplemented for Xuemint clips (`normalize-audio`, MCP `normalize_audio`). |
 | `docs/guides/captions-and-recuts.mdx` | `skills/captions-and-recuts/SKILL.md`, `packages/schema/src/captions.ts`, `packages/core/src/captions.ts`, `packages/core/src/ops/recut.ts`, `packages/render/src/transcribe.ts` | The captions-and-recuts workflow design (transcribe to SRT/VTT, cut before captioning, remove long pauses, review checklist and common mistakes), reimplemented for Xuemint's caption tracks, local transcription engines and the `clip.recut` operation. |
 | `packages/cli/src/measure/look.ts`, `packages/cli/src/commands/measure/probe.ts`, `packages/cli/src/measure/cuts.ts` | `packages/render/src/measure.ts` | The look statistics (mean luma and contrast, HSV saturation, black-and-white share, warmth), look comparison tolerances, probe report fields and cut-detection design, reimplemented in TypeScript on Xuemint's FFmpeg helpers together with palette sampling, the reverse rebuild plan and the style sheet. |
 | `packages/lint/src/rules/*`, `packages/core/src/compositionReadiness.ts`, `packages/cli/README.md` | `packages/core/src/lint.ts`, `packages/cli/src/commands/lint.ts`, `packages/mcp/src/tools.ts` | The lint/check gate idea (static structure checks plus contrast, layout and motion checks) reimplemented as a static project-document linter with dangling-reference, missing-file, text-overflow, WCAG contrast, shape-bounds, caption-overlap and motion-sanity rules, exposed through the CLI and MCP. |
@@ -41,7 +45,7 @@ and third-party bundled material under other licenses are not taken.
 | EffectCraft file | Xuemint file | What was taken |
 |---|---|---|
 | `crates/effects/src/catalog.rs`, `docs/effects.md` | `packages/schema/src/effects.ts`, `packages/render/src/vfx.ts` | Effect names, categories and parameter intent for the layer styles (Drop Shadow, Inner/Outer Glow, Bevel, Satin, Stroke), time effects (Echo, Posterize Time, Time Displacement), Keylight and simulation effects (Rainfall, Caustics, Wave World, Shatter), plus the blend mode names pinlight, subtract, divide, grainmerge and grainextract; reimplemented as FFmpeg filter chains in TypeScript. |
-| `crates/expr/src`, `crates/script/src`, `docs/scripting-parity.md` | `packages/render/src/expressions.ts`, `packages/render/src/scripting.ts` | The After Effects expression and scripting object-model semantics (`time`, `value`, `wiggle`, `loopOut`/`loopIn`, `thisComp.layer`, `thisLayer`, `thisProperty`, `linear`/`ease`, vector maths; `app.project`, comps, layers, properties, `setValue`) reimplemented in TypeScript on a `node:vm` sandbox with code generation disabled. |
+| `crates/expr/src`, `crates/script/src`, `docs/scripting-parity.md` | `packages/render/src/expressions.ts`, `packages/render/src/scripting.ts` | The JavaScript expression and scripting object-model semantics (`time`, `value`, `wiggle`, `loopOut`/`loopIn`, `thisComp.layer`, `thisLayer`, `thisProperty`, `linear`/`ease`, vector maths; `app.project`, comps, layers, properties, `setValue`) reimplemented in TypeScript on a `node:vm` sandbox with code generation disabled. |
 | `crates/lottie/src`, `crates/svg/src`, `crates/interchange/src`, `docs/file-format-parity.md` | `packages/core/src/interop.ts` | The interchange format coverage and conversion design: Lottie shape/solid/text layers to editable shape and text layers, SVG rect/circle/ellipse/polygon/polyline/path to shape items, and FCPXML 1.9 / OpenTimelineIO / CMX3600 EDL timeline export; reimplemented in TypeScript. |
 | `crates/engine/src`, `docs/architecture.md` | `packages/schema/src/scene3d.ts`, `packages/core/src/ops/scene3d.ts` | The orthographic projection mode and named Front/Top/Left/Right editing views from the 3D compositor design, reimplemented on Xuemint's 2.5D camera model. |
 | `docs/hardware-parity.md` | `packages/schema/src/export-format.ts`, `packages/render/src/encoder.ts`, `packages/render/src/filtergraph.ts`, `docs/gpu.md` | The hardware-encoder preference order (NVENC/QSV/AMF/Media Foundation/VideoToolbox) and hardware decode option design, reimplemented on Xuemint's FFmpeg encoder selection. |
@@ -90,15 +94,15 @@ and third-party bundled material under other licenses are not taken.
 |---|---|---|
 | `src/omf.rs`, `src/bento.rs` | `packages/core/src/omf.ts` | The Bento container reader/writer and the OMF 2.0 writer (HEAD, CMOB, SEQU, SCLP, FILL, EFFE/CVAL/ESLT gain, MMOB, SMOB, WAVD descriptor, locators, DDEF/EDEF/IDNT); reimplemented in TypeScript. |
 
-## aftereffects-aep-parser
+## aep-aep-parser
 
-- Repository: https://github.com/boltframe/aftereffects-aep-parser
+- Repository: https://github.com/boltframe/aep-aep-parser
 - Copyright: Copyright (c) 2020 Boltframe
 - License: MIT License (see below)
-- Changes: used as a reference for the After Effects project chunk layout; the parser in
+- Changes: used as a reference for the AEP project chunk layout; the parser in
   `packages/core/src/aep.ts` is written from scratch in TypeScript.
 
-| aftereffects-aep-parser file | Xuemint file | What was taken |
+| Boltframe parser file | Xuemint file | What was taken |
 |---|---|---|
 | `parser/*.go` | `packages/core/src/aep.ts` | The RIFX `Egg!` chunk layout and the offsets of composition, layer and property-group fields used as a reference for the parser. |
 
@@ -107,12 +111,12 @@ and third-party bundled material under other licenses are not taken.
 - Repository: https://github.com/virtualritz/dot-aep
 - Copyright: Copyright (c) 2025 dot-aep contributors
 - License: Apache License, Version 2.0 OR MIT License (see below), used under the MIT License
-- Changes: used as a reference for After Effects property offsets; the parser in
+- Changes: used as a reference for AEP property offsets; the parser in
   `packages/core/src/aep.ts` is written from scratch in TypeScript.
 
 | dot-aep file | Xuemint file | What was taken |
 |---|---|---|
-| `src/` | `packages/core/src/aep.ts` | The After Effects composition and layer property offsets used as a reference for the parser. |
+| `src/` | `packages/core/src/aep.ts` | The AEP composition and layer property offsets used as a reference for the parser. |
 
 ## HyperFrames (BM4 additions)
 
@@ -437,7 +441,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### MIT License (aftereffects-aep-parser)
+### MIT License (Boltframe AEP parser reference)
 
 ```
 MIT License

@@ -59,7 +59,7 @@ description: The `xuemint` command-line reference — every verb, the flags that
 
 - `xuemint beats <dir> (--file <audio> | --asset <id>) [--start <s>] [--end <s>] [--store] [--json]` — tempo, beats and onsets.
 - `xuemint expr <dir> --expr "<javascript>" [--time <s>] [--value <n|a,b>] [--clip <id>] [--property <name>] [--json]` — evaluate an expression.
-- `xuemint script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]` — run an After Effects-style script (`app.project`, layers, `property(name).value/setValue`).
+- `xuemint script <dir> (--file <script.js> | --code "<javascript>") [--dry-run] [--json]` — run a sandboxed script (`app.project`, layers, `property(name).value/setValue`).
 - `xuemint interop <dir> lottie --file <x.json>` · `svg --file <x.svg>` · `fcpxml|otio|edl [--out <file>]`.
 - `xuemint tracking <dir> add <clipId> ...` · `stabilize <dir> apply <clipId>` · `subject <dir> apply <clipId> [--refine] [--helper <cmd>]` · `warp <dir> apply <clipId> ...`.
 - `xuemint library list [--q words] [--kind image|video|audio] [--tag whoosh] [--category drums] [--bpm 120] [--json]` · `library import <dir> <id>`.

@@ -323,7 +323,7 @@ export function sliceKeyframes(keyframes: ClipKeyframes, from: number, to: numbe
 /* Roving keys, spatial Bezier motion paths and keyframe velocity/influence (BM16), ported from
    EffectCraft's keyframe crate (MIT OR Apache-2.0) to Xuemint's seconds-based keyframes. */
 
-/** Influence of a linear key side in a segment whose other side is eased, as After Effects shows it. */
+/** Influence of a linear key side in a segment whose other side is eased. */
 export const LINEAR_SIDE_INFLUENCE = 1 / 6;
 
 /**
