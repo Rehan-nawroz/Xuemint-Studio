@@ -81,7 +81,7 @@ const rows: Row[] = [
     name: 'light.add accepts an explicit id and colour',
     ops: [{ op: 'light.add', args: { id: 'key', x: 0.5, y: 0.2, z: 2, color: '#FFD0A0', intensity: 1.5, radius: 3 } }],
     expect: (p) => {
-      expect(p.lights[0]).toEqual({ id: 'key', x: 0.5, y: 0.2, z: 2, color: '#FFD0A0', intensity: 1.5, radius: 3 });
+      expect(p.lights[0]).toEqual({ id: 'key', x: 0.5, y: 0.2, z: 2, color: '#FFD0A0', intensity: 1.5, radius: 3, shadows: false });
     },
   },
   { name: 'light.add refuses a duplicate id', project: fixture({ lights: [{ id: 'key', x: 0.5, y: 0.5, z: 1, color: '#FFFFFF', intensity: 1, radius: 2 }] }), ops: [{ op: 'light.add', args: { id: 'key', x: 0.2, y: 0.2 } }], error: 'INVALID_ARGS' },
@@ -99,7 +99,7 @@ const rows: Row[] = [
     project: fixture({ lights: [{ id: 'key', x: 0.5, y: 0.5, z: 1, color: '#FFFFFF', intensity: 1, radius: 2 }] }),
     ops: [{ op: 'light.update', args: { lightId: 'key', x: 0.2, color: '#00FFAA', intensity: 0.5 } }],
     expect: (p) => {
-      expect(p.lights[0]).toEqual({ id: 'key', x: 0.2, y: 0.5, z: 1, color: '#00FFAA', intensity: 0.5, radius: 2 });
+      expect(p.lights[0]).toEqual({ id: 'key', x: 0.2, y: 0.5, z: 1, color: '#00FFAA', intensity: 0.5, radius: 2, shadows: false });
     },
   },
   { name: 'light.update refuses an unknown light', ops: [{ op: 'light.update', args: { lightId: 'nope', x: 0.2 } }], error: 'LIGHT_NOT_FOUND' },
