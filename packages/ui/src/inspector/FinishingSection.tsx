@@ -17,6 +17,7 @@ import {
   motionEdgeLabelKey,
   motionExposesEdges,
   transitionCategory,
+  vfxLabel,
   type Blend,
   type Clip,
   type ClipMask,
@@ -1222,7 +1223,7 @@ export function FinishingSection({
         {(clip.effects ?? []).map((effect, index) => (
           <div key={`${effect.id}-${index}`} className="field-row">
             <Field
-              label={labelFor(effect.id)}
+              label={vfxLabel(effect.id)}
               type="number"
               min={0}
               max={2}
@@ -1235,7 +1236,7 @@ export function FinishingSection({
               type="button"
               className="button button--ghost finishing__reset"
               disabled={locked}
-              aria-label={`${t('inspector.vfxRemove')} ${labelFor(effect.id)}`}
+              aria-label={`${t('inspector.vfxRemove')} ${vfxLabel(effect.id)}`}
               onClick={() => removeVfx(index)}
             >
               {t('inspector.vfxRemove')}
@@ -1257,7 +1258,7 @@ export function FinishingSection({
               <option value="">{t('inspector.vfxChoose')}</option>
               {VFX_IDS.map((id) => (
                 <option key={id} value={id}>
-                  {labelFor(id)}
+                  {vfxLabel(id)}
                 </option>
               ))}
             </select>

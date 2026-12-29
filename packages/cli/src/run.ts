@@ -211,8 +211,8 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--pathtrace] [--samples <n>] [--no-cache] [--root <workspace>]', ops: [] },
   vfx: {
-    summary: 'List the visual-effect plug-in contributions of the installed plugins',
-    usage: 'vfx <dir> list [--root <workspace>]',
+    summary: 'List plugin VFX contributions or the built-in VFX registry and EffectCraft roadmap',
+    usage: 'vfx <dir> list [--root <workspace>] | vfx <dir> registry [--category <glitch|light|blur|stylize|distort|film|layer|time|key|sim>] [--missing] [--json]',
     ops: [],
   },
   template: {
