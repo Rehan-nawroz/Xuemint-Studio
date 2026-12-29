@@ -9,6 +9,7 @@ import {
   exportBlenderCamera,
   exportEdl,
   exportFcpxml,
+  exportLottie,
   exportOmf,
   exportOtio,
   fetchFigmaFile,
@@ -19,7 +20,9 @@ import {
   importPsd,
   importSvg,
   importVector,
+  packDotLottie,
   parseFigmaRef,
+  parseLottieBytes,
   shapeClipOps,
   shapePlacementOps,
   solidRectShape,
@@ -57,7 +60,8 @@ function readBytes(file: string, cwd: string, dir: string): Buffer {
 
 /**
  * Interchange: import Lottie, SVG, PSD, PDF/AI/EPS, AEP and Figma files as editable layers, and
- * export the timeline as FCPXML 1.9, OpenTimelineIO JSON, CMX3600 EDL, AAF, OMF or a Blender camera script.
+ * export the timeline as Lottie JSON or a dotLottie archive, FCPXML 1.9, OpenTimelineIO JSON,
+ * CMX3600 EDL, AAF, OMF or a Blender camera script.
  */
 export async function interopCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed, io } = context;
@@ -65,16 +69,17 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
   if (action === 'lottie' || action === 'svg') {
     const file = value(parsed, 'file');
     if (file === undefined) throw new UsageError(`interop ${action} needs --file <path>`);
-    const text = readText(file, io.cwd, store.dir);
     const at = number(parsed, 'at', 0);
     const track = value(parsed, 'track');
     const project = store.read();
     if (action === 'lottie') {
+      const bytes = readBytes(file, io.cwd, store.dir);
       let data: unknown;
       try {
-        data = JSON.parse(text) as unknown;
-      } catch {
-        throw new XuemintError('INVALID_ARGS', 'The Lottie file is not valid JSON.', {});
+        data = parseLottieBytes(new Uint8Array(bytes));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '';
+        throw new XuemintError('INVALID_ARGS', message.startsWith('dotLottie') ? message : 'The Lottie file is not valid JSON.', {});
       }
       const imported = importLottie(data);
       const duration = number(parsed, 'duration', Math.max(0.1, imported.duration));
@@ -99,6 +104,8 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
             color: draft.color,
             x: draft.x,
             y: draft.y,
+            ...(draft.fontFamily === undefined ? {} : { fontFamily: draft.fontFamily }),
+            ...(draft.align === undefined ? {} : { align: draft.align }),
           },
         });
         textClipIds.push(placement.clipId);
@@ -126,6 +133,7 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
         ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
       };
     }
+    const text = readText(file, io.cwd, store.dir);
     const imported = importSvg(text);
     if (imported.shapes.length === 0) {
       throw new XuemintError('INVALID_ARGS', 'The SVG file has no rect, circle, ellipse, polygon, polyline or path shapes to import.', {});
@@ -415,5 +423,25 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
     writeFileSync(target, text, 'utf8');
     return { project, note: `Wrote ${action.toUpperCase()} to ${out}.` };
   }
-  throw new UsageError('interop needs an action: lottie, svg, psd, pdf, ai, eps, aep, figma, fcpxml, otio, edl, aaf, omf or blender');
+  if (action === 'lottie-export') {
+    const project = store.read();
+    const name = value(parsed, 'name');
+    const exported = exportLottie(project, {
+      projectDir: store.dir,
+      ...(name === undefined ? {} : { name }),
+    });
+    const out = value(parsed, 'out');
+    if (out === undefined) return { project, note: '', raw: exported.text };
+    const target = resolve(store.dir, out);
+    mkdirSync(dirname(target), { recursive: true });
+    const dotLottie = out.toLowerCase().endsWith('.lottie');
+    writeFileSync(target, dotLottie ? packDotLottie(exported.json, name ?? project.name) : exported.text);
+    const report = { ok: true, format: dotLottie ? 'dotlottie' : 'lottie', out, layers: exported.layers, warnings: exported.warnings };
+    return {
+      project,
+      note: `Wrote ${dotLottie ? 'dotLottie archive' : 'Lottie JSON'} (${exported.layers} layer(s), ${exported.warnings.length} warning(s)) to ${out}.`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
+  throw new UsageError('interop needs an action: lottie, lottie-export, svg, psd, pdf, ai, eps, aep, figma, fcpxml, otio, edl, aaf, omf or blender');
 }

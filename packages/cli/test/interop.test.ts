@@ -19,6 +19,39 @@ async function cli(argv: string[]): Promise<{ code: number; out: string[]; err: 
   return { code, ...lines };
 }
 
+const lottieDoc = {
+  v: '5.12.0',
+  w: 320,
+  h: 180,
+  fr: 10,
+  ip: 0,
+  op: 20,
+  fonts: { list: [{ fName: 'Inter-Bold', fFamily: 'Inter', fStyle: 'Bold' }] },
+  layers: [
+    {
+      ty: 4,
+      nm: 'box',
+      ks: { p: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, a: { a: 0, k: [0, 0] } },
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'rc', p: { a: 0, k: [80, 90] }, s: { a: 0, k: [80, 60] }, r: { a: 0, k: 0 } },
+            { ty: 'fl', c: { a: 0, k: [1, 0, 0, 1] }, o: { a: 0, k: 100 } },
+            { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
+          ],
+        },
+      ],
+    },
+    {
+      ty: 5,
+      nm: 'title',
+      ks: { p: { a: 0, k: [160, 60] }, o: { a: 0, k: 100 } },
+      t: { d: { k: [{ s: { t: 'Lottie CLI', s: 24, fc: [1, 1, 1], f: 'Inter-Bold', j: 0 } }] } },
+    },
+  ],
+};
+
 const figmaJson = {
   name: 'Card',
   document: {
@@ -129,5 +162,51 @@ describe('BM4 CLI interop: PSD, PDF, Figma, AAF, OMF and Blender', () => {
     const written = await cli(['interop', dir, 'blender', '--out', 'out/camera.py']);
     expect(written.code).toBe(0);
     expect(await readFile(join(dir, 'out', 'camera.py'), 'utf8')).toContain('bpy');
+  });
+
+  it('imports and exports Lottie JSON and dotLottie archives', async () => {
+    await writeFile(join(root, 'intro.json'), JSON.stringify(lottieDoc));
+    const imported = await cli(['interop', dir, 'lottie', '--file', 'intro.json', '--duration', '2', '--json']);
+    expect(imported.code).toBe(0);
+    const report = JSON.parse(imported.out.at(-1)!) as { ok: boolean; shapes: number; texts: number; skipped: string[] };
+    expect(report).toMatchObject({ ok: true, shapes: 1, texts: 1 });
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      tracks: Array<{ clips: Array<{ text?: { value: string; fontFamily?: string; align?: string } }> }>;
+    };
+    const title = project.tracks.flatMap((track) => track.clips).find((clip) => clip.text?.value === 'Lottie CLI');
+    expect(title?.text).toMatchObject({ fontFamily: 'Inter', align: 'left' });
+
+    const raw = await cli(['interop', dir, 'lottie-export']);
+    expect(raw.code).toBe(0);
+    expect(JSON.parse(raw.out.at(-1)!)).toMatchObject({ v: '5.12.0', w: 320, h: 180, fr: 10 });
+
+    const json = await cli(['interop', dir, 'lottie-export', '--out', 'out/anim.json', '--name', 'Intro', '--json']);
+    expect(json.code).toBe(0);
+    const jsonReport = JSON.parse(json.out.at(-1)!) as { ok: boolean; format: string; layers: number; warnings: string[] };
+    expect(jsonReport).toMatchObject({ ok: true, format: 'lottie' });
+    expect(jsonReport.layers).toBeGreaterThanOrEqual(2);
+    const doc = JSON.parse(await readFile(join(dir, 'out', 'anim.json'), 'utf8')) as { nm: string; layers: Array<{ ty: number }> };
+    expect(doc.nm).toBe('Intro');
+    expect(doc.layers.some((layer) => layer.ty === 4)).toBe(true);
+    expect(doc.layers.some((layer) => layer.ty === 5)).toBe(true);
+
+    const packed = await cli(['interop', dir, 'lottie-export', '--out', 'out/anim.lottie', '--json']);
+    expect(packed.code).toBe(0);
+    expect((JSON.parse(packed.out.at(-1)!) as { format: string }).format).toBe('dotlottie');
+    const bytes = await readFile(join(dir, 'out', 'anim.lottie'));
+    expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
+
+    const reimported = await cli(['interop', dir, 'lottie', '--file', 'out/anim.lottie', '--at', '5', '--duration', '1', '--json']);
+    expect(reimported.code).toBe(0);
+    expect(JSON.parse(reimported.out.at(-1)!)).toMatchObject({ ok: true, texts: 1 });
+
+    await writeFile(join(root, 'bad.lottie'), 'not a zip or json');
+    const bad = await cli(['interop', dir, 'lottie', '--file', 'bad.lottie']);
+    expect(bad.code).toBe(1);
+    expect(bad.err.join('\n')).toContain('ERROR INVALID_ARGS');
+    await writeFile(join(root, 'empty.lottie'), Buffer.from('PK\x03\x04broken'));
+    const broken = await cli(['interop', dir, 'lottie', '--file', 'empty.lottie']);
+    expect(broken.code).toBe(1);
+    expect(broken.err.join('\n')).toContain('dotLottie archive is not a ZIP file');
   });
 });

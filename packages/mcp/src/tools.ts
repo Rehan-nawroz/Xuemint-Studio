@@ -26,6 +26,7 @@ import {
   exportBlenderCamera,
   exportEdl,
   exportFcpxml,
+  exportLottie,
   exportOmf,
   exportOtio,
   fetchFigmaFile,
@@ -42,7 +43,9 @@ import {
   lintSummary,
   listControlCommands,
   opNames,
+  packDotLottie,
   parseFigmaRef,
+  parseLottieBytes,
   readLibrary,
   presetKind,
   presetOps,
@@ -1322,21 +1325,21 @@ const INTEROP = z
   .object({
     project: PROJECT,
     action: z
-      .enum(['lottie', 'svg', 'psd', 'pdf', 'ai', 'eps', 'aep', 'figma', 'fcpxml', 'otio', 'edl', 'aaf', 'omf', 'blender'])
+      .enum(['lottie', 'lottie-export', 'svg', 'psd', 'pdf', 'ai', 'eps', 'aep', 'figma', 'fcpxml', 'otio', 'edl', 'aaf', 'omf', 'blender'])
       .describe(
-        'lottie/svg/psd/pdf/ai/eps/aep/figma import a file as editable shape, text and image layers; fcpxml/otio/edl/aaf/omf export the timeline; blender exports a Blender camera script.',
+        'lottie/svg/psd/pdf/ai/eps/aep/figma import a file as editable shape, text and image layers; lottie-export exports the timeline as Lottie JSON or a dotLottie archive; fcpxml/otio/edl/aaf/omf export the timeline; blender exports a Blender camera script.',
       ),
-    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg/psd/pdf/ai/eps/aep/figma (for example assets/logo.svg).'),
+    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg/psd/pdf/ai/eps/aep/figma (for example assets/logo.svg or animations/intro.lottie).'),
     ref: z.string().min(1).max(500).optional().describe('Figma file URL or key for figma import instead of a local JSON file.'),
     token: z.string().min(1).max(300).optional().describe('Figma access token for figma import (defaults to the FIGMA_TOKEN environment variable).'),
     page: z.number().int().min(0).max(500).optional().describe('Zero-based page index for pdf/ai/eps import (default 0).'),
     comp: z.string().min(1).max(200).optional().describe('Composition name for aep import (defaults to the first composition).'),
-    name: z.string().min(1).max(120).optional().describe('Camera object name for blender export.'),
+    name: z.string().min(1).max(120).optional().describe('Camera object name for blender export, or document name for lottie-export.'),
     lights: z.boolean().optional().describe('Include project lights in the blender export.'),
     at: z.number().finite().nonnegative().default(0).describe('Timeline start for imported layers (default 0).'),
     duration: z.number().finite().positive().optional().describe('Clip duration for imported layers (defaults to the Lottie length or 3 s).'),
     track: z.string().min(1).max(120).optional().describe('Video track id for imported shape layers (defaults to the first free video track).'),
-    out: z.string().min(1).max(300).optional().describe('Project-relative output file for fcpxml/otio/edl/aaf/omf/blender; omit to return the text or base64.'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative output file for lottie-export/fcpxml/otio/edl/aaf/omf/blender; a .lottie name writes a dotLottie archive, other names write Lottie JSON. Omit to return the text or base64.'),
   })
   .strict();
 
@@ -1345,7 +1348,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
     name: 'interop',
     title: 'interop',
     description:
-      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `psd` imports Photoshop pixel, solid and text layers; `pdf`, `ai` and `eps` import vector shapes, text and images; `aep` imports text and shape layers from a composition; `figma` imports Figma frames, shapes and text from a local JSON export or the Figma API (`ref` + `token`); `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL; `aaf` and `omf` export AAF Edit Protocol or OMF 2.0 audio/video interchange files; `blender` exports a Blender Python camera animation script. Exports are returned as text (or base64 for aaf/omf) or written to `out`.',
+      'Interchange with other editors: `lottie` imports a Lottie JSON or dotLottie (`.lottie`) animation (shape layers with gradients, trim paths and path keyframes, solids, text with font family and alignment) as editable shape and text clips; `lottie-export` exports the timeline as a Lottie 5.12 document or dotLottie archive (shape layers, text layers with fonts, embedded still images, null objects with parenting, transforms and keyframes; unsupported features are listed in `warnings`); `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `psd` imports Photoshop pixel, solid and text layers; `pdf`, `ai` and `eps` import vector shapes, text and images; `aep` imports text and shape layers from a composition; `figma` imports Figma frames, shapes and text from a local JSON export or the Figma API (`ref` + `token`); `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL; `aaf` and `omf` export AAF Edit Protocol or OMF 2.0 audio/video interchange files; `blender` exports a Blender Python camera animation script. Exports are returned as text (or base64 for aaf/omf) or written to `out`.',
     inputSchema: INTEROP,
     annotations: { title: 'interop', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1357,13 +1360,14 @@ function interopTool(deps: ToolDeps): ToolDefinition {
         if (parsed.action === 'lottie' || parsed.action === 'svg') {
           if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', `interop ${parsed.action} needs \`file\`.`, {});
           const target = insideProject(root, parsed.file, 'file');
-          const text = await readFile(target, 'utf8');
           if (parsed.action === 'lottie') {
+            const bytes = await readFile(target);
             let data: unknown;
             try {
-              data = JSON.parse(text) as unknown;
-            } catch {
-              throw new XuemintError('INVALID_ARGS', 'The Lottie file is not valid JSON.', {});
+              data = parseLottieBytes(new Uint8Array(bytes));
+            } catch (error) {
+              const message = error instanceof Error ? error.message : '';
+              throw new XuemintError('INVALID_ARGS', message.startsWith('dotLottie') ? message : 'The Lottie file is not valid JSON.', {});
             }
             const imported = importLottie(data);
             const duration = parsed.duration ?? Math.max(0.1, imported.duration);
@@ -1381,7 +1385,16 @@ function interopTool(deps: ToolDeps): ToolDefinition {
               ops.push(...placement.ops);
               ops.push({
                 op: 'clip.setText',
-                args: { clipId: placement.clipId, value: draft.value, fontSize: draft.fontSize, color: draft.color, x: draft.x, y: draft.y },
+                args: {
+                  clipId: placement.clipId,
+                  value: draft.value,
+                  fontSize: draft.fontSize,
+                  color: draft.color,
+                  x: draft.x,
+                  y: draft.y,
+                  ...(draft.fontFamily === undefined ? {} : { fontFamily: draft.fontFamily }),
+                  ...(draft.align === undefined ? {} : { align: draft.align }),
+                },
               });
               textClipIds.push(placement.clipId);
             }
@@ -1407,6 +1420,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
               },
             };
           }
+          const text = await readFile(target, 'utf8');
           const imported = importSvg(text);
           if (imported.shapes.length === 0) {
             throw new XuemintError('INVALID_ARGS', 'The SVG file has no rect, circle, ellipse, polygon, polyline or path shapes to import.', {});
@@ -1568,6 +1582,35 @@ function interopTool(deps: ToolDeps): ToolDefinition {
             ok: true,
             revision: applied.project.revision,
             data: { ...report, shapeClipIds, textClipIds, imageClipIds, project: applied.project, timeline: timelineOf(applied.project) },
+          };
+        }
+        if (parsed.action === 'lottie-export') {
+          const exported = exportLottie(project, {
+            projectDir: root,
+            ...(parsed.name === undefined ? {} : { name: parsed.name }),
+          });
+          if (parsed.out === undefined) {
+            return {
+              ok: true,
+              revision: project.revision,
+              data: { format: 'lottie', text: exported.text, layers: exported.layers, warnings: exported.warnings },
+            };
+          }
+          const target = insideProject(root, parsed.out, 'out');
+          await mkdir(dirname(target), { recursive: true });
+          const dotLottie = parsed.out.toLowerCase().endsWith('.lottie');
+          const payload = dotLottie ? packDotLottie(exported.json, parsed.name ?? project.name) : exported.text;
+          await writeFile(target, payload);
+          return {
+            ok: true,
+            revision: project.revision,
+            data: {
+              format: dotLottie ? 'dotlottie' : 'lottie',
+              out: projectRelative(root, target),
+              layers: exported.layers,
+              warnings: exported.warnings,
+              bytes: Buffer.byteLength(payload),
+            },
           };
         }
         if (parsed.action === 'aaf' || parsed.action === 'omf') {
