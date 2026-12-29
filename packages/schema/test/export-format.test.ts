@@ -20,7 +20,7 @@ import {
 
 describe('export format', () => {
   it('offers H.264, H.265, ProRes, ProRes 4444, DNxHR, WebM and PNG with H.264 as the default', () => {
-    expect(EXPORT_FORMATS).toEqual(['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg']);
+    expect(EXPORT_FORMATS).toEqual(['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'hls', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg']);
     expect(DEFAULT_EXPORT_FORMAT).toBe('h264');
     expect(resolveExportFormat(undefined)).toBe('h264');
     expect(resolveExportFormat('prores')).toBe('prores');
@@ -34,8 +34,8 @@ describe('export format', () => {
   it('is neutral when no format is asked for and names the allowed ones otherwise', () => {
     expect(exportFormatProblem(undefined)).toBeNull();
     for (const format of EXPORT_FORMATS) expect(exportFormatProblem(format)).toBeNull();
-    expect(exportFormatProblem('vp8')).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
-    expect(exportFormatProblem(1080)).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
+    expect(exportFormatProblem('vp8')).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg.');
+    expect(exportFormatProblem(1080)).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg.');
   });
 
   it('gives each format its container, audio codec, pixel format and sequence flag', () => {
