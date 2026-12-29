@@ -12,6 +12,7 @@ export * from './library.js';
 export * from './lint.js';
 export * from './merge.js';
 export * from './ops/index.js';
+export * from './pdf.js';
 export * from './png.js';
 export * from './presets.js';
 export * from './psd.js';
