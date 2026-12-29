@@ -13,6 +13,7 @@ import { prepareParticles } from './particle-art.js';
 import { prepareHtml } from './html-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
+import { pathTraceStill } from './pathtrace.js';
 import { prepareInpaint } from './inpaint.js';
 import { prepareWarp } from './warp.js';
 import { prepareStabilize } from './stabilize.js';
@@ -35,6 +36,10 @@ export type StillOptions = {
   cache?: boolean;
   /** Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
   vfxPlugins?: VfxPluginRegistry;
+  /** Render the 3D scene with the CPU path tracer instead of the raster graph (BM5). */
+  pathtrace?: boolean;
+  /** Path-tracing samples per pixel when pathtrace is on (defaults to the camera's pathSamples). */
+  samples?: number;
 };
 
 function run(bin: string, args: string[]): Promise<void> {
@@ -67,6 +72,17 @@ function run(bin: string, args: string[]): Promise<void> {
 export async function exportStill(project: Project, opts: StillOptions): Promise<{ outPath: string; cached?: boolean }> {
   const cubes = await readImportedCubes(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  if (opts.pathtrace === true) {
+    const traced = await pathTraceStill(project, {
+      projectDir: opts.projectDir,
+      outPath: opts.outPath,
+      at: opts.at,
+      ffmpeg,
+      ...(opts.samples === undefined ? {} : { samples: opts.samples }),
+      ...(opts.width === undefined ? {} : { width: opts.width }),
+    });
+    return { outPath: traced.outPath };
+  }
   const vfxPlugins = opts.vfxPlugins ?? {};
   assertPluginVfx(project, vfxPlugins);
   const kernels = hasKernelVfx(project, vfxPlugins)
