@@ -9,6 +9,13 @@ import {
   type ExportFormat,
 } from '@xuemint/schema';
 import type { EncoderChoice } from './encoder.js';
+
+/** HLS muxer arguments: 4-second MPEG-TS segments named after the playlist, VOD playlist with every segment listed. */
+export function hlsOutputArgs(outPath: string): string[] {
+  const final = outPath.endsWith('.part') ? outPath.slice(0, -5) : outPath;
+  const base = final.replace(/\.m3u8$/i, '');
+  return ['-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_list_size', '0', '-hls_segment_filename', `${base}-seg%03d.ts`];
+}
 import { AUDIO_BITRATE } from './master.js';
 
 /**
@@ -151,6 +158,7 @@ export function muxArgs(input: MuxInput): string[] {
     '-r',
     String(Number(input.fps.toFixed(6))),
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
+    ...(spec.muxer === 'hls' ? hlsOutputArgs(input.outPath) : []),
     ...fieldArgs(input.fields),
     '-f',
     spec.muxer,
