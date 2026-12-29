@@ -136,6 +136,23 @@ and third-party bundled material under other licenses are not taken.
 |---|---|---|
 | `crates/psd/src`, `crates/pdf/src`, `docs/file-format-parity.md` | `packages/core/src/psd.ts`, `packages/core/src/pdf.ts` | The PSD/PSB and PDF/AI/EPS import coverage (layer records, text and solid-colour descriptors, content stream operators) as a reference. |
 
+## BM8 learned models (task 54)
+
+- Xuemint files: `packages/render/src/onnx.ts`, `packages/render/src/learned.ts`, `packages/render/src/subject.ts`
+- Changes: the ONNX protobuf parser and CPU inference engine are written from scratch in TypeScript
+  from the public ONNX operator specification (https://onnx.ai/onnx/operators/, ONNX is Apache-2.0).
+  No third-party inference code is bundled. The model presets are not bundled either: they are
+  downloaded on demand from the repositories below and cached in the project directory.
+
+| Model preset | Source | Copyright / license | What was taken |
+|---|---|---|---|
+| `u2netp` (background matte) | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx (rembg release of U^2-Net by Xuebin Qin, https://github.com/xuebinqin/U-2-Net) | Copyright 2020 Xuebin Qin; Apache License, Version 2.0 (see below) | The model URL, SHA-256 checksum and ImageNet input normalisation used by `MODEL_PRESETS.u2netp`; weights are downloaded on demand, not redistributed. |
+| `face-mesh` (face landmarks) | https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_mesh_Nx3x192x192.onnx (MediaPipe Face Mesh by Google, https://github.com/google-ai-edge/mediapipe) | Copyright Google LLC; Apache License, Version 2.0 (see below) | The model URL and 192x192 input normalisation used by `MODEL_PRESETS["face-mesh"]`; weights are downloaded on demand, not redistributed. |
+
+### Apache License 2.0 (U^2-Net and MediaPipe Face Mesh)
+
+The Apache License, Version 2.0 text below (as reproduced for HyperFrames) also covers the
+U^2-Net and MediaPipe Face Mesh model weights downloaded by the BM8 presets.
 ## License texts
 
 ### Apache License 2.0 (HyperFrames)
