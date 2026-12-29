@@ -429,10 +429,10 @@ describe('render jobs', () => {
     const refused = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'vp8' });
     expect(refused.status).toBe(400);
     expect(refused.body.error.code).toBe('INVALID_ARGS');
-    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
+    expect(refused.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg.');
     const numeric = await call(studio, 'POST', 'api/projects/trip/renders', { format: 5 });
     expect(numeric.status).toBe(400);
-    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.');
+    expect(numeric.body.error.message).toBe('Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg.');
     const noAlpha = await call(studio, 'POST', 'api/projects/trip/renders', { format: 'h264', alpha: true });
     expect(noAlpha.status).toBe(400);
     expect(noAlpha.body.error.code).toBe('INVALID_ARGS');
