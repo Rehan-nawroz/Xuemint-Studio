@@ -67,6 +67,9 @@ const SWITCHES = new Set([
   'no-drop-frame',
   'parse',
   'lights',
+  'pathtrace',
+  'shadows',
+  'no-shadows',
 ]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
