@@ -156,7 +156,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   tracking: {
     summary: 'Track a clip into a motion track, list, show, remove or bake tracks',
     usage:
-      'tracking <dir> add <clipId> [--kind point|planar|face|camera] [--region x,y,w,h] [--start s] [--end s] [--fps 10] [--name <name>] [--apply position|x|y|scale|rotation] [--no-store] | tracking <dir> list | tracking <dir> show <trackId> | tracking <dir> rm <trackId> | tracking <dir> apply <trackId> <clipId> [--property position|x|y|scale|rotation] [--tolerance 0.002]',
+      'tracking <dir> add <clipId> [--kind point|planar|face|camera] [--region x,y,w,h] [--start s] [--end s] [--fps 10] [--name <name>] [--apply position|x|y|scale|rotation] [--no-store] | tracking <dir> list | tracking <dir> show <trackId> | tracking <dir> rm <trackId> | tracking <dir> apply <trackId> <clipId> [--property position|x|y|scale|rotation] [--tolerance 0.002] | tracking <dir> landmarks <clipId> --model <onnx> [--at 0] [--out <file.json>]',
     ops: ['motionTrack.add', 'motionTrack.update', 'motionTrack.remove', 'motionTrack.apply'],
   },
   stabilize: {
@@ -168,7 +168,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   subject: {
     summary: "Isolate a clip's subject automatically, show the isolation or remove it",
     usage:
-      'subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--no-store] | subject <dir> show <clipId> | subject <dir> rm <clipId>',
+      'subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--model <onnx>] [--refine] [--helper <command>] [--no-store] | subject <dir> show <clipId> | subject <dir> rm <clipId>',
     ops: ['subject.set', 'subject.remove'],
   },
   warp: {
