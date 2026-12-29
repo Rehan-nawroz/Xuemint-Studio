@@ -18,17 +18,29 @@ import {
   carveOps,
   createProjectAt,
   describeControlCommand,
+  anchor01,
+  encodePng,
+  exportAaf,
+  exportBlenderCamera,
   exportEdl,
   exportFcpxml,
+  exportOmf,
   exportOtio,
+  fetchFigmaFile,
+  imageClipOps,
+  importAep,
+  importFigma,
   importLibraryItem,
   importLottie,
+  importPsd,
   importSvg,
+  importVector,
   installRegistryEntry,
   lintProject,
   lintSummary,
   listControlCommands,
   opNames,
+  parseFigmaRef,
   readLibrary,
   presetKind,
   presetOps,
@@ -36,9 +48,15 @@ import {
   registryCategories,
   runControlCommand,
   searchRegistry,
+  shapeClipOps,
   shapePlacementOps,
+  solidRectShape,
+  textClipOps,
   titlePlacementOps,
+  vectorImportOps,
   type Author,
+  type ImportOp,
+  type ImportTextDraft,
   type ProjectStore,
 } from '@xuemint/core';
 import { vfxRegistry, type PluginHost } from '@xuemint/plugins';
@@ -1218,13 +1236,21 @@ const INTEROP = z
   .object({
     project: PROJECT,
     action: z
-      .enum(['lottie', 'svg', 'fcpxml', 'otio', 'edl'])
-      .describe('lottie/svg import a file as editable shape (and text) layers; fcpxml/otio/edl export the timeline.'),
-    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg (for example assets/logo.svg).'),
+      .enum(['lottie', 'svg', 'psd', 'pdf', 'ai', 'eps', 'aep', 'figma', 'fcpxml', 'otio', 'edl', 'aaf', 'omf', 'blender'])
+      .describe(
+        'lottie/svg/psd/pdf/ai/eps/aep/figma import a file as editable shape, text and image layers; fcpxml/otio/edl/aaf/omf export the timeline; blender exports a Blender camera script.',
+      ),
+    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg/psd/pdf/ai/eps/aep/figma (for example assets/logo.svg).'),
+    ref: z.string().min(1).max(500).optional().describe('Figma file URL or key for figma import instead of a local JSON file.'),
+    token: z.string().min(1).max(300).optional().describe('Figma access token for figma import (defaults to the FIGMA_TOKEN environment variable).'),
+    page: z.number().int().min(0).max(500).optional().describe('Zero-based page index for pdf/ai/eps import (default 0).'),
+    comp: z.string().min(1).max(200).optional().describe('Composition name for aep import (defaults to the first composition).'),
+    name: z.string().min(1).max(120).optional().describe('Camera object name for blender export.'),
+    lights: z.boolean().optional().describe('Include project lights in the blender export.'),
     at: z.number().finite().nonnegative().default(0).describe('Timeline start for imported layers (default 0).'),
     duration: z.number().finite().positive().optional().describe('Clip duration for imported layers (defaults to the Lottie length or 3 s).'),
     track: z.string().min(1).max(120).optional().describe('Video track id for imported shape layers (defaults to the first free video track).'),
-    out: z.string().min(1).max(300).optional().describe('Project-relative output file for fcpxml/otio/edl; omit to return the text.'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative output file for fcpxml/otio/edl/aaf/omf/blender; omit to return the text or base64.'),
   })
   .strict();
 
@@ -1233,7 +1259,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
     name: 'interop',
     title: 'interop',
     description:
-      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL (returned as text, or written to `out`).',
+      'Interchange with other editors: `lottie` imports a Lottie JSON animation (shape layers, solids, text) as editable shape and text clips; `svg` imports rect, circle, ellipse, polygon, polyline and path elements as a shape clip; `psd` imports Photoshop pixel, solid and text layers; `pdf`, `ai` and `eps` import vector shapes, text and images; `aep` imports After Effects text and shape layers from a composition; `figma` imports Figma frames, shapes and text from a local JSON export or the Figma API (`ref` + `token`); `fcpxml`, `otio` and `edl` export the root timeline as FCPXML 1.9, OpenTimelineIO JSON or CMX3600 EDL; `aaf` and `omf` export AAF Edit Protocol or OMF 2.0 audio/video interchange files; `blender` exports a Blender Python camera animation script. Exports are returned as text (or base64 for aaf/omf) or written to `out`.',
     inputSchema: INTEROP,
     annotations: { title: 'interop', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
@@ -1241,6 +1267,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
       return withStore(deps, parsed.project, async (store) => {
         const project = store.read();
         const root = resolve(store.dir);
+        const author = deps.author ?? DEFAULT_AUTHOR;
         if (parsed.action === 'lottie' || parsed.action === 'svg') {
           if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', `interop ${parsed.action} needs \`file\`.`, {});
           const target = insideProject(root, parsed.file, 'file');
@@ -1275,7 +1302,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
             if (ops.length === 0) {
               throw new XuemintError('INVALID_ARGS', 'The Lottie file has no shape or text layers to import.', { skipped: imported.skipped });
             }
-            const applied = await store.apply({ ops, author: deps.author ?? DEFAULT_AUTHOR });
+            const applied = await store.apply({ ops, author });
             return {
               ok: true,
               revision: applied.project.revision,
@@ -1302,7 +1329,7 @@ function interopTool(deps: ToolDeps): ToolDefinition {
           const placement = shapePlacementOps(project, parsed.at, duration, imported.shapes[0]!.kind, parsed.track);
           const applied = await store.apply({
             ops: [...placement.ops, { op: 'clip.setShape', args: { clipId: placement.clipId, shape: { shapes: imported.shapes } } }],
-            author: deps.author ?? DEFAULT_AUTHOR,
+            author,
           });
           return {
             ok: true,
@@ -1318,11 +1345,172 @@ function interopTool(deps: ToolDeps): ToolDefinition {
             },
           };
         }
+        if (parsed.action === 'psd' || parsed.action === 'pdf' || parsed.action === 'ai' || parsed.action === 'eps' || parsed.action === 'aep' || parsed.action === 'figma') {
+          const duration = parsed.duration ?? 3;
+          const ops: ImportOp[] = [];
+          const textClipIds: string[] = [];
+          const shapeClipIds: string[] = [];
+          const imageClipIds: string[] = [];
+          const workDir = await mkdtemp(join(tmpdir(), 'xuemint-interop-'));
+          let report: Record<string, unknown>;
+          try {
+            const pendingImages: Array<{ assetId: string; name: string }> = [];
+            const importImage = async (name: string, bytes: Uint8Array, extension: string): Promise<void> => {
+              const file = join(workDir, `image-${pendingImages.length}.${extension}`);
+              await writeFile(file, bytes);
+              const asset = await store.importAsset(file, author);
+              pendingImages.push({ assetId: asset.id, name });
+            };
+            if (parsed.action === 'psd') {
+              if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', 'interop psd needs `file`.', {});
+              const bytes = await readFile(insideProject(root, parsed.file, 'file'));
+              const imported = importPsd(new Uint8Array(bytes));
+              for (const layer of imported.layers) {
+                if (layer.kind === 'text' && layer.text !== undefined) {
+                  const placed = textClipOps(
+                    {
+                      value: layer.text.value,
+                      fontSize: layer.text.fontSize ?? 48,
+                      color: layer.text.color ?? '#FFFFFF',
+                      x: anchor01(layer.x + layer.width / 2),
+                      y: anchor01(layer.y + layer.height / 2),
+                    },
+                    { at: parsed.at, duration, name: layer.name },
+                  );
+                  ops.push(...placed.ops);
+                  textClipIds.push(placed.clipId);
+                } else if (layer.kind === 'solid' && layer.solidColor !== undefined) {
+                  const placed = shapeClipOps([solidRectShape(layer.solidColor, layer.x, layer.y, layer.width, layer.height)], { at: parsed.at, duration, name: layer.name });
+                  ops.push(...placed.ops);
+                  shapeClipIds.push(placed.clipId);
+                } else if (layer.kind === 'pixel' && layer.pixels !== undefined) {
+                  await importImage(layer.name, encodePng(layer.pixels.width, layer.pixels.height, layer.pixels.rgba), 'png');
+                }
+              }
+              report = { width: imported.width, height: imported.height, depth: imported.depth, mode: imported.mode, layers: imported.layers.length, skipped: imported.skipped };
+            } else if (parsed.action === 'pdf' || parsed.action === 'ai' || parsed.action === 'eps') {
+              if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', `interop ${parsed.action} needs \`file\`.`, {});
+              const bytes = await readFile(insideProject(root, parsed.file, 'file'));
+              const imported = importVector(new Uint8Array(bytes), parsed.page === undefined ? {} : { page: parsed.page });
+              const texts: ImportTextDraft[] = imported.texts.map((t) => ({ value: t.value, fontSize: t.fontSize, color: t.color, x: anchor01(t.x), y: anchor01(t.y) }));
+              const plan = vectorImportOps(project, { shapes: imported.shapes, texts }, { at: parsed.at, duration, track: parsed.track });
+              ops.push(...plan.ops);
+              if (plan.shapeClipId !== null) shapeClipIds.push(plan.shapeClipId);
+              textClipIds.push(...plan.textClipIds);
+              for (const image of imported.images.slice(0, 8)) {
+                if (image.format === 'jpeg' && image.jpeg !== undefined) await importImage(image.name, image.jpeg, 'jpg');
+                else if (image.rgba !== undefined) await importImage(image.name, encodePng(image.pixelWidth, image.pixelHeight, image.rgba), 'png');
+              }
+              report = { width: imported.width, height: imported.height, pages: imported.pages, shapes: imported.shapes.length, texts: imported.texts.length, images: imported.images.length, skipped: imported.skipped };
+            } else if (parsed.action === 'aep') {
+              if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', 'interop aep needs `file`.', {});
+              const bytes = await readFile(insideProject(root, parsed.file, 'file'));
+              const imported = importAep(new Uint8Array(bytes));
+              const comp = parsed.comp === undefined ? imported.compositions[0] : imported.compositions.find((c) => c.name === parsed.comp);
+              if (comp === undefined) {
+                throw new XuemintError('INVALID_ARGS', parsed.comp === undefined ? 'The AEP file has no compositions.' : `No composition named "${parsed.comp}" in the AEP file.`, {
+                  compositions: imported.compositions.map((c) => c.name),
+                });
+              }
+              const compDuration = parsed.duration ?? Math.max(0.1, Math.min(comp.duration, 30));
+              for (const layer of comp.layers) {
+                if (!layer.visible) continue;
+                if (layer.kind === 'text' && layer.text !== undefined) {
+                  const placed = textClipOps(
+                    {
+                      value: layer.text.value,
+                      fontSize: layer.text.fontSize ?? 48,
+                      color: layer.text.color ?? '#FFFFFF',
+                      x: anchor01(layer.x + layer.width / 2),
+                      y: anchor01(layer.y + layer.height / 2),
+                    },
+                    { at: parsed.at, duration: compDuration, name: layer.name },
+                  );
+                  ops.push(...placed.ops);
+                  textClipIds.push(placed.clipId);
+                } else if (layer.kind === 'shape' || layer.kind === 'solid') {
+                  const placed = shapeClipOps([solidRectShape('#FFFFFF', layer.x, layer.y, layer.width, layer.height)], { at: parsed.at, duration: compDuration, name: layer.name });
+                  ops.push(...placed.ops);
+                  shapeClipIds.push(placed.clipId);
+                }
+              }
+              report = {
+                depth: imported.depth,
+                composition: comp.name,
+                width: comp.width,
+                height: comp.height,
+                fps: comp.fps,
+                layers: comp.layers.length,
+                compositions: imported.compositions.map((c) => c.name),
+                footage: imported.footage.length,
+              };
+            } else {
+              let data: unknown;
+              if (parsed.file !== undefined) {
+                const text = await readFile(insideProject(root, parsed.file, 'file'), 'utf8');
+                try {
+                  data = JSON.parse(text) as unknown;
+                } catch {
+                  throw new XuemintError('INVALID_ARGS', 'The Figma file is not valid JSON.', {});
+                }
+              } else if (parsed.ref !== undefined) {
+                data = await fetchFigmaFile(parseFigmaRef(parsed.ref), parsed.token ?? process.env.FIGMA_TOKEN ?? '');
+              } else {
+                throw new XuemintError('INVALID_ARGS', 'interop figma needs `file` or `ref`.', {});
+              }
+              const imported = importFigma(data);
+              const texts: ImportTextDraft[] = imported.texts.map((t) => ({ value: t.value, fontSize: t.fontSize, color: t.color, x: anchor01(t.x), y: anchor01(t.y) }));
+              const plan = vectorImportOps(project, { shapes: imported.shapes, texts }, { at: parsed.at, duration, track: parsed.track });
+              ops.push(...plan.ops);
+              if (plan.shapeClipId !== null) shapeClipIds.push(plan.shapeClipId);
+              textClipIds.push(...plan.textClipIds);
+              report = { width: imported.width, height: imported.height, shapes: imported.shapes.length, texts: imported.texts.length, images: imported.images.length, skipped: imported.skipped };
+            }
+            for (const image of pendingImages) {
+              const placed = imageClipOps(image.assetId, { at: parsed.at, duration, name: image.name });
+              ops.push(...placed.ops);
+              imageClipIds.push(placed.clipId);
+            }
+          } finally {
+            await rm(workDir, { recursive: true, force: true });
+          }
+          if (ops.length === 0) {
+            throw new XuemintError('INVALID_ARGS', `The ${parsed.action.toUpperCase()} file has no layers to import.`, { ...report });
+          }
+          const applied = await store.apply({ ops, author });
+          return {
+            ok: true,
+            revision: applied.project.revision,
+            data: { ...report, shapeClipIds, textClipIds, imageClipIds, project: applied.project, timeline: timelineOf(applied.project) },
+          };
+        }
+        if (parsed.action === 'aaf' || parsed.action === 'omf') {
+          const bytes = parsed.action === 'aaf' ? exportAaf(project) : exportOmf(project);
+          if (parsed.out === undefined) {
+            return { ok: true, revision: project.revision, data: { format: parsed.action, bytes: bytes.length, base64: Buffer.from(bytes).toString('base64') } };
+          }
+          const target = insideProject(root, parsed.out, 'out');
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, bytes);
+          return { ok: true, revision: project.revision, data: { format: parsed.action, out: projectRelative(root, target), bytes: bytes.length } };
+        }
+        if (parsed.action === 'blender') {
+          const script = exportBlenderCamera(project, {
+            ...(parsed.name === undefined ? {} : { name: parsed.name }),
+            ...(parsed.lights === true ? { includeLights: true } : {}),
+          });
+          if (parsed.out === undefined) return { ok: true, revision: project.revision, data: { format: 'blender', text: script } };
+          const target = insideProject(root, parsed.out, 'out');
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, script, 'utf8');
+          return { ok: true, revision: project.revision, data: { format: 'blender', out: projectRelative(root, target), bytes: Buffer.byteLength(script) } };
+        }
         const text = parsed.action === 'fcpxml' ? exportFcpxml(project) : parsed.action === 'otio' ? exportOtio(project) : exportEdl(project);
         if (parsed.out === undefined) {
           return { ok: true, revision: project.revision, data: { format: parsed.action, text } };
         }
         const target = insideProject(root, parsed.out, 'out');
+        await mkdir(dirname(target), { recursive: true });
         await writeFile(target, text, 'utf8');
         return { ok: true, revision: project.revision, data: { format: parsed.action, out: projectRelative(root, target), bytes: Buffer.byteLength(text) } };
       });
