@@ -31,6 +31,8 @@ export * from './reference.js';
 export * from './render-log.js';
 export * from './render.js';
 export * from './gpu.js';
+export * from './learned.js';
+export * from './onnx.js';
 export * from './pathtrace.js';
 export * from './scene3d.js';
 export * from './scripting.js';
