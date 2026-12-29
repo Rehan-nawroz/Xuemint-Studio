@@ -45,7 +45,7 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
     const clipId = parsed.positionals[2];
     if (clipId === undefined) {
       throw new UsageError(
-        'subject apply needs a clip id: subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--no-store]',
+        'subject apply needs a clip id: subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--model <onnx>] [--refine] [--helper <command>] [--no-store]',
       );
     }
     const project = store.read();
@@ -63,6 +63,7 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
     const refine = parsed.switches.has('refine');
     const helperCommand = value(parsed, 'helper');
     const helperArgs = (value(parsed, 'helper-args') ?? '').split(' ').filter((part) => part !== '');
+    const modelPath = value(parsed, 'model');
     const solved = await isolateSubject(project, store.dir, {
       clipId,
       seed,
@@ -73,6 +74,7 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
       points,
       ...(refine ? { refine: true } : {}),
       ...(helperCommand === undefined ? {} : { helper: { command: helperCommand, args: helperArgs } }),
+      ...(modelPath === undefined ? {} : { model: { path: modelPath } }),
     });
     const summary = `${solved.subject.mode}, ${solved.subject.sampleCount} samples, ${Math.round(solved.subject.coverage * 100)}% area, ${solved.subject.points} points`;
     if (parsed.switches.has('no-store')) {
