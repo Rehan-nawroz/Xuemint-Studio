@@ -286,7 +286,7 @@ describe('renderProject export formats', () => {
       renderProject(project, { projectDir: dir, outPath: out, format: 'vp8' as never }),
     ).rejects.toMatchObject({
       code: 'INVALID_ARGS',
-      message: 'Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg.',
+      message: 'Format must be one of: h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg.',
     });
     expect(await exists(out)).toBe(false);
   });
