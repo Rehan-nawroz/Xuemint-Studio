@@ -36,6 +36,18 @@ importers:
         specifier: 3.25.0
         version: 3.25.0(zod@3.25.76)
 
+  packages/aws-lambda:
+    dependencies:
+      '@xuemint/render':
+        specifier: workspace:*
+        version: link:../render
+      '@xuemint/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+
   packages/cli:
     dependencies:
       '@xuemint/core':
@@ -87,6 +99,18 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+
+  packages/gcp-cloud-run:
+    dependencies:
+      '@xuemint/render':
+        specifier: workspace:*
+        version: link:../render
+      '@xuemint/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
 
   packages/mcp:
     dependencies:
