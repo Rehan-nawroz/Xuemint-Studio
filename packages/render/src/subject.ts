@@ -25,6 +25,7 @@ import {
 } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { refineMaskGraphCut } from './graph-cut.js';
+import { loadOnnxModel, modelMatte } from './learned.js';
 import { runMatteHelper } from './matte-helper.js';
 import { encodePng } from './sticker-art.js';
 
@@ -101,6 +102,8 @@ export type SubjectIsolateOptions = {
   refine?: boolean;
   /** External matte helper (model sidecar) run per frame instead of the built-in segmenter. */
   helper?: { command: string; args?: string[] };
+  /** Learned ONNX segmentation model run per frame instead of the built-in segmenter (BM8). */
+  model?: { path: string; mean?: [number, number, number]; std?: [number, number, number]; inputSize?: number; threshold?: number };
 };
 
 export type SubjectIsolateResult = {
@@ -911,10 +914,19 @@ export async function isolateSubject(project: Project, projectDir: string, optio
   let previous: Uint8Array | null = null;
   let coverageSum = 0;
   const snapRadius = Math.round(edgeSnap * 2);
+  const learned = options.model === undefined ? null : await loadOnnxModel(isAbsolute(options.model.path) ? options.model.path : join(projectDir, options.model.path));
   for (let i = 0; i < frames.frames.length && samples.length < SUBJECT_SAMPLES_MAX; i += 1) {
     const frame: SubjectFrame = { width: frames.width, height: frames.height, data: frames.frames[i]! };
     let result: SegmentResult;
-    if (options.helper !== undefined) {
+    if (learned !== null && options.model !== undefined) {
+      const matte = modelMatte(frame, learned, {
+        ...(options.model.mean === undefined ? {} : { mean: options.model.mean }),
+        ...(options.model.std === undefined ? {} : { std: options.model.std }),
+        ...(options.model.inputSize === undefined ? {} : { inputSize: options.model.inputSize }),
+        ...(options.model.threshold === undefined ? {} : { threshold: options.model.threshold }),
+      });
+      result = { mask: matte.mask, coverage: matte.coverage, found: matte.coverage > 0 };
+    } else if (options.helper !== undefined) {
       const helperMask = await runMatteHelper(options.helper.command, options.helper.args ?? [], frame, i / frames.fps);
       let area = 0;
       for (let p = 0; p < helperMask.length; p += 1) if (helperMask[p] === 1) area += 1;
