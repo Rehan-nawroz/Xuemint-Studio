@@ -3477,7 +3477,7 @@ function projectLintTool(deps: ToolDeps): ToolDefinition {
     name: 'project_lint',
     title: 'project.lint',
     description:
-      'Lint a project document without rendering: dangling asset/composition/matte/parent/group references, missing asset files, text overflow past the frame, WCAG contrast of text against the background, shapes drawn outside the canvas, overlapping captions, fade/transition/keyframe/volume/speed sanity, empty tracks and compositions, unused assets. Returns counts, a passed flag and the list of findings with rule ids, severities, clip/track/asset ids and hints.',
+      'Lint a project document without rendering: dangling asset/composition/matte/parent/group references, missing asset files, clips whose asset kind does not fit their track (silent audio-track clips, audio-only video-track clips), text overflow past the frame, WCAG contrast of text against the background, text fonts not bundled in the project (info), shapes drawn outside the canvas, overlapping captions, fade/transition/keyframe/volume/speed sanity, empty tracks and compositions, unused assets. Returns counts, a passed flag, a ready flag (no errors = ready to render) and the list of findings with rule ids, severities, clip/track/asset ids and hints.',
     inputSchema: PROJECT_LINT,
     annotations: { title: 'project.lint', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -3493,7 +3493,7 @@ function projectLintTool(deps: ToolDeps): ToolDefinition {
         return {
           ok: true,
           revision: project.revision,
-          data: { ...lintSummary(report), passed, strict: parsed.strict === true, issues: report.issues },
+          data: { ...lintSummary(report), passed, strict: parsed.strict === true, ready: report.errors === 0, issues: report.issues },
         };
       });
     },

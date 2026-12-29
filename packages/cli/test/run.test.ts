@@ -986,11 +986,22 @@ describe('run', () => {
     await newProject();
     const clean: Lines = { out: [], err: [] };
     expect(await run(['lint', dir, '--json'], makeIo(clean))).toBe(0);
-    const cleanReport = JSON.parse(clean.out.at(-1)!) as { ok: boolean; passed: boolean; errors: number; warnings: number; issues: Array<{ rule: string }> };
+    const cleanReport = JSON.parse(clean.out.at(-1)!) as { ok: boolean; passed: boolean; ready: boolean; errors: number; warnings: number; issues: Array<{ rule: string }> };
     expect(cleanReport.ok).toBe(true);
     expect(cleanReport.passed).toBe(true);
+    expect(cleanReport.ready).toBe(true);
     expect(cleanReport.errors).toBe(0);
     expect(cleanReport.issues.map((issue) => issue.rule)).toContain('empty-timeline');
+
+    const readyCheck: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--ready', '--json'], makeIo(readyCheck))).toBe(0);
+    const readyReport = JSON.parse(readyCheck.out.at(-1)!) as { ready: boolean; blocking: unknown[]; warnings: unknown[]; counts: { clips: number; assets: number; missingFiles: number; unbundledFonts: number } };
+    expect(readyReport.ready).toBe(true);
+    expect(readyReport.blocking).toEqual([]);
+    expect(readyReport.counts).toMatchObject({ clips: 0, assets: 0, missingFiles: 0, unbundledFonts: 0 });
+    const readyText: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--ready'], makeIo(readyText))).toBe(0);
+    expect(readyText.out.join('\n')).toContain('Ready to render');
 
     const strict: Lines = { out: [], err: [] };
     expect(await run(['lint', dir, '--strict', '--json'], makeIo(strict))).toBe(1);
@@ -1023,6 +1034,15 @@ describe('run', () => {
     expect(await run(['lint', dir], makeIo(text))).toBe(1);
     expect(text.out.join('\n')).toContain('error missing-asset');
     expect(text.out.join('\n')).toContain('warning low-contrast');
+
+    const blocked: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--ready', '--json'], makeIo(blocked))).toBe(1);
+    const blockedReport = JSON.parse(blocked.out.at(-1)!) as { ready: boolean; blocking: Array<{ rule: string }> };
+    expect(blockedReport.ready).toBe(false);
+    expect(blockedReport.blocking.map((issue) => issue.rule)).toContain('missing-asset');
+    const blockedText: Lines = { out: [], err: [] };
+    expect(await run(['lint', dir, '--ready'], makeIo(blockedText))).toBe(1);
+    expect(blockedText.out.join('\n')).toContain('Not ready to render');
 
     const usage: Lines = { out: [], err: [] };
     expect(await run(['lint'], makeIo(usage))).toBe(2);

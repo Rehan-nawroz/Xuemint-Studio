@@ -33,8 +33,9 @@ The result is a Xuemint project directory whose render matches the original fram
 ## Check once, at the end
 
 1. While building, check a few moments without rendering: `xuemint still <dir> --at <t> -o check.png` and compare with the original frame.
-2. When every shot has content: `xuemint render <dir> -o out.mp4 --format h264` and `xuemint compare <dir> --file out.mp4 --reference <original> --json`. The comparison reports per-frame difference, the duration, and the worst moments. Check the look matches the plan's statistics (luma, contrast, saturation, warmth) and adjust the grade until it does.
-3. Fix what it names that you can see: a missing cut or element, a wrong time, size, weight or colour. Render and compare once more, then stop.
-4. Write a short `REVERSE.md` in the project directory: what is rebuilt, what is approximate (a substituted font), and the last comparison's numbers.
+2. **Gate before rendering:** `xuemint lint <dir> --ready --json` — `ready` is false when a blocking error would break the render (dangling asset/composition/matte/parent/group references, missing files); the warnings list what will show or sound wrong (text overflow, low contrast, shape outside the frame, overlapping captions, track/asset kind mismatch, unbundled fonts, fade/transition/keyframe/volume/speed sanity). Fix the errors first, then the warnings that matter; keep what the original itself does.
+3. When every shot has content: `xuemint render <dir> -o out.mp4 --format h264` and `xuemint compare <dir> --file out.mp4 --reference <original> --json`. The comparison reports per-frame difference, the duration, and the worst moments. Check the look matches the plan's statistics (luma, contrast, saturation, warmth) and adjust the grade until it does.
+4. Fix what it names that you can see: a missing cut or element, a wrong time, size, weight or colour. Render and compare once more, then stop.
+5. Write a short `REVERSE.md` in the project directory: what is rebuilt, what is approximate (a substituted font), and the last comparison's numbers.
 
 Work alone: one agent holding the whole film beats subagents that each re-watch it.

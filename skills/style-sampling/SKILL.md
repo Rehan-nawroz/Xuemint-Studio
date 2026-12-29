@@ -26,6 +26,7 @@ A good episode is one the series' own viewers would take for the next upload: it
 ## Check and deliver
 
 - Render stills at each shot's midpoint (`xuemint still <dir> --at <t> -o check.png`) and compare against the sampled frames.
+- Run the lint gate before rendering: `xuemint lint <dir> --ready --json` (no blocking errors) and `xuemint lint <dir> --strict` (no warnings) — it checks dangling references, missing files, text overflow, contrast, shape bounds, track/asset kind mismatch, unbundled fonts, caption overlaps and motion sanity.
 - Render the episode: `xuemint render <dir> -o episode.mp4 --format h264 --loudness -14 --true-peak -1.5`.
 - Compare pacing: `xuemint compare <dir> --file episode.mp4 --cuts --json` and check the shot rhythm matches the style sheet.
 - Report what was sampled, what was substituted (fonts, footage) and the final render's numbers.

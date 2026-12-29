@@ -1190,9 +1190,10 @@ describe('the MCP surface', () => {
     };
     const clean = await call('project_lint', { project: dir });
     expect(clean.isError).toBe(false);
-    const cleanData = clean.body.data as { ok: boolean; passed: boolean; errors: number; warnings: number; infos: number; issues: Array<{ rule: string }> };
+    const cleanData = clean.body.data as { ok: boolean; passed: boolean; ready: boolean; errors: number; warnings: number; infos: number; issues: Array<{ rule: string }> };
     expect(cleanData.ok).toBe(true);
     expect(cleanData.passed).toBe(true);
+    expect(cleanData.ready).toBe(true);
     expect(cleanData.errors).toBe(0);
     expect(cleanData.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining(['empty-track', 'unused-asset']));
 
@@ -1217,9 +1218,10 @@ describe('the MCP surface', () => {
     await writeProject(badDir, bad as ReturnType<typeof document>);
     const broken = await call('project_lint', { project: badDir });
     expect(broken.isError).toBe(false);
-    const data = broken.body.data as { ok: boolean; passed: boolean; errors: number; warnings: number; issues: Array<{ rule: string }> };
+    const data = broken.body.data as { ok: boolean; passed: boolean; ready: boolean; errors: number; warnings: number; issues: Array<{ rule: string }> };
     expect(data.ok).toBe(false);
     expect(data.passed).toBe(false);
+    expect(data.ready).toBe(false);
     expect(data.errors).toBe(1);
     expect(data.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining(['missing-asset', 'low-contrast']));
   });

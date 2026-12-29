@@ -47,6 +47,29 @@ export type LintOptions = {
 };
 
 const EPSILON = 1e-6;
+/** Font families that need no bundling: generic CSS families and fonts every desktop ships. */
+const SYSTEM_FONT_FAMILIES = new Set([
+  'arial',
+  'helvetica',
+  'helvetica neue',
+  'times',
+  'times new roman',
+  'georgia',
+  'verdana',
+  'tahoma',
+  'courier',
+  'courier new',
+  'trebuchet ms',
+  'impact',
+  'comic sans ms',
+  'segoe ui',
+  'system-ui',
+  'sans-serif',
+  'serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+]);
 const LARGE_TEXT_PX = 24;
 const LARGE_BOLD_TEXT_PX = 18.66;
 const EXTREME_SPEED = 16;
@@ -125,6 +148,7 @@ function lintClip(
   context: {
     assetIds: ReadonlySet<string>;
     compIds: ReadonlySet<string>;
+    assets: ReadonlyMap<string, { id: string; kind: string; hasAudio: boolean }>;
     clipIds: ReadonlySet<string>;
     groupIds: ReadonlySet<string>;
     minContrast: number;
@@ -145,6 +169,28 @@ function lintClip(
   }
   if (clip.compId != null && !context.compIds.has(clip.compId)) {
     add({ rule: 'missing-comp', severity: 'error', message: `Clip ${clip.id} plays composition ${clip.compId}, which is not in the project.` });
+  }
+  if (clip.assetId != null && clip.text === null) {
+    const asset = context.assets.get(clip.assetId);
+    if (asset !== undefined) {
+      const silent = asset.kind === 'image' || asset.kind === 'model' || asset.kind === 'html' || (asset.kind === 'video' && !asset.hasAudio);
+      if (track.kind === 'audio' && silent) {
+        add({
+          rule: 'track-kind-mismatch',
+          severity: 'warning',
+          message: `Clip ${clip.id} on audio track ${track.id} plays ${asset.kind} asset ${asset.id}, which has no sound; it will be silent.`,
+          hint: 'Move the clip to a video track or import a sound file.',
+        });
+      }
+      if (track.kind === 'video' && asset.kind === 'audio') {
+        add({
+          rule: 'track-kind-mismatch',
+          severity: 'warning',
+          message: `Clip ${clip.id} on video track ${track.id} plays audio asset ${asset.id}; it adds sound but no picture.`,
+          hint: 'Move the clip to an audio track.',
+        });
+      }
+    }
   }
   if (clip.matte != null && !context.clipIds.has(clip.matte.clipId)) {
     add({ rule: 'missing-matte', severity: 'error', message: `Clip ${clip.id} takes its matte from ${clip.matte.clipId}, which is not on the timeline.` });
@@ -276,6 +322,20 @@ function lintClip(
         hint: 'Use a lighter or darker text colour, a box or an outline.',
       });
     }
+    const bundled = new Set(project.fonts.map((font) => font.family.trim().toLowerCase()));
+    const families = new Set<string>();
+    if (text.fontFamily !== undefined) families.add(text.fontFamily);
+    for (const run of text.runs ?? []) if (run.fontFamily !== undefined) families.add(run.fontFamily);
+    for (const family of families) {
+      const key = family.trim().toLowerCase();
+      if (key === '' || bundled.has(key) || SYSTEM_FONT_FAMILIES.has(key)) continue;
+      add({
+        rule: 'font-unbundled',
+        severity: 'info',
+        message: `Text clip ${clip.id} uses font family "${family}", which is not bundled in the project; renders rely on the font being installed on the machine.`,
+        hint: 'Import the font file (project.fonts) or use a system family.',
+      });
+    }
   }
 
   if (clip.shape != null) {
@@ -299,6 +359,7 @@ function lintTracks(
   context: {
     assetIds: ReadonlySet<string>;
     compIds: ReadonlySet<string>;
+    assets: ReadonlyMap<string, { id: string; kind: string; hasAudio: boolean }>;
     clipIds: ReadonlySet<string>;
     groupIds: ReadonlySet<string>;
     minContrast: number;
@@ -354,7 +415,8 @@ export function lintProject(project: Project, options: LintOptions = {}): LintRe
       if (clip.assetId != null) referencedAssets.add(clip.assetId);
     }
   }
-  const context = { assetIds, compIds, clipIds, groupIds, minContrast: options.minContrast ?? 4.5 };
+  const assets = new Map(project.assets.map((asset) => [asset.id, { id: asset.id, kind: asset.kind, hasAudio: asset.hasAudio }]));
+  const context = { assetIds, compIds, assets, clipIds, groupIds, minContrast: options.minContrast ?? 4.5 };
 
   lintTracks(project.tracks, project, context, issues, 'the timeline');
   for (const comp of project.compositions) {
@@ -389,6 +451,36 @@ export function lintProject(project: Project, options: LintOptions = {}): LintRe
   const warnings = filtered.filter((issue) => issue.severity === 'warning').length;
   const infos = filtered.filter((issue) => issue.severity === 'info').length;
   return { ok: errors === 0, errors, warnings, infos, issues: filtered };
+}
+
+export type RenderReadiness = {
+  ready: boolean;
+  /** Error findings that would break a render (missing references, missing files). */
+  blocking: LintIssue[];
+  warnings: LintIssue[];
+  counts: { clips: number; assets: number; missingFiles: number; unbundledFonts: number };
+};
+
+/**
+ * Render preflight: the lint gate reduced to what a render needs — no blocking errors, with
+ * the warnings and the asset/font counts to look at before committing to a render.
+ */
+export function renderReadiness(project: Project, options: LintOptions = {}): RenderReadiness {
+  const report = lintProject(project, options);
+  const blocking = report.issues.filter((issue) => issue.severity === 'error');
+  const warnings = report.issues.filter((issue) => issue.severity === 'warning');
+  const clips = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)].reduce((total, track) => total + track.clips.length, 0);
+  return {
+    ready: blocking.length === 0,
+    blocking,
+    warnings,
+    counts: {
+      clips,
+      assets: project.assets.length,
+      missingFiles: report.issues.filter((issue) => issue.rule === 'missing-file').length,
+      unbundledFonts: report.issues.filter((issue) => issue.rule === 'font-unbundled').length,
+    },
+  };
 }
 
 /** Plain-text report for the CLI: one line per finding, then a summary line. */

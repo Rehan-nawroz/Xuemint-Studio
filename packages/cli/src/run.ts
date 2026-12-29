@@ -352,7 +352,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   lint: {
     summary: 'Lint a project for broken references, missing files, text overflow, contrast, shape bounds and motion issues',
-    usage: 'lint <dir> [--strict] [--json]',
+    usage: 'lint <dir> [--strict] [--ready] [--json]',
     ops: [],
   },
   timecode: {

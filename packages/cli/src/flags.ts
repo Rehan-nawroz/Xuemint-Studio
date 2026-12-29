@@ -63,6 +63,7 @@ const SWITCHES = new Set([
   'local',
   'read-only',
   'strict',
+  'ready',
   'drop-frame',
   'no-drop-frame',
   'parse',

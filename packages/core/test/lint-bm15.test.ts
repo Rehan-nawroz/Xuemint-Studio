@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseProject, type Project } from '@xuemint/schema';
-import { contrastRatio, lintProject, lintSummary, renderLintMarkdown, renderLintText } from '../src/index.js';
+import { contrastRatio, lintProject, lintSummary, renderLintMarkdown, renderLintText, renderReadiness } from '../src/index.js';
 
 function base(overrides: Record<string, unknown> = {}): Project {
   return parseProject({
@@ -183,5 +183,88 @@ describe('BM15 composition lint', () => {
 
     const empty = base({ assets: [], tracks: [] });
     expect(lintProject(empty).issues.map((issue) => issue.rule)).toContain('empty-timeline');
+  });
+
+  it('flags track/asset kind mismatches and unbundled fonts', () => {
+    const project = base({
+      assets: [
+        { id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 1920, height: 1080 },
+        { id: 'ast_img', kind: 'image', path: 'assets/ast_img.png', duration: null, width: 1920, height: 1080 },
+        { id: 'ast_a', kind: 'audio', path: 'assets/ast_a.wav', duration: 5, width: null, height: null },
+        { id: 'ast_silent', kind: 'video', path: 'assets/ast_silent.mp4', duration: 5, width: 1920, height: 1080, hasAudio: false },
+      ],
+      tracks: [
+        {
+          id: 'trk_v',
+          kind: 'video',
+          clips: [
+            { id: 'clp_v', assetId: 'ast_v', start: 0, duration: 4 },
+            { id: 'clp_audio_on_video', assetId: 'ast_a', start: 0, duration: 4 },
+          ],
+        },
+        {
+          id: 'trk_a',
+          kind: 'audio',
+          clips: [
+            { id: 'clp_img_on_audio', assetId: 'ast_img', start: 0, duration: 2 },
+            { id: 'clp_silent_on_audio', assetId: 'ast_silent', start: 2, duration: 2 },
+            { id: 'clp_audio', assetId: 'ast_a', start: 0, duration: 2 },
+          ],
+        },
+        {
+          id: 'trk_cap',
+          kind: 'caption',
+          clips: [
+            { id: 'clp_bundled', start: 0, duration: 2, text: { value: 'Bundled', fontFamily: 'Inter', fontSize: 40, color: '#FFFFFF' } },
+            { id: 'clp_system', start: 2, duration: 2, text: { value: 'System', fontFamily: 'Arial', fontSize: 40, color: '#FFFFFF' } },
+            { id: 'clp_custom', start: 4, duration: 2, text: { value: 'Custom', fontFamily: 'Playfair Display', fontSize: 40, color: '#FFFFFF' } },
+            { id: 'clp_run', start: 6, duration: 2, text: { value: 'Runs', fontSize: 40, color: '#FFFFFF', runs: [{ start: 0, end: 4, fontFamily: 'Oswald' }] } },
+          ],
+        },
+      ],
+      fonts: [{ id: 'fnt_inter', family: 'Inter', path: 'fonts/inter.ttf', sha256: 'a'.repeat(64) }],
+    });
+    const report = lintProject(project);
+    const mismatches = report.issues.filter((issue) => issue.rule === 'track-kind-mismatch');
+    expect(mismatches.map((issue) => issue.clipId).sort()).toEqual(['clp_audio_on_video', 'clp_img_on_audio', 'clp_silent_on_audio']);
+    expect(mismatches.every((issue) => issue.severity === 'warning')).toBe(true);
+    const fonts = report.issues.filter((issue) => issue.rule === 'font-unbundled');
+    expect(fonts.map((issue) => issue.clipId).sort()).toEqual(['clp_custom', 'clp_run']);
+    expect(fonts.every((issue) => issue.severity === 'info')).toBe(true);
+    expect(fonts[0]!.message).toContain('not bundled in the project');
+    expect(report.errors).toBe(0);
+  });
+
+  it('reports render readiness: blocking errors, warnings and counts', async () => {
+    await mkdir(join(root, 'assets'), { recursive: true });
+    await writeFile(join(root, 'assets', 'ast_v.mp4'), 'placeholder', 'utf8');
+    const ready = renderReadiness(base(), { root });
+    expect(ready.ready).toBe(true);
+    expect(ready.blocking).toEqual([]);
+    expect(ready.warnings).toEqual([]);
+    expect(ready.counts).toEqual({ clips: 1, assets: 1, missingFiles: 0, unbundledFonts: 0 });
+
+    const missing = base({
+      assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_gone.mp4', duration: 10, width: 1920, height: 1080 }],
+      tracks: [
+        {
+          id: 'trk_v',
+          kind: 'video',
+          clips: [
+            { id: 'clp_v', assetId: 'ast_v', start: 0, duration: 4 },
+            { id: 'clp_bad', assetId: 'ast_missing', start: 0, duration: 1 },
+          ],
+        },
+        { id: 'trk_cap', kind: 'caption', clips: [{ id: 'clp_text', start: 0, duration: 2, text: { value: 'Hi', fontFamily: 'Playfair Display', color: '#FFFFFF' } }] },
+      ],
+    });
+    const blocked = renderReadiness(missing, { root });
+    expect(blocked.ready).toBe(false);
+    expect(blocked.blocking.map((issue) => issue.rule).sort()).toEqual(['missing-asset', 'missing-file']);
+    expect(blocked.warnings).toEqual([]);
+    expect(blocked.counts.clips).toBe(3);
+    expect(blocked.counts.assets).toBe(1);
+    expect(blocked.counts.missingFiles).toBe(1);
+    expect(blocked.counts.unbundledFonts).toBe(1);
   });
 });
