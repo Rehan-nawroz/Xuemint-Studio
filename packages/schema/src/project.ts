@@ -203,6 +203,10 @@ const TextStyleBase = z.object({
   extrude: z.number().finite().min(0).max(40).default(TEXT_EFFECT_DEFAULTS.extrude),
   extrudeAngle: z.number().finite().min(0).max(360).default(TEXT_EFFECT_DEFAULTS.extrudeAngle),
   extrudeColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.extrudeColor),
+  /** Bevel edge width in px with its shadow and highlight colours (0 keeps flat edges). */
+  bevel: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.bevel),
+  bevelColor: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.bevelColor),
+  bevelHighlight: z.string().regex(COLOR).default(TEXT_EFFECT_DEFAULTS.bevelHighlight),
   /** Chromatic split: offset distance in px and direction in degrees. */
   rgbSplit: z.number().finite().min(0).max(20).default(TEXT_EFFECT_DEFAULTS.rgbSplit),
   rgbAngle: z.number().finite().min(0).max(360).default(TEXT_EFFECT_DEFAULTS.rgbAngle),
@@ -1346,6 +1350,9 @@ export function resolveTextStyle(
     extrude: text.extrude ?? base.extrude,
     extrudeAngle: text.extrudeAngle ?? base.extrudeAngle,
     extrudeColor: text.extrudeColor ?? base.extrudeColor,
+    bevel: text.bevel ?? base.bevel,
+    bevelColor: text.bevelColor ?? base.bevelColor,
+    bevelHighlight: text.bevelHighlight ?? base.bevelHighlight,
     rgbSplit: text.rgbSplit ?? base.rgbSplit,
     rgbAngle: text.rgbAngle ?? base.rgbAngle,
     texture: text.texture ?? base.texture,
