@@ -1,5 +1,5 @@
 import { bundleFromDir } from '@xuemint/render';
-import { EXPORT_FORMATS, XuemintError } from '@xuemint/schema';
+import { EXPORT_FORMATS, XuemintError, parseVariableBatchRows, variablesPayloadProblem, type VariableBatchRow } from '@xuemint/schema';
 import { RenderEventSchema, type LambdaResult, type RenderEvent } from './handler.js';
 import type { S3Like } from './s3.js';
 import { sigv4Headers, type AwsCredentials } from './sigv4.js';
@@ -61,10 +61,23 @@ export type RenderToLambdaOptions = {
   workers?: number;
   gpu?: boolean;
   outName?: string;
+  variables?: Record<string, unknown>;
+  strictVariables?: boolean;
 };
 
+/** Parse a JSONL batch file (one object per line with outputKey and optional variables). */
+export function parseLambdaBatchRows(raw: string, source = 'batch'): VariableBatchRow[] {
+  return parseVariableBatchRows(raw, source);
+}
+
 /** Validate a render config before starting a Lambda render; throws INVALID_ARGS on a bad value. */
-export function validateRenderConfig(config: { format?: string; workers?: number; range?: { start: number; end: number } }): { ok: true } {
+export function validateRenderConfig(config: {
+  format?: string;
+  workers?: number;
+  range?: { start: number; end: number };
+  variables?: Record<string, unknown>;
+  strictVariables?: boolean;
+}): { ok: true } {
   if (config.format !== undefined && !(EXPORT_FORMATS as readonly string[]).includes(config.format)) {
     throw new XuemintError('INVALID_ARGS', `Format must be one of: ${EXPORT_FORMATS.join(', ')}.`, { format: config.format });
   }
@@ -77,6 +90,10 @@ export function validateRenderConfig(config: { format?: string; workers?: number
       throw new XuemintError('INVALID_ARGS', 'A render range needs a finite start and an end after it.', { range: config.range });
     }
   }
+  if (config.variables !== undefined) {
+    const problem = variablesPayloadProblem(config.variables);
+    if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, {});
+  }
   return { ok: true };
 }
 
@@ -86,4 +103,99 @@ export async function renderToLambda(options: RenderToLambdaOptions): Promise<La
   validateRenderConfig(rest);
   const event = RenderEventSchema.parse({ mode: 'render', ...rest });
   return invoke(event);
+}
+
+
+export type LambdaBatchRowResult = {
+  index: number;
+  outputKey: string;
+  executionName: string | null;
+  status: 'completed' | 'failed';
+  result?: LambdaResult;
+  error?: string;
+};
+
+export type LambdaBatchResult = {
+  rows: LambdaBatchRowResult[];
+  completed: number;
+  failed: number;
+};
+
+export type RenderBatchToLambdaOptions = {
+  invoke: LambdaInvoker;
+  bucket: string;
+  projectKey: string;
+  rows: VariableBatchRow[];
+  format?: string;
+  preset?: string;
+  alpha?: boolean;
+  workers?: number;
+  gpu?: boolean;
+  outName?: string;
+  /** Shared variables merged under each row's own values. */
+  variables?: Record<string, unknown>;
+  strictVariables?: boolean;
+  /** Rows invoked at once (default 4, 1..32). */
+  maxConcurrent?: number;
+  onRow?: (row: LambdaBatchRowResult) => void;
+};
+
+/**
+ * Invoke one Lambda render per JSONL batch row. The project bundle is uploaded once (use
+ * deploySite); a failed row records its error without discarding the other rows' renders.
+ */
+export async function renderBatchToLambda(options: RenderBatchToLambdaOptions): Promise<LambdaBatchResult> {
+  if (options.rows.length === 0) throw new XuemintError('INVALID_ARGS', 'A Lambda batch needs at least one row.', {});
+  const maxConcurrent = options.maxConcurrent ?? 4;
+  if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 32) {
+    throw new XuemintError('INVALID_ARGS', 'maxConcurrent must be an integer from 1 to 32.', { maxConcurrent });
+  }
+  validateRenderConfig(options);
+  const shared = {
+    bucket: options.bucket,
+    projectKey: options.projectKey,
+    ...(options.format === undefined ? {} : { format: options.format }),
+    ...(options.preset === undefined ? {} : { preset: options.preset }),
+    ...(options.alpha === undefined ? {} : { alpha: options.alpha }),
+    ...(options.workers === undefined ? {} : { workers: options.workers }),
+    ...(options.gpu === undefined ? {} : { gpu: options.gpu }),
+    ...(options.outName === undefined ? {} : { outName: options.outName }),
+  };
+  const rows: LambdaBatchRowResult[] = options.rows.map((row, index) => ({
+    index,
+    outputKey: row.outputKey,
+    executionName: row.executionName ?? null,
+    status: 'failed',
+  }));
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      const source = options.rows[index];
+      const row = rows[index];
+      if (source === undefined || row === undefined) return;
+      try {
+        const merged = { ...(options.variables ?? {}), ...(source.variables ?? {}) };
+        const hasVariables = options.variables !== undefined || source.variables !== undefined;
+        if (hasVariables) validateRenderConfig({ variables: merged });
+        const event = RenderEventSchema.parse({
+          mode: 'render',
+          ...shared,
+          outKey: source.outputKey,
+          ...(hasVariables ? { variables: merged } : {}),
+          ...(options.strictVariables === undefined ? {} : { strictVariables: options.strictVariables }),
+        });
+        row.result = await options.invoke(event);
+        row.status = 'completed';
+      } catch (error) {
+        row.status = 'failed';
+        row.error = error instanceof Error ? error.message : String(error);
+      }
+      options.onRow?.(row);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(maxConcurrent, options.rows.length) }, () => worker()));
+  const completed = rows.filter((row) => row.status === 'completed').length;
+  return { rows, completed, failed: rows.length - completed };
 }

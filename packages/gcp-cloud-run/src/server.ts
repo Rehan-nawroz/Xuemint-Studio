@@ -1,5 +1,5 @@
 import { createServer as createHttpServer, type Server } from 'node:http';
-import { contentTypeFor, renderBundle, type BundleRenderOptions, type ProjectBundle } from '@xuemint/render';
+import { applyBundleVariables, contentTypeFor, renderBundle, type BundleRenderOptions, type ProjectBundle } from '@xuemint/render';
 import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import type { GcsLike } from './gcs.js';
@@ -24,6 +24,8 @@ export const RenderRequestSchema = z
     workers: z.number().int().min(1).max(8).optional(),
     gpu: z.boolean().optional(),
     outName: z.string().min(1).max(200).optional(),
+    variables: z.record(z.unknown()).optional(),
+    strictVariables: z.boolean().optional(),
   })
   .strict();
 
@@ -107,7 +109,13 @@ export function createRenderApp(deps: RenderDeps): RenderApp {
         ...(body.gpu === undefined ? {} : { gpu: body.gpu }),
         ...(body.outName === undefined ? {} : { outName: body.outName }),
       };
-      const rendered = await render(bundle, options);
+      const projectVariables = (bundle.project as { variables?: unknown[] }).variables;
+      const declaredVariables = Array.isArray(projectVariables) ? projectVariables.length : 0;
+      const effectiveBundle =
+        body.variables === undefined && declaredVariables === 0
+          ? bundle
+          : applyBundleVariables(bundle, body.variables ?? {}, { strict: body.strictVariables === true });
+      const rendered = await render(effectiveBundle, options);
       const prefix = body.outKey.includes('/') ? body.outKey.slice(0, body.outKey.lastIndexOf('/') + 1) : '';
       const files: Array<{ key: string; bytes: number }> = [];
       for (let index = 0; index < rendered.files.length; index += 1) {

@@ -23,7 +23,7 @@ function formatFlag(parsed: ParsedArgs): ExportFormat | undefined {
  */
 export async function batchCommand(context: CommandContext): Promise<CommandResult> {
   const { store, parsed } = context;
-  const rowsRaw = value(parsed, 'rows');
+  const rowsRaw = value(parsed, 'batch') ?? value(parsed, 'rows');
   const outTemplate = value(parsed, 'out');
   if (rowsRaw === undefined || outTemplate === undefined) {
     throw new UsageError('batch needs --rows <rows.json> and --out <template.mp4>: xuemint batch ./film --rows rows.json --out "renders/{name}.mp4"');
@@ -46,6 +46,7 @@ export async function batchCommand(context: CommandContext): Promise<CommandResu
     ...(value(parsed, 'concurrency') === undefined ? {} : { concurrency: number(parsed, 'concurrency') }),
     failFast: parsed.switches.has('fail-fast'),
     resume: parsed.switches.has('resume'),
+    strictVariables: parsed.switches.has('strict-variables'),
     ...(manifest === undefined ? {} : { manifestPath: resolve(store.dir, manifest) }),
   });
   if (parsed.switches.has('json')) {

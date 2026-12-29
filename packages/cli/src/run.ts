@@ -241,7 +241,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|out.gif|frames-dir> [--format h264|h265|av1|prores|prores4444|dnxhr|webm|hls|gif|png|exr|tiff|targa|jpeg] [--template web-h264|...] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--hwaccel] [--gpu] [--fields progressive|upper|lower] [--pulldown off|wwssw|wssww] [--crop x,y,w,h] [--resize WxH] [--exr-compression none|rle|zip1|zip16] [--exr-bit-depth half|float] [--post-render <command>] [--post-render-args "<args>"] [--log <file.jsonl>] [--root <workspace>]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|out.gif|frames-dir> [--format h264|h265|av1|prores|prores4444|dnxhr|webm|hls|gif|png|exr|tiff|targa|jpeg] [--template web-h264|...] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--hwaccel] [--gpu] [--fields progressive|upper|lower] [--pulldown off|wwssw|wssww] [--crop x,y,w,h] [--resize WxH] [--exr-compression none|rle|zip1|zip16] [--exr-bit-depth half|float] [--post-render <command>] [--post-render-args "<args>"] [--log <file.jsonl>] [--variables \'{}\' | --variables-file <file.json>] [--strict-variables] [--root <workspace>]',
     ops: [],
   },
   compare: {
@@ -266,7 +266,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   },
   batch: {
     summary: 'Render one output per row of a rows file with row variables applied',
-    usage: 'batch <dir> --rows <rows.json> --out <template.mp4> [--format h264] [--preset ...] [--workers 1..8] [--concurrency 1..4] [--fail-fast] [--resume] [--manifest <file>] [--json]',
+    usage: 'batch <dir> --rows <rows.json> --out <template.mp4> [--format h264] [--preset ...] [--workers 1..8] [--concurrency 1..4] [--fail-fast] [--resume] [--strict-variables] [--manifest <file>] [--json]',
     ops: [],
   },
   distribute: {

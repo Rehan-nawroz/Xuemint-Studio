@@ -144,6 +144,7 @@ import {
   AUDIO_FX_PRESETS,
   AUDIO_FX_PROFILES,
   parseBatchRows,
+  applyBatchVariables,
   findAudioFxProfile,
   formatTimecode,
   frameClock,
@@ -881,6 +882,11 @@ const RENDER = z
       .max(MAX_RENDER_WORKERS)
       .optional()
       .describe('Parallel frame workers, 1..8 (Multi-Frame Rendering): the span is split into frame-aligned chunks rendered in parallel and joined into one delivery file. Defaults to 1.'),
+    variables: z
+      .record(z.unknown())
+      .optional()
+      .describe('Declared template variable values applied to a copy of the project for this render (project variables are type-checked; template property values and {{key}} text placeholders are filled).'),
+    strictVariables: z.boolean().optional().describe('Reject variable keys that are not declared in the project variables.'),
     cache: z
       .boolean()
       .optional()
@@ -954,7 +960,11 @@ function renderTool(deps: ToolDeps): ToolDefinition {
             ? join(store.dir, 'out', defaultOutForFormat(format))
             : join(store.dir, parsed.out);
         await mkdir(dirname(outPath), { recursive: true });
-        const project = store.read();
+        const stored = store.read();
+        const project =
+          parsed.variables === undefined && (stored.variables?.length ?? 0) === 0
+            ? stored
+            : applyBatchVariables(stored, parsed.variables ?? {}, { strict: parsed.strictVariables === true }).project;
         const vfxPlugins = deps.pluginHost === undefined ? undefined : vfxRegistry(await deps.pluginHost.vfx());
         const rendered = await deps.render(project, {
           projectDir: store.dir,
@@ -982,7 +992,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
         });
         return {
           ok: true,
-          revision: project.revision,
+          revision: stored.revision,
           data: {
             out: rendered.outPath,
             duration: rendered.duration,
@@ -2717,6 +2727,7 @@ const BATCH_RENDER = z
     concurrency: z.number().int().min(1).max(8).optional().describe('Rows rendered at once (default 1).'),
     failFast: z.boolean().optional().describe('Stop scheduling new rows after the first failure.'),
     resume: z.boolean().optional().describe('Skip rows already completed in an existing manifest whose output exists.'),
+    strictVariables: z.boolean().optional().describe('Reject row keys that are not declared in the project variables.'),
     manifest: z.string().min(1).max(300).optional().describe('Project-relative manifest path (default manifest.json beside the first output).'),
   })
   .strict();
@@ -2755,6 +2766,7 @@ function batchRenderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.concurrency === undefined ? {} : { concurrency: parsed.concurrency }),
           ...(parsed.failFast === undefined ? {} : { failFast: parsed.failFast }),
           ...(parsed.resume === undefined ? {} : { resume: parsed.resume }),
+          ...(parsed.strictVariables === undefined ? {} : { strictVariables: parsed.strictVariables }),
           ...(parsed.manifest === undefined ? {} : { manifestPath: resolve(root, parsed.manifest) }),
         });
         return { ok: true, revision: store.read().revision, data: manifest };

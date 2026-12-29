@@ -1,4 +1,4 @@
-import { contentTypeFor, renderBundle, type BundleRenderOptions, type ProjectBundle } from '@xuemint/render';
+import { applyBundleVariables, contentTypeFor, renderBundle, type BundleRenderOptions, type ProjectBundle } from '@xuemint/render';
 import { XuemintError } from '@xuemint/schema';
 import { z } from 'zod';
 import { createS3Client, type S3Like } from './s3.js';
@@ -25,6 +25,8 @@ export const RenderEventSchema = z
     workers: z.number().int().min(1).max(8).optional(),
     gpu: z.boolean().optional(),
     outName: z.string().min(1).max(200).optional(),
+    variables: z.record(z.unknown()).optional(),
+    strictVariables: z.boolean().optional(),
   })
   .strict();
 
@@ -85,7 +87,13 @@ export function createLambdaHandler(deps: LambdaDeps): (event: unknown) => Promi
       ...(request.gpu === undefined ? {} : { gpu: request.gpu }),
       ...(request.outName === undefined ? {} : { outName: request.outName }),
     };
-    const rendered = await render(bundle, options);
+    const projectVariables = (bundle.project as { variables?: unknown[] }).variables;
+    const declaredVariables = Array.isArray(projectVariables) ? projectVariables.length : 0;
+    const effectiveBundle =
+      request.variables === undefined && declaredVariables === 0
+        ? bundle
+        : applyBundleVariables(bundle, request.variables ?? {}, { strict: request.strictVariables === true });
+    const rendered = await render(effectiveBundle, options);
     const prefix = request.outKey.includes('/') ? request.outKey.slice(0, request.outKey.lastIndexOf('/') + 1) : '';
     const files: Array<{ key: string; bytes: number }> = [];
     for (let index = 0; index < rendered.files.length; index += 1) {

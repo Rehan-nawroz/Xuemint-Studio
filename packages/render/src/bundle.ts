@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { defaultOutForFormat, exportFormatSpec, parseProject, serializeProject, XuemintError, type Project } from '@xuemint/schema';
+import { applyBatchVariables, defaultOutForFormat, exportFormatSpec, parseProject, serializeProject, variablesPayloadProblem, XuemintError, type Project } from '@xuemint/schema';
 import { renderProject, type RenderOptions, type RenderResult } from './render.js';
 
 /**
@@ -49,6 +49,19 @@ export async function bundleFromDir(dir: string): Promise<ProjectBundle> {
   const files: Record<string, string> = {};
   for (const sub of BUNDLE_DIRS) await collectDir(root, sub, files);
   return { project, files };
+}
+
+/** Validate a variables payload and apply it to a copy of the bundle's project. */
+export function applyBundleVariables(
+  bundle: ProjectBundle,
+  variables: Record<string, unknown>,
+  options: { strict?: boolean } = {},
+): ProjectBundle {
+  const problem = variablesPayloadProblem(variables);
+  if (problem !== null) throw new XuemintError('INVALID_ARGS', problem, {});
+  const project = parseProject(bundle.project);
+  const applied = applyBatchVariables(project, variables, options);
+  return { ...bundle, project: applied.project };
 }
 
 /** Write a bundle into a directory (project.json + decoded files) and return the parsed project. */

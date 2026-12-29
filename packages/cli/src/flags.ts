@@ -76,6 +76,7 @@ const SWITCHES = new Set([
   'sam',
   'detect',
   'sandbox',
+  'strict-variables',
   'no-refine',
 ]);
 

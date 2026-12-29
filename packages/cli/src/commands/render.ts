@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  applyBatchVariables,
   EXR_BIT_DEPTHS,
   EXR_COMPRESSIONS,
   EXPORT_FORMATS,
@@ -9,6 +10,7 @@ import {
   isExportFormat,
   isPulldownCadence,
   renderWorkersProblem,
+  variablesPayloadProblem,
   type ExrBitDepth,
   type ExrCompression,
   type ExportCrop,
@@ -143,9 +145,38 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
       : { command: postRaw, args: (value(parsed, 'post-render-args') ?? '').split(' ').filter((part) => part !== '') };
   const logRaw = value(parsed, 'log');
   const logPath = logRaw === undefined ? undefined : resolve(io.cwd, logRaw);
-  const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
-  const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
-  const rendered = await renderProject(project, {
+  const variablesRaw = value(parsed, 'variables');
+  const variablesFile = value(parsed, 'variables-file');
+  if (variablesRaw !== undefined && variablesFile !== undefined) {
+    throw new UsageError('pass either --variables or --variables-file, not both');
+  }
+  let variables: Record<string, unknown> | undefined;
+  if (variablesRaw !== undefined || variablesFile !== undefined) {
+    let text = variablesRaw;
+    if (variablesFile !== undefined) {
+      try {
+        text = readFileSync(resolve(io.cwd, variablesFile), 'utf8');
+      } catch {
+        throw new UsageError(`cannot read variables file "${variablesFile}"`);
+      }
+    }
+    let parsedVariables: unknown;
+    try {
+      parsedVariables = JSON.parse(text!);
+    } catch {
+      throw new UsageError('--variables must be a JSON object, for example \'{"title":"Hello"}\'');
+    }
+    const problem = variablesPayloadProblem(parsedVariables);
+    if (problem !== null) throw new UsageError(problem);
+    variables = parsedVariables as Record<string, unknown>;
+  }
+  const hasDeclaredVariables = (project.variables?.length ?? 0) > 0;
+  const renderInput =
+    variables === undefined && !hasDeclaredVariables
+      ? project
+      : applyBatchVariables(project, variables ?? {}, { strict: parsed.switches.has('strict-variables') }).project;
+  const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');  const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
+  const rendered = await renderProject(renderInput, {
     projectDir: store.dir,
     outPath,
     ...(preset === undefined ? {} : { preset }),

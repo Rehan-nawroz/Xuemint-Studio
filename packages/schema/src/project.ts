@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { COLOR_DEFAULTS, ColorSettingsSchema } from './color.js';
 import { compGraphProblem } from './compositions.js';
 import { TemplateSchema, TemplateValuesSchema, templateProblem } from './template.js';
+import { ProjectVariableSchema, variableTableProblem } from './variables.js';
 import { FontAxisSchema, FontVariationsSchema } from './font.js';
 import { XuemintError } from './errors.js';
 import { ClipKeyframesSchema, KEYFRAME_PROPERTIES, KEYFRAME_RANGES, type KeyframeProperty } from './keyframes.js';
@@ -1087,6 +1088,8 @@ export const ProjectSchema = z
     compositions: z.array(CompositionSchema).default([]),
     /** Reusable templates: a composition plus the clip properties it exposes as editable controls (A46). */
     templates: z.array(TemplateSchema).default([]),
+    /** Declared template variables: the inputs batch rows and cloud renders accept, with kinds, defaults and validation (A46, HyperFrames variables). */
+    variables: z.array(ProjectVariableSchema).optional(),
     /** Virtual 2.5D camera: position, tilt, field of view, focus and keyframed moves (A33). */
     camera: CameraSchema.default(CAMERA_DEFAULTS),
     /** Point lights that shade 3D layers (A33); at most four. */
@@ -1113,6 +1116,10 @@ export const ProjectSchema = z
     const templateIssue = templateProblem(project);
     if (templateIssue !== null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['templates'], message: templateIssue });
+    }
+    const variableIssue = variableTableProblem(project.variables ?? []);
+    if (variableIssue !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['variables'], message: variableIssue });
     }
     const groupIssue = groupTableProblem(project.groups);
     if (groupIssue !== null) {

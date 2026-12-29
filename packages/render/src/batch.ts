@@ -66,6 +66,8 @@ export type BatchRenderOptions = {
   concurrency?: number;
   /** Stop scheduling new rows after the first failure. */
   failFast?: boolean;
+  /** Reject row keys that are not declared in the project's variables. */
+  strictVariables?: boolean;
   /** Skip rows already completed in an existing manifest whose output file exists. */
   resume?: boolean;
   onRow?: (row: BatchRowResult) => void;
@@ -154,7 +156,7 @@ export async function runBatchRender(options: BatchRenderOptions): Promise<Batch
     await writeManifest(manifest);
     const started = Date.now();
     try {
-      const applied = applyBatchVariables(options.project, row.variables);
+      const applied = applyBatchVariables(options.project, row.variables, { strict: options.strictVariables === true });
       row.unknown = applied.unknown;
       row.durationMs = round(durationOf(applied.project));
       await mkdir(dirname(row.outputPath), { recursive: true });
