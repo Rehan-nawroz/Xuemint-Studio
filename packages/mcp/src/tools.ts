@@ -168,6 +168,7 @@ import {
   isolateSubject,
   levellerKeyframes,
   levellerPoints,
+  faceLandmarksForClip,
   renderReverseMarkdown,
   renderStyleMarkdown,
   runBatchRender,
@@ -1527,6 +1528,56 @@ function interopTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const LANDMARKS = z
+  .object({
+    project: PROJECT,
+    clipId: z.string().min(1).max(120).describe('The picture clip whose frame to analyse.'),
+    model: z.string().min(1).max(300).describe('Project-relative ONNX face-landmark model (for example .xuemint/models/face-mesh.onnx).'),
+    at: z.number().finite().nonnegative().default(0).describe('Clip-local time in seconds (default 0).'),
+    width: z.number().int().min(64).max(1920).optional().describe('Decode width in pixels (default 320; height follows the project aspect).'),
+    inputSize: z.number().int().min(32).max(1024).optional().describe('Square model input size when the graph leaves it dynamic (default 192).'),
+    crop: z
+      .object({
+        x: z.number().finite().min(0).max(1),
+        y: z.number().finite().min(0).max(1),
+        width: z.number().finite().positive().max(1),
+        height: z.number().finite().positive().max(1),
+      })
+      .strict()
+      .optional()
+      .describe('Square face crop in frame fractions to feed the model; defaults to the whole frame.'),
+  })
+  .strict();
+
+function landmarksTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'landmarks',
+    title: 'landmarks',
+    description:
+      'Detect face landmarks on one frame of a picture clip with a learned ONNX model (BM8): the frame (or a square crop of it) is resized to the model input, run through the pure-TypeScript ONNX engine and returned as landmark points in crop fractions (x, y and optional z). Use the face-mesh preset model (MediaPipe Face Mesh, 468 points) or any ONNX landmark model with an N x 2/3 output.',
+    inputSchema: LANDMARKS,
+    annotations: { title: 'landmarks', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      const parsed = LANDMARKS.parse(args);
+      return withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const project = store.read();
+        const result = await faceLandmarksForClip(project, root, {
+          clipId: parsed.clipId,
+          model: {
+            path: insideProject(root, parsed.model, 'model'),
+            ...(parsed.inputSize === undefined ? {} : { inputSize: parsed.inputSize }),
+            ...(parsed.crop === undefined ? {} : { crop: parsed.crop }),
+          },
+          at: parsed.at,
+          ...(parsed.width === undefined ? {} : { width: parsed.width }),
+        });
+        return { ok: true, revision: project.revision, data: result };
+      });
+    },
+  };
+}
+
 const REVERSE_PLAN = z
   .object({
     project: PROJECT,
@@ -2398,6 +2449,17 @@ const SUBJECT = z
       .strict()
       .optional()
       .describe('Run an external matte helper per frame instead of the built-in segmenter; the helper reads one JSON request line on stdin and writes one JSON response line on stdout.'),
+    model: z
+      .object({
+        path: z.string().min(1).max(300).describe('Project-relative ONNX segmentation model (for example .xuemint/models/u2netp.onnx).'),
+        inputSize: z.number().int().min(32).max(1024).optional().describe('Square model input size when the graph leaves it dynamic (default 320).'),
+        threshold: z.number().finite().min(0).max(1).optional().describe('Mask threshold 0..1 (default 0.5).'),
+        mean: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Per-channel input mean (default ImageNet 0.485, 0.456, 0.406).'),
+        std: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Per-channel input std (default ImageNet 0.229, 0.224, 0.225).'),
+      })
+      .strict()
+      .optional()
+      .describe('Run a learned ONNX segmentation model per frame instead of the built-in segmenter (BM8); the model file must live inside the project directory.'),
     store: z.boolean().default(true).describe('Save the solved isolation on the clip (subject.set); false only returns the outline.'),
   })
   .strict();
@@ -2425,6 +2487,7 @@ function subjectTool(deps: ToolDeps): ToolDefinition {
           points: parsed.points,
           ...(parsed.refine === undefined ? {} : { refine: parsed.refine }),
           ...(parsed.helper === undefined ? {} : { helper: parsed.helper }),
+          ...(parsed.model === undefined ? {} : { model: { ...parsed.model, path: insideProject(root, parsed.model.path, 'model') } }),
         });
         const base = {
           clipId: parsed.clipId,
@@ -3320,6 +3383,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     trackTool(deps),
     stabilizeTool(deps),
     subjectTool(deps),
+    landmarksTool(deps),
     warpTool(deps),
     ...canvasTools(deps),
     ...motionTools(deps),
