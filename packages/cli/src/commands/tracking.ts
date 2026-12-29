@@ -1,4 +1,6 @@
-import { trackClip } from '@xuemint/render';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { faceLandmarksForClip, trackClip } from '@xuemint/render';
 import { TRACK_KINDS, TRACK_PROPERTIES, XuemintError, newId, type TrackKind, type TrackProperty } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -23,7 +25,7 @@ function parseRegion(raw: string): { x: number; y: number; width: number; height
  * a stored motion track, optionally baking it into keyframes), list, show, rm and apply.
  */
 export async function trackingCommand(context: CommandContext): Promise<CommandResult> {
-  const { store, author, parsed } = context;
+  const { store, author, parsed, io } = context;
   const action = parsed.positionals[1];
   if (action === 'add') {
     const clipId = parsed.positionals[2];
@@ -116,5 +118,20 @@ export async function trackingCommand(context: CommandContext): Promise<CommandR
     });
     return { project: outcome.project, note: `Baked ${property} of ${clipId} from motion track ${trackId}.` };
   }
-  throw new UsageError('tracking needs add <clipId>, list, show <trackId>, rm <trackId> or apply <trackId> <clipId>');
+  if (action === 'landmarks') {
+    const clipId = parsed.positionals[2];
+    if (clipId === undefined) throw new UsageError('tracking landmarks needs a clip id: tracking <dir> landmarks <clipId> --model <onnx> [--at 0] [--out <file.json>]');
+    const modelPath = value(parsed, 'model');
+    if (modelPath === undefined) throw new UsageError('tracking landmarks needs --model <onnx> (an ONNX face-landmark model, for example the face-mesh preset)');
+    const at = value(parsed, 'at') === undefined ? 0 : number(parsed, 'at');
+    const project = store.read();
+    const result = await faceLandmarksForClip(project, store.dir, { clipId, model: { path: modelPath }, at });
+    const out = value(parsed, 'out');
+    if (out === undefined) return { project, note: '', raw: JSON.stringify(result, null, 2) };
+    const target = resolve(io.cwd, out);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, JSON.stringify(result, null, 2), 'utf8');
+    return { project, note: `Wrote ${result.count} face landmarks for ${clipId} to ${out}.` };
+  }
+  throw new UsageError('tracking needs add <clipId>, list, show <trackId>, rm <trackId>, apply <trackId> <clipId> or landmarks <clipId> --model <onnx>');
 }
