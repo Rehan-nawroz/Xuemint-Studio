@@ -100,9 +100,9 @@ and third-party bundled material under other licenses are not taken.
 |---|---|---|
 | `src/omf.rs`, `src/bento.rs` | `packages/core/src/omf.ts` | The Bento container reader/writer and the OMF 2.0 writer (HEAD, CMOB, SEQU, SCLP, FILL, EFFE/CVAL/ESLT gain, MMOB, SMOB, WAVD descriptor, locators, DDEF/EDEF/IDNT); reimplemented in TypeScript. |
 
-## aep-aep-parser
+## Boltframe AEP parser reference
 
-- Repository: https://github.com/boltframe/aep-aep-parser
+- Source: Boltframe's AEP parser reference (repository name omitted)
 - Copyright: Copyright (c) 2020 Boltframe
 - License: MIT License (see below)
 - Changes: used as a reference for the AEP project chunk layout; the parser in

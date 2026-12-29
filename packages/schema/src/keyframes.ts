@@ -996,7 +996,7 @@ export function orientationSlerp(a: Orientation, b: Orientation, t: number): Ori
 
 /**
  * Evaluate keyed 3D Orientation at `at`: the temporal ease gives the progress through each
- * segment and the rotation moves along the shortest arc between the keys (reference
+ * segment and the rotation moves along the shortest arc between the keys (slerp
  * behaviour), instead of blending each angle. Returns null for an empty key list.
  */
 export function evaluateOrientation(keys: readonly OrientationKey[], at: number): Orientation | null {
