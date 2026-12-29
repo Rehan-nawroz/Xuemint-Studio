@@ -33,8 +33,8 @@ import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
 import { lookupRender, renderCacheKey, storeRender } from './cache.js';
-import { audioPass, fieldArgs, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan, type FieldOrder } from './mfr.js';
-export { fieldArgs, type FieldOrder } from './mfr.js';
+import { audioPass, fieldArgs, hlsOutputArgs, mezzaninePixFmt, muxArgs, planChunks, writeConcatList, type ChunkPlan, type FieldOrder } from './mfr.js';
+export { fieldArgs, hlsOutputArgs, type FieldOrder } from './mfr.js';
 import { prepareProxies } from './proxy.js';
 import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
@@ -225,6 +225,7 @@ function buildArgs(
     ...(isNeutralColor(color) ? [] : colorOutputTags(color)),
     ...audioArgs,
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
+    ...(spec.muxer === 'hls' ? hlsOutputArgs(outPath) : []),
     ...fieldArgs(fields),
     /* The work file ends in `.part`, so the muxer has to be named. */
     '-f',
@@ -438,7 +439,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ? await prepareProxies(project, { projectDir: opts.projectDir, ffmpeg, ...(opts.signal === undefined ? {} : { signal: opts.signal }) })
     : null;
   /* Render cache (A44): a content hash of the film, its media and these options names the output. */
-  const cacheKey = opts.cache === true
+  const cacheKey = opts.cache === true && format !== 'hls'
     ? await renderCacheKey(project, opts.projectDir, {
         format,
         alpha,
