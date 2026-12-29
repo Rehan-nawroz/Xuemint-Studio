@@ -256,6 +256,26 @@ describe('BM8 ONNX engine', () => {
     expect([...out.y!.data]).toEqual([0]);
     expect([...out.s2!.data]).toEqual([0]);
   });
+
+  it('slices with a negative step and flattens the result', () => {
+    const bytes = model(
+      [
+        node('Slice', ['x', 'starts', 'ends', 'axes', 'steps'], ['sl']),
+        node('Reshape', ['sl', 'shape'], ['y']),
+      ],
+      [
+        tensorProto('starts', [1], [-1]),
+        tensorProto('ends', [1], [-9223372036854775808]),
+        tensorProto('axes', [1], [0]),
+        tensorProto('steps', [1], [-1]),
+        tensorProto('shape', [1], [-1]),
+      ],
+      [['x', [4, 2]]],
+      [['y', [8]]],
+    );
+    const out = runOnnx(parseOnnx(bytes), { x: tensor([4, 2], [0, 0, 0, 0, 0, 1, 0, 1]) });
+    expect([...out.y!.data]).toEqual([0, 1, 0, 1, 0, 0, 0, 0]);
+  });
 });
 
 describe('BM8 learned models: matte and face landmarks', () => {
@@ -310,7 +330,8 @@ describe('BM8 learned models: matte and face landmarks', () => {
     const loaded = await loadOnnxModel(dest);
     expect(loaded.inputName).toBe('x');
     const projectDir = join(dir, 'proj');
-    await mkdir(projectDir, { recursive: true });
+    await mkdir(join(projectDir, '.xuemint', 'models'), { recursive: true });
+    await writeFile(join(projectDir, '.xuemint', 'models', 'face-mesh.onnx'), redMatteModel());
     let calls = 0;
     const countingFetch = (async () => {
       calls += 1;
@@ -318,10 +339,11 @@ describe('BM8 learned models: matte and face landmarks', () => {
     }) as unknown as typeof fetch;
     const preset = await loadPresetModel(projectDir, 'face-mesh', { fetch: countingFetch });
     expect(preset.inputName).toBe('x');
+    expect(calls).toBe(0);
+    const fresh = join(dir, 'fresh');
+    await expect(loadPresetModel(fresh, 'face-mesh', { fetch: countingFetch })).rejects.toThrow(/SHA-256/);
     expect(calls).toBe(1);
-    const again = await loadPresetModel(projectDir, 'face-mesh', { fetch: countingFetch });
-    expect(again.inputName).toBe('x');
-    expect(calls).toBe(1);
+    for (const entry of MODEL_PRESETS) expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('isolates a subject with a learned ONNX matte model through isolateSubject', async () => {
