@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   anchor01,
   encodePng,
@@ -19,6 +19,7 @@ import {
   importLottie,
   importPsd,
   importSvg,
+  importTimeline,
   importVector,
   packDotLottie,
   parseFigmaRef,
@@ -27,9 +28,11 @@ import {
   shapePlacementOps,
   solidRectShape,
   textClipOps,
+  timelineImportOps,
   titlePlacementOps,
   vectorImportOps,
   type ImportOp,
+  type TimelineImportFormat,
   type ImportTextDraft,
 } from '@xuemint/core';
 import { XuemintError } from '@xuemint/schema';
@@ -57,6 +60,35 @@ function readBytes(file: string, cwd: string, dir: string): Buffer {
   }
   throw new UsageError(`cannot read file "${file}"`);
 }
+
+function resolveInput(file: string, cwd: string, dir: string): string {
+  for (const base of [cwd, dir]) {
+    const candidate = resolve(base, file);
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new UsageError(`cannot read file "${file}"`);
+}
+
+function locateMedia(path: string, docDir: string, projectDir: string): string | null {
+  if (path === '') return null;
+  const candidates = isAbsolute(path) ? [path] : [resolve(docDir, path), resolve(projectDir, path)];
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+const TIMELINE_IMPORTS: Record<string, TimelineImportFormat> = {
+  'fcpxml-import': 'fcpxml',
+  'otio-import': 'otio',
+  'edl-import': 'edl',
+  'aaf-import': 'aaf',
+  'omf-import': 'omf',
+};
 
 /**
  * Interchange: import Lottie, SVG, PSD, PDF/AI/EPS, AEP and Figma files as editable layers, and
@@ -390,6 +422,72 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
       ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
     };
   }
+  const timelineFormat = action === undefined ? undefined : TIMELINE_IMPORTS[action];
+  if (timelineFormat !== undefined) {
+    const file = value(parsed, 'file');
+    if (file === undefined) throw new UsageError(`interop ${action} needs --file <path>`);
+    const inputPath = resolveInput(file, io.cwd, store.dir);
+    const project = store.read();
+    const fps = number(parsed, 'fps', project.fps);
+    if (!(fps > 0) || fps > 240) throw new UsageError('--fps must be between 0 and 240');
+    let imported: ReturnType<typeof importTimeline>;
+    try {
+      imported = importTimeline(readFileSync(inputPath), timelineFormat, { fps });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new XuemintError('INVALID_ARGS', message, {});
+    }
+    const at = number(parsed, 'at', 0);
+    const docDir = dirname(inputPath);
+    const resolved = new Map<string, string | null>();
+    const resolveAsset = async (mediaPath: string): Promise<string | null> => {
+      const cached = resolved.get(mediaPath);
+      if (cached !== undefined) return cached;
+      const candidate = locateMedia(mediaPath, docDir, store.dir);
+      if (candidate === null) {
+        resolved.set(mediaPath, null);
+        return null;
+      }
+      try {
+        const asset = await store.importAsset(candidate, author);
+        resolved.set(mediaPath, asset.id);
+        return asset.id;
+      } catch {
+        resolved.set(mediaPath, null);
+        return null;
+      }
+    };
+    const plan = await timelineImportOps(imported, { at, resolveAsset });
+    const warnings = [...imported.warnings, ...plan.warnings];
+    if (plan.ops.length === 0) {
+      throw new XuemintError('INVALID_ARGS', `The ${timelineFormat.toUpperCase()} file has no clips with available media to import.`, {
+        missing: plan.missing,
+        warnings,
+      });
+    }
+    const result = await store.apply({ author, ops: plan.ops });
+    const report = {
+      ok: true,
+      format: imported.format,
+      name: imported.name,
+      width: imported.width,
+      height: imported.height,
+      fps: imported.fps,
+      tracks: plan.trackIds.length,
+      clips: plan.clipIds.length,
+      trackIds: plan.trackIds,
+      clipIds: plan.clipIds,
+      missing: plan.missing,
+      warnings,
+      revision: result.project.revision,
+    };
+    const missingNote = plan.missing.length === 0 ? '' : ` (${plan.missing.length} missing media)`;
+    return {
+      project: result.project,
+      note: `Imported ${plan.clipIds.length} clip(s) on ${plan.trackIds.length} track(s) from ${timelineFormat.toUpperCase()}${missingNote}.`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
   if (action === 'aaf' || action === 'omf') {
     const project = store.read();
     const bytes = action === 'aaf' ? exportAaf(project) : exportOmf(project);
@@ -443,5 +541,5 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
       ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
     };
   }
-  throw new UsageError('interop needs an action: lottie, lottie-export, svg, psd, pdf, ai, eps, aep, figma, fcpxml, otio, edl, aaf, omf or blender');
+  throw new UsageError('interop needs an action: lottie, lottie-export, svg, psd, pdf, ai, eps, aep, figma, fcpxml, otio, edl, aaf, omf, fcpxml-import, otio-import, edl-import, aaf-import, omf-import or blender');
 }

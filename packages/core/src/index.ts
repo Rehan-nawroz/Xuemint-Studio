@@ -24,3 +24,4 @@ export * from './psd.js';
 export * from './registry.js';
 export * from './share.js';
 export * from './store/project-store.js';
+export * from './timeline-import.js';

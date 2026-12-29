@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   CAPTION_PRESETS,
@@ -37,6 +37,7 @@ import {
   importLottie,
   importPsd,
   importSvg,
+  importTimeline,
   importVector,
   installRegistryEntry,
   lintProject,
@@ -57,6 +58,7 @@ import {
   shapePlacementOps,
   solidRectShape,
   textClipOps,
+  timelineImportOps,
   titlePlacementOps,
   vectorImportOps,
   type Author,
@@ -64,6 +66,7 @@ import {
   type ImportOp,
   type ImportTextDraft,
   type ProjectStore,
+  type TimelineImportFormat,
 } from '@xuemint/core';
 import { vfxRegistry, type PluginHost } from '@xuemint/plugins';
 import {
@@ -1087,6 +1090,23 @@ function projectRelative(root: string, target: string): string {
   return relative(root, target).split(sep).join('/');
 }
 
+async function locateProjectMedia(path: string, docDir: string, root: string): Promise<string | null> {
+  if (path === '') return null;
+  const candidates = isAbsolute(path) ? [path] : [resolve(docDir, path), resolve(root, path)];
+  for (const candidate of candidates) {
+    try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
+      const target = resolve(candidate);
+      if (target === root || target.startsWith(root + sep)) return target;
+      return null;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 type StillRequest = {
   project: string;
   at: number;
@@ -1585,22 +1605,52 @@ function screenshotTool(deps: ToolDeps): ToolDefinition {
   };
 }
 
+const TIMELINE_IMPORT_ACTIONS: Record<string, TimelineImportFormat> = {
+  'fcpxml-import': 'fcpxml',
+  'otio-import': 'otio',
+  'edl-import': 'edl',
+  'aaf-import': 'aaf',
+  'omf-import': 'omf',
+};
+
 const INTEROP = z
   .object({
     project: PROJECT,
     action: z
-      .enum(['lottie', 'lottie-export', 'svg', 'psd', 'pdf', 'ai', 'eps', 'aep', 'figma', 'fcpxml', 'otio', 'edl', 'aaf', 'omf', 'blender'])
+      .enum([
+        'lottie',
+        'lottie-export',
+        'svg',
+        'psd',
+        'pdf',
+        'ai',
+        'eps',
+        'aep',
+        'figma',
+        'fcpxml',
+        'otio',
+        'edl',
+        'aaf',
+        'omf',
+        'fcpxml-import',
+        'otio-import',
+        'edl-import',
+        'aaf-import',
+        'omf-import',
+        'blender',
+      ])
       .describe(
-        'lottie/svg/psd/pdf/ai/eps/aep/figma import a file as editable shape, text and image layers; lottie-export exports the timeline as Lottie JSON or a dotLottie archive; fcpxml/otio/edl/aaf/omf export the timeline; blender exports a Blender camera script.',
+        'lottie/svg/psd/pdf/ai/eps/aep/figma import a file as editable shape, text and image layers; fcpxml-import/otio-import/edl-import/aaf-import/omf-import import a timeline as tracks and clips, importing referenced media into the project; lottie-export exports the timeline as Lottie JSON or a dotLottie archive; fcpxml/otio/edl/aaf/omf export the timeline; blender exports a Blender camera script.',
       ),
-    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg/psd/pdf/ai/eps/aep/figma (for example assets/logo.svg or animations/intro.lottie).'),
+    file: z.string().min(1).max(300).optional().describe('Project-relative input file for lottie/svg/psd/pdf/ai/eps/aep/figma and the timeline imports (for example assets/logo.svg, animations/intro.lottie or exports/timeline.fcpxml).'),
     ref: z.string().min(1).max(500).optional().describe('Figma file URL or key for figma import instead of a local JSON file.'),
     token: z.string().min(1).max(300).optional().describe('Figma access token for figma import (defaults to the FIGMA_TOKEN environment variable).'),
     page: z.number().int().min(0).max(500).optional().describe('Zero-based page index for pdf/ai/eps import (default 0).'),
     comp: z.string().min(1).max(200).optional().describe('Composition name for aep import (defaults to the first composition).'),
     name: z.string().min(1).max(120).optional().describe('Camera object name for blender export, or document name for lottie-export.'),
     lights: z.boolean().optional().describe('Include project lights in the blender export.'),
-    at: z.number().finite().nonnegative().default(0).describe('Timeline start for imported layers (default 0).'),
+    at: z.number().finite().nonnegative().default(0).describe('Timeline start for imported layers and timeline clips (default 0).'),
+    fps: z.number().finite().positive().max(240).optional().describe('Frame rate for edl-import timecode conversion and as the AAF/OMF fallback rate (defaults to the project fps).'),
     duration: z.number().finite().positive().optional().describe('Clip duration for imported layers (defaults to the Lottie length or 3 s).'),
     track: z.string().min(1).max(120).optional().describe('Video track id for imported shape layers (defaults to the first free video track).'),
     out: z.string().min(1).max(300).optional().describe('Project-relative output file for lottie-export/fcpxml/otio/edl/aaf/omf/blender; a .lottie name writes a dotLottie archive, other names write Lottie JSON. Omit to return the text or base64.'),
@@ -1846,6 +1896,63 @@ function interopTool(deps: ToolDeps): ToolDefinition {
             ok: true,
             revision: applied.project.revision,
             data: { ...report, shapeClipIds, textClipIds, imageClipIds, project: applied.project, timeline: timelineOf(applied.project) },
+          };
+        }
+        const timelineFormat = TIMELINE_IMPORT_ACTIONS[parsed.action];
+        if (timelineFormat !== undefined) {
+          if (parsed.file === undefined) throw new XuemintError('INVALID_ARGS', `interop ${parsed.action} needs \`file\`.`, {});
+          const target = insideProject(root, parsed.file, 'file');
+          const bytes = await readFile(target);
+          const fps = parsed.fps ?? project.fps;
+          let imported: ReturnType<typeof importTimeline>;
+          try {
+            imported = importTimeline(new Uint8Array(bytes), timelineFormat, { fps });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            throw new XuemintError('INVALID_ARGS', message, {});
+          }
+          const resolved = new Map<string, string | null>();
+          const resolveAsset = async (mediaPath: string): Promise<string | null> => {
+            if (resolved.has(mediaPath)) return resolved.get(mediaPath) ?? null;
+            const candidate = await locateProjectMedia(mediaPath, dirname(target), root);
+            let id: string | null = null;
+            if (candidate !== null) {
+              try {
+                id = (await store.importAsset(candidate, author)).id;
+              } catch {
+                id = null;
+              }
+            }
+            resolved.set(mediaPath, id);
+            return id;
+          };
+          const plan = await timelineImportOps(imported, { at: parsed.at, resolveAsset });
+          const warnings = [...imported.warnings, ...plan.warnings];
+          if (plan.ops.length === 0) {
+            throw new XuemintError('INVALID_ARGS', `The ${timelineFormat.toUpperCase()} file has no clips with available media to import.`, {
+              missing: plan.missing,
+              warnings,
+            });
+          }
+          const applied = await store.apply({ ops: plan.ops, author });
+          return {
+            ok: true,
+            revision: applied.project.revision,
+            data: {
+              format: imported.format,
+              name: imported.name,
+              width: imported.width,
+              height: imported.height,
+              fps: imported.fps,
+              tracks: plan.trackIds.length,
+              clips: plan.clipIds.length,
+              trackIds: plan.trackIds,
+              clipIds: plan.clipIds,
+              missing: plan.missing,
+              warnings,
+              project: applied.project,
+              timeline: timelineOf(applied.project),
+            },
           };
         }
         if (parsed.action === 'lottie-export') {

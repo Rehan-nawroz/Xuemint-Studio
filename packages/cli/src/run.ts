@@ -336,8 +336,8 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   interop: {
-    summary: 'Import Lottie/SVG as shape layers or export Lottie, FCPXML, OTIO and EDL',
-    usage: 'interop <dir> lottie --file <x.json|file.lottie> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> lottie-export [--out <file.json|file.lottie>] [--name <name>] [--json] | interop <dir> svg --file <x.svg> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> fcpxml|otio|edl [--out <file>]',
+    summary: 'Import artwork and timelines, or export Lottie, FCPXML, OTIO, EDL, AAF and OMF',
+    usage: 'interop <dir> lottie --file <x.json|file.lottie> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> lottie-export [--out <file.json|file.lottie>] [--name <name>] [--json] | interop <dir> svg --file <x.svg> [--at 0] [--duration <s>] [--track <id>] [--json] | interop <dir> fcpxml|otio|edl|aaf|omf [--out <file>] | interop <dir> fcpxml-import|otio-import|edl-import|aaf-import|omf-import --file <file> [--at 0] [--fps <rate>] [--json]',
     ops: ['clip.add', 'clip.setShape', 'clip.setText'],
   },
   library: {
