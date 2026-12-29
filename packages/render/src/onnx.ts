@@ -476,7 +476,7 @@ function reshape(a: OnnxTensor, shape: number[]): OnnxTensor {
     if (dims[i] === -1) unknown = i;
     else known *= dims[i]!;
   }
-  if (unknown >= 0) dims[unknown] = Math.round(a.data.length / known);
+  if (unknown >= 0) dims[unknown] = known === 0 ? 0 : Math.round(a.data.length / known);
   return { dims, data: Float32Array.from(a.data) };
 }
 
@@ -503,22 +503,33 @@ function sliceTensor(a: OnnxTensor, starts: number[], ends: number[], axes: numb
   const rank = a.dims.length;
   const begin = new Array<number>(rank).fill(0);
   const step = new Array<number>(rank).fill(1);
-  const end = [...a.dims];
+  const count = [...a.dims];
   for (let i = 0; i < axes.length; i += 1) {
     const ax = normalizeAxis(axes[i]!, rank);
+    const dim = a.dims[ax]!;
     const s = steps[i] ?? 1;
-    step[ax] = s;
+    if (s === 0) throw new Error('Slice step cannot be 0');
     let st = starts[i]!;
     let en = ends[i]!;
-    if (st < 0) st += a.dims[ax]!;
-    if (en < 0) en += a.dims[ax]!;
-    st = Math.max(0, Math.min(a.dims[ax]!, st));
-    en = Math.max(0, Math.min(a.dims[ax]!, en));
-    begin[ax] = st;
-    end[ax] = en;
+    if (s > 0) {
+      if (st < 0) st += dim;
+      if (en < 0) en += dim;
+      st = Math.max(0, Math.min(dim, st));
+      en = Math.max(0, Math.min(dim, en));
+      step[ax] = s;
+      begin[ax] = st;
+      count[ax] = Math.max(0, Math.ceil((en - st) / s));
+    } else {
+      if (st < 0) st += dim;
+      if (en < 0) en += dim;
+      st = Math.max(-1, Math.min(dim - 1, st));
+      en = Math.max(-1, Math.min(dim - 1, en));
+      step[ax] = s;
+      begin[ax] = st;
+      count[ax] = Math.max(0, Math.ceil((st - en) / -s));
+    }
   }
-  const outDims = a.dims.map((dim, i) => Math.max(0, Math.ceil((end[i]! - begin[i]!) / step[i]!)));
-  const out = new Float32Array(numel(outDims));
+  const out = new Float32Array(numel(count));
   const inStrides = stridesOf(a.dims);
   const index = new Array<number>(rank).fill(0);
   for (let n = 0; n < out.length; n += 1) {
@@ -527,11 +538,11 @@ function sliceTensor(a: OnnxTensor, starts: number[], ends: number[], axes: numb
     out[n] = a.data[src]!;
     for (let i = rank - 1; i >= 0; i -= 1) {
       index[i]! += 1;
-      if (index[i]! < outDims[i]!) break;
+      if (index[i]! < count[i]!) break;
       index[i] = 0;
     }
   }
-  return { dims: outDims, data: out };
+  return { dims: count, data: out };
 }
 
 function padTensor(a: OnnxTensor, pads: number[], mode: string, constant: number): OnnxTensor {
