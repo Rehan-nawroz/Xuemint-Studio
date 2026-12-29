@@ -29,6 +29,8 @@ export const CAMERA_DEFAULTS = {
   focus: 1,
   aperture: 0,
   projection: 'perspective' as const,
+  renderer: 'raster' as const,
+  pathSamples: 8,
 };
 
 /** Named orthographic editing views (After Effects Front/Top/Left/Right) plus the custom camera. */
@@ -76,6 +78,10 @@ export const CameraSchema = z
     aperture: z.number().finite().min(0).max(1).default(CAMERA_DEFAULTS.aperture),
     /** Projection: perspective (default) shrinks distant layers; orthographic keeps parallel lines parallel. */
     projection: z.enum(['perspective', 'orthographic']).default(CAMERA_DEFAULTS.projection),
+    /** 3D renderer: raster warps each layer in turn; pathtrace traces camera rays through the 3D scene for stills. */
+    renderer: z.enum(['raster', 'pathtrace']).default(CAMERA_DEFAULTS.renderer),
+    /** Path-tracing samples per pixel when renderer is pathtrace (1..64). */
+    pathSamples: z.number().int().min(1).max(64).default(CAMERA_DEFAULTS.pathSamples),
     /** Keyframed camera moves; each key overrides the fields it names and holds the rest. */
     keys: z.array(CameraKeySchema).max(CAMERA_KEYS_MAX).default([]),
   })
@@ -95,6 +101,8 @@ export const LightSchema = z
     intensity: z.number().finite().min(0).max(2),
     /** Falloff radius in canvas heights. */
     radius: z.number().finite().min(0.1).max(8),
+    /** Cast ray-traced shadows: other 3D layers block this light (soft penumbra from the light radius). */
+    shadows: z.boolean().default(false),
   })
   .strict();
 
@@ -124,6 +132,8 @@ export type CameraState = {
   focus: number;
   aperture: number;
   projection: 'perspective' | 'orthographic';
+  renderer: 'raster' | 'pathtrace';
+  pathSamples: number;
 };
 
 /** The camera at film time `at`: base values with each keyed field interpolated through `keys`. */
@@ -139,6 +149,8 @@ export function cameraAt(camera: Camera, at: number): CameraState {
     focus: camera.focus,
     aperture: camera.aperture,
     projection: camera.projection,
+    renderer: camera.renderer,
+    pathSamples: camera.pathSamples,
   };
   if (camera.keys.length === 0) return base;
   const keys = [...camera.keys].sort((a, b) => a.at - b.at);
@@ -452,6 +464,8 @@ export function lightShade(
   normal: { x: number; y: number; z: number },
   lights: readonly Light[],
   aspect: number,
+  occluders: readonly LayerQuad[] = [],
+  shadowSamples = 4,
 ): { r: number; g: number; b: number } {
   if (lights.length === 0) return { r: 1, g: 1, b: 1 };
   let r = 0.8;
@@ -466,7 +480,9 @@ export function lightShade(
     const dot = (normal.x * lx + normal.y * ly + normal.z * lz) / dist;
     if (dot <= 0) continue;
     const falloff = 1 / (1 + (dist / light.radius) ** 2);
-    const amount = dot * light.intensity * falloff;
+    let amount = dot * light.intensity * falloff;
+    if (light.shadows && occluders.length > 0) amount *= shadowVisibility(point, light, occluders, aspect, shadowSamples);
+    if (amount <= 0) continue;
     const cr = parseInt(light.color.slice(1, 3), 16) / 255;
     const cg = parseInt(light.color.slice(3, 5), 16) / 255;
     const cb = parseInt(light.color.slice(5, 7), 16) / 255;
@@ -475,6 +491,160 @@ export function lightShade(
     b += amount * cb;
   }
   return { r: Math.min(2.5, r), g: Math.min(2.5, g), b: Math.min(2.5, b) };
+}
+
+export type Vec3 = { x: number; y: number; z: number };
+
+/** A layer's world-space rectangle: corners top-left, top-right, bottom-right, bottom-left. */
+export type LayerQuad = {
+  corners: [Vec3, Vec3, Vec3, Vec3];
+  normal: Vec3;
+  center: Vec3;
+};
+
+/** The world-space quad of a layer's box at clip-local time `at`. */
+export function layerQuad(clip: LayerLike, at: number, aspect: number, width: number, height: number): LayerQuad | null {
+  const world = layerWorld(clip, at);
+  const boxW = width * world.scale;
+  const boxH = height * world.scale;
+  if (boxW <= 0 || boxH <= 0) return null;
+  const corner = (u: number, v: number): Vec3 => {
+    const p = layerPointWorld(world, aspect, boxW, boxH, u, v);
+    return { x: p.x, y: p.y, z: p.z };
+  };
+  const tl = corner(-boxW / 2, -boxH / 2);
+  const tr = corner(boxW / 2, -boxH / 2);
+  const br = corner(boxW / 2, boxH / 2);
+  const bl = corner(-boxW / 2, boxH / 2);
+  const mid = layerPointWorld(world, aspect, boxW, boxH, 0, 0);
+  return {
+    corners: [tl, tr, br, bl],
+    normal: { x: mid.nx, y: mid.ny, z: mid.nz },
+    center: { x: mid.x, y: mid.y, z: mid.z },
+  };
+}
+
+export type RayHit = { t: number; s: number; v: number; point: Vec3 };
+
+/** Ray-quad intersection: `t` along `dir` (which need not be unit length), `s`/`v` in 0..1 across the quad. */
+export function rayQuadHit(origin: Vec3, dir: Vec3, quad: LayerQuad): RayHit | null {
+  const [tl, tr, , bl] = quad.corners;
+  const e1 = { x: tr.x - tl.x, y: tr.y - tl.y, z: tr.z - tl.z };
+  const e2 = { x: bl.x - tl.x, y: bl.y - tl.y, z: bl.z - tl.z };
+  const n = { x: e1.y * e2.z - e1.z * e2.y, y: e1.z * e2.x - e1.x * e2.z, z: e1.x * e2.y - e1.y * e2.x };
+  const denom = n.x * dir.x + n.y * dir.y + n.z * dir.z;
+  if (Math.abs(denom) < 1e-12) return null;
+  const rel = { x: tl.x - origin.x, y: tl.y - origin.y, z: tl.z - origin.z };
+  const t = (n.x * rel.x + n.y * rel.y + n.z * rel.z) / denom;
+  if (t <= 1e-6) return null;
+  const point = { x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t };
+  const d = { x: point.x - tl.x, y: point.y - tl.y, z: point.z - tl.z };
+  const a = e1.x * e1.x + e1.y * e1.y + e1.z * e1.z;
+  const b = e1.x * e2.x + e1.y * e2.y + e1.z * e2.z;
+  const c = e2.x * e2.x + e2.y * e2.y + e2.z * e2.z;
+  const dd = d.x * e1.x + d.y * e1.y + d.z * e1.z;
+  const ee = d.x * e2.x + d.y * e2.y + d.z * e2.z;
+  const det = a * c - b * b;
+  if (Math.abs(det) < 1e-12) return null;
+  const s = (dd * c - ee * b) / det;
+  const v = (ee * a - dd * b) / det;
+  if (s < -1e-6 || s > 1 + 1e-6 || v < -1e-6 || v > 1 + 1e-6) return null;
+  return { t, s, v, point };
+}
+
+/** The camera ray through canvas pixel (px, py), in world units; `dir` is unit length. */
+export function cameraRay(
+  camera: CameraState,
+  aspect: number,
+  px: number,
+  py: number,
+  width: number,
+  height: number,
+): { origin: Vec3; dir: Vec3 } {
+  const camRot = mat4Multiply(rot4Z(camera.rotateZ), mat4Multiply(rot4X(camera.rotateX), rot4Y(camera.rotateY)));
+  const camPos = { x: (camera.x - 0.5) * aspect, y: camera.y - 0.5, z: camera.z };
+  const f = focalLength(camera.fov);
+  const ndcX = ((px + 0.5) / width - 0.5) * aspect;
+  const ndcY = (py + 0.5) / height - 0.5;
+  if (camera.projection === 'orthographic') {
+    const scale = f / Math.max(0.05, camera.z);
+    const offset = apply4(camRot, ndcX / scale, ndcY / scale, 0);
+    const dir = apply4(camRot, 0, 0, -1);
+    const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    return {
+      origin: { x: camPos.x + offset.x, y: camPos.y + offset.y, z: camPos.z + offset.z },
+      dir: { x: dir.x / len, y: dir.y / len, z: dir.z / len },
+    };
+  }
+  const local = { x: ndcX / f, y: ndcY / f, z: -1 };
+  const dir = apply4(camRot, local.x, local.y, local.z);
+  const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  return { origin: camPos, dir: { x: dir.x / len, y: dir.y / len, z: dir.z / len } };
+}
+
+/**
+ * Fraction of a light visible from `point` (0 fully shadowed, 1 fully lit): rays are cast toward
+ * the light centre and a ring of jittered points around it, blocked by any occluder quad.
+ */
+export function shadowVisibility(
+  point: Vec3,
+  light: Light,
+  occluders: readonly LayerQuad[],
+  aspect: number,
+  samples = 4,
+): number {
+  if (occluders.length === 0) return 1;
+  const lx = (light.x - 0.5) * aspect;
+  const ly = light.y - 0.5;
+  const lz = light.z;
+  const spread = Math.max(0.01, light.radius * 0.08);
+  const n = Math.max(1, Math.round(samples));
+  let visible = 0;
+  for (let i = 0; i < n; i += 1) {
+    let ox = 0;
+    let oy = 0;
+    let oz = 0;
+    if (i > 0) {
+      const angle = (i / n) * Math.PI * 2;
+      ox = Math.cos(angle) * spread;
+      oy = Math.sin(angle) * spread;
+      oz = Math.cos(angle * 1.7) * spread * 0.5;
+    }
+    const dx = lx + ox - point.x;
+    const dy = ly + oy - point.y;
+    const dz = lz + oz - point.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 1e-6) {
+      visible += 1;
+      continue;
+    }
+    const dir = { x: dx / dist, y: dy / dist, z: dz / dist };
+    let blocked = false;
+    for (const quad of occluders) {
+      const hit = rayQuadHit(point, dir, quad);
+      if (hit !== null && hit.t < dist - 1e-3) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) visible += 1;
+  }
+  return visible / n;
+}
+
+/** True when another layer quad sits in front of `point` along the camera ray (intersecting layers). */
+export function occludedAt(ray: { origin: Vec3; dir: Vec3 }, point: Vec3, occluders: readonly LayerQuad[]): boolean {
+  if (occluders.length === 0) return false;
+  const dx = point.x - ray.origin.x;
+  const dy = point.y - ray.origin.y;
+  const dz = point.z - ray.origin.z;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 1e-6) return false;
+  for (const quad of occluders) {
+    const hit = rayQuadHit(ray.origin, ray.dir, quad);
+    if (hit !== null && hit.t < dist - 1e-3) return true;
+  }
+  return false;
 }
 
 type SceneClipLike = {
@@ -504,6 +674,7 @@ export function cameraMoved(camera: Camera): boolean {
     camera.rotateZ !== 0 ||
     camera.fov !== CAMERA_DEFAULTS.fov ||
     camera.projection !== CAMERA_DEFAULTS.projection ||
+    camera.renderer !== CAMERA_DEFAULTS.renderer ||
     camera.focus !== CAMERA_DEFAULTS.focus ||
     camera.aperture !== 0
   );
