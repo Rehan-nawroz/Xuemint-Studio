@@ -103,7 +103,14 @@ import {
   type Stabilize,
   type Warp,
   DEFAULT_SAMPLE_RATE,
+  EXR_BIT_DEPTHS,
+  EXR_COMPRESSIONS,
+  EXPORT_RESIZE_QUALITIES,
+  EXPORT_TEMPLATE_IDS,
+  FIELD_ORDERS,
   MAX_RENDER_WORKERS,
+  PULLDOWN_CADENCES,
+  findExportTemplate,
   ColorSettingsUpdateSchema,
   alphaProblem,
   describeColor,
@@ -869,6 +876,45 @@ const RENDER = z
       .boolean()
       .optional()
       .describe('Composite flat 2D video/image layers on the GPU through FFmpeg Vulkan filters (hwupload, overlay_vulkan, blend_vulkan) and encode with the hardware encoder; projects with text, effects, grading, masks, transitions, 3D or audio fall back to the CPU graph.'),
+    template: z
+      .enum(EXPORT_TEMPLATE_IDS)
+      .optional()
+      .describe('Output module template: a named format with its alpha/EXR defaults (web-h264, web-h265, web-av1, web-webm, web-webm-alpha, web-hls, web-gif, master-prores, master-prores4444, master-prores4444-alpha, master-dnxhr, frames-png, frames-png-alpha, frames-tiff, frames-tiff-alpha, frames-jpeg, frames-targa, frames-exr, frames-exr-half, frames-exr-alpha). Explicit format, alpha, exrCompression and exrBitDepth override the template.'),
+    fields: z
+      .enum(FIELD_ORDERS)
+      .optional()
+      .describe('Field rendering: progressive (default), upper (top field first) or lower (bottom field first) writes interlaced output.'),
+    pulldown: z
+      .enum(PULLDOWN_CADENCES)
+      .optional()
+      .describe('3:2 pulldown woven with field rendering (needs fields upper or lower): wwssw (FFmpeg pattern 23) or wssww (pattern 32) makes the output run at 5/4 the film frame rate (24 → 30 fps); off leaves the rate alone. Renders with one worker.'),
+    crop: z
+      .object({
+        x: z.number().int().min(0),
+        y: z.number().int().min(0),
+        width: z.number().int().min(1),
+        height: z.number().int().min(1),
+      })
+      .strict()
+      .optional()
+      .describe('Output Module ▸ Crop (region of interest): keep only this pixel rectangle of the rendered canvas before resize.'),
+    resize: z
+      .object({
+        width: z.number().int().min(1).max(30000),
+        height: z.number().int().min(1).max(30000),
+        quality: z.enum(EXPORT_RESIZE_QUALITIES).optional(),
+      })
+      .strict()
+      .optional()
+      .describe('Output Module ▸ Resize: scale the (cropped) picture to this pixel size; low quality is bilinear, high (default) bicubic. Width and height must be even for H.264, H.265, AV1, WebM and HLS.'),
+    exrCompression: z
+      .enum(EXR_COMPRESSIONS)
+      .optional()
+      .describe('OpenEXR sequence compression: none, rle, zip1 or zip16 (default). Ignored by other formats.'),
+    exrBitDepth: z
+      .enum(EXR_BIT_DEPTHS)
+      .optional()
+      .describe('OpenEXR sequence sample depth: float (default, 32-bit) or half (16-bit). Ignored by other formats.'),
   })
   .strict();
 
@@ -876,15 +922,20 @@ function renderTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'project_render',
     title: 'project.render',
-    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, HLS is an .m3u8 playlist with 4-second H.264 MPEG-TS segments and AAC audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}). Managed colour comes from the project's color block: the grade runs in the working space, the output transform converts to the output space (HDR10/HLG write colour tags and libx265 mastering-display/MaxCLL metadata), and float processing writes 16-bit PNG and 10-bit H.265/WebM. workers (1..8) renders frames in parallel (Multi-Frame Rendering); cache (default true) reuses the content-addressed render cache; a project with proxies on renders from its proxy media. Plugin VFX effects on clips resolve from the installed, enabled plugins (see vfx_list).`,
+    description: `Render the film and report the output path, frame count and duration. format picks the delivery: ${EXPORT_FORMATS.join(', ')} (default ${DEFAULT_EXPORT_FORMAT}); H.264 and H.265 are MP4 with AAC audio, ProRes, ProRes 4444 and DNxHR are MOV with PCM audio, WebM is VP9 with Opus audio, HLS is an .m3u8 playlist with 4-second H.264 MPEG-TS segments and AAC audio, PNG is a numbered frame folder with no audio (loudness mastering does not apply to PNG). template picks a named output module (for example frames-png or master-prores4444-alpha) whose format and alpha/EXR defaults explicit options override. alpha: true writes an alpha channel with a transparent plate on prores4444, webm or png (defaults to the project transparentBackground; refused on formats without alpha). Pass range {start, end} to render only one section. loudness (LUFS, -70..0, above -5 allowed), truePeak (dBTP ceiling -9..6; above 0 clips), loudnessRange (LRA target in LU, 0..30) and masterGain (dB, above 0 boosts) master the sound. sampleRate picks the audio sample rate (${SAMPLE_RATES.join(', ')} Hz; default ${DEFAULT_SAMPLE_RATE}). Managed colour comes from the project's color block: the grade runs in the working space, the output transform converts to the output space (HDR10/HLG write colour tags and libx265 mastering-display/MaxCLL metadata), and float processing writes 16-bit PNG and 10-bit H.265/WebM. fields (progressive/upper/lower) writes interlaced output; pulldown (wwssw/wssww) weaves 3:2 pulldown at 5/4 the film frame rate; crop {x,y,width,height} and resize {width,height,quality} apply the Output Module crop/resize; exrCompression and exrBitDepth tune OpenEXR sequences. workers (1..8) renders frames in parallel (Multi-Frame Rendering); cache (default true) reuses the content-addressed render cache; a project with proxies on renders from its proxy media. Plugin VFX effects on clips resolve from the installed, enabled plugins (see vfx_list).`,
     inputSchema: RENDER,
     annotations: { title: 'project.render', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (args) => {
       const parsed = RENDER.parse(args);
       return withStore(deps, parsed.project, async (store) => {
-        const format = parsed.format ?? DEFAULT_EXPORT_FORMAT;
-        const alphaError = alphaProblem(format, parsed.alpha);
-        if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format, alpha: parsed.alpha });
+        const template = parsed.template === undefined ? undefined : findExportTemplate(parsed.template);
+        const format = parsed.format ?? template?.format ?? DEFAULT_EXPORT_FORMAT;
+        const templateDefaults = template !== undefined && format === template.format ? template : undefined;
+        const alpha = parsed.alpha ?? templateDefaults?.alpha;
+        const exrCompression = parsed.exrCompression ?? templateDefaults?.exrCompression;
+        const exrBitDepth = parsed.exrBitDepth ?? templateDefaults?.exrBitDepth;
+        const alphaError = alphaProblem(format, alpha);
+        if (alphaError !== null) throw new XuemintError('INVALID_ARGS', alphaError, { format, alpha });
         const outPath =
           parsed.out === undefined
             ? join(store.dir, 'out', defaultOutForFormat(format))
@@ -896,7 +947,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           projectDir: store.dir,
           outPath,
           format,
-          ...(parsed.alpha === undefined ? {} : { alpha: parsed.alpha }),
+          ...(alpha === undefined ? {} : { alpha }),
           ...(parsed.preset === undefined ? {} : { preset: parsed.preset }),
           ...(parsed.loudness === undefined ? {} : { loudness: parsed.loudness }),
           ...(parsed.truePeak === undefined ? {} : { truePeak: parsed.truePeak }),
@@ -906,6 +957,12 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.compressor === undefined ? {} : { compressor: parsed.compressor }),
           ...(parsed.range === undefined ? {} : { range: parsed.range }),
           ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
+          ...(parsed.fields === undefined ? {} : { fields: parsed.fields }),
+          ...(parsed.pulldown === undefined ? {} : { pulldown: parsed.pulldown }),
+          ...(parsed.crop === undefined ? {} : { crop: parsed.crop }),
+          ...(parsed.resize === undefined ? {} : { resize: parsed.resize }),
+          ...(exrCompression === undefined ? {} : { exrCompression }),
+          ...(exrBitDepth === undefined ? {} : { exrBitDepth }),
           cache: parsed.cache !== false,
           ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
           ...(parsed.gpu === true ? { gpu: true } : {}),

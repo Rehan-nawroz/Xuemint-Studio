@@ -69,6 +69,9 @@ import {
   type CubeLut,
   type ClipLinkSource,
   type ClipLinkTarget,
+  type ExportCrop,
+  type ExportResize,
+  type FieldOrder,
   type GroupLinkSource,
   type GroupLinkTarget,
   type Keyframe,
@@ -79,6 +82,7 @@ import {
   type Motion,
   type Multiband,
   type Project,
+  type PulldownCadence,
   type RotoMask,
   type RotoShape,
   type Reverb,
@@ -88,6 +92,7 @@ import {
 } from '@xuemint/schema';
 import { BLEND_MODE, emitMotionEdgePlate, emitVfxStack, type MotionEdgePlate } from './vfx.js';
 import { activePluginRefs, emitPluginVfxStack, type VfxKernelFile, type VfxPluginRegistry } from './vfx-plugin.js';
+import { exportOutputFilters } from './mfr.js';
 import { captionsToAss } from './ass.js';
 import { sameAspect } from './presets.js';
 import { filmLength } from './timeline-duration.js';
@@ -207,6 +212,14 @@ export type CompileOptions = {
   proxyFiles?: Record<string, string>;
   /* Suffix for the caption documents under .xuemint/ (A44): parallel chunks write their own so they never race. */
   captionsTag?: string;
+  /* Output Module ▸ Crop: the pixel rectangle of the rendered canvas the picture is cropped to before resize. */
+  crop?: ExportCrop;
+  /* Output Module ▸ Resize: the output picture size after the crop. */
+  resize?: ExportResize;
+  /* 3:2 pulldown cadence woven by FFmpeg's telecine filter when field rendering is on (upper/lower). */
+  pulldown?: PulldownCadence;
+  /* Field order for pulldown's first field: upper is top first, lower is bottom first. */
+  fields?: FieldOrder;
   /* Available VFX plug-in contributions keyed by pluginId/effectId (A45); clips reference them through pluginEffects. */
   vfxPlugins?: VfxPluginRegistry;
   /* Kernel-processed picture sequences keyed by clip id (A45); clips with a kernel effect read them like media. */
@@ -3068,6 +3081,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       };
     });
 
+  let videoLabel = '[vout]';
   if (!audioOnly) {
     const under = visual.filter((item) => !item.clip.aboveText);
     const over = visual.filter((item) => item.clip.aboveText);
@@ -3131,6 +3145,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
          have left it YUV, so pin the RGB family before the transform, in float when float is on. */
       const toRgb = color.float ? 'format=gbrapf32le' : 'format=rgba';
       segments.push(`${video}${canvas},${toRgb},${colorOutputFilter(color)},format=${pixFmt}[vout]`);
+    }
+    /* Output Module stage: 3:2 pulldown weaving, then the output crop and resize. */
+    const stage = exportOutputFilters({
+      ...(opts.crop === undefined ? {} : { crop: opts.crop }),
+      ...(opts.resize === undefined ? {} : { resize: opts.resize }),
+      ...(opts.pulldown === undefined ? {} : { pulldown: opts.pulldown }),
+      ...(opts.fields === undefined ? {} : { fields: opts.fields }),
+    });
+    if (stage.length > 0) {
+      segments.push(`[vout]${stage.join(',')}[vstage]`);
+      videoLabel = '[vstage]';
     }
   }
 
@@ -3369,10 +3394,10 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     audioLabel === null
       ? audioOnly
         ? []
-        : ['-map', '[vout]']
+        : ['-map', videoLabel]
       : audioOnly
         ? ['-map', audioLabel]
-        : ['-map', '[vout]', '-map', audioLabel];
+        : ['-map', videoLabel, '-map', audioLabel];
   return {
     inputs,
     filterComplex: segments.join(';'),

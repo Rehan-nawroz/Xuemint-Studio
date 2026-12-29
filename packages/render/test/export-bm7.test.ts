@@ -77,7 +77,7 @@ describe('BM7 export formats and delivery options', () => {
     expect(argsForEncoder('av1_nvenc', 'av1')).toEqual(['-b:v', '12M']);
     expect(argsForEncoder('gif', 'gif')).toEqual(['-loop', '0']);
     expect(argsForEncoder('mjpeg', 'jpeg')).toEqual(['-q:v', '2']);
-    expect(argsForEncoder('exr', 'exr')).toEqual(['-compression', 'zip']);
+    expect(argsForEncoder('exr', 'exr')).toEqual(['-compression', 'zip16']);
     expect(argsForEncoder('tiff', 'tiff')).toEqual([]);
     expect(argsForEncoder('targa', 'targa')).toEqual([]);
   });
@@ -85,8 +85,11 @@ describe('BM7 export formats and delivery options', () => {
   it('builds field rendering and audio export arguments', () => {
     expect(fieldArgs(undefined)).toEqual([]);
     expect(fieldArgs('progressive')).toEqual([]);
-    expect(fieldArgs('upper')).toEqual(['-flags', '+ildct+ilme', '-top', '1']);
-    expect(fieldArgs('lower')).toEqual(['-flags', '+ildct+ilme', '-top', '0']);
+    expect(fieldArgs('upper')).toEqual(['-flags', '+ildct+ilme', '-field_order', 'tt']);
+    expect(fieldArgs('lower')).toEqual(['-flags', '+ildct+ilme', '-field_order', 'bb']);
+    expect(fieldArgs('lower', 'libx264')).toEqual(['-flags', '+ildct+ilme', '-field_order', 'bb', '-x264-params', 'bff=1']);
+    expect(fieldArgs('upper', 'libx264')).toEqual(['-flags', '+ildct+ilme', '-field_order', 'tt']);
+    expect(fieldArgs('lower', 'hevc_nvenc')).toEqual(['-flags', '+ildct+ilme', '-field_order', 'bb']);
     expect(audioExportArgs('wav', 48000)).toEqual(['-vn', '-c:a', 'pcm_s16le', '-ar', '48000', '-f', 'wav']);
     expect(audioExportArgs('aiff', 44100)).toEqual(['-vn', '-c:a', 'pcm_s16be', '-ar', '44100', '-f', 'aiff']);
   });

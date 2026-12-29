@@ -9,7 +9,7 @@ import { ALL_TEXT_PRESETS, ProjectStore } from '@xuemint/core';
 import { getOp, opNames } from '@xuemint/core';
 import { PluginHost } from '@xuemint/plugins';
 import { probeMedia, renderProject } from '@xuemint/render';
-import { parseProject, serializeProject } from '@xuemint/schema';
+import { parseProject, serializeProject, EXPORT_TEMPLATE_IDS } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { BATCH_ONLY_OPS, timelineOf, toolName } from '../src/tools.js';
 
@@ -1600,6 +1600,88 @@ describe('the MCP surface', () => {
     expect(calls[6]).toMatchObject({ format: 'webm', alpha: true });
     expect(String(calls[6]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.webm$/);
     expect(calls).toHaveLength(8);
+  });
+
+  it('passes output module templates, crop, resize, pulldown and EXR options to the renderer', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const stubRender = async (_project: unknown, options: Record<string, unknown>) => {
+      calls.push(options);
+      return { outPath: join(root, 'stub.mp4'), duration: 0, frames: 0 };
+    };
+    const stub = await connect({
+      storeFor: (path) => ProjectStore.open(path, { probe: stubProbe }),
+      render: stubRender as unknown as typeof renderProject,
+      version: '0.0.0',
+      author: { kind: 'agent', name: 'test' },
+    });
+    try {
+      const listed = (await stub.client.listTools()).tools;
+      const tool = listed.find((candidate) => candidate.name === 'project_render');
+      const schema = tool?.inputSchema as {
+        properties?: {
+          template?: { enum?: string[] };
+          fields?: { enum?: string[] };
+          pulldown?: { enum?: string[] };
+          crop?: { type?: string };
+          resize?: { type?: string };
+          exrCompression?: { enum?: string[] };
+          exrBitDepth?: { enum?: string[] };
+        };
+      };
+      expect(schema.properties?.template?.enum).toEqual([...EXPORT_TEMPLATE_IDS]);
+      expect(schema.properties?.fields?.enum).toEqual(['progressive', 'upper', 'lower']);
+      expect(schema.properties?.pulldown?.enum).toEqual(['off', 'wwssw', 'wssww']);
+      expect(schema.properties?.exrCompression?.enum).toEqual(['none', 'rle', 'zip1', 'zip16']);
+      expect(schema.properties?.exrBitDepth?.enum).toEqual(['half', 'float']);
+      expect(schema.properties?.crop?.type).toBe('object');
+      expect(schema.properties?.resize?.type).toBe('object');
+
+      const exr = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, template: 'frames-exr-half' } });
+      expect(exr.isError).toBeFalsy();
+      const prores = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, template: 'master-prores4444-alpha' } });
+      expect(prores.isError).toBeFalsy();
+      const override = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, template: 'frames-png', format: 'tiff' } });
+      expect(override.isError).toBeFalsy();
+      const alphaOverride = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, template: 'master-prores4444-alpha', format: 'h264' } });
+      expect(alphaOverride.isError).toBeFalsy();
+      const module = await stub.client.callTool({
+        name: 'project_render',
+        arguments: {
+          project: dir,
+          fields: 'upper',
+          pulldown: 'wwssw',
+          crop: { x: 0, y: 0, width: 640, height: 360 },
+          resize: { width: 320, height: 180, quality: 'low' },
+          exrCompression: 'rle',
+          exrBitDepth: 'half',
+        },
+      });
+      expect(module.isError).toBeFalsy();
+      const badTemplate = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, template: 'web-vp8' } });
+      expect(badTemplate.isError).toBeTruthy();
+      const badPulldown = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, pulldown: 'swwws' } });
+      expect(badPulldown.isError).toBeTruthy();
+      const badResize = await stub.client.callTool({ name: 'project_render', arguments: { project: dir, resize: { width: 0, height: 180 } } });
+      expect(badResize.isError).toBeTruthy();
+    } finally {
+      await stub.close();
+    }
+    expect(calls[0]).toMatchObject({ format: 'exr', exrCompression: 'zip16', exrBitDepth: 'half' });
+    expect(String(calls[0]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film-frames$/);
+    expect(calls[1]).toMatchObject({ format: 'prores4444', alpha: true });
+    expect(String(calls[1]!.outPath).replace(/\\/g, '/')).toMatch(/\/out\/film\.mov$/);
+    expect(calls[2]).toMatchObject({ format: 'tiff' });
+    expect(calls[3]).toMatchObject({ format: 'h264' });
+    expect(calls[3]!.alpha).toBeUndefined();
+    expect(calls[4]).toMatchObject({
+      fields: 'upper',
+      pulldown: 'wwssw',
+      crop: { x: 0, y: 0, width: 640, height: 360 },
+      resize: { width: 320, height: 180, quality: 'low' },
+      exrCompression: 'rle',
+      exrBitDepth: 'half',
+    });
+    expect(calls).toHaveLength(5);
   });
 
   it('lists the new editing operations', async () => {

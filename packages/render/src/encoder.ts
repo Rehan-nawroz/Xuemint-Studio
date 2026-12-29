@@ -6,9 +6,12 @@ import {
   DEFAULT_EXPORT_FORMAT,
   XuemintError,
   encodersForFormat,
+  exrOutputArgs,
   exportFormatSpec,
   exportPixFmt,
   isHardwareEncoder,
+  type ExrBitDepth,
+  type ExrCompression,
   type ExportFormat,
 } from '@xuemint/schema';
 
@@ -27,7 +30,14 @@ export function hardwareEncoders(available: readonly string[]): string[] {
  * selects profile 4, WebM VP9 runs constant quality (and turns alt-ref off for alpha), and PNG
  * needs none. libx264/libx265 are development overrides only; they are GPL and never a shipped choice.
  */
-export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_EXPORT_FORMAT, alpha = false): string[] {
+export type ExrOptions = { compression?: ExrCompression; bitDepth?: ExrBitDepth };
+
+export function argsForEncoder(
+  encoder: string,
+  format: ExportFormat = DEFAULT_EXPORT_FORMAT,
+  alpha = false,
+  exr?: ExrOptions,
+): string[] {
   switch (format) {
     case 'h265':
       return encoder === 'libx265' ? ['-crf', '20'] : ['-b:v', BITRATE];
@@ -48,7 +58,7 @@ export function argsForEncoder(encoder: string, format: ExportFormat = DEFAULT_E
     case 'jpeg':
       return ['-q:v', '2'];
     case 'exr':
-      return ['-compression', 'zip'];
+      return exrOutputArgs(exr?.compression, exr?.bitDepth);
     case 'png':
     case 'tiff':
     case 'targa':

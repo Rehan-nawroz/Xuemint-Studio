@@ -1,6 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { EXPORT_FORMATS, isExportFormat, renderWorkersProblem, type ExportFormat, type FilmRange } from '@xuemint/schema';
+import {
+  EXR_BIT_DEPTHS,
+  EXR_COMPRESSIONS,
+  EXPORT_FORMATS,
+  EXPORT_TEMPLATE_IDS,
+  findExportTemplate,
+  isExportFormat,
+  isPulldownCadence,
+  renderWorkersProblem,
+  type ExrBitDepth,
+  type ExrCompression,
+  type ExportCrop,
+  type ExportFormat,
+  type ExportResize,
+  type ExportTemplate,
+  type FilmRange,
+  type PulldownCadence,
+} from '@xuemint/schema';
 import { PluginHost, vfxRegistry } from '@xuemint/plugins';
 import { PRESETS, renderProject, type FieldOrder, type PresetName } from '@xuemint/render';
 import { UsageError, number, required, value } from '../flags.js';
@@ -24,6 +41,14 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     }
     preset = raw as PresetName;
   }
+  const templateRaw = value(parsed, 'template');
+  let template: ExportTemplate | undefined;
+  if (templateRaw !== undefined) {
+    template = findExportTemplate(templateRaw);
+    if (template === undefined) {
+      throw new UsageError(`unknown export template "${templateRaw}"; use ${EXPORT_TEMPLATE_IDS.join(', ')}`);
+    }
+  }
   const formatRaw = value(parsed, 'format');
   let format: ExportFormat | undefined;
   if (formatRaw !== undefined) {
@@ -31,8 +56,13 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
       throw new UsageError(`unknown format "${formatRaw}"; use ${EXPORT_FORMATS.join(', ')}`);
     }
     format = formatRaw;
+  } else if (template !== undefined) {
+    format = template.format;
   }
-  const alpha = parsed.switches.has('alpha') ? true : undefined;
+  /* A template's alpha and EXR defaults only carry over while its format is kept; an explicit
+     format override starts from that format's own defaults. */
+  const templateDefaults = template !== undefined && format === template.format ? template : undefined;
+  const alpha = parsed.switches.has('alpha') ? true : templateDefaults?.alpha;
   const loudness = value(parsed, 'loudness') === undefined ? undefined : number(parsed, 'loudness');
   const truePeak = value(parsed, 'true-peak') === undefined ? undefined : number(parsed, 'true-peak');
   const masterGain = value(parsed, 'master-gain') === undefined ? undefined : number(parsed, 'master-gain');
@@ -70,6 +100,42 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     }
     fields = fieldsRaw;
   }
+  const pulldownRaw = value(parsed, 'pulldown');
+  let pulldown: PulldownCadence | undefined;
+  if (pulldownRaw !== undefined) {
+    if (!isPulldownCadence(pulldownRaw)) throw new UsageError(`--pulldown must be off, wwssw or wssww, not "${pulldownRaw}"`);
+    pulldown = pulldownRaw;
+  }
+  const cropRaw = value(parsed, 'crop');
+  let crop: ExportCrop | undefined;
+  if (cropRaw !== undefined) {
+    const match = /^(\d+),(\d+),(\d+),(\d+)$/.exec(cropRaw);
+    if (!match) throw new UsageError(`--crop must be x,y,width,height in pixels, not "${cropRaw}"`);
+    crop = { x: Number(match[1]), y: Number(match[2]), width: Number(match[3]), height: Number(match[4]) };
+  }
+  const resizeRaw = value(parsed, 'resize');
+  let resize: ExportResize | undefined;
+  if (resizeRaw !== undefined) {
+    const match = /^(\d+)x(\d+)$/.exec(resizeRaw);
+    if (!match) throw new UsageError(`--resize must be WIDTHxHEIGHT in pixels, not "${resizeRaw}"`);
+    resize = { width: Number(match[1]), height: Number(match[2]) };
+  }
+  const exrCompressionRaw = value(parsed, 'exr-compression');
+  let exrCompression: ExrCompression | undefined = templateDefaults?.exrCompression;
+  if (exrCompressionRaw !== undefined) {
+    if (!(EXR_COMPRESSIONS as readonly string[]).includes(exrCompressionRaw)) {
+      throw new UsageError(`--exr-compression must be ${EXR_COMPRESSIONS.join(', ')}, not "${exrCompressionRaw}"`);
+    }
+    exrCompression = exrCompressionRaw as ExrCompression;
+  }
+  const exrBitDepthRaw = value(parsed, 'exr-bit-depth');
+  let exrBitDepth: ExrBitDepth | undefined = templateDefaults?.exrBitDepth;
+  if (exrBitDepthRaw !== undefined) {
+    if (!(EXR_BIT_DEPTHS as readonly string[]).includes(exrBitDepthRaw)) {
+      throw new UsageError(`--exr-bit-depth must be ${EXR_BIT_DEPTHS.join(', ')}, not "${exrBitDepthRaw}"`);
+    }
+    exrBitDepth = exrBitDepthRaw as ExrBitDepth;
+  }
   const postRaw = value(parsed, 'post-render');
   const postRender =
     postRaw === undefined
@@ -98,6 +164,11 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     ...(parsed.switches.has('hwaccel') ? { hwaccel: true } : {}),
     ...(parsed.switches.has('gpu') ? { gpu: true } : {}),
     ...(fields === undefined ? {} : { fields }),
+    ...(pulldown === undefined ? {} : { pulldown }),
+    ...(crop === undefined ? {} : { crop }),
+    ...(resize === undefined ? {} : { resize }),
+    ...(exrCompression === undefined ? {} : { exrCompression }),
+    ...(exrBitDepth === undefined ? {} : { exrBitDepth }),
     ...(postRender === undefined ? {} : { postRender }),
     ...(logPath === undefined ? {} : { logPath }),
     vfxPlugins,

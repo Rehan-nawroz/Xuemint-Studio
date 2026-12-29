@@ -4,11 +4,19 @@ import {
   exportFormatSpec,
   exportPixFmt,
   isNeutralColor,
+  pulldownActive,
+  pulldownPattern,
   x265HdrParams,
   type ColorSettings,
+  type ExportCrop,
   type ExportFormat,
+  type ExportResize,
+  type FieldOrder,
+  type PulldownCadence,
 } from '@xuemint/schema';
 import type { EncoderChoice } from './encoder.js';
+
+export type { FieldOrder } from '@xuemint/schema';
 
 /** HLS muxer arguments: 4-second MPEG-TS segments named after the playlist, VOD playlist with every segment listed. */
 export function hlsOutputArgs(outPath: string): string[] {
@@ -98,13 +106,49 @@ export function audioPass(format: ExportFormat, sampleRate: number): AudioPass |
   return { extension: '.mov', args: ['-c:a', 'pcm_s16le', '-ar', String(sampleRate), '-f', 'mov'] };
 }
 
-/** Field order for interlaced delivery (3:2 pulldown style output); progressive is the default. */
-export type FieldOrder = 'progressive' | 'upper' | 'lower';
-
-/** FFmpeg output arguments for field rendering: interlaced coding with the chosen field order. */
-export function fieldArgs(fields: FieldOrder | undefined): string[] {
+/**
+ * FFmpeg output arguments for field rendering: interlaced coding (`ildct+ilme`) with the chosen
+ * field order. `-field_order` replaces the decode-only `-top` option that FFmpeg 9 no longer
+ * accepts on encoders; libx264 ignores it, so bottom-first also passes x264's own `bff=1`.
+ */
+export function fieldArgs(fields: FieldOrder | undefined, encoder?: string): string[] {
   if (fields === undefined || fields === 'progressive') return [];
-  return ['-flags', '+ildct+ilme', '-top', fields === 'upper' ? '1' : '0'];
+  const order = fields === 'upper' ? 'tt' : 'bb';
+  return [
+    '-flags',
+    '+ildct+ilme',
+    '-field_order',
+    order,
+    ...(encoder === 'libx264' && fields === 'lower' ? ['-x264-params', 'bff=1'] : []),
+  ];
+}
+
+export type OutputStageOptions = {
+  crop?: ExportCrop;
+  resize?: ExportResize;
+  pulldown?: PulldownCadence;
+  fields?: FieldOrder;
+};
+
+/**
+ * The filter chain appended after the compiled picture: 3:2 pulldown weaving (FFmpeg telecine,
+ * which raises the frame rate to 5/4 of the film rate), then the output crop and resize.
+ */
+export function exportOutputFilters(options: OutputStageOptions): string[] {
+  const filters: string[] = [];
+  const cadence = options.pulldown;
+  if (cadence !== undefined && pulldownActive(cadence, options.fields)) {
+    filters.push(`telecine=pattern=${pulldownPattern(cadence)}:first_field=${options.fields === 'lower' ? 'bottom' : 'top'}`);
+  }
+  if (options.crop !== undefined) {
+    const { x, y, width, height } = options.crop;
+    filters.push(`crop=${width}:${height}:${x}:${y}`);
+  }
+  if (options.resize !== undefined) {
+    const flags = options.resize.quality === 'low' ? 'bilinear' : 'bicubic';
+    filters.push(`scale=${options.resize.width}:${options.resize.height}:flags=${flags}`);
+  }
+  return filters;
 }
 
 export type MuxInput = {
@@ -159,7 +203,7 @@ export function muxArgs(input: MuxInput): string[] {
     String(Number(input.fps.toFixed(6))),
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
     ...(spec.muxer === 'hls' ? hlsOutputArgs(input.outPath) : []),
-    ...fieldArgs(input.fields),
+    ...fieldArgs(input.fields, input.codec.encoder),
     '-f',
     spec.muxer,
     input.outPath,

@@ -1,19 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_EXR_COMPRESSION,
   DEFAULT_EXPORT_FORMAT,
+  EXR_BIT_DEPTHS,
+  EXR_COMPRESSIONS,
   EXPORT_FORMATS,
+  EXPORT_RESIZE_QUALITIES,
+  EXPORT_TEMPLATES,
+  EXPORT_TEMPLATE_IDS,
+  FIELD_ORDERS,
+  MAX_OUTPUT_SIDE,
   MAX_RENDER_WORKERS,
   EXPORT_FORMAT_SPECS,
+  PULLDOWN_CADENCES,
   alphaProblem,
   defaultOutForFormat,
   encodersForFormat,
+  exrBitDepthProblem,
+  exrCompressionProblem,
+  exrOutputArgs,
   exportCodecArgs,
+  exportCropProblem,
   exportFormatProblem,
   exportFormatSpec,
+  exportOutputFps,
+  exportOutputSize,
   exportPixFmt,
-  renderWorkersProblem,
+  exportResizeProblem,
+  exportTemplateProblem,
+  fieldOrderProblem,
+  findExportTemplate,
   formatHasAlpha,
+  formatNeedsEvenSides,
   isExportFormat,
+  isPulldownCadence,
+  pulldownActive,
+  pulldownPattern,
+  pulldownProblem,
+  renderWorkersProblem,
   resolveAlpha,
   resolveExportFormat,
 } from '../src/export-format.js';
@@ -132,5 +156,97 @@ describe('export format', () => {
     expect(defaultOutForFormat('dnxhr')).toBe('film.mov');
     expect(defaultOutForFormat('webm')).toBe('film.webm');
     expect(defaultOutForFormat('png')).toBe('film-frames');
+  });
+
+  it('validates field orders and 3:2 pulldown cadences', () => {
+    expect(FIELD_ORDERS).toEqual(['progressive', 'upper', 'lower']);
+    expect(fieldOrderProblem(undefined)).toBeNull();
+    for (const order of FIELD_ORDERS) expect(fieldOrderProblem(order)).toBeNull();
+    expect(fieldOrderProblem('top')).toBe('Fields must be one of: progressive, upper, lower.');
+    expect(PULLDOWN_CADENCES).toEqual(['off', 'wwssw', 'wssww']);
+    expect(isPulldownCadence('wwssw')).toBe(true);
+    expect(isPulldownCadence('swwws')).toBe(false);
+    expect(pulldownPattern('wwssw')).toBe('23');
+    expect(pulldownPattern('wssww')).toBe('32');
+    expect(pulldownProblem(undefined, undefined)).toBeNull();
+    expect(pulldownProblem('off', undefined)).toBeNull();
+    expect(pulldownProblem('wwssw', 'upper')).toBeNull();
+    expect(pulldownProblem('wssww', 'lower')).toBeNull();
+    expect(pulldownProblem('wwssw', undefined)).toBe('3:2 pulldown needs field rendering: set fields to upper or lower.');
+    expect(pulldownProblem('wwssw', 'progressive')).toBe('3:2 pulldown needs field rendering: set fields to upper or lower.');
+    expect(pulldownProblem('swwws', 'upper')).toBe('Pulldown must be one of: off, wwssw, wssww.');
+    expect(pulldownActive(undefined, 'upper')).toBe(false);
+    expect(pulldownActive('off', 'upper')).toBe(false);
+    expect(pulldownActive('wwssw', 'progressive')).toBe(false);
+    expect(pulldownActive('wwssw', 'upper')).toBe(true);
+    expect(pulldownActive('wssww', 'lower')).toBe(true);
+    expect(exportOutputFps(24, 'wwssw', 'upper')).toBe(30);
+    expect(exportOutputFps(24, 'off', 'upper')).toBe(24);
+    expect(exportOutputFps(24, undefined, undefined)).toBe(24);
+    expect(exportOutputFps(23.976, 'wwssw', 'lower')).toBeCloseTo(29.97, 2);
+  });
+
+  it('validates output crop and resize geometry', () => {
+    const canvas = { width: 1280, height: 720 };
+    expect(exportCropProblem(undefined, canvas)).toBeNull();
+    expect(exportCropProblem({ x: 0, y: 0, width: 1280, height: 720 }, canvas)).toBeNull();
+    expect(exportCropProblem({ x: 100, y: 50, width: 640, height: 360 }, canvas)).toBeNull();
+    expect(exportCropProblem('full', canvas)).toBe('Crop must be { x, y, width, height } in whole pixels.');
+    expect(exportCropProblem({ x: 0.5, y: 0, width: 10, height: 10 }, canvas)).toBe('Crop must be { x, y, width, height } in whole pixels.');
+    expect(exportCropProblem({ x: -1, y: 0, width: 10, height: 10 }, canvas)).toBe('Crop x and y cannot be negative.');
+    expect(exportCropProblem({ x: 0, y: 0, width: 0, height: 10 }, canvas)).toBe('Crop width and height must be at least 1 pixel.');
+    expect(exportCropProblem({ x: 1200, y: 0, width: 100, height: 100 }, canvas)).toBe(
+      'Crop goes past the 1280x720 canvas (x + width must be at most 1280, y + height at most 720).',
+    );
+    expect(exportResizeProblem(undefined, 'h264')).toBeNull();
+    expect(exportResizeProblem({ width: 640, height: 360 }, 'h264')).toBeNull();
+    expect(exportResizeProblem({ width: 640, height: 360, quality: 'low' }, 'png')).toBeNull();
+    expect(exportResizeProblem({ width: 640 }, 'h264')).toBe('Resize must be { width, height } in whole pixels.');
+    expect(exportResizeProblem({ width: 0, height: 360 }, 'h264')).toBe(`Resize width and height must be 1..${MAX_OUTPUT_SIDE} pixels.`);
+    expect(exportResizeProblem({ width: 640, height: 360, quality: 'nearest' }, 'png')).toBe('Resize quality must be one of: low, high.');
+    expect(exportResizeProblem({ width: 641, height: 360 }, 'h264')).toBe('Resize width and height must be even numbers for H.264 output.');
+    expect(exportResizeProblem({ width: 641, height: 360 }, 'gif')).toBeNull();
+    expect(exportResizeProblem({ width: 641, height: 360 }, 'jpeg')).toBeNull();
+    expect(EXPORT_RESIZE_QUALITIES).toEqual(['low', 'high']);
+    expect(formatNeedsEvenSides('h264')).toBe(true);
+    expect(formatNeedsEvenSides('webm')).toBe(true);
+    expect(formatNeedsEvenSides('png')).toBe(false);
+    expect(exportOutputSize(canvas)).toEqual(canvas);
+    expect(exportOutputSize(canvas, { x: 10, y: 10, width: 640, height: 360 })).toEqual({ width: 640, height: 360 });
+    expect(exportOutputSize(canvas, { x: 10, y: 10, width: 640, height: 360 }, { width: 320, height: 180 })).toEqual({ width: 320, height: 180 });
+  });
+
+  it('describes OpenEXR compression, bit depth and arguments', () => {
+    expect(EXR_COMPRESSIONS).toEqual(['none', 'rle', 'zip1', 'zip16']);
+    expect(EXR_BIT_DEPTHS).toEqual(['half', 'float']);
+    expect(DEFAULT_EXR_COMPRESSION).toBe('zip16');
+    expect(exrCompressionProblem(undefined)).toBeNull();
+    expect(exrCompressionProblem('zip16')).toBeNull();
+    expect(exrCompressionProblem('piz')).toBe('EXR compression must be one of: none, rle, zip1, zip16.');
+    expect(exrBitDepthProblem(undefined)).toBeNull();
+    expect(exrBitDepthProblem('half')).toBeNull();
+    expect(exrBitDepthProblem('32')).toBe('EXR bit depth must be one of: half, float.');
+    expect(exrOutputArgs()).toEqual(['-compression', 'zip16']);
+    expect(exrOutputArgs('none', 'float')).toEqual(['-compression', 'none']);
+    expect(exrOutputArgs('zip1', 'half')).toEqual(['-compression', 'zip1', '-format', 'half']);
+    expect(exrOutputArgs('rle')).toEqual(['-compression', 'rle']);
+  });
+
+  it('offers named output module templates', () => {
+    expect(EXPORT_TEMPLATE_IDS).toHaveLength(EXPORT_TEMPLATES.length);
+    expect(EXPORT_TEMPLATE_IDS[0]).toBe('web-h264');
+    expect(findExportTemplate('web-h264')).toMatchObject({ format: 'h264' });
+    expect(findExportTemplate('master-prores4444-alpha')).toMatchObject({ format: 'prores4444', alpha: true });
+    expect(findExportTemplate('frames-exr-half')).toMatchObject({ format: 'exr', exrCompression: 'zip16', exrBitDepth: 'half' });
+    expect(findExportTemplate('frames-png')).toMatchObject({ format: 'png' });
+    expect(findExportTemplate('missing')).toBeUndefined();
+    expect(exportTemplateProblem(undefined)).toBeNull();
+    for (const id of EXPORT_TEMPLATE_IDS) expect(exportTemplateProblem(id)).toBeNull();
+    expect(exportTemplateProblem('web-vp8')).toBe(`Export template must be one of: ${EXPORT_TEMPLATE_IDS.join(', ')}.`);
+    for (const template of EXPORT_TEMPLATES) {
+      expect(isExportFormat(template.format)).toBe(true);
+      expect(formatHasAlpha(template.format) || template.alpha !== true).toBe(true);
+      expect(exportFormatSpec(template.format).id).toBe(template.format);
+    }
   });
 });

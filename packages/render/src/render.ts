@@ -9,11 +9,20 @@ import {
   colorGradeSpec,
   colorOutputTags,
   colorProblem,
+  exrBitDepthProblem,
+  exrCompressionProblem,
+  exportCropProblem,
   exportFormatProblem,
   exportFormatSpec,
+  exportOutputFps,
+  exportOutputSize,
   exportPixFmt,
+  exportResizeProblem,
+  fieldOrderProblem,
   isNeutralColor,
   masteringProblem,
+  pulldownActive,
+  pulldownProblem,
   renderWorkersProblem,
   resolveAlpha,
   resolveExportFormat,
@@ -23,9 +32,14 @@ import {
   x265HdrParams,
   type ColorSettings,
   type Compressor,
+  type ExrBitDepth,
+  type ExrCompression,
+  type ExportCrop,
   type ExportFormat,
+  type ExportResize,
   type FilmRange,
   type Project,
+  type PulldownCadence,
 } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { gpuCompositingProblem, probeGpu, renderGpu } from './gpu.js';
@@ -121,6 +135,20 @@ export type RenderOptions = {
   hwaccel?: boolean;
   /** Field rendering: 'upper' (top field first) or 'lower' (bottom field first) writes interlaced output; 'progressive' (default) leaves it alone. */
   fields?: FieldOrder;
+  /**
+   * 3:2 pulldown (telecine) woven with field rendering: 'wwssw' (FFmpeg pattern 23) or 'wssww'
+   * (pattern 32) turns film frames into fields at 5/4 the film frame rate (24 → 30 fps); 'off'
+   * (default) leaves the rate alone. Needs `fields` upper or lower and one render worker.
+   */
+  pulldown?: PulldownCadence;
+  /** Output Module ▸ Crop: keep only this pixel rectangle of the rendered canvas before resize. */
+  crop?: ExportCrop;
+  /** Output Module ▸ Resize: scale the (cropped) picture to this pixel size; low quality is bilinear, high (default) bicubic. */
+  resize?: ExportResize;
+  /** OpenEXR sequence compression: none, rle, zip1 or zip16 (default). Ignored by other formats. */
+  exrCompression?: ExrCompression;
+  /** OpenEXR sequence sample depth: 'float' (default, 32-bit) or 'half' (16-bit). Ignored by other formats. */
+  exrBitDepth?: ExrBitDepth;
   /** Run a command after a successful render (for example an upload or notification script); a non-zero exit fails the render. */
   postRender?: PostRenderAction;
   /** Append JSON-line render events (start, done, error) to this file. */
@@ -184,6 +212,7 @@ function buildArgs(
   alpha = false,
   color: ColorSettings,
   fields?: FieldOrder,
+  outFps = graph.fps,
 ): string[] {
   const spec = exportFormatSpec(format);
   const float = colorFloat(color);
@@ -213,7 +242,7 @@ function buildArgs(
     '-t',
     num(duration),
     '-r',
-    num(graph.fps),
+    num(outFps),
     '-c:v',
     codec.encoder,
     '-pix_fmt',
@@ -226,7 +255,7 @@ function buildArgs(
     ...audioArgs,
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
     ...(spec.muxer === 'hls' ? hlsOutputArgs(outPath) : []),
-    ...fieldArgs(fields),
+    ...fieldArgs(fields, codec.encoder),
     /* The work file ends in `.part`, so the muxer has to be named. */
     '-f',
     spec.muxer,
@@ -366,18 +395,18 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const workersError = renderWorkersProblem(opts.workers);
   if (workersError !== null) throw new XuemintError('INVALID_ARGS', workersError, { workers: opts.workers });
   const workers = opts.workers ?? 1;
-  if (opts.logPath !== undefined) {
-    await appendRenderLog(
-      opts.logPath,
-      renderLogEvent('start', {
-        outPath: opts.outPath,
-        format,
-        preset: opts.preset ?? null,
-        workers,
-        ...(opts.fields === undefined ? {} : { fields: opts.fields }),
-      }),
-    ).catch(() => undefined);
+  const fieldsError = fieldOrderProblem(opts.fields);
+  if (fieldsError !== null) throw new XuemintError('INVALID_ARGS', fieldsError, { fields: opts.fields });
+  const pulldownError = pulldownProblem(opts.pulldown, opts.fields);
+  if (pulldownError !== null) throw new XuemintError('INVALID_ARGS', pulldownError, { pulldown: opts.pulldown, fields: opts.fields });
+  const pulldown = pulldownActive(opts.pulldown, opts.fields);
+  if (pulldown && workers > 1) {
+    throw new XuemintError('INVALID_ARGS', '3:2 pulldown renders with one worker: set workers to 1.', { workers, pulldown: opts.pulldown });
   }
+  const exrCompressionError = exrCompressionProblem(opts.exrCompression);
+  if (exrCompressionError !== null) throw new XuemintError('INVALID_ARGS', exrCompressionError, { exrCompression: opts.exrCompression });
+  const exrBitDepthError = exrBitDepthProblem(opts.exrBitDepth);
+  if (exrBitDepthError !== null) throw new XuemintError('INVALID_ARGS', exrBitDepthError, { exrBitDepth: opts.exrBitDepth });
   const film = filmLength(project);
   const range = opts.range;
   if (range !== undefined) {
@@ -406,11 +435,26 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const sampleRate = resolveSampleRate(opts.sampleRate);
   const start = range?.start ?? 0;
   const duration = range === undefined ? film.duration : range.end - range.start;
-  const frames = range === undefined ? film.frames : Math.max(1, Math.round(duration * project.fps));
+  const outFps = exportOutputFps(project.fps, opts.pulldown, opts.fields);
+  const frames = range === undefined && !pulldown ? film.frames : Math.max(1, Math.round(duration * outFps));
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
+  const canvas = size ?? { width: project.width, height: project.height };
+  const cropError = exportCropProblem(opts.crop, canvas);
+  if (cropError !== null) throw new XuemintError('INVALID_ARGS', cropError, { crop: opts.crop, canvas });
+  const resizeError = exportResizeProblem(opts.resize, format);
+  if (resizeError !== null) throw new XuemintError('INVALID_ARGS', resizeError, { resize: opts.resize, format });
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
-  if (opts.gpu === true && opts.range === undefined && opts.fields === undefined && (opts.workers ?? 1) === 1 && gpuCompositingProblem(project) === null) {
+  if (
+    opts.gpu === true &&
+    opts.range === undefined &&
+    opts.fields === undefined &&
+    !pulldown &&
+    opts.crop === undefined &&
+    opts.resize === undefined &&
+    (opts.workers ?? 1) === 1 &&
+    gpuCompositingProblem(project) === null
+  ) {
     const caps = await probeGpu(ffmpeg);
     if (caps.compositing) {
       const rendered = await renderGpu(project, {
@@ -430,9 +474,43 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const kernels = hasKernelVfx(project, vfxPlugins)
     ? await prepareVfxKernels(project, { projectDir: opts.projectDir, fps: project.fps, ffmpeg, vfxPlugins })
     : null;
-  const codec = opts.encoder === undefined
+  const resolvedCodec = opts.encoder === undefined
     ? await resolveEncoder(ffmpeg, undefined, format, alpha, float)
     : { encoder: opts.encoder, args: argsForEncoder(opts.encoder, format, alpha) };
+  const codec = format === 'exr'
+    ? {
+        ...resolvedCodec,
+        args: argsForEncoder(resolvedCodec.encoder, format, alpha, {
+          ...(opts.exrCompression === undefined ? {} : { compression: opts.exrCompression }),
+          ...(opts.exrBitDepth === undefined ? {} : { bitDepth: opts.exrBitDepth }),
+        }),
+      }
+    : resolvedCodec;
+  if (opts.logPath !== undefined) {
+    const outputSize = exportOutputSize(canvas, opts.crop, opts.resize);
+    await appendRenderLog(
+      opts.logPath,
+      renderLogEvent('start', {
+        outPath: opts.outPath,
+        format,
+        preset: opts.preset ?? null,
+        workers,
+        width: outputSize.width,
+        height: outputSize.height,
+        fps: outFps,
+        encoder: codec.encoder,
+        pixFmt,
+        alpha,
+        sampleRate,
+        ...(opts.fields === undefined ? {} : { fields: opts.fields }),
+        ...(opts.pulldown === undefined ? {} : { pulldown: opts.pulldown }),
+        ...(opts.crop === undefined ? {} : { crop: opts.crop }),
+        ...(opts.resize === undefined ? {} : { resize: opts.resize }),
+        ...(opts.exrCompression === undefined ? {} : { exrCompression: opts.exrCompression }),
+        ...(opts.exrBitDepth === undefined ? {} : { exrBitDepth: opts.exrBitDepth }),
+      }),
+    ).catch(() => undefined);
+  }
   /* Proxy media (A44): the project flag or an explicit option swaps video inputs for low-res copies. */
   const useProxies = project.proxies || opts.proxies === true;
   const proxies = useProxies
@@ -453,6 +531,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
         encoder: codec.encoder,
         proxies: useProxies,
         vfx: vfxPlugins,
+        ...(opts.fields === undefined ? {} : { fields: opts.fields }),
+        ...(opts.pulldown === undefined ? {} : { pulldown: opts.pulldown }),
+        ...(opts.crop === undefined ? {} : { crop: opts.crop }),
+        ...(opts.resize === undefined ? {} : { resize: opts.resize }),
+        ...(opts.exrCompression === undefined ? {} : { exrCompression: opts.exrCompression }),
+        ...(opts.exrBitDepth === undefined ? {} : { exrBitDepth: opts.exrBitDepth }),
       })
     : null;
   if (cacheKey !== null) {
@@ -466,6 +550,12 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
         await copyFile(hit.path, opts.outPath);
       }
       opts.onProgress?.({ frame: frames, outTime: duration });
+      if (opts.logPath !== undefined) {
+        await appendRenderLog(
+          opts.logPath,
+          renderLogEvent('done', { outPath: opts.outPath, format, frames, duration, cached: true, elapsedMs: Date.now() - startedAt }),
+        ).catch(() => undefined);
+      }
       return { outPath: opts.outPath, duration, frames, cached: true };
     }
   }
@@ -572,6 +662,10 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     ...(spec.sequence || spec.audio === 'none' ? { includeAudio: false } : {}),
     ...(alpha ? { alpha: true } : {}),
     ...(color === null ? {} : { color, pixFmt }),
+    ...(opts.crop === undefined ? {} : { crop: opts.crop }),
+    ...(opts.resize === undefined ? {} : { resize: opts.resize }),
+    ...(opts.pulldown === undefined ? {} : { pulldown: opts.pulldown }),
+    ...(opts.fields === undefined ? {} : { fields: opts.fields }),
   });
   /* A windowed graph starts at graph.windowStart (which may include a short preroll), so the
      output seek is the distance from that start to the requested range start. */
@@ -643,6 +737,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
           includeAudio: false,
           ...(alpha ? { alpha: true } : {}),
           ...(color === null ? {} : { color, pixFmt: mezz }),
+          ...(opts.crop === undefined ? {} : { crop: opts.crop }),
+          ...(opts.resize === undefined ? {} : { resize: opts.resize }),
         });
         const chunkSeek = chunk.start - chunkGraph.windowStart;
         const chunkCaptions = join(opts.projectDir, '.xuemint', `captions${tag}.ass`);
@@ -765,7 +861,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
             float,
             color: project.color,
             duration,
-            fps: project.fps,
+            fps: outFps,
             ...(opts.fields === undefined ? {} : { fields: opts.fields }),
           }),
           {
@@ -792,7 +888,11 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       );
       graphScript = filter.script;
       const target = spec.sequence ? join(partPath, `frame-%06d${spec.frameExtension}`) : partPath;
-      await runFfmpeg(ffmpeg, buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color, opts.fields), { onProgress: opts.onProgress, signal: opts.signal });
+      await runFfmpeg(
+        ffmpeg,
+        buildArgs(graph, filter.args, duration, target, codec, format, seek, sampleRate, alpha, project.color, opts.fields, outFps),
+        { onProgress: opts.onProgress, signal: opts.signal },
+      );
     }
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
     await rename(partPath, opts.outPath);

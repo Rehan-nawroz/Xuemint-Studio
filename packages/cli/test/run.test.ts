@@ -2013,6 +2013,48 @@ describe('run', () => {
     expect(unknown.err.join('\n')).toContain('unknown format "vp8"; use h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg');
   }, 120_000);
 
+  it('applies an output module template, crop, resize and 3:2 pulldown on render', async () => {
+    await newProject();
+    await placeFixture('0', '2');
+    const frames = join(root, 'rank3-frames');
+    const lines: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        ['render', dir, '-o', frames, '--template', 'frames-png', '--crop', '0,0,160,90', '--resize', '160x90', '--no-cache', '--json'],
+        makeIo(lines),
+      ),
+    ).toBe(0);
+    const files = (await readdir(frames)).filter((name) => name.endsWith('.png')).sort();
+    expect(files.length).toBe(20);
+    const frame = await probeMedia(join(frames, files[0]!));
+    expect({ width: frame.width, height: frame.height }).toEqual({ width: 160, height: 90 });
+
+    const pulldownDir = join(root, 'pulldown');
+    expect(await run(['new', pulldownDir, '--size', '320x180', '--fps', '24'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['add', pulldownDir, '--asset', fixture, '--at', '0', '--duration', '1', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const pulldownOut = join(root, 'pulldown.mp4');
+    expect(
+      await run(['render', pulldownDir, '-o', pulldownOut, '--fields', 'upper', '--pulldown', 'wwssw', '--no-cache', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+    const pulldownProbe = await probeMedia(pulldownOut);
+    expect(pulldownProbe.fps).toBe(30);
+    expect(pulldownProbe.duration ?? 0).toBeCloseTo(1, 1);
+
+    const badTemplate: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', join(root, 'x.png'), '--template', 'web-vp8', '--json'], makeIo(badTemplate))).toBe(2);
+    expect(badTemplate.err.join('\n')).toContain('unknown export template "web-vp8"');
+    const badCrop: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', join(root, 'x.mp4'), '--crop', '10,10', '--json'], makeIo(badCrop))).toBe(2);
+    expect(badCrop.err.join('\n')).toContain('--crop must be x,y,width,height in pixels');
+    const badPulldown: Lines = { out: [], err: [] };
+    expect(await run(['render', dir, '-o', join(root, 'x.mp4'), '--pulldown', 'wwssw', '--json'], makeIo(badPulldown))).toBe(1);
+    expect(badPulldown.out.at(-1)!).toContain('3:2 pulldown needs field rendering');
+    const overrideOut = join(root, 'override.mp4');
+    expect(
+      await run(['render', dir, '-o', overrideOut, '--template', 'master-prores4444-alpha', '--format', 'h264', '--no-cache', '--json'], makeIo({ out: [], err: [] })),
+    ).toBe(0);
+  }, 180_000);
+
   it('renders alpha-channel ProRes 4444, WebM and PNG with --alpha and starts a transparent project with --transparent', async () => {
     const clearDir = join(root, 'clear');
     const lines: Lines = { out: [], err: [] };

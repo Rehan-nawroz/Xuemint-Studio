@@ -386,3 +386,220 @@ export function renderWorkersProblem(workers: unknown): string | null {
   }
   return null;
 }
+
+/** Field order for interlaced delivery: progressive (default), upper (top field first) or lower (bottom field first). */
+export const FIELD_ORDERS = ['progressive', 'upper', 'lower'] as const;
+
+export type FieldOrder = (typeof FIELD_ORDERS)[number];
+
+/** True when `value` is a field order a render accepts. */
+export function isFieldOrder(value: unknown): value is FieldOrder {
+  return typeof value === 'string' && (FIELD_ORDERS as readonly string[]).includes(value);
+}
+
+/** A plain-language problem with a field order, or null when it is valid. */
+export function fieldOrderProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (!isFieldOrder(value)) return `Fields must be one of: ${FIELD_ORDERS.join(', ')}.`;
+  return null;
+}
+
+/**
+ * 3:2 pulldown cadences FFmpeg's telecine filter can weave: `wwssw` (FFmpeg pattern 23: whole,
+ * whole, split, split, whole) and `wssww` (pattern 32). `off` leaves the frame rate alone.
+ */
+export const PULLDOWN_CADENCES = ['off', 'wwssw', 'wssww'] as const;
+
+export type PulldownCadence = (typeof PULLDOWN_CADENCES)[number];
+
+/** True when `value` is a pulldown cadence a render accepts. */
+export function isPulldownCadence(value: unknown): value is PulldownCadence {
+  return typeof value === 'string' && (PULLDOWN_CADENCES as readonly string[]).includes(value);
+}
+
+/** The FFmpeg telecine pattern that weaves a cadence: `wwssw` is 23, `wssww` is 32. */
+export function pulldownPattern(cadence: PulldownCadence): string {
+  return cadence === 'wssww' ? '32' : '23';
+}
+
+/** A plain-language problem with a pulldown request, or null when it is valid. */
+export function pulldownProblem(pulldown: unknown, fields: unknown): string | null {
+  if (pulldown === undefined) return null;
+  if (!isPulldownCadence(pulldown)) return `Pulldown must be one of: ${PULLDOWN_CADENCES.join(', ')}.`;
+  if (pulldown !== 'off' && fields !== 'upper' && fields !== 'lower') {
+    return '3:2 pulldown needs field rendering: set fields to upper or lower.';
+  }
+  return null;
+}
+
+/** True when a 3:2 pulldown is woven into the output: a cadence is on and the field order is upper or lower. */
+export function pulldownActive(pulldown: PulldownCadence | undefined, fields: FieldOrder | undefined): boolean {
+  return pulldown !== undefined && pulldown !== 'off' && (fields === 'upper' || fields === 'lower');
+}
+
+/** Output frame rate: film rate × 5/4 with 3:2 pulldown (24 → 30 fps), otherwise the film rate. */
+export function exportOutputFps(fps: number, pulldown: PulldownCadence | undefined, fields: FieldOrder | undefined): number {
+  return pulldownActive(pulldown, fields) ? (fps * 5) / 4 : fps;
+}
+
+/** A pixel rectangle of the rendered canvas to keep (Output Module ▸ Crop ▸ Region of Interest). */
+export type ExportCrop = { x: number; y: number; width: number; height: number };
+
+/** Output Module ▸ Resize quality: `low` scales bilinear, `high` (default) bicubic. */
+export const EXPORT_RESIZE_QUALITIES = ['low', 'high'] as const;
+
+export type ExportResizeQuality = (typeof EXPORT_RESIZE_QUALITIES)[number];
+
+/** Output picture size after an optional crop (Output Module ▸ Resize). */
+export type ExportResize = { width: number; height: number; quality?: ExportResizeQuality };
+
+/** The largest side an output module writes (resize is capped there). */
+export const MAX_OUTPUT_SIDE = 30000;
+
+/** A plain-language problem with an output crop, or null when it is valid. */
+export function exportCropProblem(crop: unknown, canvas?: { width: number; height: number }): string | null {
+  if (crop === undefined) return null;
+  if (crop === null || typeof crop !== 'object' || Array.isArray(crop)) return 'Crop must be { x, y, width, height } in whole pixels.';
+  const { x, y, width, height } = crop as Record<string, unknown>;
+  if (![x, y, width, height].every((value) => typeof value === 'number' && Number.isInteger(value))) {
+    return 'Crop must be { x, y, width, height } in whole pixels.';
+  }
+  if ((x as number) < 0 || (y as number) < 0) return 'Crop x and y cannot be negative.';
+  if ((width as number) < 1 || (height as number) < 1) return 'Crop width and height must be at least 1 pixel.';
+  if (
+    canvas !== undefined &&
+    ((x as number) + (width as number) > canvas.width || (y as number) + (height as number) > canvas.height)
+  ) {
+    return `Crop goes past the ${canvas.width}x${canvas.height} canvas (x + width must be at most ${canvas.width}, y + height at most ${canvas.height}).`;
+  }
+  return null;
+}
+
+/** True when a format's pixel format is 4:2:0 chroma subsampled, so both output sides have to be even. */
+export function formatNeedsEvenSides(format: ExportFormat): boolean {
+  return EXPORT_FORMAT_SPECS[format].pixFmt === 'yuv420p';
+}
+
+/** A plain-language problem with an output resize, or null when it is valid. */
+export function exportResizeProblem(resize: unknown, format?: ExportFormat): string | null {
+  if (resize === undefined) return null;
+  if (resize === null || typeof resize !== 'object' || Array.isArray(resize)) return 'Resize must be { width, height } in whole pixels.';
+  const { width, height, quality } = resize as Record<string, unknown>;
+  if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height)) {
+    return 'Resize must be { width, height } in whole pixels.';
+  }
+  if (width < 1 || height < 1 || width > MAX_OUTPUT_SIDE || height > MAX_OUTPUT_SIDE) {
+    return `Resize width and height must be 1..${MAX_OUTPUT_SIDE} pixels.`;
+  }
+  if (quality !== undefined && quality !== 'low' && quality !== 'high') {
+    return `Resize quality must be one of: ${EXPORT_RESIZE_QUALITIES.join(', ')}.`;
+  }
+  if (format !== undefined && formatNeedsEvenSides(format) && (width % 2 !== 0 || height % 2 !== 0)) {
+    return `Resize width and height must be even numbers for ${EXPORT_FORMAT_SPECS[format].label} output.`;
+  }
+  return null;
+}
+
+/** The output picture size after an optional crop and resize. */
+export function exportOutputSize(
+  canvas: { width: number; height: number },
+  crop?: ExportCrop,
+  resize?: ExportResize,
+): { width: number; height: number } {
+  const cropped = crop === undefined ? canvas : { width: crop.width, height: crop.height };
+  return resize === undefined ? cropped : { width: resize.width, height: resize.height };
+}
+
+/** OpenEXR compression modes FFmpeg's exr encoder writes: none, RLE, ZIP1 (ZIPS) and ZIP16 (ZIP). */
+export const EXR_COMPRESSIONS = ['none', 'rle', 'zip1', 'zip16'] as const;
+
+export type ExrCompression = (typeof EXR_COMPRESSIONS)[number];
+
+export const DEFAULT_EXR_COMPRESSION: ExrCompression = 'zip16';
+
+/** OpenEXR sample depth: 32-bit float (default) or 16-bit half. */
+export const EXR_BIT_DEPTHS = ['half', 'float'] as const;
+
+export type ExrBitDepth = (typeof EXR_BIT_DEPTHS)[number];
+
+export const DEFAULT_EXR_BIT_DEPTH: ExrBitDepth = 'float';
+
+/** A plain-language problem with an OpenEXR compression mode, or null when it is valid. */
+export function exrCompressionProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !(EXR_COMPRESSIONS as readonly string[]).includes(value)) {
+    return `EXR compression must be one of: ${EXR_COMPRESSIONS.join(', ')}.`;
+  }
+  return null;
+}
+
+/** A plain-language problem with an OpenEXR bit depth, or null when it is valid. */
+export function exrBitDepthProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !(EXR_BIT_DEPTHS as readonly string[]).includes(value)) {
+    return `EXR bit depth must be one of: ${EXR_BIT_DEPTHS.join(', ')}.`;
+  }
+  return null;
+}
+
+/** FFmpeg output arguments for an OpenEXR sequence's compression and bit depth. */
+export function exrOutputArgs(
+  compression: ExrCompression = DEFAULT_EXR_COMPRESSION,
+  bitDepth: ExrBitDepth = DEFAULT_EXR_BIT_DEPTH,
+): string[] {
+  return ['-compression', compression, ...(bitDepth === 'half' ? ['-format', 'half'] : [])];
+}
+
+/** A named output module template: a delivery format with its alpha, EXR and field defaults. */
+export type ExportTemplate = {
+  id: string;
+  label: string;
+  summary: string;
+  format: ExportFormat;
+  alpha?: boolean;
+  exrCompression?: ExrCompression;
+  exrBitDepth?: ExrBitDepth;
+};
+
+/** Built-in output module templates (EffectCraft Output Module templates adapted to our formats). */
+export const EXPORT_TEMPLATES = [
+  { id: 'web-h264', label: 'H.264 MP4', summary: 'H.264 in MP4 with AAC audio; the default delivery.', format: 'h264' },
+  { id: 'web-h265', label: 'H.265 MP4', summary: 'H.265/HEVC in MP4 with AAC audio.', format: 'h265' },
+  { id: 'web-av1', label: 'AV1 MP4', summary: 'AV1 in MP4 with AAC audio.', format: 'av1' },
+  { id: 'web-webm', label: 'WebM VP9', summary: 'WebM with VP9 video and Opus audio.', format: 'webm' },
+  { id: 'web-webm-alpha', label: 'WebM VP9 with Alpha', summary: 'WebM with VP9 video, Opus audio and an alpha channel.', format: 'webm', alpha: true },
+  { id: 'web-hls', label: 'HLS', summary: 'HLS playlist (.m3u8) with 4-second MPEG-TS segments and AAC audio.', format: 'hls' },
+  { id: 'web-gif', label: 'Animated GIF', summary: 'Looping animated GIF with no audio.', format: 'gif' },
+  { id: 'master-prores', label: 'ProRes 422 HQ', summary: 'ProRes 422 HQ MOV with 16-bit PCM audio.', format: 'prores' },
+  { id: 'master-prores4444', label: 'ProRes 4444', summary: 'ProRes 4444 MOV with 16-bit PCM audio and no alpha.', format: 'prores4444' },
+  { id: 'master-prores4444-alpha', label: 'ProRes 4444 with Alpha', summary: 'ProRes 4444 MOV with an alpha channel and 16-bit PCM audio.', format: 'prores4444', alpha: true },
+  { id: 'master-dnxhr', label: 'DNxHR HQ', summary: 'DNxHR HQ MOV with 16-bit PCM audio.', format: 'dnxhr' },
+  { id: 'frames-png', label: 'PNG Sequence', summary: 'Numbered PNG frames in a folder, no audio.', format: 'png' },
+  { id: 'frames-png-alpha', label: 'PNG Sequence with Alpha', summary: 'Numbered RGBA PNG frames in a folder, no audio.', format: 'png', alpha: true },
+  { id: 'frames-tiff', label: 'TIFF Sequence', summary: 'Numbered TIFF frames in a folder, no audio.', format: 'tiff' },
+  { id: 'frames-tiff-alpha', label: 'TIFF Sequence with Alpha', summary: 'Numbered RGBA TIFF frames in a folder, no audio.', format: 'tiff', alpha: true },
+  { id: 'frames-jpeg', label: 'JPEG Sequence', summary: 'Numbered JPEG frames in a folder, no audio.', format: 'jpeg' },
+  { id: 'frames-targa', label: 'Targa Sequence', summary: 'Numbered TGA frames in a folder, no audio.', format: 'targa' },
+  { id: 'frames-exr', label: 'OpenEXR Sequence', summary: '32-bit float OpenEXR frames in a folder (ZIP16 compression), no audio.', format: 'exr', exrCompression: 'zip16', exrBitDepth: 'float' },
+  { id: 'frames-exr-half', label: 'OpenEXR Half Sequence', summary: '16-bit half OpenEXR frames in a folder (ZIP16 compression), no audio.', format: 'exr', exrCompression: 'zip16', exrBitDepth: 'half' },
+  { id: 'frames-exr-alpha', label: 'OpenEXR Sequence with Alpha', summary: '32-bit float RGBA OpenEXR frames in a folder (ZIP16 compression), no audio.', format: 'exr', alpha: true, exrCompression: 'zip16', exrBitDepth: 'float' },
+] as const satisfies readonly ExportTemplate[];
+
+export type ExportTemplateId = (typeof EXPORT_TEMPLATES)[number]['id'];
+
+/** Every output module template id, in catalogue order. */
+export const EXPORT_TEMPLATE_IDS = EXPORT_TEMPLATES.map((template) => template.id) as unknown as [ExportTemplateId, ...ExportTemplateId[]];
+
+/** The output module template with this id, or undefined. */
+export function findExportTemplate(id: string): ExportTemplate | undefined {
+  return EXPORT_TEMPLATES.find((template) => template.id === id);
+}
+
+/** A plain-language problem with an output module template id, or null when it is valid. */
+export function exportTemplateProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || findExportTemplate(value) === undefined) {
+    return `Export template must be one of: ${EXPORT_TEMPLATE_IDS.join(', ')}.`;
+  }
+  return null;
+}

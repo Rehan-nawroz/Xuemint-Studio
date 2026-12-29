@@ -33,6 +33,13 @@ export type RenderCacheInput = {
   proxies?: boolean;
   /** Available VFX plug-in contributions (A45); a plugin update changes the key. */
   vfx?: Record<string, VfxContribution>;
+  /** Output Module options (crop, resize, pulldown, field order, EXR compression and bit depth). */
+  fields?: string;
+  pulldown?: string;
+  crop?: { x: number; y: number; width: number; height: number };
+  resize?: { width: number; height: number; quality?: string };
+  exrCompression?: string;
+  exrBitDepth?: string;
 };
 
 export type StillCacheInput = {
@@ -123,6 +130,12 @@ export async function renderCacheKey(project: Project, projectDir: string, input
       encoder: input.encoder ?? null,
       proxies: input.proxies === true,
       vfx: vfxFingerprint(input.vfx),
+      fields: input.fields ?? null,
+      pulldown: input.pulldown ?? null,
+      crop: input.crop ?? null,
+      resize: input.resize ?? null,
+      exrCompression: input.exrCompression ?? null,
+      exrBitDepth: input.exrBitDepth ?? null,
     },
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 24);
