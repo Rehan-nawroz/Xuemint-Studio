@@ -809,6 +809,7 @@ function hasTextEffects(r: ResolvedTextStyle): boolean {
     r.outline2Width > 0 ||
     r.frame !== 'none' ||
     r.extrude > 0 ||
+    r.bevel > 0 ||
     r.rgbSplit > 0 ||
     r.texture !== 'none' ||
     hasTextPath(r.path) ||
@@ -892,6 +893,11 @@ function layersOf(cue: Cue, opts: AssOptions): Decor[] {
       const d = (r.extrude * i) / n;
       add({ fill: r.extrudeColor, flat: true, shadow: false, border: null, dx: cos * d, dy: sin * d });
     }
+  }
+  if (r.bevel > 0) {
+    const d = Math.max(0.5, r.bevel * 0.5);
+    add({ fill: r.bevelColor, flat: true, shadow: false, border: null, dx: d, dy: d });
+    add({ fill: r.bevelHighlight, flat: true, shadow: false, border: null, dx: -d, dy: -d });
   }
   if (r.glow > 0 && r.glowStrength > 0) {
     add({
