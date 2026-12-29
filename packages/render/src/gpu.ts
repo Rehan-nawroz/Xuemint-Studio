@@ -14,6 +14,7 @@ import {
   type Project,
 } from '@xuemint/schema';
 import { selectEncoder } from './encoder.js';
+import { hlsOutputArgs } from './mfr.js';
 import { filmLength } from './timeline-duration.js';
 
 /**
@@ -294,6 +295,7 @@ export async function renderGpu(project: Project, opts: GpuRenderOptions): Promi
     exportPixFmt(format, opts.alpha === true, false),
     ...codec.args,
     ...(spec.muxer === 'mp4' || spec.muxer === 'mov' ? ['-movflags', '+faststart'] : []),
+    ...(spec.muxer === 'hls' ? hlsOutputArgs(partPath) : []),
     '-f',
     spec.muxer,
     partPath,
