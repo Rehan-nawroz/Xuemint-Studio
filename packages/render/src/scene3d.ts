@@ -4,19 +4,23 @@ import { isAbsolute, join } from 'node:path';
 import {
   XuemintError,
   cameraAt,
+  cameraRay,
   clipNeeds3d,
   dofBlurPx,
   layerHomography,
   layerPointWorld,
+  layerQuad,
   lightShade,
   mat3Apply,
   mat3Invert,
+  occludedAt,
   rasterizeModelLayer,
   rasterizeParticleLayer,
   scene3dActive,
   speedSourceSpan,
   type CameraState,
   type Clip,
+  type LayerQuad,
   type Light,
   type ModelGeometry,
   type Project,
@@ -188,6 +192,7 @@ export function warpSceneFrame(
   homography: NonNullable<ReturnType<typeof layerHomography>>,
   camera: CameraState,
   lights: readonly Light[],
+  options: { occluders?: readonly LayerQuad[]; shadowSamples?: number } = {},
 ): Buffer {
   const inv = mat3Invert(homography.matrix);
   if (inv === null) return Buffer.alloc(width * height * 4);
@@ -206,6 +211,8 @@ export function warpSceneFrame(
   const maxY = Math.min(height - 1, Math.ceil(Math.max(...corners.map((p) => p.y))) + 1);
   const premul = new Float32Array(width * height * 4);
   const lit = lights.length > 0;
+  const occluders = options.occluders ?? [];
+  const shadowSamples = options.shadowSamples ?? 4;
   const halfW = boxW / 2;
   const halfH = boxH / 2;
   for (let py = minY; py <= maxY; py += 1) {
@@ -214,12 +221,16 @@ export function warpSceneFrame(
       const u = p.x;
       const v = p.y;
       if (u < 0 || v < 0 || u >= boxW || v >= boxH) continue;
+      const point = lit || occluders.length > 0 ? layerPointWorld(world, aspect, boxW, boxH, u - halfW, v - halfH) : null;
+      if (point !== null && occluders.length > 0) {
+        const ray = cameraRay(camera, aspect, px, py, width, height);
+        if (occludedAt(ray, point, occluders)) continue;
+      }
       const o = (py * width + px) * 4;
       samplePremul(src, width, height, u / scale, v / scale, premul, o);
       if (premul[o + 3]! <= 0.5) continue;
-      if (lit) {
-        const point = layerPointWorld(world, aspect, boxW, boxH, u - halfW, v - halfH);
-        const shade = lightShade(point, { x: point.nx, y: point.ny, z: point.nz }, lights, aspect);
+      if (lit && point !== null) {
+        const shade = lightShade(point, { x: point.nx, y: point.ny, z: point.nz }, lights, aspect, occluders, shadowSamples);
         premul[o] = premul[o]! * shade.r;
         premul[o + 1] = premul[o + 1]! * shade.g;
         premul[o + 2] = premul[o + 2]! * shade.b;
@@ -307,6 +318,29 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
   const rootTracks = new Set(project.tracks.map((track) => track.id));
   const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
   const compPass = opts.compFiles !== undefined;
+  const aspect = width / height;
+  /* Every clip the camera projects: each one occludes and shadows the others where their planes cross. */
+  const sceneClips: Clip[] = [];
+  for (const track of tracks) {
+    if (track.hidden) continue;
+    for (const clip of track.clips) {
+      if (clip.text !== null || clip.shape !== null || clip.adjustment || clip.nullObject) continue;
+      if (clip.assetId === null && clip.compId === null && clip.particles === null) continue;
+      if (!clipNeeds3d(clip, project)) continue;
+      sceneClips.push(clip);
+    }
+  }
+  const occludersAt = (self: Clip, filmTime: number): LayerQuad[] => {
+    const quads: LayerQuad[] = [];
+    for (const other of sceneClips) {
+      if (other.id === self.id) continue;
+      const local = filmTime - other.start;
+      if (local < -1e-6 || local > other.duration + 1e-6) continue;
+      const quad = layerQuad(other, Math.min(other.duration, Math.max(0, local)), aspect, width, height);
+      if (quad !== null) quads.push(quad);
+    }
+    return quads;
+  };
   for (const track of tracks) {
     if (track.hidden) continue;
     const windowed = plan !== null && rootTracks.has(track.id);
@@ -334,6 +368,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         fps,
         source: asset === undefined ? null : (asset.sha256 ?? asset.path),
         comp: compFile === undefined ? null : compFile.file,
+        scene: sceneClips.map((other) => sceneClipKey(other)),
       });
       const dir = join(opts.projectDir, '.xuemint', 'scene', clip.id);
       const cache = await openArtCache(dir, fingerprint, range);
@@ -413,13 +448,14 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         const frame = firstFrame + j;
         const at = frame / fps;
         const camera = cameraAt(project.camera, clip.start + at);
-        const homography = layerHomography(clip, at, camera, width / height, width, height);
+        const homography = layerHomography(clip, at, camera, aspect, width, height);
+        const occluders = sceneClips.length > 1 ? occludersAt(clip, clip.start + at) : [];
         let out: Buffer;
         if (homography === null) out = Buffer.alloc(frameBytes);
-        else if (isIdentity(homography) && project.lights.length === 0 && dofBlurPx(homography.depth, camera, height) < 0.5) {
+        else if (isIdentity(homography) && project.lights.length === 0 && occluders.length === 0 && dofBlurPx(homography.depth, camera, height) < 0.5) {
           out = Buffer.from(src);
         } else {
-          out = warpSceneFrame(src, width, height, homography, camera, project.lights);
+          out = warpSceneFrame(src, width, height, homography, camera, project.lights, { occluders });
         }
         const file = join(dir, `frame-${String(j + 1).padStart(6, '0')}.png`);
         await writeFile(file, encodePng(width, height, out));
