@@ -241,7 +241,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   undo: { summary: 'Undo the last edit', usage: 'undo <dir>', ops: [] },
   render: {
     summary: 'Render the film',
-    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|out.gif|frames-dir> [--format h264|h265|av1|prores|prores4444|dnxhr|webm|gif|png|exr|tiff|targa|jpeg] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--hwaccel] [--gpu] [--fields progressive|upper|lower] [--post-render <command>] [--post-render-args "<args>"] [--log <file.jsonl>] [--root <workspace>]',
+    usage: 'render <dir> -o <out.mp4|out.mov|out.webm|out.gif|frames-dir> [--format h264|h265|av1|prores|prores4444|dnxhr|webm|hls|gif|png|exr|tiff|targa|jpeg] [--alpha] [--preset 1080p|720p|vertical-1080|square-1080|portrait-1440|landscape-4k|portrait-4k|square-4k] [--range 2.5:5.0] [--loudness -14] [--true-peak -1.5] [--master-gain 4] [--loudness-range 7] [--compressor \'{"threshold":-18,"ratio":4}\' | --compressor-file <file.json>] [--sample-rate 44100|48000|96000] [--workers 1..8] [--no-cache] [--proxies] [--hwaccel] [--gpu] [--fields progressive|upper|lower] [--post-render <command>] [--post-render-args "<args>"] [--log <file.jsonl>] [--root <workspace>]',
     ops: [],
   },
   compare: {
