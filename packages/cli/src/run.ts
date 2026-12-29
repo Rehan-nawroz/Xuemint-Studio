@@ -255,7 +255,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     ops: [],
   },
   expr: {
-    summary: 'Evaluate an reference-style JavaScript expression against the project',
+    summary: 'Evaluate a sandboxed JavaScript expression (array-aware maths, expression helpers and object model)',
     usage: 'expr <dir> --expr "<javascript>" [--time <s>] [--value <n|a,b>] [--clip <id>] [--property <name>] [--seed <n>] [--json]',
     ops: [],
   },

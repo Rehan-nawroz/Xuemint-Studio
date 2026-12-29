@@ -1245,7 +1245,7 @@ const EXPRESSION = z
       .string()
       .min(1)
       .max(8000)
-      .describe('A JavaScript expression, for example `time * 2`, `wiggle(2, 0.05)` or `thisComp.layer("clp_1").x + 0.1`.'),
+      .describe('A JavaScript expression, for example `time * 2`, `wiggle(2, 0.05)`, `[1, 2] + 10` or `thisComp.layer("clp_1").x + 0.1`.'),
     time: z.number().finite().default(0).describe('Film time in seconds the expression evaluates at.'),
     value: z
       .union([z.number().finite(), z.array(z.number().finite()).min(1).max(4)])
@@ -1262,7 +1262,7 @@ function expressionTool(deps: ToolDeps): ToolDefinition {
     name: 'expression_eval',
     title: 'expression.eval',
     description:
-      'Evaluate a JavaScript expression against the project at a film time. The sandbox exposes `time`, `value`, `frameRate`, `thisComp` (with `layer(nameOrIndex)`), `thisLayer`, `thisProperty`, `wiggle`, `loopOut`, `loopIn`, `linear`, `ease`, `clamp`, `random`, `seedRandom`, `noise`, vector maths (`length`, `normalize`, `add`, `sub`, `mul`, `div`) and `Math`. Read-only; returns the number or vector the expression produces.',
+      'Evaluate a JavaScript expression against the project at a film time. Operators are array-aware (`[1, 2] + 10`), the last statement is the result, and the sandbox exposes `time`, `value`, `frameRate`, `thisComp` (with `layer(nameOrIndex)`), `thisLayer` (transform, width/height, `sourceRectAtTime`, `toComp`/`fromComp`, `text`, `effect`), `thisProperty`, property methods (`valueAtTime`, `velocityAtTime`, `speedAtTime`, `key`, `nearestKey`, `wiggle`, `temporalWiggle`, `smooth`, `loopOut`/`loopIn`, `loopOutDuration`/`loopInDuration`), interpolation (`linear`, `ease`, `easeIn`, `easeOut`, `bezier`), vector maths (`add`, `sub`, `mul`, `div`, `clamp`, `dot`, `cross`, `length`, `normalize`, `lookAt`), `seedRandom`, `random`, `gaussRandom`, `noise`, time helpers (`timeToFrames`, `framesToTime`, `timeToTimecode`, `timeToFeetAndFrames`, `timeToCurrentFormat`, `posterizeTime`), colour helpers (`rgbToHsl`, `hslToRgb`, `hexToRgb`) and `Math`. Read-only; returns the number or vector the expression produces.',
     inputSchema: EXPRESSION,
     annotations: { title: 'expression.eval', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {

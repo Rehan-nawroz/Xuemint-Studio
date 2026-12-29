@@ -12,7 +12,8 @@ function parseValue(raw: string | undefined): number | number[] | undefined {
 
 /**
  * Evaluate a JavaScript expression against the project at a film time.
- * Read-only: prints the number or vector the expression returns.
+ * Operators are array-aware, the last statement is the result, and the expression object model and
+ * helpers are exposed. Read-only: prints the number or vector the expression returns.
  */
 export async function exprCommand(context: CommandContext): Promise<CommandResult> {
   const { project, parsed } = context;
