@@ -121,6 +121,11 @@ export function textEffectLayers(
       });
     }
   }
+  if (style.bevel > 0) {
+    const d = Math.max(0.5, style.bevel * 0.5);
+    add('bevel-shadow', { fill: style.bevelColor, flat: true, shadow: false, border: null, dx: d, dy: d });
+    add('bevel-highlight', { fill: style.bevelHighlight, flat: true, shadow: false, border: null, dx: -d, dy: -d });
+  }
   if (style.glow > 0 && style.glowStrength > 0) {
     add('glow-outer', {
       fill: null,
@@ -241,6 +246,7 @@ export function hasEffectStyle(style: ResolvedTextStyle): boolean {
     style.outline2Width > 0 ||
     style.frame !== 'none' ||
     style.extrude > 0 ||
+    style.bevel > 0 ||
     style.rgbSplit > 0 ||
     style.texture !== 'none' ||
     style.motionBlur > 0 ||
