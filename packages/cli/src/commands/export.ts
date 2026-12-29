@@ -28,6 +28,7 @@ export async function stillCommand(context: CommandContext): Promise<CommandResu
   const width = value(parsed, 'width') === undefined ? undefined : number(parsed, 'width');
   const pluginRoot = resolve(io.cwd, value(parsed, 'root') ?? '.');
   const vfxPlugins = vfxRegistry(await new PluginHost({ root: pluginRoot }).vfx());
+  const samples = value(parsed, 'samples') === undefined ? undefined : number(parsed, 'samples');
   const still = await exportStill(project, {
     projectDir: store.dir,
     at,
@@ -35,6 +36,8 @@ export async function stillCommand(context: CommandContext): Promise<CommandResu
     ...(width === undefined ? {} : { width }),
     cache: !parsed.switches.has('no-cache'),
     vfxPlugins,
+    ...(parsed.switches.has('pathtrace') ? { pathtrace: true } : {}),
+    ...(samples === undefined ? {} : { samples }),
   });
   return { project, note: `Wrote the still at ${at}s to ${still.outPath}${still.cached === true ? ' (cached)' : ''}.` };
 }
