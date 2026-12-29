@@ -144,3 +144,21 @@ export function formatTimecode(seconds: number, fps: number, options: { dropFram
 export function parseTimecode(text: string, fps: number): number {
   return timecodeToFrames(text, fps) / fps;
 }
+
+
+/* EffectCraft time tick (AEP-compatible): 254,016,000,000 ticks per second. Xuemint stores
+   seconds; these helpers convert at import/export and interchange boundaries (rank 11). */
+
+export const TICKS_PER_SECOND = 254_016_000_000;
+
+/** Convert seconds to EffectCraft/AEP ticks, rounded to the nearest tick. */
+export function secondsToTicks(seconds: number): number {
+  if (!Number.isFinite(seconds)) throw new RangeError('seconds must be a finite number');
+  return Math.round(seconds * TICKS_PER_SECOND);
+}
+
+/** Convert EffectCraft/AEP ticks to seconds. */
+export function ticksToSeconds(ticks: number): number {
+  if (!Number.isFinite(ticks)) throw new RangeError('ticks must be a finite number');
+  return ticks / TICKS_PER_SECOND;
+}

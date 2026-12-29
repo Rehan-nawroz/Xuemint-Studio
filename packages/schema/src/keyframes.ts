@@ -719,3 +719,330 @@ export function setSideVelocity(
   delete arriving.influenceOut;
   return result;
 }
+
+
+/* Remaining EffectCraft keyframe operations (rank 11): side mirroring and time reversal,
+   numeric velocity/speed evaluation, key insertion and keyed 3D Orientation slerp. */
+
+/** Time-reversed named ease: ease-in and ease-out swap; the symmetric curves stay put. */
+export function mirrorEase(ease: Ease): Ease {
+  if (ease === 'ease-in') return 'ease-out';
+  if (ease === 'ease-out') return 'ease-in';
+  return ease;
+}
+
+/** Cubic-bezier handles for the same curve played backwards: [1-x2, 1-y2, 1-x1, 1-y1]. */
+export function mirrorBezier(bezier: Bezier): Bezier {
+  const [x1, y1, x2, y2] = normalizeBezier(bezier);
+  return [clamp01(1 - x2), 1 - y2, clamp01(1 - x1), 1 - y1];
+}
+
+function negateZero(value: number): number {
+  return value === 0 ? 0 : -value;
+}
+
+/** Swap a key's incoming and outgoing speeds, influences and spatial handles. */
+export function swapKeySides(key: Keyframe): Keyframe {
+  const next: Keyframe = { ...key };
+  if (key.speedOut !== undefined) next.speedIn = key.speedOut;
+  else delete next.speedIn;
+  if (key.speedIn !== undefined) next.speedOut = key.speedIn;
+  else delete next.speedOut;
+  if (key.influenceOut !== undefined) next.influenceIn = key.influenceOut;
+  else delete next.influenceIn;
+  if (key.influenceIn !== undefined) next.influenceOut = key.influenceIn;
+  else delete next.influenceOut;
+  if (key.spatialOut !== undefined) next.spatialIn = key.spatialOut;
+  else delete next.spatialIn;
+  if (key.spatialIn !== undefined) next.spatialOut = key.spatialIn;
+  else delete next.spatialOut;
+  return next;
+}
+
+/**
+ * Mirror one key for playing it backwards in time: swap its sides, negate numeric value speeds
+ * (unless `arcSpeed` marks a path/rotation arc whose speeds stay positive) and time-reverse its
+ * arriving ease and Bezier handles.
+ */
+export function mirrorKeySides(key: Keyframe, arcSpeed = false): Keyframe {
+  const next = swapKeySides(key);
+  next.ease = mirrorEase(key.ease);
+  if (key.bezier !== undefined) next.bezier = mirrorBezier(key.bezier);
+  else delete next.bezier;
+  if (!arcSpeed) {
+    if (next.speedIn !== undefined) next.speedIn = negateZero(next.speedIn);
+    if (next.speedOut !== undefined) next.speedOut = negateZero(next.speedOut);
+  }
+  return next;
+}
+
+/** Negate the numeric value speeds of keys (the sign change of a time reversal) without swapping sides. */
+export function flipKeyEaseSpeeds(keys: readonly Keyframe[], arcSpeed = false): Keyframe[] {
+  return keys.map((key) => {
+    const next: Keyframe = { ...key };
+    if (!arcSpeed) {
+      if (next.speedIn !== undefined) next.speedIn = negateZero(next.speedIn);
+      if (next.speedOut !== undefined) next.speedOut = negateZero(next.speedOut);
+    }
+    return next;
+  });
+}
+
+/**
+ * Time-Reverse Keyframes: reverse a run of keys within its first and last times, swapping each
+ * key's sides and time-reversing each arriving ease/Bezier so the reversed animation plays the
+ * original curve backwards. `arcSpeed` keeps speeds positive for motion-path/rotation arcs.
+ */
+export function reverseKeyframesTime(keys: readonly Keyframe[], arcSpeed = false): Keyframe[] {
+  const n = keys.length;
+  if (n === 0) return [];
+  const sorted = [...keys].sort((a, b) => a.at - b.at);
+  const first = sorted[0]!.at;
+  const last = sorted[n - 1]!.at;
+  const out: Keyframe[] = [];
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const old = sorted[i]!;
+    const key = mirrorKeySides(old, arcSpeed);
+    key.at = first + last - old.at;
+    if (i + 1 < n) {
+      const arriving = sorted[i + 1]!;
+      key.ease = mirrorEase(arriving.ease);
+      if (arriving.bezier !== undefined) key.bezier = mirrorBezier(arriving.bezier);
+      else delete key.bezier;
+    } else {
+      key.ease = 'linear';
+      delete key.bezier;
+    }
+    out.push(key);
+  }
+  return out;
+}
+
+/** Numeric velocity (value units per second) at `at` by central difference over 1 ms. */
+export function evaluateKeyframeVelocity(keys: readonly Keyframe[] | undefined, at: number, fallback = 0): number {
+  if (!keys || keys.length === 0) return 0;
+  const h = 0.001;
+  const before = evaluateKeyframes(keys, fallback, at - h);
+  const after = evaluateKeyframes(keys, fallback, at + h);
+  return (after - before) / (2 * h);
+}
+
+/** Speed (magnitude of the numeric velocity) at `at`. */
+export function evaluateKeyframeSpeed(keys: readonly Keyframe[] | undefined, at: number, fallback = 0): number {
+  return Math.abs(evaluateKeyframeVelocity(keys, at, fallback));
+}
+
+/** Index of the key exactly at `at` (within 1e-9 seconds), or null. */
+export function keyframeIndexAt(keys: readonly Keyframe[], at: number): number | null {
+  const index = keys.findIndex((key) => Math.abs(key.at - at) < 1e-9);
+  return index < 0 ? null : index;
+}
+
+/**
+ * Insert a key or replace the key at the same time. Replacing keeps the existing key's easing,
+ * Bezier handles, velocity sides, roving and spatial handles and takes only the new value.
+ */
+export function setKeyframe(keys: readonly Keyframe[], key: Keyframe): { keys: Keyframe[]; index: number } {
+  const next = keys.map((entry) => ({ ...entry }));
+  const existing = next.findIndex((entry) => Math.abs(entry.at - key.at) < 1e-9);
+  if (existing >= 0) {
+    const old = next[existing]!;
+    next[existing] = { ...old, value: key.value };
+    return { keys: next, index: existing };
+  }
+  let index = next.findIndex((entry) => entry.at > key.at);
+  if (index < 0) index = next.length;
+  next.splice(index, 0, { ...key });
+  return { keys: next, index };
+}
+
+/**
+ * Ease progress from normalized speeds and influences (EffectCraft `ease_progress`): the time
+ * handles are [i0, 0, 1-i1, 1] and the value handles [0, outSpeedN*i0, 1-inSpeedN*i1, 1].
+ * Influences are kept even when they sum past 1 (reference easing behaviour).
+ */
+export function velocityEaseProgress(
+  outSpeedN: number,
+  outInfluence: number,
+  inSpeedN: number,
+  inInfluence: number,
+  x: number,
+): number {
+  const i0 = clamp01(outInfluence);
+  const i1 = clamp01(inInfluence);
+  const bezier: Bezier = [i0, outSpeedN * i0, 1 - i1, 1 - inSpeedN * i1];
+  return cubicBezierProgress(bezier, x);
+}
+
+/** Ease progress for a segment with speed/influence sides given in value units per second. */
+export function velocitySegmentProgress(
+  outSpeed: number,
+  outInfluence: number,
+  inSpeed: number,
+  inInfluence: number,
+  deltaValue: number,
+  duration: number,
+  x: number,
+): number {
+  const dv = Math.abs(deltaValue) < 1e-12 ? 1 : deltaValue;
+  const dur = Math.max(duration, 1e-9);
+  return velocityEaseProgress((outSpeed * dur) / dv, outInfluence, (inSpeed * dur) / dv, inInfluence, x);
+}
+
+export type Orientation = [number, number, number];
+
+export type OrientationKey = {
+  at: number;
+  value: Orientation;
+  ease?: Ease;
+  bezier?: Bezier;
+  speedIn?: number;
+  speedOut?: number;
+  influenceIn?: number;
+  influenceOut?: number;
+};
+
+function orientationQuat(o: Orientation): [number, number, number, number] {
+  const half = (deg: number): [number, number] => {
+    const rad = (deg * Math.PI) / 360;
+    return [Math.sin(rad), Math.cos(rad)];
+  };
+  const [sx, cx] = half(o[0]);
+  const [sy, cy] = half(o[1]);
+  const [sz, cz] = half(o[2]);
+  const w = cx * cy;
+  const x = sx * cy;
+  const y = cx * sy;
+  const z = sx * sy;
+  return [w * cz - z * sz, x * cz + y * sz, y * cz - x * sz, z * cz + w * sz];
+}
+
+function quatOrientationAngles(q: [number, number, number, number]): Orientation {
+  const [w, x, y, z] = q;
+  const m00 = 1 - 2 * (y * y + z * z);
+  const m01 = 2 * (x * y - z * w);
+  const m02 = 2 * (x * z + y * w);
+  const m11 = 1 - 2 * (x * x + z * z);
+  const m12 = 2 * (y * z - x * w);
+  const m21 = 2 * (y * z + x * w);
+  const m22 = 1 - 2 * (x * x + y * y);
+  const sy = Math.min(1, Math.max(-1, m02));
+  const cy = Math.hypot(m00, m01);
+  const yAngle = Math.atan2(sy, cy);
+  let xAngle: number;
+  let zAngle: number;
+  if (cy > 1e-9) {
+    xAngle = Math.atan2(-m12, m22);
+    zAngle = Math.atan2(-m01, m00);
+  } else {
+    xAngle = Math.atan2(m21, m11);
+    zAngle = 0;
+  }
+  const toDeg = 180 / Math.PI;
+  return [xAngle * toDeg, yAngle * toDeg, zAngle * toDeg];
+}
+
+function wrapDegrees(value: number): number {
+  const wrapped = ((value % 360) + 360) % 360;
+  return wrapped >= 360 - 1e-9 || Math.abs(wrapped) < 1e-9 ? 0 : wrapped;
+}
+
+/** Angle in degrees (0..180) of the shortest rotation between two 3D orientations. */
+export function orientationArcDeg(a: Orientation, b: Orientation): number {
+  const p = orientationQuat(a);
+  const q = orientationQuat(b);
+  const d = Math.min(1, Math.max(0, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3])));
+  const arc = (2 * Math.acos(d) * 180) / Math.PI;
+  return Number.isFinite(arc) ? arc : 0;
+}
+
+/**
+ * Orientation between two Euler XYZ orientations at fraction `t` along the shortest arc
+ * (keyed Orientation slerp), returned as angles in [0, 360).
+ */
+export function orientationSlerp(a: Orientation, b: Orientation, t: number): Orientation {
+  const blend: Orientation = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  if (!Number.isFinite(t) || !Number.isFinite(blend[0]) || !Number.isFinite(blend[1]) || !Number.isFinite(blend[2])) return [...a];
+  const p = orientationQuat(a);
+  let q = orientationQuat(b);
+  let d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3];
+  if (d < 0) {
+    q = [-q[0], -q[1], -q[2], -q[3]];
+    d = -d;
+  }
+  d = Math.min(1, Math.max(-1, d));
+  let ka: number;
+  let kb: number;
+  if (d > 1 - 1e-12) {
+    ka = 1 - t;
+    kb = t;
+  } else {
+    const om = Math.acos(d);
+    const s = Math.sin(om);
+    ka = Math.sin((1 - t) * om) / s;
+    kb = Math.sin(t * om) / s;
+  }
+  const r: [number, number, number, number] = [
+    ka * p[0] + kb * q[0],
+    ka * p[1] + kb * q[1],
+    ka * p[2] + kb * q[2],
+    ka * p[3] + kb * q[3],
+  ];
+  const n = Math.hypot(r[0], r[1], r[2], r[3]);
+  if (!(n > 1e-12) || !Number.isFinite(n)) return [...a];
+  const e = quatOrientationAngles([r[0] / n, r[1] / n, r[2] / n, r[3] / n]);
+  return [wrapDegrees(e[0]), wrapDegrees(e[1]), wrapDegrees(e[2])];
+}
+
+/**
+ * Evaluate keyed 3D Orientation at `at`: the temporal ease gives the progress through each
+ * segment and the rotation moves along the shortest arc between the keys (reference
+ * behaviour), instead of blending each angle. Returns null for an empty key list.
+ */
+export function evaluateOrientation(keys: readonly OrientationKey[], at: number): Orientation | null {
+  if (keys.length === 0) return null;
+  const sorted = [...keys].sort((a, b) => a.at - b.at);
+  const first = sorted[0]!;
+  if (sorted.length === 1 || at <= first.at) return [...first.value];
+  const last = sorted[sorted.length - 1]!;
+  if (at >= last.at) return [...last.value];
+  let index = 0;
+  for (let i = 0; i < sorted.length - 1; i += 1) {
+    if (at >= sorted[i]!.at && at < sorted[i + 1]!.at) {
+      index = i;
+      break;
+    }
+  }
+  const a = sorted[index]!;
+  const b = sorted[index + 1]!;
+  const ease = b.ease ?? 'linear';
+  if (ease === 'hold') return [...a.value];
+  const span = b.at - a.at;
+  if (span <= 1e-12) return [...b.value];
+  const x = Math.min(1, Math.max(0, (at - a.at) / span));
+  if (x <= 0) return [...a.value];
+  const arc = orientationArcDeg(a.value, b.value);
+  let f: number;
+  if (arc <= 1e-9) f = x;
+  else if (b.bezier !== undefined || ease !== 'linear') {
+    const hasVelocity =
+      a.speedOut !== undefined || b.speedIn !== undefined || a.influenceOut !== undefined || b.influenceIn !== undefined;
+    if (hasVelocity) {
+      const outSpeed = a.speedOut ?? arc / span;
+      const inSpeed = b.speedIn ?? arc / span;
+      f = velocityEaseProgress(
+        (outSpeed * span) / arc,
+        a.influenceOut ?? LINEAR_SIDE_INFLUENCE,
+        (inSpeed * span) / arc,
+        b.influenceIn ?? LINEAR_SIDE_INFLUENCE,
+        x,
+      );
+    } else {
+      f = easeProgress(ease, x, b.bezier);
+    }
+  } else {
+    f = x;
+  }
+  if (!Number.isFinite(f)) f = x;
+  return orientationSlerp(a.value, b.value, f);
+}

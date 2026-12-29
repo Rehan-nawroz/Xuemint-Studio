@@ -4,6 +4,8 @@ import {
   KEYFRAME_RANGES,
   bezierSamples,
   evaluateKeyframes,
+  setSideVelocity,
+  sideEase,
   type Bezier,
   type Clip,
   type ClipKeyframes,
@@ -176,6 +178,13 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
   const playhead = useStore(store, (state) => state.playhead);
   const [curveKey, setCurveKey] = useState<{ property: KeyframeProperty; index: number } | null>(null);
   const [draft, setDraft] = useState<Bezier | null>(null);
+  const [velocityKey, setVelocityKey] = useState<{ property: KeyframeProperty; index: number } | null>(null);
+  const [velocityDraft, setVelocityDraft] = useState<{
+    inSpeed: string;
+    inInfluence: string;
+    outSpeed: string;
+    outInfluence: string;
+  } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     property: KeyframeProperty;
@@ -257,6 +266,9 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     selectedBezier !== null &&
     selectedKey.ease !== 'hold' &&
     curveKey !== null;
+  const velocityKeys = velocityKey === null ? [] : (clip.keyframes[velocityKey.property] ?? []);
+  const velocityIncoming = velocityKey === null ? null : sideEase(velocityKeys, velocityKey.index, false);
+  const velocityOutgoing = velocityKey === null ? null : sideEase(velocityKeys, velocityKey.index, true);
   const curveSamples = graphVisible ? bezierSamples(selectedBezier!) : [];
   const curvePath = curveSamples
     .map((value, i) => `${i === 0 ? 'M' : 'L'}${graphX(i / (curveSamples.length - 1)).toFixed(2)},${graphY(value).toFixed(2)}`)
@@ -271,6 +283,10 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     const value = clamp(Number(evaluateKeyframes(keys, clip[property], at).toFixed(3)), min, max);
     const next = [...keys, { at, value, ease: 'linear' as const }].sort((a, b) => a.at - b.at);
     if (curveKey?.property === property) setCurveKey(null);
+    if (velocityKey?.property === property) {
+      setVelocityKey(null);
+      setVelocityDraft(null);
+    }
     setDraft(null);
     update(withTrack(clip.keyframes, property, next));
   }
@@ -287,12 +303,20 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     }
     if (next.at !== undefined && curveKey?.property === property) setCurveKey(null);
     if (next.ease === 'hold' && curveKey?.property === property) setCurveKey(null);
+    if (velocityKey?.property === property) {
+      setVelocityKey(null);
+      setVelocityDraft(null);
+    }
     update(withTrack(clip.keyframes, property, replaceKey(keys, index, next)));
   }
 
   function removeKey(property: KeyframeProperty, index: number): void {
     const keys = clip.keyframes[property] ?? [];
     if (curveKey?.property === property) setCurveKey(null);
+    if (velocityKey?.property === property) {
+      setVelocityKey(null);
+      setVelocityDraft(null);
+    }
     setDraft(null);
     update(withTrack(clip.keyframes, property, keys.filter((_, i) => i !== index)));
   }
@@ -305,7 +329,54 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
     }
     dragRef.current = null;
     setDraft(null);
+    setVelocityKey(null);
+    setVelocityDraft(null);
     setCurveKey({ property, index });
+  }
+
+  function toggleVelocity(property: KeyframeProperty, index: number): void {
+    if (velocityKey?.property === property && velocityKey.index === index) {
+      setVelocityKey(null);
+      setVelocityDraft(null);
+      return;
+    }
+    const keys = clip.keyframes[property] ?? [];
+    if (keys.length < 2) return;
+    const incoming = sideEase(keys, index, false);
+    const outgoing = sideEase(keys, index, true);
+    setCurveKey(null);
+    setDraft(null);
+    setVelocityKey({ property, index });
+    setVelocityDraft({
+      inSpeed: incoming === null ? '' : String(round3(incoming.speed)),
+      inInfluence: incoming === null ? '' : String(round3(incoming.influence)),
+      outSpeed: outgoing === null ? '' : String(round3(outgoing.speed)),
+      outInfluence: outgoing === null ? '' : String(round3(outgoing.influence)),
+    });
+  }
+
+  function applyVelocity(): void {
+    if (velocityKey === null || velocityDraft === null) return;
+    const keys = clip.keyframes[velocityKey.property] ?? [];
+    if (keys.length < 2) return;
+    let next = keys;
+    if (velocityKey.index > 0) {
+      const speed = Number(velocityDraft.inSpeed);
+      const influence = Number(velocityDraft.inInfluence);
+      if (Number.isFinite(speed) && Number.isFinite(influence)) {
+        next = setSideVelocity(next, velocityKey.index, false, speed, clamp(influence, 0, 1));
+      }
+    }
+    if (velocityKey.index < keys.length - 1) {
+      const speed = Number(velocityDraft.outSpeed);
+      const influence = Number(velocityDraft.outInfluence);
+      if (Number.isFinite(speed) && Number.isFinite(influence)) {
+        next = setSideVelocity(next, velocityKey.index, true, speed, clamp(influence, 0, 1));
+      }
+    }
+    update(withTrack(clip.keyframes, velocityKey.property, next));
+    setVelocityKey(null);
+    setVelocityDraft(null);
   }
 
   function startHandle(event: ReactPointerEvent<SVGCircleElement>, handle: 0 | 1): void {
@@ -579,6 +650,17 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                     </button>
                     <button
                       type="button"
+                      className={`button button--ghost finishing__reset keyframes__velocity${velocityKey?.property === property && velocityKey.index === index ? ' is-active' : ''}`}
+                      disabled={locked || keys.length < 2}
+                      aria-label={`${t('inspector.velocityOpen')}: ${label} ${index + 1}`}
+                      aria-pressed={velocityKey?.property === property && velocityKey.index === index}
+                      title={t('inspector.velocityHint')}
+                      onClick={() => toggleVelocity(property, index)}
+                    >
+                      {t('inspector.velocityOpen')}
+                    </button>
+                    <button
+                      type="button"
                       className="button button--ghost finishing__reset keyframes__remove"
                       disabled={locked}
                       aria-label={`${t('inspector.keyframeRemove')}: ${label} ${index + 1}`}
@@ -590,6 +672,109 @@ export function KeyframeSection({ clip, track, store }: { clip: Clip; track: Tra
                 ))}
               </div>
             )}
+            {velocityKey !== null && velocityKey.property === property && velocityDraft !== null ? (
+              <div
+                className="velocity"
+                role="dialog"
+                aria-label={t('inspector.velocityDialog')}
+                data-testid="velocity-dialog"
+                data-key-index={velocityKey.index}
+              >
+                <div className="velocity__head">
+                  <span className="velocity__title">
+                    {t('inspector.velocityDialog')} · {label} {velocityKey.index + 1}
+                  </span>
+                  <button
+                    type="button"
+                    className="button button--ghost finishing__reset velocity__close"
+                    onClick={() => {
+                      setVelocityKey(null);
+                      setVelocityDraft(null);
+                    }}
+                  >
+                    {t('inspector.velocityClose')}
+                  </button>
+                </div>
+                <p className="velocity__hint">{t('inspector.velocityHint')}</p>
+                <div className="velocity__sides">
+                  {velocityKey.index > 0 ? (
+                    <div className="velocity__side" data-side="in">
+                      <span className="velocity__side-label">{t('inspector.velocityIn')}</span>
+                      {velocityIncoming === null ? (
+                        <span className="velocity__hold">{t('inspector.velocityHold')}</span>
+                      ) : (
+                        <>
+                          <label className="velocity__field">
+                            <span>{t('inspector.velocitySpeed')}</span>
+                            <input
+                              className="field__input"
+                              type="number"
+                              step={0.1}
+                              value={velocityDraft.inSpeed}
+                              disabled={locked}
+                              onChange={(event) => setVelocityDraft({ ...velocityDraft, inSpeed: event.target.value })}
+                            />
+                          </label>
+                          <label className="velocity__field">
+                            <span>{t('inspector.velocityInfluence')}</span>
+                            <input
+                              className="field__input"
+                              type="number"
+                              min={0}
+                              max={1}
+                              step={0.01}
+                              value={velocityDraft.inInfluence}
+                              disabled={locked}
+                              onChange={(event) => setVelocityDraft({ ...velocityDraft, inInfluence: event.target.value })}
+                            />
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  ) : null}
+                  {velocityKey.index < keys.length - 1 ? (
+                    <div className="velocity__side" data-side="out">
+                      <span className="velocity__side-label">{t('inspector.velocityOut')}</span>
+                      {velocityOutgoing === null ? (
+                        <span className="velocity__hold">{t('inspector.velocityHold')}</span>
+                      ) : (
+                        <>
+                          <label className="velocity__field">
+                            <span>{t('inspector.velocitySpeed')}</span>
+                            <input
+                              className="field__input"
+                              type="number"
+                              step={0.1}
+                              value={velocityDraft.outSpeed}
+                              disabled={locked}
+                              onChange={(event) => setVelocityDraft({ ...velocityDraft, outSpeed: event.target.value })}
+                            />
+                          </label>
+                          <label className="velocity__field">
+                            <span>{t('inspector.velocityInfluence')}</span>
+                            <input
+                              className="field__input"
+                              type="number"
+                              min={0}
+                              max={1}
+                              step={0.01}
+                              value={velocityDraft.outInfluence}
+                              disabled={locked}
+                              onChange={(event) => setVelocityDraft({ ...velocityDraft, outInfluence: event.target.value })}
+                            />
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="velocity__actions">
+                  <button type="button" className="button button--primary velocity__apply" disabled={locked} onClick={applyVelocity}>
+                    {t('inspector.velocityApply')}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {property === 'speed' && keys.length > 0 ? (
               <div className="speedgraph" data-testid="speed-graph">
                 <div className="speedgraph__head">
