@@ -1990,7 +1990,7 @@ describe('run', () => {
 
     const unknown: Lines = { out: [], err: [] };
     expect(await run(['render', dir, '-o', join(root, 'bad.mp4'), '--format', 'vp8', '--json'], makeIo(unknown))).toBe(2);
-    expect(unknown.err.join('\n')).toContain('unknown format "vp8"; use h264, h265, av1, prores, prores4444, dnxhr, webm, gif, png, exr, tiff, targa, jpeg');
+    expect(unknown.err.join('\n')).toContain('unknown format "vp8"; use h264, h265, av1, prores, prores4444, dnxhr, webm, hls, gif, png, exr, tiff, targa, jpeg');
   }, 120_000);
 
   it('renders alpha-channel ProRes 4444, WebM and PNG with --alpha and starts a transparent project with --transparent', async () => {
