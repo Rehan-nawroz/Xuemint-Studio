@@ -153,6 +153,16 @@ and third-party bundled material under other licenses are not taken.
 
 The Apache License, Version 2.0 text below (as reproduced for HyperFrames) also covers the
 U^2-Net and MediaPipe Face Mesh model weights downloaded by the BM8 presets.
+## BM13 cloud render and web build (task 54)
+
+- Xuemint files: `packages/render/src/bundle.ts`, `packages/aws-lambda/`, `packages/gcp-cloud-run/`, `packages/core/src/browser.ts`, `packages/ui/src/web/`, `packages/ui/vite.web.config.ts`, `public/web-sw.js`
+- Changes: design reference only; the project bundle format, the SigV4 S3/Lambda clients, the Cloud Run HTTP service and Terraform/Cloud Build files, and the browser build (in-browser project store, media cache, service worker, hand-assembled wasm compositing kernel and MediaRecorder export) are written from scratch in TypeScript with Xuemint's own tests. No third-party code is bundled.
+
+| Reference | Source | License | What was taken |
+|---|---|---|---|
+| HyperFrames AWS Lambda package | https://github.com/heygen-com/hyperframes (packages/aws-lambda) | Apache License, Version 2.0 (see below) | The deploy design (S3 project bundle in, S3 render out, SAM template, container image on the Lambda Node base, Node SDK with deploySite/renderToLambda) as a reference; our handler, SigV4 signer and SDK are written from scratch. |
+| HyperFrames GCP Cloud Run package | https://github.com/heygen-com/hyperframes (packages/gcp-cloud-run) | Apache License, Version 2.0 (see below) | The deploy design (Cloud Run HTTP service, GCS bundle in/out, Terraform module, Cloud Build pipeline, Node SDK with deploySite/renderToCloudRun) as a reference; our service, GCS client and SDK are written from scratch. |
+| EffectCraft web app | https://github.com/storytold/effectcraft (apps/effectcraft-web, docs/web.md) | MIT License (see below), at Xuemint's option under the project's MIT OR Apache-2.0 dual license | The browser-build design (static site, wasm kernel, service worker caching, in-browser storage and rendering) as a reference; our build uses the existing React editor with a browser Studio API adapter and a hand-assembled wasm compositing kernel. |
 ## License texts
 
 ### Apache License 2.0 (HyperFrames)
