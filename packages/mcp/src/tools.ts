@@ -845,6 +845,10 @@ const RENDER = z
       .boolean()
       .optional()
       .describe('Reuse and fill the render cache under .xuemint/cache/ (default true): an unchanged film with the same options returns the cached output without re-encoding. Pass false to force a fresh render.'),
+    gpu: z
+      .boolean()
+      .optional()
+      .describe('Composite flat 2D video/image layers on the GPU through FFmpeg Vulkan filters (hwupload, overlay_vulkan, blend_vulkan) and encode with the hardware encoder; projects with text, effects, grading, masks, transitions, 3D or audio fall back to the CPU graph.'),
   })
   .strict();
 
@@ -884,6 +888,7 @@ function renderTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.workers === undefined ? {} : { workers: parsed.workers }),
           cache: parsed.cache !== false,
           ...(vfxPlugins === undefined ? {} : { vfxPlugins }),
+          ...(parsed.gpu === true ? { gpu: true } : {}),
         });
         return {
           ok: true,
