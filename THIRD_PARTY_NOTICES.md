@@ -63,6 +63,7 @@ and third-party bundled material under other licenses are not taken.
 | `crates/plugin/src`, `docs/plugins.md` | `packages/plugins/src/wasm.ts`, `packages/cli/src/commands/plugin.ts` | The WebAssembly effect ABI 1/2 (no imports, `ec_api_version`, `ec_manifest_ptr`/`ec_manifest_len`, `ec_alloc`, `ec_render`/`ec_render2`, premultiplied RGBA f32 pixels processed in place, flattened parameters, neighbouring frames with flags) and the effect manifest shape, reimplemented on Node's WebAssembly with a hand-built test module. |
 | `crates/helper-host`, `docs/external-helpers.md` | `packages/render/src/effect-helper.ts`, `packages/cli/src/commands/plugin.ts` | The external effect helper process protocol v1: a child process started with a helper flag, JSON lines on stdin/stdout with prefixed replies, a frame exchange file addressed by image refs, and the hello/describe/render/destroy/ping/shutdown messages, reimplemented in TypeScript with a fixture helper. |
 
+| `crates/segment/src/{lib.rs,mobilesam.rs,mediapipe.rs,face.rs}`, `crates/track/src/{lib.rs,solve.rs,fit.rs,klt.rs}` | `packages/render/src/mobile-sam.ts`, `packages/render/src/face-landmarker.ts`, `packages/render/src/motion-solve.ts`, `packages/render/src/tracking.ts`, `packages/render/src/subject.ts`, `packages/render/src/onnx.ts`, `packages/render/src/learned.ts`, `packages/cli/src/commands/subject.ts`, `packages/cli/src/commands/tracking.ts`, `packages/mcp/src/tools.ts` | The learned-model pipeline designs reimplemented in TypeScript on Xuemint's pure-TypeScript ONNX engine. MobileSAM promptable segmentation: the 1024-long-side encoder input contract, point labels 0 (background), 1 (foreground), 2 and 3 (box top-left and bottom-right) and -1 (padding), the 256x256 mask prior with has_mask_input, orig_im_size [h, w] output resizing, mask logits thresholded at 0, IoU prediction, low-resolution mask reuse and the per-image embedding cache idea; the encoder and decoder graphs are loaded from the ONNX exports below. MediaPipe Face Landmarker pipeline: the 128x128 -1..1 BlazeFace letterbox input, 896 SSD anchors (stride 8: 16x16 cells with two anchors; stride 16: 8x8 cells with six anchors), box and six-keypoint decoding, weighted NMS at IoU 0.3, the square 1.5x face ROI rotated by the eye line, the 256x256 0..1 mesh crop, sigmoid presence score, the optional second mesh pass refined from the first mesh's eye line, the face-oval outline indices, named mesh landmarks (eyebrows, eyes, pupils, nose, mouth) and iris points 468-477. Motion solves and tracking: Gaussian elimination with partial pivoting, 2-point similarity, 3-point affine and normalised-DLT 4-point homography, least-squares fits for translation, translation-scale, similarity, affine and homography, deterministic RANSAC with adaptive iteration count and consensus refits, angle/unwrap helpers, the half-resolution gray pyramid, pyramidal Lucas-Kanade translation tracking with a forward-backward check, coarse-to-fine normalised cross-correlation with parabola sub-pixel refinement, and the forward-additive Lucas-Kanade gain/bias alignment of template samples used to refine `trackRegion` sub-pixel centres, scale and rotation. ONNX engine additions: ConvTranspose, a corrected batched MatMul and a corrected Where operator. Not adopted: the SAM 2.1 Hiera video tracker and streaming memory, the TFLite interpreter and PyTorch checkpoint reader (our models are ONNX), the Rust neural-network kernels and rayon parallelism, and the desktop UI integration. |
 ## pyaaf2
 
 - Repository: https://github.com/markreidvfx/pyaaf2 (version 1.7.1)
@@ -156,12 +157,17 @@ and third-party bundled material under other licenses are not taken.
 | Model preset | Source | Copyright / license | What was taken |
 |---|---|---|---|
 | `u2netp` (background matte) | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx (rembg release of U^2-Net by Xuebin Qin, https://github.com/xuebinqin/U-2-Net) | Copyright 2020 Xuebin Qin; Apache License, Version 2.0 (see below) | The model URL, SHA-256 checksum and ImageNet input normalisation used by `MODEL_PRESETS.u2netp`; weights are downloaded on demand, not redistributed. |
-| `face-mesh` (face landmarks) | https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_mesh_Nx3x192x192.onnx (MediaPipe Face Mesh by Google, https://github.com/google-ai-edge/mediapipe) | Copyright Google LLC; Apache License, Version 2.0 (see below) | The model URL and 192x192 input normalisation used by `MODEL_PRESETS["face-mesh"]`; weights are downloaded on demand, not redistributed. |
+| `face-mesh` (face landmarks) | https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_mesh_Nx3x192x192.onnx (MediaPipe Face Mesh by Google, https://github.com/google-ai-edge/mediapipe) | Copyright Google LLC; Apache License, Version 2.0 (see below) | The model URL, SHA-256 checksum and 192x192 RGB 0..1 input normalisation used by `MODEL_PRESETS["face-mesh"]` (task 55 rank 8 corrected the normalisation from -1..1 to 0..1 to match the export); weights are downloaded on demand, not redistributed. |
 
-### Apache License 2.0 (U^2-Net and MediaPipe Face Mesh)
+| `face-landmarker` (478 face landmarks) | https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_landmarker_Nx3x256x256.onnx (MediaPipe Face Landmarker by Google, https://github.com/google-ai-edge/mediapipe) | Copyright Google LLC; Apache License, Version 2.0 (see below) | The model URL, SHA-256 checksum (111795f8703cdeb6d0c68a9f3cc966a0f23f8786bb00f4577a11f461fc4276ac) and 256x256 RGB 0..1 input used by `MODEL_PRESETS["face-landmarker"]`; weights are downloaded on demand, not redistributed. |
+| `face-detector` (BlazeFace short-range) | https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_detection_short_range.onnx (MediaPipe BlazeFace by Google, https://github.com/google-ai-edge/mediapipe) | Copyright Google LLC; Apache License, Version 2.0 (see below) | The model URL, SHA-256 checksum (2f2689b040becf555706d2cb978d2f0e3296ea82413734fba9a856c66c5f2b17) and 128x128 RGB -1..1 input used by `MODEL_PRESETS["face-detector"]`; weights are downloaded on demand, not redistributed. |
+| `mobile-sam-encoder` (MobileSAM TinyViT-5M) | https://huggingface.co/t9749/mobilesam-onnx/resolve/main/mobile_sam_image_encoder.onnx (MobileSAM by Chaoning Zhang et al., https://github.com/ChaoningZhang/MobileSAM; ONNX export by Acly, https://huggingface.co/Acly/MobileSAM) | Copyright the MobileSAM authors; Apache License, Version 2.0 for the weights; MIT License for the ONNX export (see below) | The model URL, SHA-256 checksum (580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749) and HxWx3 RGB 0..255 long-side-1024 input contract used by `MODEL_PRESETS["mobile-sam-encoder"]`; weights are downloaded on demand, not redistributed. |
+| `mobile-sam-decoder` (MobileSAM prompt decoder) | https://huggingface.co/t9749/mobilesam-onnx/resolve/main/sam_mask_decoder_single.onnx (MobileSAM by Chaoning Zhang et al.; ONNX export by Acly, mirrored by t9749/mobilesam-onnx) | Copyright the MobileSAM authors; Apache License, Version 2.0 for the weights; MIT License for the ONNX export (see below) | The model URL, SHA-256 checksum (93915fc7c993ab9d59ab8c9ccd3bce37f7509c81ab4150a74abd4d2abbd8570d) and the prompt decoder input/output contract (image_embeddings, point_coords, point_labels, mask_input, has_mask_input, orig_im_size [h, w]; masks, iou_predictions, low_res_masks) used by `MODEL_PRESETS["mobile-sam-decoder"]`; weights are downloaded on demand, not redistributed. |
+### Apache License 2.0 (U^2-Net, MediaPipe Face Mesh, Face Landmarker, BlazeFace and MobileSAM)
 
 The Apache License, Version 2.0 text below (as reproduced for HyperFrames) also covers the
-U^2-Net and MediaPipe Face Mesh model weights downloaded by the BM8 presets.
+U^2-Net, MediaPipe Face Mesh, Face Landmarker and BlazeFace model weights and the MobileSAM
+weights downloaded by the BM8 presets.
 ## BM13 cloud render and web build (task 54)
 
 - Xuemint files: `packages/render/src/bundle.ts`, `packages/aws-lambda/`, `packages/gcp-cloud-run/`, `packages/core/src/browser.ts`, `packages/ui/src/web/`, `packages/ui/vite.web.config.ts`, `public/web-sw.js`
@@ -478,6 +484,35 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2025 dot-aep contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### MIT License (Acly MobileSAM ONNX export)
+
+The MobileSAM ONNX export scripts and graphs by Acly (https://huggingface.co/Acly/MobileSAM,
+mirrored by https://huggingface.co/t9749/mobilesam-onnx) are distributed under the MIT License.
+
+```
+MIT License
+
+Copyright (c) the Acly/MobileSAM ONNX export authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

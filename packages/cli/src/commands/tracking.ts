@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { faceLandmarksForClip, trackClip } from '@xuemint/render';
+import { faceLandmarkerForClip, faceLandmarksForClip, trackClip } from '@xuemint/render';
 import { TRACK_KINDS, TRACK_PROPERTIES, XuemintError, newId, type TrackKind, type TrackProperty } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -120,11 +120,34 @@ export async function trackingCommand(context: CommandContext): Promise<CommandR
   }
   if (action === 'landmarks') {
     const clipId = parsed.positionals[2];
-    if (clipId === undefined) throw new UsageError('tracking landmarks needs a clip id: tracking <dir> landmarks <clipId> --model <onnx> [--at 0] [--out <file.json>]');
+    if (clipId === undefined) {
+      throw new UsageError(
+        'tracking landmarks needs a clip id: tracking <dir> landmarks <clipId> --model <onnx> [--at 0] [--out <file.json>] | tracking <dir> landmarks <clipId> [--preset face-landmarker|face-mesh|<onnx>] [--detector <id|onnx>] [--no-refine] [--at 0] [--out <file.json>]',
+      );
+    }
     const modelPath = value(parsed, 'model');
-    if (modelPath === undefined) throw new UsageError('tracking landmarks needs --model <onnx> (an ONNX face-landmark model, for example the face-mesh preset)');
+    const preset = value(parsed, 'preset');
+    const detect = parsed.switches.has('detect') || preset !== undefined;
     const at = value(parsed, 'at') === undefined ? 0 : number(parsed, 'at');
     const project = store.read();
+    if (detect) {
+      const detector = value(parsed, 'detector');
+      const result = await faceLandmarkerForClip(project, store.dir, {
+        clipId,
+        at,
+        ...(preset === undefined && modelPath !== undefined ? { mesh: modelPath } : {}),
+        ...(preset === undefined ? {} : { mesh: preset }),
+        ...(detector === undefined ? {} : { detector }),
+        ...(parsed.switches.has('no-refine') ? { refine: false } : {}),
+      });
+      const out = value(parsed, 'out');
+      if (out === undefined) return { project, note: '', raw: JSON.stringify(result, null, 2) };
+      const target = resolve(io.cwd, out);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, JSON.stringify(result, null, 2), 'utf8');
+      return { project, note: `Wrote ${result.count} face(s) and ${result.faces.reduce((sum, face) => sum + face.count, 0)} landmarks for ${clipId} to ${out}.` };
+    }
+    if (modelPath === undefined) throw new UsageError('tracking landmarks needs --model <onnx> or --preset <id> (an ONNX face-landmark model, for example the face-landmarker preset)');
     const result = await faceLandmarksForClip(project, store.dir, { clipId, model: { path: modelPath }, at });
     const out = value(parsed, 'out');
     if (out === undefined) return { project, note: '', raw: JSON.stringify(result, null, 2) };

@@ -428,6 +428,41 @@ function binary(a: OnnxTensor, b: OnnxTensor, fn: (x: number, y: number) => numb
   return { dims, data: out };
 }
 
+function where(cond: OnnxTensor, t: OnnxTensor, f: OnnxTensor): OnnxTensor {
+  const dims = broadcastShape(broadcastShape(cond.dims, t.dims), f.dims);
+  const rank = dims.length;
+  const stridesFor = (tensorDims: readonly number[]): number[] => {
+    const pad = rank - tensorDims.length;
+    const strides = stridesOf(tensorDims);
+    return Array.from({ length: rank }, (_, i) => {
+      const j = i - pad;
+      return j >= 0 && tensorDims[j] !== 1 ? strides[j]! : 0;
+    });
+  };
+  const cStrides = stridesFor(cond.dims);
+  const tStrides = stridesFor(t.dims);
+  const fStrides = stridesFor(f.dims);
+  const out = new Float32Array(numel(dims));
+  const index = new Array<number>(rank).fill(0);
+  for (let n = 0; n < out.length; n += 1) {
+    let ci = 0;
+    let ti = 0;
+    let fi = 0;
+    for (let i = 0; i < rank; i += 1) {
+      ci += index[i]! * cStrides[i]!;
+      ti += index[i]! * tStrides[i]!;
+      fi += index[i]! * fStrides[i]!;
+    }
+    out[n] = (cond.data[ci] ?? 0) !== 0 ? (t.data[ti] ?? 0) : (f.data[fi] ?? 0);
+    for (let i = rank - 1; i >= 0; i -= 1) {
+      index[i]! += 1;
+      if (index[i]! < dims[i]!) break;
+      index[i] = 0;
+    }
+  }
+  return { dims, data: out };
+}
+
 function unary(a: OnnxTensor, fn: (x: number) => number): OnnxTensor {
   const out = new Float32Array(a.data.length);
   for (let i = 0; i < a.data.length; i += 1) out[i] = fn(a.data[i]!);
@@ -711,6 +746,91 @@ function conv(x: OnnxTensor, w: OnnxTensor, b: OnnxTensor | null, attrs: Record<
   return { dims: [n, cout, outH, outW], data: out };
 }
 
+function convTranspose(x: OnnxTensor, w: OnnxTensor, b: OnnxTensor | null, attrs: Record<string, OnnxAttribute>): OnnxTensor {
+  const [n, cin, h, wIn] = x.dims as [number, number, number, number];
+  const [wCin, coutPerGroup, kH, kW] = w.dims as [number, number, number, number];
+  if (wCin !== cin) throw new Error(`ConvTranspose expects ${cin} input channels, weights have ${wCin}`);
+  const strides = attrs.strides?.ints ?? [1, 1];
+  const dilations = attrs.dilations?.ints ?? [1, 1];
+  const group = attrs.group?.i ?? 1;
+  const outputPadding = attrs.output_padding?.ints ?? [0, 0];
+  const cout = coutPerGroup * group;
+  const autoPad = attrs.auto_pad?.s ?? 'NOTSET';
+  let padTop = 0;
+  let padLeft = 0;
+  let padBottom = 0;
+  let padRight = 0;
+  let outH = 0;
+  let outW = 0;
+  if (autoPad === 'SAME_UPPER' || autoPad === 'SAME_LOWER') {
+    outH = h * strides[0]!;
+    outW = wIn * strides[1]!;
+    const totalH = Math.max(0, (h - 1) * strides[0]! + dilations[0]! * (kH - 1) + 1 + outputPadding[0]! - outH);
+    const totalW = Math.max(0, (wIn - 1) * strides[1]! + dilations[1]! * (kW - 1) + 1 + outputPadding[1]! - outW);
+    if (autoPad === 'SAME_UPPER') {
+      padTop = Math.floor(totalH / 2);
+      padBottom = totalH - padTop;
+      padLeft = Math.floor(totalW / 2);
+      padRight = totalW - padLeft;
+    } else {
+      padBottom = Math.floor(totalH / 2);
+      padTop = totalH - padBottom;
+      padRight = Math.floor(totalW / 2);
+      padLeft = totalW - padRight;
+    }
+  } else if (attrs.pads?.ints !== undefined) {
+    [padTop, padLeft, padBottom, padRight] = attrs.pads.ints as [number, number, number, number];
+  }
+  const outputShape = attrs.output_shape?.ints;
+  if (outputShape !== undefined && outputShape.length >= 2) {
+    outH = outputShape[outputShape.length - 2]!;
+    outW = outputShape[outputShape.length - 1]!;
+  } else {
+    outH = strides[0]! * (h - 1) + outputPadding[0]! + dilations[0]! * (kH - 1) + 1 - padTop - padBottom;
+    outW = strides[1]! * (wIn - 1) + outputPadding[1]! + dilations[1]! * (kW - 1) + 1 - padLeft - padRight;
+  }
+  const out = new Float32Array(n * cout * outH * outW);
+  if (b !== null) {
+    for (let ni = 0; ni < n; ni += 1) {
+      for (let oc = 0; oc < cout; oc += 1) out.fill(b.data[oc] ?? 0, (ni * cout + oc) * outH * outW, (ni * cout + oc + 1) * outH * outW);
+    }
+  }
+  const cinPerGroup = cin / group;
+  const strideH = strides[0]!;
+  const strideW = strides[1]!;
+  const dilH = dilations[0]!;
+  const dilW = dilations[1]!;
+  for (let ni = 0; ni < n; ni += 1) {
+    for (let ic = 0; ic < cin; ic += 1) {
+      const g = Math.floor(ic / cinPerGroup);
+      const inBase = (ni * cin + ic) * h * wIn;
+      for (let ocLocal = 0; ocLocal < coutPerGroup; ocLocal += 1) {
+        const oc = g * coutPerGroup + ocLocal;
+        const outBase = (ni * cout + oc) * outH * outW;
+        const wBase = (ic * coutPerGroup + ocLocal) * kH * kW;
+        for (let ky = 0; ky < kH; ky += 1) {
+          for (let kx = 0; kx < kW; kx += 1) {
+            const weight = w.data[wBase + ky * kW + kx]!;
+            if (weight === 0) continue;
+            for (let y = 0; y < h; y += 1) {
+              const oy = y * strideH - padTop + ky * dilH;
+              if (oy < 0 || oy >= outH) continue;
+              const inRow = inBase + y * wIn;
+              const outRow = outBase + oy * outW;
+              for (let px = 0; px < wIn; px += 1) {
+                const ox = px * strideW - padLeft + kx * dilW;
+                if (ox < 0 || ox >= outW) continue;
+                out[outRow + ox] = out[outRow + ox]! + weight * x.data[inRow + px]!;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return { dims: [n, cout, outH, outW], data: out };
+}
+
 function pool(x: OnnxTensor, attrs: Record<string, OnnxAttribute>, kind: 'max' | 'avg'): OnnxTensor {
   const [n, c, h, wIn] = x.dims as [number, number, number, number];
   const kernel = attrs.kernel_shape?.ints ?? [1, 1];
@@ -850,22 +970,24 @@ function matmul(a: OnnxTensor, b: OnnxTensor): OnnxTensor {
   const out = new Float32Array(batchCount * m * n);
   const aBatchStride = numel(aDims.slice(-2));
   const bBatchStride = numel(bDims.slice(-2));
+  const aBatchStrides = stridesOf(batchA);
+  const bBatchStrides = stridesOf(batchB);
   for (let bi = 0; bi < batchCount; bi += 1) {
     let rem = bi;
-    let aIndex = 0;
-    let bIndex = 0;
+    let aOffset = 0;
+    let bOffset = 0;
     for (let d = batch.length - 1; d >= 0; d -= 1) {
       const coord = rem % batch[d]!;
       rem = Math.floor(rem / batch[d]!);
-      const aDim = batchA[d - (batch.length - batchA.length)];
-      if (aDim !== undefined && aDim !== 1) aIndex += coord * (aBatchStride / numel(batchA.slice(d + 1)));
-      const bDim = batchB[d - (batch.length - batchB.length)];
-      if (bDim !== undefined && bDim !== 1) bIndex += coord * (bBatchStride / numel(batchB.slice(d + 1)));
+      const aj = d - (batch.length - batchA.length);
+      if (aj >= 0 && batchA[aj] !== 1) aOffset += coord * aBatchStrides[aj]! * aBatchStride;
+      const bj = d - (batch.length - batchB.length);
+      if (bj >= 0 && batchB[bj] !== 1) bOffset += coord * bBatchStrides[bj]! * bBatchStride;
     }
     for (let i = 0; i < m; i += 1) {
       for (let j = 0; j < n; j += 1) {
         let sum = 0;
-        for (let p = 0; p < k; p += 1) sum += a.data[aIndex * aBatchStride + i * k + p]! * b.data[bIndex * bBatchStride + p * n + j]!;
+        for (let p = 0; p < k; p += 1) sum += a.data[aOffset + i * k + p]! * b.data[bOffset + p * n + j]!;
         out[bi * m * n + i * n + j] = sum;
       }
     }
@@ -1038,6 +1160,10 @@ export function runOnnx(model: OnnxModel, feeds: Record<string, OnnxTensor>): Re
         out = conv(x!, get(node.inputs[1]!), optional(node.inputs[2] ?? ''), a);
         break;
       }
+      case 'ConvTranspose': {
+        out = convTranspose(x!, get(node.inputs[1]!), optional(node.inputs[2] ?? ''), a);
+        break;
+      }
       case 'BatchNormalization': {
         out = batchNorm(x!, get(node.inputs[1]!), get(node.inputs[2]!), get(node.inputs[3]!), get(node.inputs[4]!), attrFloat(a, 'epsilon', 1e-5));
         break;
@@ -1188,7 +1314,7 @@ export function runOnnx(model: OnnxModel, feeds: Record<string, OnnxTensor>): Re
         out = binary(x!, get(node.inputs[1]!), (p, q) => (p !== 0 || q !== 0 ? 1 : 0));
         break;
       case 'Where':
-        out = binary(binary(inputs[0]!, inputs[1]!, (c, t) => (c !== 0 ? t : 0)), inputs[2]!, (t, f) => t + f);
+        out = where(inputs[0]!, inputs[1]!, inputs[2]!);
         break;
       case 'MaxPool':
         out = pool(x!, a, 'max');

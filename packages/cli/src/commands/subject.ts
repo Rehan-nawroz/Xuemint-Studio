@@ -23,6 +23,32 @@ function findClip(project: Project, clipId: string): Clip {
   throw new XuemintError('CLIP_NOT_FOUND', `No clip ${clipId} in this project.`, { clipId });
 }
 
+function parsePoint(raw: string | undefined): { x: number; y: number; foreground?: boolean } | undefined {
+  if (raw === undefined) return undefined;
+  const [coords, label] = raw.split(':');
+  const parts = (coords ?? '').split(',').map((part) => Number(part.trim()));
+  if (parts.length !== 2 || parts.some((part) => !Number.isFinite(part))) {
+    throw new UsageError('--point must be x,y or x,y:fg|bg in clip-box fractions (for example --point 0.5,0.4:fg)');
+  }
+  const [x, y] = parts as [number, number];
+  if (x < 0 || x > 1 || y < 0 || y > 1) throw new UsageError('--point coordinates must be between 0 and 1');
+  if (label !== undefined && label !== 'fg' && label !== 'bg') throw new UsageError('--point label must be fg or bg');
+  return { x, y, ...(label === undefined ? {} : { foreground: label === 'fg' }) };
+}
+
+function parseBox(raw: string | undefined): [number, number, number, number] | undefined {
+  if (raw === undefined) return undefined;
+  const parts = raw.split(',').map((part) => Number(part.trim()));
+  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) {
+    throw new UsageError('--box must be x0,y0,x1,y1 in clip-box fractions (for example --box 0.2,0.2,0.8,0.9)');
+  }
+  const [x0, y0, x1, y1] = parts as [number, number, number, number];
+  if (x0 < 0 || y0 < 0 || x1 > 1 || y1 > 1 || x1 <= x0 || y1 <= y0) {
+    throw new UsageError('--box coordinates must satisfy 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1');
+  }
+  return [x0, y0, x1, y1];
+}
+
 function parseSeed(raw: string | undefined): SubjectSeed | null {
   if (raw === undefined) return null;
   const parts = raw.split(',').map((part) => Number(part.trim()));
@@ -45,7 +71,7 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
     const clipId = parsed.positionals[2];
     if (clipId === undefined) {
       throw new UsageError(
-        'subject apply needs a clip id: subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--model <onnx>] [--refine] [--helper <command>] [--no-store]',
+        'subject apply needs a clip id: subject <dir> apply <clipId> [--seed x,y] [--tolerance 0.15] [--feather 0.02] [--edge-snap 0.5] [--mode show|hide] [--points 24] [--model <onnx>] [--sam] [--point x,y[:fg|bg]] [--box x0,y0,x1,y1] [--sam-encoder <id|onnx>] [--sam-decoder <id|onnx>] [--sam-frames first|all] [--refine] [--helper <command>] [--no-store]',
       );
     }
     const project = store.read();
@@ -64,6 +90,16 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
     const helperCommand = value(parsed, 'helper');
     const helperArgs = (value(parsed, 'helper-args') ?? '').split(' ').filter((part) => part !== '');
     const modelPath = value(parsed, 'model');
+    const point = parsePoint(value(parsed, 'point'));
+    const box = parseBox(value(parsed, 'box'));
+    const samEncoder = value(parsed, 'sam-encoder');
+    const samDecoder = value(parsed, 'sam-decoder');
+    const samFramesRaw = value(parsed, 'sam-frames');
+    if (samFramesRaw !== undefined && samFramesRaw !== 'first' && samFramesRaw !== 'all') {
+      throw new UsageError('--sam-frames must be first or all');
+    }
+    const samEnabled =
+      parsed.switches.has('sam') || point !== undefined || box !== undefined || samEncoder !== undefined || samDecoder !== undefined || samFramesRaw !== undefined;
     const solved = await isolateSubject(project, store.dir, {
       clipId,
       seed,
@@ -75,6 +111,17 @@ export async function subjectCommand(context: CommandContext): Promise<CommandRe
       ...(refine ? { refine: true } : {}),
       ...(helperCommand === undefined ? {} : { helper: { command: helperCommand, args: helperArgs } }),
       ...(modelPath === undefined ? {} : { model: { path: modelPath } }),
+      ...(samEnabled
+        ? {
+            sam: {
+              ...(samEncoder === undefined ? {} : { encoder: samEncoder }),
+              ...(samDecoder === undefined ? {} : { decoder: samDecoder }),
+              ...(point === undefined ? {} : { points: [point] }),
+              ...(box === undefined ? {} : { box }),
+              ...(samFramesRaw === 'all' ? { everyFrame: true } : {}),
+            },
+          }
+        : {}),
     });
     const summary = `${solved.subject.mode}, ${solved.subject.sampleCount} samples, ${Math.round(solved.subject.coverage * 100)}% area, ${solved.subject.points} points`;
     if (parsed.switches.has('no-store')) {

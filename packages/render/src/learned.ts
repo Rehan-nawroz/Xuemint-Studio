@@ -49,7 +49,7 @@ export async function loadOnnxModel(path: string): Promise<LearnedModel> {
 
 export type ModelPreset = {
   id: string;
-  kind: 'matte' | 'landmarks';
+  kind: 'matte' | 'landmarks' | 'detector' | 'sam-encoder' | 'sam-decoder';
   label: string;
   url: string;
   sha256: string;
@@ -82,9 +82,57 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     sha256: '3ca77cf59c18e4da0eccb46695bf604683fa564253e3385892981a5c274fb10f',
     license: 'Apache-2.0 (MediaPipe Face Mesh by Google, ONNX export by yakhyo)',
     inputSize: 192,
+    mean: [0, 0, 0],
+    std: [1, 1, 1],
+    description: 'MediaPipe Face Mesh: input 1x3x192x192 face crop RGB 0..1, output 468 landmarks (x, y, z) in crop pixels plus a presence logit.',
+  },
+  {
+    id: 'face-landmarker',
+    kind: 'landmarks',
+    label: 'MediaPipe Face Landmarker (478 landmarks)',
+    url: 'https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_landmarker_Nx3x256x256.onnx',
+    sha256: '111795f8703cdeb6d0c68a9f3cc966a0f23f8786bb00f4577a11f461fc4276ac',
+    license: 'Apache-2.0 (MediaPipe Face Landmarker by Google, ONNX export by yakhyo)',
+    inputSize: 256,
+    mean: [0, 0, 0],
+    std: [1, 1, 1],
+    description: 'MediaPipe Face Landmarker: input 1x3x256x256 face crop RGB 0..1, output 478 landmarks (468 mesh + 10 iris points) in crop pixels plus a presence logit.',
+  },
+  {
+    id: 'face-detector',
+    kind: 'detector',
+    label: 'BlazeFace short-range face detector',
+    url: 'https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_detection_short_range.onnx',
+    sha256: '2f2689b040becf555706d2cb978d2f0e3296ea82413734fba9a856c66c5f2b17',
+    license: 'Apache-2.0 (MediaPipe BlazeFace by Google, ONNX export by yakhyo)',
+    inputSize: 128,
     mean: [0.5, 0.5, 0.5],
     std: [0.5, 0.5, 0.5],
-    description: 'MediaPipe Face Mesh: input 1x3x192x192 face crop normalised to -1..1, output 468 landmarks (x, y, z) in crop pixels plus a presence logit.',
+    description: 'BlazeFace short-range: 128x128 letterboxed RGB -1..1 input, 896 SSD anchors (box + 6 keypoints) and score logits.',
+  },
+  {
+    id: 'mobile-sam-encoder',
+    kind: 'sam-encoder',
+    label: 'MobileSAM image encoder (TinyViT-5M)',
+    url: 'https://huggingface.co/t9749/mobilesam-onnx/resolve/main/mobile_sam_image_encoder.onnx',
+    sha256: '580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749',
+    license: 'Apache-2.0 (MobileSAM by Chaoning Zhang et al.; MIT ONNX export by Acly)',
+    inputSize: 1024,
+    mean: [123.675, 116.28, 103.53],
+    std: [58.395, 57.12, 57.375],
+    description: 'MobileSAM TinyViT-5M encoder: input HxWx3 RGB 0..255 (long side 1024, zero-padded to 1024x1024 inside the graph), output 1x256x64x64 image embeddings.',
+  },
+  {
+    id: 'mobile-sam-decoder',
+    kind: 'sam-decoder',
+    label: 'MobileSAM prompt decoder',
+    url: 'https://huggingface.co/t9749/mobilesam-onnx/resolve/main/sam_mask_decoder_single.onnx',
+    sha256: '93915fc7c993ab9d59ab8c9ccd3bce37f7509c81ab4150a74abd4d2abbd8570d',
+    license: 'Apache-2.0 (MobileSAM by Chaoning Zhang et al.; MIT ONNX export by Acly)',
+    inputSize: 1024,
+    mean: [0, 0, 0],
+    std: [1, 1, 1],
+    description: 'MobileSAM prompt decoder: image embeddings, point/box coordinates and labels, optional 256x256 mask prior and orig_im_size [h, w]; outputs mask logits, iou_predictions and low_res_masks.',
   },
 ];
 
@@ -130,6 +178,61 @@ export async function loadPresetModel(projectDir: string, id: string, options: {
     });
     return modelFromBytes(new Uint8Array(await readFile(downloaded.path)), downloaded.path);
   }
+}
+
+/** True when `ref` names one of `MODEL_PRESETS`. */
+export function isModelPreset(ref: string): boolean {
+  return MODEL_PRESETS.some((preset) => preset.id === ref);
+}
+
+/** Load a model reference: a preset id (downloaded and cached under `.xuemint/models/`) or a project-relative ONNX path. */
+export async function loadModelRef(projectDir: string, ref: string, options: { fetch?: typeof fetch } = {}): Promise<LearnedModel> {
+  if (isModelPreset(ref)) return loadPresetModel(projectDir, ref, options);
+  return loadOnnxModel(isAbsolute(ref) ? ref : join(projectDir, ref));
+}
+
+export type ClipFrameDecodeOptions = {
+  clipId: string;
+  /** Clip-local time in seconds (default 0). */
+  at?: number;
+  /** Decode width in pixels (default 320; height follows the project aspect). */
+  width?: number;
+  ffmpeg?: string;
+};
+
+export type ClipFrameDecodeResult = {
+  clipId: string;
+  at: number;
+  width: number;
+  height: number;
+  frame: RgbFrame;
+};
+
+/** Decode one RGB frame of a picture clip at a clip-local time. */
+export async function decodeClipFrame(project: Project, projectDir: string, options: ClipFrameDecodeOptions): Promise<ClipFrameDecodeResult> {
+  const tracks = [...project.tracks, ...project.compositions.flatMap((comp) => comp.tracks)];
+  let clip: Project['tracks'][number]['clips'][number] | undefined;
+  for (const track of tracks) {
+    const found = track.clips.find((candidate) => candidate.id === options.clipId);
+    if (found !== undefined) {
+      clip = found;
+      break;
+    }
+  }
+  if (clip === undefined) throw new XuemintError('CLIP_NOT_FOUND', `No clip ${options.clipId} in this project.`, { clipId: options.clipId });
+  if (clip.assetId === null) throw new XuemintError('INVALID_ARGS', `Clip ${options.clipId} has no picture media.`, { clipId: options.clipId });
+  const asset = project.assets.find((candidate) => candidate.id === clip.assetId);
+  if (asset === undefined) throw new XuemintError('ASSET_NOT_FOUND', `Clip ${options.clipId} references a missing asset.`, { clipId: options.clipId });
+  if (asset.kind !== 'video' && asset.kind !== 'image') {
+    throw new XuemintError('INVALID_ARGS', `Clip ${options.clipId} is ${asset.kind}, not picture media.`, { clipId: options.clipId });
+  }
+  const ffmpeg = options.ffmpeg ?? (await resolveFfmpeg()).ffmpeg;
+  const file = isAbsolute(asset.path) ? asset.path : join(projectDir, asset.path);
+  const width = Math.max(32, Math.round(options.width ?? 320));
+  const height = Math.max(32, Math.round((width * project.height) / project.width));
+  const at = Math.max(0, Math.min(clip.duration, options.at ?? 0));
+  const frame = await decodeRgbFrame(ffmpeg, file, { width, height, at: clip.in + at, isImage: asset.kind === 'image' });
+  return { clipId: options.clipId, at, width, height, frame };
 }
 
 function bilinearRgb(frame: { width: number; height: number; data: Uint8Array }, outW: number, outH: number): Float32Array {
@@ -277,8 +380,8 @@ export type FaceLandmarksResult = { points: FaceLandmark[]; count: number; input
  */
 export function faceLandmarks(frame: RgbFrame, model: LearnedModel, options: FaceLandmarkOptions = {}): FaceLandmarksResult {
   const { width: inW, height: inH } = inputSizeOf(model, 192, options.inputSize);
-  const mean = options.mean ?? [0.5, 0.5, 0.5];
-  const std = options.std ?? [0.5, 0.5, 0.5];
+  const mean = options.mean ?? [0, 0, 0];
+  const std = options.std ?? [1, 1, 1];
   const crop = options.crop ?? { x: 0, y: 0, width: 1, height: 1 };
   const cx = Math.max(0, Math.min(frame.width - 1, Math.round(crop.x * frame.width)));
   const cy = Math.max(0, Math.min(frame.height - 1, Math.round(crop.y * frame.height)));

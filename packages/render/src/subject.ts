@@ -25,7 +25,8 @@ import {
 } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
 import { refineMaskGraphCut } from './graph-cut.js';
-import { loadOnnxModel, modelMatte } from './learned.js';
+import { loadModelRef, loadOnnxModel, modelMatte } from './learned.js';
+import { samSegment, type SamModels, type SamPrompt } from './mobile-sam.js';
 import { runMatteHelper } from './matte-helper.js';
 import { encodePng } from './sticker-art.js';
 
@@ -88,6 +89,21 @@ export type SegmentResult = {
   found: boolean;
 };
 
+export type SubjectSamOptions = {
+  /** MobileSAM encoder preset id or project-relative ONNX path (default `mobile-sam-encoder`). */
+  encoder?: string;
+  /** MobileSAM decoder preset id or project-relative ONNX path (default `mobile-sam-decoder`). */
+  decoder?: string;
+  /** Prompt points in clip-box fractions; defaults to the seed as one foreground point. */
+  points?: Array<{ x: number; y: number; foreground?: boolean }>;
+  /** Prompt box in clip-box fractions: x0, y0, x1, y1. */
+  box?: [number, number, number, number];
+  /** Logit threshold for the returned mask (default 0). */
+  threshold?: number;
+  /** Run MobileSAM on every sampled frame instead of the first frame only (default false). */
+  everyFrame?: boolean;
+};
+
 export type SubjectIsolateOptions = {
   clipId: string;
   seed?: { x: number; y: number } | null;
@@ -104,6 +120,8 @@ export type SubjectIsolateOptions = {
   helper?: { command: string; args?: string[] };
   /** Learned ONNX segmentation model run per frame instead of the built-in segmenter (BM8). */
   model?: { path: string; mean?: [number, number, number]; std?: [number, number, number]; inputSize?: number; threshold?: number };
+  /** MobileSAM promptable segmentation (rank 8): the prompt mask seeds the first frame (or every frame) and the built-in segmenter follows it through the clip. */
+  sam?: SubjectSamOptions;
 };
 
 export type SubjectIsolateResult = {
@@ -915,10 +933,38 @@ export async function isolateSubject(project: Project, projectDir: string, optio
   let coverageSum = 0;
   const snapRadius = Math.round(edgeSnap * 2);
   const learned = options.model === undefined ? null : await loadOnnxModel(isAbsolute(options.model.path) ? options.model.path : join(projectDir, options.model.path));
+  if (options.model !== undefined && options.sam !== undefined) {
+    throw new XuemintError('INVALID_ARGS', 'Give either model or sam for subject isolation, not both.', { clipId: clip.id });
+  }
+  let samModels: SamModels | null = null;
+  if (options.sam !== undefined) {
+    const [encoder, decoder] = await Promise.all([
+      loadModelRef(projectDir, options.sam.encoder ?? 'mobile-sam-encoder'),
+      loadModelRef(projectDir, options.sam.decoder ?? 'mobile-sam-decoder'),
+    ]);
+    samModels = { encoder, decoder };
+    if (options.sam.points === undefined && options.sam.box === undefined && seed === null) {
+      throw new XuemintError('INVALID_ARGS', 'MobileSAM needs a prompt: pass a seed point, sam.points or sam.box.', { clipId: clip.id });
+    }
+  }
   for (let i = 0; i < frames.frames.length && samples.length < SUBJECT_SAMPLES_MAX; i += 1) {
     const frame: SubjectFrame = { width: frames.width, height: frames.height, data: frames.frames[i]! };
     let result: SegmentResult;
-    if (learned !== null && options.model !== undefined) {
+    if (samModels !== null && options.sam !== undefined && (i === 0 || options.sam.everyFrame === true)) {
+      const prompt: SamPrompt = {};
+      if (options.sam.points !== undefined) {
+        prompt.points = options.sam.points.map((point) => ({ x: point.x * frames.width, y: point.y * frames.height, ...(point.foreground === undefined ? {} : { foreground: point.foreground }) }));
+      } else if (seed !== null && options.sam.box === undefined) {
+        prompt.points = [{ x: seed.x * frames.width, y: seed.y * frames.height, foreground: true }];
+      }
+      if (options.sam.box !== undefined) {
+        const [x0, y0, x1, y1] = options.sam.box;
+        prompt.box = [x0 * frames.width, y0 * frames.height, x1 * frames.width, y1 * frames.height];
+      }
+      if (options.sam.threshold !== undefined) prompt.threshold = options.sam.threshold;
+      const samResult = samSegment(frame, samModels, prompt);
+      result = { mask: samResult.mask, coverage: samResult.coverage, found: samResult.coverage > 0 };
+    } else if (learned !== null && options.model !== undefined) {
       const matte = modelMatte(frame, learned, {
         ...(options.model.mean === undefined ? {} : { mean: options.model.mean }),
         ...(options.model.std === undefined ? {} : { std: options.model.std }),

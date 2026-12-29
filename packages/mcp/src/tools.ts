@@ -200,7 +200,9 @@ import {
   isolateSubject,
   levellerKeyframes,
   levellerPoints,
+  faceLandmarkerForClip,
   faceLandmarksForClip,
+  isModelPreset,
   renderReverseMarkdown,
   renderStyleMarkdown,
   runBatchRender,
@@ -1903,7 +1905,21 @@ const LANDMARKS = z
   .object({
     project: PROJECT,
     clipId: z.string().min(1).max(120).describe('The picture clip whose frame to analyse.'),
-    model: z.string().min(1).max(300).describe('Project-relative ONNX face-landmark model (for example .xuemint/models/face-mesh.onnx).'),
+    model: z.string().min(1).max(300).optional().describe('Project-relative ONNX face-landmark model (for example .xuemint/models/face-mesh.onnx).'),
+    preset: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('Model preset id (`face-landmarker` or `face-mesh`) or project-relative ONNX mesh path; runs the BlazeFace detector plus face-mesh pipeline (BM8).'),
+    detector: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('Face-detector preset id (`face-detector`) or project-relative ONNX path for the pipeline (default face-detector).'),
+    detect: z.boolean().optional().describe('Run the detector + face-mesh pipeline on the model (or the default face-landmarker preset when model is omitted).'),
+    refine: z.boolean().optional().describe('Re-crop from the first mesh and run it a second time (default true in the pipeline).'),
     at: z.number().finite().nonnegative().default(0).describe('Clip-local time in seconds (default 0).'),
     width: z.number().int().min(64).max(1920).optional().describe('Decode width in pixels (default 320; height follows the project aspect).'),
     inputSize: z.number().int().min(32).max(1024).optional().describe('Square model input size when the graph leaves it dynamic (default 192).'),
@@ -1925,7 +1941,7 @@ function landmarksTool(deps: ToolDeps): ToolDefinition {
     name: 'landmarks',
     title: 'landmarks',
     description:
-      'Detect face landmarks on one frame of a picture clip with a learned ONNX model (BM8): the frame (or a square crop of it) is resized to the model input, run through the pure-TypeScript ONNX engine and returned as landmark points in crop fractions (x, y and optional z). Use the face-mesh preset model (MediaPipe Face Mesh, 468 points) or any ONNX landmark model with an N x 2/3 output.',
+      'Detect face landmarks on one frame of a picture clip with a learned ONNX model (BM8): the frame (or a square crop of it) is resized to the model input, run through the pure-TypeScript ONNX engine and returned as landmark points in crop fractions (x, y and optional z). Use the face-mesh preset model (MediaPipe Face Mesh, 468 points) or any ONNX landmark model with an N x 2/3 output. With `preset` (face-landmarker/face-mesh or a mesh path) or `detect: true`, runs the full MediaPipe Face Landmarker pipeline — BlazeFace face detection, the eye-levelled 1.5x ROI, 478-point (or 468-point) mesh and named regions (face outline, eyebrows, eyes, pupils, nose, mouth, irises) in frame pixels.',
     inputSchema: LANDMARKS,
     annotations: { title: 'landmarks', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
@@ -1933,6 +1949,31 @@ function landmarksTool(deps: ToolDeps): ToolDefinition {
       return withStore(deps, parsed.project, async (store) => {
         const root = resolve(store.dir);
         const project = store.read();
+        const pipeline = parsed.detect === true || parsed.preset !== undefined;
+        if (pipeline) {
+          const meshRef =
+            parsed.preset !== undefined
+              ? isModelPreset(parsed.preset)
+                ? parsed.preset
+                : insideProject(root, parsed.preset, 'model')
+              : parsed.model === undefined
+                ? undefined
+                : insideProject(root, parsed.model, 'model');
+          const detectorRef =
+            parsed.detector === undefined ? undefined : isModelPreset(parsed.detector) ? parsed.detector : insideProject(root, parsed.detector, 'detector');
+          const result = await faceLandmarkerForClip(project, root, {
+            clipId: parsed.clipId,
+            at: parsed.at,
+            ...(meshRef === undefined ? {} : { mesh: meshRef }),
+            ...(detectorRef === undefined ? {} : { detector: detectorRef }),
+            ...(parsed.refine === undefined ? {} : { refine: parsed.refine }),
+            ...(parsed.width === undefined ? {} : { width: parsed.width }),
+          });
+          return { ok: true, revision: project.revision, data: result };
+        }
+        if (parsed.model === undefined) {
+          throw new XuemintError('INVALID_ARGS', 'landmarks needs model, preset or detect.', {});
+        }
         const result = await faceLandmarksForClip(project, root, {
           clipId: parsed.clipId,
           model: {
@@ -3062,6 +3103,33 @@ const SUBJECT = z
       .strict()
       .optional()
       .describe('Run a learned ONNX segmentation model per frame instead of the built-in segmenter (BM8); the model file must live inside the project directory.'),
+    sam: z
+      .object({
+        encoder: z.string().min(1).max(300).optional().describe('MobileSAM encoder preset id (default mobile-sam-encoder) or project-relative ONNX path.'),
+        decoder: z.string().min(1).max(300).optional().describe('MobileSAM decoder preset id (default mobile-sam-decoder) or project-relative ONNX path.'),
+        points: z
+          .array(
+            z
+              .object({
+                x: z.number().finite().min(0).max(1),
+                y: z.number().finite().min(0).max(1),
+                foreground: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .max(64)
+          .optional()
+          .describe('Prompt points in clip-box fractions; defaults to seed as one foreground point.'),
+        box: z
+          .tuple([z.number().finite().min(0).max(1), z.number().finite().min(0).max(1), z.number().finite().min(0).max(1), z.number().finite().min(0).max(1)])
+          .optional()
+          .describe('Prompt box in clip-box fractions: x0, y0, x1, y1.'),
+        threshold: z.number().finite().optional().describe('Mask logit threshold (default 0).'),
+        everyFrame: z.boolean().optional().describe('Run MobileSAM on every sampled frame instead of the first frame only (slow).'),
+      })
+      .strict()
+      .optional()
+      .describe('MobileSAM promptable segmentation (BM8): the prompt mask seeds the first frame and the built-in segmenter follows it through the clip.'),
     store: z.boolean().default(true).describe('Save the solved isolation on the clip (subject.set); false only returns the outline.'),
   })
   .strict();
@@ -3079,6 +3147,21 @@ function subjectTool(deps: ToolDeps): ToolDefinition {
       return withStore(deps, parsed.project, async (store) => {
         const root = resolve(store.dir);
         const project = store.read();
+        if (parsed.sam?.box !== undefined) {
+          const [x0, y0, x1, y1] = parsed.sam.box;
+          if (x1 <= x0 || y1 <= y0) throw new XuemintError('INVALID_ARGS', 'The sam.box prompt must satisfy x0 < x1 and y0 < y1.', { box: parsed.sam.box });
+        }
+        const sam =
+          parsed.sam === undefined
+            ? undefined
+            : {
+                ...(parsed.sam.encoder === undefined ? {} : { encoder: isModelPreset(parsed.sam.encoder) ? parsed.sam.encoder : insideProject(root, parsed.sam.encoder, 'sam.encoder') }),
+                ...(parsed.sam.decoder === undefined ? {} : { decoder: isModelPreset(parsed.sam.decoder) ? parsed.sam.decoder : insideProject(root, parsed.sam.decoder, 'sam.decoder') }),
+                ...(parsed.sam.points === undefined ? {} : { points: parsed.sam.points }),
+                ...(parsed.sam.box === undefined ? {} : { box: parsed.sam.box }),
+                ...(parsed.sam.threshold === undefined ? {} : { threshold: parsed.sam.threshold }),
+                ...(parsed.sam.everyFrame === undefined ? {} : { everyFrame: parsed.sam.everyFrame }),
+              };
         const solved = await isolateSubject(project, root, {
           clipId: parsed.clipId,
           seed: parsed.seed ?? null,
@@ -3090,6 +3173,7 @@ function subjectTool(deps: ToolDeps): ToolDefinition {
           ...(parsed.refine === undefined ? {} : { refine: parsed.refine }),
           ...(parsed.helper === undefined ? {} : { helper: parsed.helper }),
           ...(parsed.model === undefined ? {} : { model: { ...parsed.model, path: insideProject(root, parsed.model.path, 'model') } }),
+          ...(sam === undefined ? {} : { sam }),
         });
         const base = {
           clipId: parsed.clipId,

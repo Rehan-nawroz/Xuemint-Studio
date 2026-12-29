@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { XuemintError, type Project, type TrackKind, type TrackRegion, type TrackSample } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
+import { solveLinear } from './motion-solve.js';
 
 /**
  * Motion tracking (A36): a small pure-JS tracker that decodes a clip's media to tiny grey frames
@@ -244,6 +245,103 @@ function parabolic(minus: number, centre: number, plus: number, h: number): numb
   return clamp(((minus - plus) * h) / (2 * denominator), -h, h);
 }
 
+/**
+ * Forward-additive Lucas-Kanade alignment of the template samples with gain and bias (ported from
+ * EffectCraft's `crates/track/src/lib.rs` lk_refine): minimises sum (I(c + A u) - g T(u) - b)^2 over
+ * the centre and, for similarity kinds, the similarity A = [[a0, -a1], [a1, a0]].
+ */
+function lkRefine(
+  frame: Uint8Array,
+  W: number,
+  H: number,
+  samples: readonly TemplateSample[],
+  cx0: number,
+  cy0: number,
+  scale0: number,
+  rotation0: number,
+  shape: boolean,
+): { cx: number; cy: number; scale: number; rotation: number } | null {
+  if (samples.length < 4) return null;
+  const rad0 = (rotation0 * Math.PI) / 180;
+  const startA0 = scale0 * Math.cos(rad0);
+  const startA1 = scale0 * Math.sin(rad0);
+  let cx = cx0;
+  let cy = cy0;
+  let a0 = startA0;
+  let a1 = startA1;
+  let g = 1;
+  let b = 0;
+  {
+    let si = 0;
+    let si2 = 0;
+    let st = 0;
+    let st2 = 0;
+    const n = samples.length;
+    for (const sample of samples) {
+      const px = cx + a0 * sample.u - a1 * sample.v;
+      const py = cy + a1 * sample.u + a0 * sample.v;
+      const value = bilinear(frame, W, H, px, py);
+      si += value;
+      si2 += value * value;
+      st += sample.value;
+      st2 += sample.value * sample.value;
+    }
+    const mi = si / n;
+    const mt = st / n;
+    const vi = Math.max(0, si2 / n - mi * mi);
+    const vt = Math.max(0, st2 / n - mt * mt);
+    if (vt > 1e-12 && vi > 1e-12) g = Math.sqrt(vi / vt);
+    b = mi - g * mt;
+  }
+  const dim = shape ? 6 : 4;
+  const gradAt = (px: number, py: number): [number, number] => {
+    const ix = (bilinear(frame, W, H, px + 1, py) - bilinear(frame, W, H, px - 1, py)) / 2;
+    const iy = (bilinear(frame, W, H, px, py + 1) - bilinear(frame, W, H, px, py - 1)) / 2;
+    return [ix, iy];
+  };
+  for (let iter = 0; iter < 30; iter += 1) {
+    const h = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
+    const rhs = new Array<number>(dim).fill(0);
+    for (const sample of samples) {
+      const px = cx + a0 * sample.u - a1 * sample.v;
+      const py = cy + a1 * sample.u + a0 * sample.v;
+      const value = bilinear(frame, W, H, px, py);
+      const [ix, iy] = gradAt(px, py);
+      const residual = value - g * sample.value - b;
+      const j = shape
+        ? [ix, iy, ix * sample.u + iy * sample.v, -ix * sample.v + iy * sample.u, -sample.value, -1]
+        : [ix, iy, -sample.value, -1];
+      for (let r = 0; r < dim; r += 1) {
+        rhs[r] = rhs[r]! - j[r]! * residual;
+        for (let c = r; c < dim; c += 1) h[r]![c] = h[r]![c]! + j[r]! * j[c]!;
+      }
+    }
+    for (let r = 0; r < dim; r += 1) {
+      for (let c = 0; c < r; c += 1) h[r]![c] = h[c]![r]!;
+      h[r]![r] = h[r]![r]! * (1 + 1e-6) + 1e-9;
+    }
+    const d = solveLinear(h, rhs);
+    if (d === null) return null;
+    const step = Math.hypot(d[0]!, d[1]!);
+    const k = step > 1 ? 1 / step : 1;
+    cx += d[0]! * k;
+    cy += d[1]! * k;
+    if (shape) {
+      a0 += d[2]! * k;
+      a1 += d[3]! * k;
+    }
+    g += d[4]! * k;
+    b += d[5]! * k;
+    if (!(Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(a0) && Number.isFinite(a1))) return null;
+    if (step < 1e-4 && (!shape || Math.abs(d[2]!) + Math.abs(d[3]!) < 1e-6)) break;
+  }
+  const moved = Math.hypot(cx - cx0, cy - cy0);
+  const s0 = Math.hypot(startA0, startA1);
+  const s1 = Math.hypot(a0, a1);
+  if (moved > 2.5 || s1 / Math.max(1e-9, s0) < 0.75 || s1 / Math.max(1e-9, s0) > 1.33 || g <= 0) return null;
+  return { cx, cy, scale: shape ? s1 : scale0, rotation: shape ? (Math.atan2(a1, a0) * 180) / Math.PI : rotation0 };
+}
+
 export type TrackRegionOptions = {
   kind: TrackKind;
   /** Search radius in pixels at the working resolution (default 12 for point, 10 for similarity kinds). */
@@ -339,6 +437,13 @@ export function trackRegion(frames: GrayFrames, region: TrackRegion, options: Tr
     cy = best.cy + subY;
     scale = best.scale;
     rotation = best.rotation;
+    const refinedLk = lkRefine(frame, W, H, samples, cx, cy, scale, rotation, similarity);
+    if (refinedLk !== null) {
+      cx = refinedLk.cx;
+      cy = refinedLk.cy;
+      scale = refinedLk.scale;
+      rotation = refinedLk.rotation;
+    }
     out.push({
       at: round(start + f / fps, 5),
       x: round(cx / W, 5),

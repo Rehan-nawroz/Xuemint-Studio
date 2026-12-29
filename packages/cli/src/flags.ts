@@ -73,6 +73,9 @@ const SWITCHES = new Set([
   'gpu',
   'shadows',
   'no-shadows',
+  'sam',
+  'detect',
+  'no-refine',
 ]);
 
 const FLAG_NAME = /^[a-z][a-z0-9-]*$/;
