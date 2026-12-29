@@ -79,7 +79,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     kind: 'landmarks',
     label: 'MediaPipe Face Mesh (468 landmarks)',
     url: 'https://github.com/yakhyo/mediapipe-face-mesh-onnx/releases/download/weights/face_mesh_Nx3x192x192.onnx',
-    sha256: '',
+    sha256: '3ca77cf59c18e4da0eccb46695bf604683fa564253e3385892981a5c274fb10f',
     license: 'Apache-2.0 (MediaPipe Face Mesh by Google, ONNX export by yakhyo)',
     inputSize: 192,
     mean: [0.5, 0.5, 0.5],
