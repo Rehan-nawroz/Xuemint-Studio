@@ -237,6 +237,9 @@ function mergeCaption(
     extrude: mergeScalar(base.extrude, ours.extrude, theirs.extrude, `${path}/extrude`, conflicts),
     extrudeAngle: mergeScalar(base.extrudeAngle, ours.extrudeAngle, theirs.extrudeAngle, `${path}/extrudeAngle`, conflicts),
     extrudeColor: mergeScalar(base.extrudeColor, ours.extrudeColor, theirs.extrudeColor, `${path}/extrudeColor`, conflicts),
+    bevel: mergeScalar(base.bevel, ours.bevel, theirs.bevel, `${path}/bevel`, conflicts),
+    bevelColor: mergeScalar(base.bevelColor, ours.bevelColor, theirs.bevelColor, `${path}/bevelColor`, conflicts),
+    bevelHighlight: mergeScalar(base.bevelHighlight, ours.bevelHighlight, theirs.bevelHighlight, `${path}/bevelHighlight`, conflicts),
     rgbSplit: mergeScalar(base.rgbSplit, ours.rgbSplit, theirs.rgbSplit, `${path}/rgbSplit`, conflicts),
     rgbAngle: mergeScalar(base.rgbAngle, ours.rgbAngle, theirs.rgbAngle, `${path}/rgbAngle`, conflicts),
     texture: mergeScalar(base.texture, ours.texture, theirs.texture, `${path}/texture`, conflicts),
@@ -464,6 +467,7 @@ function mergeLight(base: Light, ours: Light, theirs: Light, path: string, confl
     color: mergeScalar(base.color, ours.color, theirs.color, `${path}/color`, conflicts),
     intensity: mergeScalar(base.intensity, ours.intensity, theirs.intensity, `${path}/intensity`, conflicts),
     radius: mergeScalar(base.radius, ours.radius, theirs.radius, `${path}/radius`, conflicts),
+    shadows: mergeScalar(base.shadows, ours.shadows, theirs.shadows, `${path}/shadows`, conflicts),
   };
 }
 
