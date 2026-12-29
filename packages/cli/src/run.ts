@@ -116,7 +116,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   camera: {
     summary: 'Set the 2.5D camera, show it, or manage its point lights',
     usage:
-      'camera <dir> [--enabled|--disabled] [--x 0.5] [--y 0.5] [--z 1] [--rotate-x 0] [--rotate-y 0] [--rotate-z 0] [--fov 53.13] [--focus 1] [--aperture 0] [--projection perspective|orthographic] [--keys \'[{"at":0,"x":0.2},{"at":2,"x":0.8}]\' | --keys-file <file.json>] [--reset] | camera <dir> show | camera <dir> view [--view front|top|left|right|custom] | camera <dir> light add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--id <id>] | camera <dir> light update <lightId> [--x 0.5] [--y 0.5] [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] | camera <dir> light rm <lightId>',
+      'camera <dir> [--enabled|--disabled] [--x 0.5] [--y 0.5] [--z 1] [--rotate-x 0] [--rotate-y 0] [--rotate-z 0] [--fov 53.13] [--focus 1] [--aperture 0] [--projection perspective|orthographic] [--renderer raster|pathtrace] [--path-samples 8] [--keys \'[{"at":0,"x":0.2},{"at":2,"x":0.8}]\' | --keys-file <file.json>] [--reset] | camera <dir> show | camera <dir> view [--view front|top|left|right|custom] | camera <dir> light add --x 0.5 --y 0.5 [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--shadows] [--id <id>] | camera <dir> light update <lightId> [--x 0.5] [--y 0.5] [--z 1] [--color #ffffff] [--intensity 1] [--radius 2] [--shadows|--no-shadows] | camera <dir> light rm <lightId>',
     ops: ['camera.set', 'light.add', 'light.update', 'light.remove'],
   },
   data: {
@@ -209,7 +209,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage: 'lut <dir> add <file.cube> | lut <dir> list | lut <dir> rm <lutId>',
     ops: ['lut.remove'],
   },
-  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--no-cache] [--root <workspace>]', ops: [] },
+  still: { summary: 'Export one frame as a still', usage: 'still <dir> --at <s> -o <out.png> [--width <px>] [--pathtrace] [--samples <n>] [--no-cache] [--root <workspace>]', ops: [] },
   vfx: {
     summary: 'List the visual-effect plug-in contributions of the installed plugins',
     usage: 'vfx <dir> list [--root <workspace>]',
