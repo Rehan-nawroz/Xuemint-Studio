@@ -28,6 +28,7 @@ import {
   type Project,
 } from '@xuemint/schema';
 import { resolveFfmpeg } from './ffmpeg.js';
+import { gpuCompositingProblem, probeGpu, renderGpu } from './gpu.js';
 import { argsForEncoder, resolveEncoder, type EncoderChoice } from './encoder.js';
 import { compile, type AudioMaster, type CompiledRender } from './filtergraph.js';
 import { prepareCompositions } from './compositions.js';
@@ -124,6 +125,8 @@ export type RenderOptions = {
   postRender?: PostRenderAction;
   /** Append JSON-line render events (start, done, error) to this file. */
   logPath?: string;
+  /** Composite flat 2D video/image layers on the GPU through FFmpeg's Vulkan filters (BM6); projects with text, effects, grading, masks, transitions, 3D or audio fall back to the CPU graph. */
+  gpu?: boolean;
 };
 
 /** A command to run after a successful render. */
@@ -406,6 +409,20 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const size = opts.preset === undefined ? null : presetCanvas(project, opts.preset);
   await assertAssetsReadable(project, opts.projectDir);
   const ffmpeg = opts.ffmpegPath ?? (await resolveFfmpeg()).ffmpeg;
+  if (opts.gpu === true && opts.range === undefined && opts.fields === undefined && (opts.workers ?? 1) === 1 && gpuCompositingProblem(project) === null) {
+    const caps = await probeGpu(ffmpeg);
+    if (caps.compositing) {
+      const rendered = await renderGpu(project, {
+        projectDir: opts.projectDir,
+        outPath: opts.outPath,
+        ...(opts.format === undefined ? {} : { format: opts.format }),
+        ...(opts.alpha === undefined ? {} : { alpha: opts.alpha }),
+        ffmpegPath: ffmpeg,
+        caps,
+      });
+      return { outPath: rendered.outPath, duration: rendered.duration, frames: rendered.frames };
+    }
+  }
   /* VFX plug-in host (A45): every plugin effect a clip references must resolve before any work starts. */
   const vfxPlugins = opts.vfxPlugins ?? {};
   assertPluginVfx(project, vfxPlugins);
