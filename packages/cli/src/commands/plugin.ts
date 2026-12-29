@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { ProjectStore } from '@xuemint/core';
-import { PLUGIN_PERMISSIONS, PluginHost, loadWasmEffect, type PluginPermission, type PluginProjectBridge } from '@xuemint/plugins';
+import { PLUGIN_PERMISSIONS, PluginHost, loadWasmEffect, loadWasmEffectSandboxed, type PluginPermission, type PluginProjectBridge } from '@xuemint/plugins';
 import { EffectHelper, probeMedia } from '@xuemint/render';
 import { UsageError, value, type ParsedArgs } from '../flags.js';
 
@@ -139,13 +139,18 @@ export async function pluginCommand(parsed: ParsedArgs, io: PluginIo, json: bool
   if (action === 'wasm') {
     const file = rest[0];
     if (file === undefined) throw new UsageError('plugin wasm needs a .wasm file: xuemint plugin wasm ./effect.wasm [--json]');
-    const effect = await loadWasmEffect(await readFile(resolve(io.cwd, file)));
-    show(io, json, { apiVersion: effect.apiVersion, manifest: effect.manifest }, [
-      `${effect.manifest.id}  ${effect.manifest.name}  ${effect.manifest.version}  ABI ${effect.apiVersion}`,
-      `${effect.manifest.category}${effect.manifest.description === '' ? '' : ` — ${effect.manifest.description}`}`,
-      `${effect.manifest.params.length} parameter(s)`,
-    ]);
-    return 0;
+    const bytes = await readFile(resolve(io.cwd, file));
+    const effect = parsed.switches.has('sandbox') ? await loadWasmEffectSandboxed(bytes) : await loadWasmEffect(bytes);
+    try {
+      show(io, json, { apiVersion: effect.apiVersion, manifest: effect.manifest }, [
+        `${effect.manifest.id}  ${effect.manifest.name}  ${effect.manifest.version}  ABI ${effect.apiVersion}`,
+        `${effect.manifest.category}${effect.manifest.description === '' ? '' : ` — ${effect.manifest.description}`}`,
+        `${effect.manifest.params.length} parameter(s)`,
+      ]);
+      return 0;
+    } finally {
+      if ('close' in effect && typeof effect.close === 'function') await effect.close();
+    }
   }
 
   if (action === 'helper') {

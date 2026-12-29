@@ -11,3 +11,4 @@ export * from './naming.js';
 export * from './storage.js';
 export * from './validate.js';
 export * from './wasm.js';
+export * from './wasm-sandbox.js';

@@ -389,7 +389,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   plugin: {
     summary: 'Install, enable and run workspace plugins',
     usage:
-      'plugin list | plugin install <folder> [--enable] [--grant project.read,...] | plugin remove <id> | plugin enable <id> [--grant ...] | plugin disable <id> | plugin run <id> <action> [--input \'{}\'] [--project <dir>] [--confirm]',
+      'plugin list | plugin install <folder> [--enable] [--grant project.read,...] | plugin remove <id> | plugin enable <id> [--grant ...] | plugin disable <id> | plugin run <id> <action> [--input \'{}\'] [--project <dir>] [--confirm] | plugin wasm <file> [--sandbox] | plugin helper --command <program> [--args \'[]\']',
     ops: [],
   },
 };

@@ -26,6 +26,7 @@ export * from './measure.js';
 export * from './mfr.js';
 export * from './html-art.js';
 export * from './effect-helper.js';
+export * from './helper-host.js';
 export * from './model-art.js';
 export * from './page-automation.js';
 export * from './particle-art.js';
