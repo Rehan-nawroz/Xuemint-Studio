@@ -1,12 +1,17 @@
 import {
+  KEYFRAME_PROPERTIES,
   XuemintError,
   durationOf,
   newId,
+  type Ease,
+  type Keyframe,
+  type KeyframeProperty,
   type ParticlePreset,
   type Project,
   type ShapeKind,
 } from '@xuemint/schema';
 import { audioFxOps, carveOps } from './audio-fx.js';
+import { solidRectShape } from './interop-import.js';
 import {
   adjustmentPlacementOps,
   particlePlacementOps,
@@ -25,7 +30,7 @@ import type { ProjectStore } from './store/project-store.js';
  * behave exactly as they do for direct edits.
  */
 
-export type CommandParamType = 'string' | 'number' | 'boolean' | 'object' | 'array';
+export type CommandParamType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'value';
 
 export type CommandParam = {
   name: string;
@@ -45,8 +50,16 @@ export type ControlCommand = {
   destructive: boolean;
 };
 
+type CommandResultContext = {
+  before: Project;
+  after: Project;
+  params: Record<string, unknown>;
+  ops: PresetOp[];
+};
+
 type CommandSpec = ControlCommand & {
   build?: (project: Project, params: Record<string, unknown>) => PresetOp[];
+  result?: (context: CommandResultContext) => unknown;
   query?: (project: Project) => unknown;
   action?: 'undo' | 'redo';
 };
@@ -638,6 +651,165 @@ const SPECS: CommandSpec[] = [
       { op: 'marker.add', args: defined({ time: num(params, 'time'), name: str(params, 'name', false), color: str(params, 'color', false) }) },
     ],
   },
+  {
+    id: 'layer.newSolid',
+    label: 'Add solid layer',
+    description: 'Place a solid colour layer (a full-frame rectangle shape) on a video track.',
+    ops: ['track.add', 'clip.add'],
+    params: [
+      { name: 'color', type: 'string', description: 'Fill colour #rrggbb (default #000000).' },
+      { name: 'at', type: 'number', description: 'Start time in seconds (default 0).' },
+      { name: 'duration', type: 'number', description: 'Length in seconds (default 3).' },
+      { name: 'trackId', type: 'string', description: 'Video track id.' },
+      { name: 'name', type: 'string', description: 'Layer name for a new track.' },
+    ],
+    readOnly: false,
+    destructive: false,
+    build: (project, params) => {
+      const color = str(params, 'color', false) ?? '#000000';
+      if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+        throw new XuemintError('INVALID_ARGS', 'The solid colour must be #rrggbb.', { color });
+      }
+      const at = num(params, 'at', false) ?? 0;
+      const duration = num(params, 'duration', false) ?? 3;
+      if (duration <= 0) throw new XuemintError('INVALID_ARGS', 'The solid duration must be positive.', { duration });
+      const trackId = str(params, 'trackId', false);
+      const existing =
+        trackId === undefined
+          ? project.tracks.find((track) => track.kind === 'video' && !track.locked)
+          : project.tracks.find((track) => track.id === trackId);
+      if (trackId !== undefined && existing === undefined) {
+        throw new XuemintError('TRACK_NOT_FOUND', `No track ${trackId} in this project.`, { trackId });
+      }
+      if (existing !== undefined && existing.kind !== 'video') {
+        throw new XuemintError('INVALID_ARGS', `Solid layers need a video track; ${existing.id} is ${existing.kind}.`, { trackId: existing.id });
+      }
+      const targetId = existing?.id ?? newId('trk');
+      const clipId = newId('clp');
+      const name = str(params, 'name', false);
+      const ops: PresetOp[] = [];
+      if (existing === undefined) {
+        ops.push({ op: 'track.add', args: defined({ id: targetId, kind: 'video', name }) });
+      }
+      ops.push({
+        op: 'clip.add',
+        args: { id: clipId, trackId: targetId, assetId: null, start: at, duration, shape: { shapes: [solidRectShape(color)] } },
+      });
+      return ops;
+    },
+    result: ({ ops }) => {
+      const added = ops.find((entry) => entry.op === 'clip.add');
+      const args = added?.args as { id?: string } | undefined;
+      return { layer: args?.id ?? null };
+    },
+  },
+  {
+    id: 'prop.set',
+    label: 'Set property',
+    description: 'Set a clip transform property: x, y, scale, rotation, opacity, volume or position ([x, y]).',
+    ops: ['clip.update'],
+    params: [
+      { name: 'clipId', type: 'string', required: true, description: 'The clip to change.' },
+      { name: 'property', type: 'string', required: true, description: 'x, y, scale, rotation, opacity, volume or position.' },
+      { name: 'value', type: 'value', required: true, description: 'A number, or [x, y] for position.' },
+    ],
+    readOnly: false,
+    destructive: false,
+    build: (_project, params) => {
+      const clipId = str(params, 'clipId')!;
+      const property = str(params, 'property')!;
+      const value = params.value;
+      if (property === 'position') {
+        if (!Array.isArray(value) || value.length !== 2 || !value.every((item) => typeof item === 'number' && Number.isFinite(item))) {
+          throw new XuemintError('INVALID_ARGS', 'Position expects [x, y].', { property });
+        }
+        return [{ op: 'clip.update', args: { clipId, x: value[0], y: value[1] } }];
+      }
+      if (!['x', 'y', 'scale', 'rotation', 'opacity', 'volume', 'z', 'rotateX', 'rotateY', 'speed'].includes(property)) {
+        throw new XuemintError('INVALID_ARGS', `Unsupported property "${property}". Use x, y, scale, rotation, opacity, volume or position.`, { property });
+      }
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new XuemintError('INVALID_ARGS', `Property "${property}" expects a number.`, { property });
+      }
+      return [{ op: 'clip.update', args: { clipId, [property]: value } }];
+    },
+    result: ({ params }) => {
+      const property = str(params, 'property')!;
+      const value = params.value;
+      const pair = Array.isArray(value) ? (value as number[]) : [];
+      return { clipId: str(params, 'clipId')!, property, value: property === 'position' ? [pair[0], pair[1]] : value };
+    },
+  },
+  {
+    id: 'keys.easyEase',
+    label: 'Easy ease keys',
+    description: 'Apply an ease (default ease-in-out) to a clip property\'s keyframes, all or selected by 1-based index.',
+    ops: ['clip.update'],
+    params: [
+      { name: 'clipId', type: 'string', required: true, description: 'The clip with keyframes.' },
+      { name: 'property', type: 'string', required: true, description: 'scale, x, y, rotation, opacity, speed, volume, z, rotateX or rotateY.' },
+      { name: 'ease', type: 'string', description: 'linear, ease-in, ease-out, ease-in-out (default), back or hold.' },
+      { name: 'keys', type: 'array', description: '1-based key indices to ease; omitted eases every key.' },
+    ],
+    readOnly: false,
+    destructive: false,
+    build: (project, params) => {
+      const clipId = str(params, 'clipId')!;
+      const property = str(params, 'property')!;
+      if (!(KEYFRAME_PROPERTIES as readonly string[]).includes(property)) {
+        throw new XuemintError('INVALID_ARGS', `"${property}" is not a keyframed property.`, { property });
+      }
+      const ease = str(params, 'ease', false) ?? 'ease-in-out';
+      if (!['linear', 'ease-in', 'ease-out', 'ease-in-out', 'back', 'hold'].includes(ease)) {
+        throw new XuemintError('INVALID_ARGS', `Unknown ease "${ease}".`, { ease });
+      }
+      let found: Keyframe[] | undefined;
+      for (const track of project.tracks) {
+        const clip = track.clips.find((entry) => entry.id === clipId);
+        if (clip !== undefined) {
+          found = clip.keyframes[property as KeyframeProperty];
+          break;
+        }
+      }
+      if (found === undefined || found.length === 0) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clipId} has no ${property} keyframes.`, { clipId, property });
+      }
+      const keys = found;
+      let selected: number[] | undefined;
+      if (params.keys !== undefined) {
+        if (!Array.isArray(params.keys) || params.keys.length === 0) {
+          throw new XuemintError('INVALID_ARGS', 'keys must be a non-empty array of 1-based key indices.', {});
+        }
+        selected = params.keys.map((raw) => {
+          if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > keys.length) {
+            throw new XuemintError('INVALID_ARGS', `Key index ${String(raw)} is out of range (the property has ${keys.length} keys).`, {});
+          }
+          return raw;
+        });
+      }
+      const chosen = new Set(selected ?? keys.map((_, index) => index + 1));
+      const easeValue = ease as Ease;
+      const updated = keys.map((key, index) => (chosen.has(index + 1) ? { ...key, ease: easeValue } : { ...key }));
+      for (const track of project.tracks) {
+        const clip = track.clips.find((entry) => entry.id === clipId);
+        if (clip !== undefined) {
+          return [{ op: 'clip.update', args: { clipId, keyframes: { ...clip.keyframes, [property]: updated } } }];
+        }
+      }
+      return [];
+    },
+    result: ({ params, before }) => {
+      const clipId = str(params, 'clipId')!;
+      const property = str(params, 'property')!;
+      let count = 0;
+      for (const track of before.tracks) {
+        const clip = track.clips.find((entry) => entry.id === clipId);
+        if (clip !== undefined) count = (clip.keyframes[property as KeyframeProperty] ?? []).length;
+      }
+      const ease = str(params, 'ease', false) ?? 'ease-in-out';
+      return { clipId, property, ease, keys: count };
+    },
+  },
 ];
 
 const BY_ID = new Map(SPECS.map((spec) => [spec.id, spec]));
@@ -653,13 +825,13 @@ export function listControlCommands(filter: { q?: string; readOnly?: boolean } =
     if (tokens.length === 0) return true;
     const haystack = `${spec.id} ${spec.label} ${spec.description}`.toLowerCase();
     return tokens.every((token) => haystack.includes(token));
-  }).map(({ build: _build, query: _query, action: _action, ...command }) => command);
+  }).map(({ build: _build, result: _result, query: _query, action: _action, ...command }) => command);
 }
 
 export function findControlCommand(id: string): ControlCommand | undefined {
   const spec = BY_ID.get(id);
   if (spec === undefined) return undefined;
-  const { build: _build, query: _query, action: _action, ...command } = spec;
+  const { build: _build, result: _result, query: _query, action: _action, ...command } = spec;
   return command;
 }
 
@@ -670,7 +842,7 @@ export function describeControlCommand(id: string): { command: ControlCommand; s
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
   for (const param of command.params) {
-    properties[param.name] = { type: param.type, description: param.description };
+    properties[param.name] = param.type === 'value' ? { description: param.description } : { type: param.type, description: param.description };
     if (param.required === true) required.push(param.name);
   }
   return {
@@ -722,11 +894,12 @@ export async function runControlCommand(
     const outcome = await store.redo();
     return { command: id, result: { redone: true }, project: outcome.project, ops: 0 };
   }
-  const ops = controlCommandOps(store.read(), id, params);
+  const before = store.read();
+  const ops = controlCommandOps(before, id, params);
   if (ops.length === 0) {
-    const project = store.read();
-    return { command: id, result: { applied: 0 }, project, ops: 0 };
+    return { command: id, result: { applied: 0 }, project: before, ops: 0 };
   }
   const outcome = await store.apply({ ops, author });
-  return { command: id, result: { applied: ops.length }, project: outcome.project, ops: ops.length };
+  const result = spec.result === undefined ? { applied: ops.length } : spec.result({ before, after: outcome.project, params, ops });
+  return { command: id, result, project: outcome.project, ops: ops.length };
 }

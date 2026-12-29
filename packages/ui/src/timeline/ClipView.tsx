@@ -85,6 +85,7 @@ export function ClipView({
     <div
       className={`clip clip--${flavor}${clip.adjustment ? ' clip--adjustment' : ''}${clip.nullObject ? ' clip--null' : ''}${box.selected ? ' clip--selected' : ''}${track.locked ? ' clip--locked' : ''}${clip.transition ? ' clip--transition' : ''}${moving ? ' clip--dragging' : ''}${moving && (dx !== 0 || dy !== 0) ? ' clip--lifted' : ''}`}
       data-testid={`clip-${box.clipId}`}
+      data-automation-id={`timeline.clip.${box.clipId}`}
       data-lane={box.lane}
       data-adjustment={clip.adjustment ? 'true' : undefined}
       data-comp={clip.compId != null ? 'true' : undefined}

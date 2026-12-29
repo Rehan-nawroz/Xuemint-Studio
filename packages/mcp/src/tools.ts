@@ -182,6 +182,7 @@ import {
   absoluteOutcome,
   analyzeRhythm,
   audioNormalizationPlan,
+  capturePageScreenshot,
   carveClips,
   carveVolumeKeys,
   measureLoudness,
@@ -1074,17 +1075,18 @@ function projectRelative(root: string, target: string): string {
   return relative(root, target).split(sep).join('/');
 }
 
-function stillTool(deps: ToolDeps): ToolDefinition {
-  return {
-    name: 'project_still',
-    title: 'project.still',
-    description:
-      'Render one frame of the timeline to a PNG without rendering the film — the fast way to check text fit, contrast, a grade, a transition or an effect at a moment. `at` is seconds from the film start (0 = first frame; past the end uses the last frame). `width` resizes the still (160..3840 px; defaults to the canvas width). `out` is a project-relative .png path that must stay inside the project directory (defaults to out/still-<at>s.png). Returns the written path, frame time and actual pixel size. Use film_inspect on a rendered mp4 to check motion or sound.',
-    inputSchema: STILL,
-    annotations: { title: 'project.still', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    run: async (args) => {
-      const parsed = STILL.parse(args);
-      return withStore(deps, parsed.project, async (store) => {
+type StillRequest = {
+  project: string;
+  at: number;
+  width?: number;
+  out?: string;
+  cache?: boolean;
+  pathtrace?: boolean;
+  samples?: number;
+};
+
+async function renderStillResult(deps: ToolDeps, parsed: StillRequest): Promise<ToolResult> {
+  return withStore(deps, parsed.project, async (store) => {
         const root = resolve(store.dir);
         const project = store.read();
         const requested = parsed.out ?? `out/still-${Number(parsed.at.toFixed(2))}s.png`;
@@ -1129,7 +1131,17 @@ function stillTool(deps: ToolDeps): ToolDefinition {
           },
         };
       });
-    },
+}
+
+function stillTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'project_still',
+    title: 'project.still',
+    description:
+      'Render one frame of the timeline to a PNG without rendering the film — the fast way to check text fit, contrast, a grade, a transition or an effect at a moment. `at` is seconds from the film start (0 = first frame; past the end uses the last frame). `width` resizes the still (160..3840 px; defaults to the canvas width). `out` is a project-relative .png path that must stay inside the project directory (defaults to out/still-<at>s.png). Returns the written path, frame time and actual pixel size. Use film_inspect on a rendered mp4 to check motion or sound.',
+    inputSchema: STILL,
+    annotations: { title: 'project.still', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => renderStillResult(deps, STILL.parse(args)),
   };
 }
 
@@ -1297,40 +1309,266 @@ const SCRIPT = z
   })
   .strict();
 
+async function runScriptResult(deps: ToolDeps, parsed: { project: string; code: string; apply: boolean }): Promise<ToolResult> {
+  return withStore(deps, parsed.project, async (store) => {
+    const project = store.read();
+    const outcome = runScript(parsed.code, project);
+    if (!parsed.apply || outcome.ops.length === 0) {
+      return {
+        ok: true,
+        revision: project.revision,
+        data: { result: outcome.result, ops: outcome.ops, messages: outcome.messages, applied: false },
+      };
+    }
+    const applied = await store.apply({ ops: outcome.ops, author: deps.author ?? DEFAULT_AUTHOR });
+    return {
+      ok: true,
+      revision: applied.project.revision,
+      data: {
+        result: outcome.result,
+        ops: outcome.ops,
+        messages: outcome.messages,
+        applied: true,
+        project: applied.project,
+        timeline: timelineOf(applied.project),
+      },
+    };
+  });
+}
+
+const SCRIPT_DESCRIPTION =
+  'Run a script against the project. The sandbox exposes `app.project` (name, width, height, fps, duration, layers, comps, activeComp, layer(nameOrIndex)), layer objects (`name`, `index`, `start`, `duration`, `inPoint`, `outPoint`, `property(name)` with `value`/`setValue(v)`, `setProperty(name, v)`), `alert`/`write` for messages and `app.version`. Property names: position ([x, y]), x, y, scale, rotation, opacity, volume, start, duration, inPoint/in. Every setValue becomes a `clip.update` operation applied through the store when `apply` is true.';
+
 function scriptTool(deps: ToolDeps): ToolDefinition {
   return {
     name: 'script_run',
     title: 'script.run',
-    description:
-      'Run a script against the project. The sandbox exposes `app.project` (name, width, height, fps, duration, layers, comps, activeComp, layer(nameOrIndex)), layer objects (`name`, `index`, `start`, `duration`, `inPoint`, `outPoint`, `property(name)` with `value`/`setValue(v)`, `setProperty(name, v)`), `alert`/`write` for messages and `app.version`. Property names: position ([x, y]), x, y, scale, rotation, opacity, volume, start, duration, inPoint/in. Every setValue becomes a `clip.update` operation applied through the store when `apply` is true.',
+    description: SCRIPT_DESCRIPTION,
     inputSchema: SCRIPT,
     annotations: { title: 'script.run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => runScriptResult(deps, SCRIPT.parse(args)),
+  };
+}
+
+const LIST_COMMANDS = z
+  .object({
+    filter: z.string().max(200).optional().describe('Only commands whose id, label or description contain this text (case-insensitive).'),
+    readOnly: z.boolean().optional().describe('Only list read-only commands.'),
+  })
+  .strict();
+
+function listCommandsTool(): ToolDefinition {
+  return {
+    name: 'list_commands',
+    title: 'list.commands',
+    description:
+      'List the stable control command catalog: id, label, description, ops, params, readOnly and destructive. The catalog now includes EffectCraft-style ids `layer.newSolid`, `prop.set` and `keys.easyEase` alongside project/track/clip/text/shape/audio/preset/registry commands. Narrow with `filter` (words over id, label and description) or `readOnly`; inspect one with describe_command and run it with execute_command.',
+    inputSchema: LIST_COMMANDS,
+    annotations: { title: 'list.commands', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: async (args) => {
-      const parsed = SCRIPT.parse(args);
-      return withStore(deps, parsed.project, async (store) => {
-        const project = store.read();
-        const outcome = runScript(parsed.code, project);
-        if (!parsed.apply || outcome.ops.length === 0) {
+      const parsed = LIST_COMMANDS.parse(args);
+      const commands = listControlCommands({
+        ...(parsed.filter === undefined || parsed.filter === '' ? {} : { q: parsed.filter }),
+        ...(parsed.readOnly === undefined ? {} : { readOnly: parsed.readOnly }),
+      });
+      return { ok: true, revision: 0, data: { count: commands.length, commands } };
+    },
+  };
+}
+
+const DESCRIBE_COMMAND = z
+  .object({
+    command: z.string().min(1).max(80).describe('Control command id, e.g. clip.add, layer.newSolid, prop.set or keys.easyEase.'),
+  })
+  .strict();
+
+function describeCommandTool(): ToolDefinition {
+  return {
+    name: 'describe_command',
+    title: 'describe.command',
+    description: 'Describe one control command in full: id, label, description, ops, params and a JSON Schema of its parameters (properties, required, additionalProperties).',
+    inputSchema: DESCRIBE_COMMAND,
+    annotations: { title: 'describe.command', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = DESCRIBE_COMMAND.parse(args);
+        const described = describeControlCommand(parsed.command);
+        if (described === undefined) {
+          throw new XuemintError('INVALID_ARGS', `No control command "${parsed.command}". List them with list_commands.`, { id: parsed.command });
+        }
+        return { ok: true, revision: 0, data: described };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const EXECUTE_COMMAND = z
+  .object({
+    project: PROJECT,
+    command: z.string().min(1).max(80).describe('Control command id, e.g. layer.newSolid, prop.set, keys.easyEase, clip.add or project.state.'),
+    params: z.record(z.string(), z.unknown()).optional().describe('Command parameters matching the schema describe_command returns.'),
+  })
+  .strict();
+
+function executeCommandTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'execute_command',
+    title: 'execute.command',
+    description:
+      'Run one control command against a project as one undoable batch. Examples: layer.newSolid {color:"#3366ff", at:0, duration:3} returns {layer:id}; prop.set {clipId, property:"position", value:[0.5, 0.5]}; keys.easyEase {clipId, property:"x"}; clip.add {trackId, start, duration}; project.state returns the timeline. Read the result or the timeline from the reply; list_commands and describe_command show ids and parameter schemas.',
+    inputSchema: EXECUTE_COMMAND,
+    annotations: { title: 'execute.command', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = EXECUTE_COMMAND.parse(args);
+        return await withStore(deps, parsed.project, async (store) => {
+          const outcome = await runControlCommand(store, parsed.command, parsed.params ?? {}, deps.author ?? DEFAULT_AUTHOR);
           return {
             ok: true,
-            revision: project.revision,
-            data: { result: outcome.result, ops: outcome.ops, messages: outcome.messages, applied: false },
+            revision: outcome.project.revision,
+            data: { ...changed(outcome.project), command: outcome.command, result: outcome.result, ops: outcome.ops },
           };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const RUN_SCRIPT = SCRIPT;
+
+function runScriptAliasTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'run_script',
+    title: 'run.script',
+    description: `${SCRIPT_DESCRIPTION} EffectCraft tool name for script_run.`,
+    inputSchema: RUN_SCRIPT,
+    annotations: { title: 'run.script', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (args) => {
+      try {
+        return await runScriptResult(deps, RUN_SCRIPT.parse(args));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const GET_STATE = z.object({ project: PROJECT }).strict();
+
+function getStateTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'get_state',
+    title: 'get.state',
+    description: 'Where things stand: the project timeline state (revision, duration, every track with its clips) plus what this build offers (`app`: name, command count). Cheap; call it to re-orient after edits. The Studio control channel get_state also reports the version.',
+    inputSchema: GET_STATE,
+    annotations: { title: 'get.state', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = GET_STATE.parse(args);
+        return await withStore(deps, parsed.project, async (store) => {
+          const outcome = await runControlCommand(store, 'project.state', {}, deps.author ?? DEFAULT_AUTHOR);
+          return {
+            ok: true,
+            revision: outcome.project.revision,
+            data: { state: outcome.result, app: { name: 'xuemint-studio', commands: listControlCommands().length } },
+          };
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const RENDER_FRAME = z
+  .object({
+    project: PROJECT,
+    at: z.number().finite().nonnegative().default(0).describe('Seconds from the start of the film (default 0; past the end uses the last frame).'),
+    width: z.number().int().min(160).max(3840).optional().describe('Frame width in pixels, 160..3840 (defaults to the canvas width).'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative .png path inside the project directory (defaults to out/still-<at>s.png).'),
+  })
+  .strict();
+
+function renderFrameTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'render_frame',
+    title: 'render.frame',
+    description: 'Render one frame of the timeline to a PNG at `at` seconds (default 0), resized to `width` (160..3840 px) and written to the project-relative `out` path (default out/still-<at>s.png). The EffectCraft tool name for project_still; returns the written path, frame time and actual pixel size.',
+    inputSchema: RENDER_FRAME,
+    annotations: { title: 'render.frame', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (args) => {
+      try {
+        const parsed = RENDER_FRAME.parse(args);
+        return await renderStillResult(deps, { ...parsed, cache: true });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+const SCREENSHOT = z
+  .object({
+    project: PROJECT,
+    url: z.string().min(1).max(500).describe('http/https page URL to open, for example the Studio URL printed at launch or a share page.'),
+    out: z.string().min(1).max(300).optional().describe('Project-relative .png path inside the project directory (defaults to out/screenshot-<timestamp>.png).'),
+    width: z.number().int().min(320).max(3840).optional().describe('Viewport width in pixels (default 1440).'),
+    height: z.number().int().min(240).max(2160).optional().describe('Viewport height in pixels (default 900).'),
+    waitMs: z.number().int().min(0).max(10000).optional().describe('Milliseconds to wait after the page loads before capturing (default 500).'),
+  })
+  .strict();
+
+function screenshotTool(deps: ToolDeps): ToolDefinition {
+  return {
+    name: 'screenshot',
+    title: 'screenshot',
+    description: 'Capture a page screenshot with headless Chrome/Edge over the DevTools protocol (the Studio UI, a share page or any http/https URL) and write a PNG inside the project directory. `url` is the page to open, `out` defaults to out/screenshot-<timestamp>.png, `width`/`height` set the viewport (default 1440x900) and `waitMs` waits after load before capturing. Returns the written path and actual pixel size.',
+    inputSchema: SCREENSHOT,
+    annotations: { title: 'screenshot', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    run: async (args) => {
+      try {
+        const parsed = SCREENSHOT.parse(args);
+        if (!/^https?:\/\//i.test(parsed.url)) {
+          throw new XuemintError('INVALID_ARGS', 'screenshot url must be an http:// or https:// URL.', { url: parsed.url });
         }
-        const applied = await store.apply({ ops: outcome.ops, author: deps.author ?? DEFAULT_AUTHOR });
+        return await withStore(deps, parsed.project, async (store) => {
+        const root = resolve(store.dir);
+        const project = store.read();
+        const requested = parsed.out ?? `out/screenshot-${Date.now()}.png`;
+        const outPath = insideProject(root, requested, 'out');
+        if (!outPath.toLowerCase().endsWith('.png')) {
+          throw new XuemintError('INVALID_ARGS', `The screenshot out "${requested}" must end with .png.`, { out: requested });
+        }
+        await capturePageScreenshot({
+          url: parsed.url,
+          outPath,
+          width: parsed.width ?? 1440,
+          height: parsed.height ?? 900,
+          waitMs: parsed.waitMs ?? 500,
+        });
+        const data = await readFile(outPath);
+        if (data.length < 24 || data.readUInt32BE(0) !== 0x89504e47 || data.readUInt32BE(4) !== 0x0d0a1a0a) {
+          throw new XuemintError('RENDER_FAILED', 'The screenshot was written but is not a PNG file.', { out: outPath });
+        }
         return {
           ok: true,
-          revision: applied.project.revision,
+          revision: project.revision,
           data: {
-            result: outcome.result,
-            ops: outcome.ops,
-            messages: outcome.messages,
-            applied: true,
-            project: applied.project,
-            timeline: timelineOf(applied.project),
+            out: outPath,
+            file: projectRelative(root, outPath),
+            width: data.readUInt32BE(16),
+            height: data.readUInt32BE(20),
+            bytes: data.length,
           },
         };
-      });
+        });
+      } catch (error) {
+        return failure(error);
+      }
     },
   };
 }
@@ -3719,6 +3957,12 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     registryListTool(deps),
     registryInstallTool(deps),
     controlTool(deps),
+    listCommandsTool(),
+    describeCommandTool(),
+    executeCommandTool(deps),
+    getStateTool(deps),
+    renderFrameTool(deps),
+    screenshotTool(deps),
     projectLintTool(deps),
     timecodeTool(),
     applyTool(deps),
@@ -3733,6 +3977,7 @@ export async function buildTools(deps: ToolDeps): Promise<ToolDefinition[]> {
     beatsTool(deps),
     expressionTool(deps),
     scriptTool(deps),
+    runScriptAliasTool(deps),
     interopTool(deps),
     reversePlanTool(deps),
     styleSampleTool(deps),

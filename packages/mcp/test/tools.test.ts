@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createServer as createHttpServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ALL_TEXT_PRESETS, ProjectStore } from '@xuemint/core';
 import { getOp, opNames } from '@xuemint/core';
 import { PluginHost } from '@xuemint/plugins';
-import { probeMedia, renderProject } from '@xuemint/render';
+import { findChrome, probeMedia, renderProject } from '@xuemint/render';
 import { parseProject, serializeProject, EXPORT_TEMPLATE_IDS } from '@xuemint/schema';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { BATCH_ONLY_OPS, timelineOf, toolName } from '../src/tools.js';
@@ -193,12 +194,16 @@ describe('the MCP surface', () => {
       'canvas_read',
       'carve',
       'control',
+      'describe_command',
+      'execute_command',
       'expression_eval',
       'film_inspect',
       'font_import',
+      'get_state',
       'interop',
       'landmarks',
       'leveller',
+      'list_commands',
       'library_import',
       'library_list',
       'lut_import',
@@ -223,7 +228,10 @@ describe('the MCP surface', () => {
       'registry_install',
       'registry_list',
       'render_distribute',
+      'render_frame',
       'reverse_plan',
+      'run_script',
+      'screenshot',
       'script_run',
       'style_sample',
       'track',
@@ -470,7 +478,7 @@ describe('the MCP surface', () => {
     expect(cleared.isError).toBe(false);
     expect((cleared.body.data as { timeline: string }).timeline).not.toContain('parent→');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
   });
 
   it('groups clips through project_apply, joins with clip_update and notes groups in the timeline', async () => {
@@ -504,7 +512,7 @@ describe('the MCP surface', () => {
     expect(bad.isError).toBe(true);
     expect(bad.body.code).toBe('INVALID_ARGS');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
   });
 
   it('links properties through project_apply and notes links in the timeline', async () => {
@@ -540,7 +548,7 @@ describe('the MCP surface', () => {
     expect(removed.isError).toBe(false);
     expect((removed.body.data as { timeline: string }).timeline).not.toContain('links:');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
   });
 
   it('stores data series through project_apply and links counter and data sources', async () => {
@@ -590,7 +598,7 @@ describe('the MCP surface', () => {
     expect(after).not.toContain('data: levels');
     expect(after).toContain('lnk_c clp_gen.scale ← counter 0→100 0→2s step 10 ease-out');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
   });
 
   it('marks only the deletions and the replacement as destructive', async () => {
@@ -598,7 +606,7 @@ describe('the MCP surface', () => {
     const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name).sort();
     expect(destructive).toEqual(['asset_remove', 'clip_remove', 'motion_remove', 'project_replace', 'timeline_clear', 'track_remove']);
     /* audio_beats writes only with store: true, so it is not advertised as read-only. */
-    const readers = new Set(['project_read', 'project_lint', 'timecode', 'expression_eval', 'asset_list', 'library_list', 'registry_list', 'audio_rhythm', 'audio_sections', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list', 'landmarks']);
+    const readers = new Set(['project_read', 'project_lint', 'timecode', 'expression_eval', 'asset_list', 'library_list', 'registry_list', 'audio_rhythm', 'audio_sections', 'canvas_read', 'motion_list', 'motion_still', 'project_still', 'film_inspect', 'vfx_list', 'landmarks', 'list_commands', 'describe_command', 'get_state', 'render_frame']);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === readers.has(tool.name))).toBe(true);
   });
 
@@ -1181,6 +1189,85 @@ describe('the MCP surface', () => {
     const noProject = await call('control', { action: 'state' });
     expect(noProject.isError).toBe(true);
     expect(noProject.body.code).toBe('INVALID_ARGS');
+  });
+
+  it('drives the EffectCraft-named automation tools', async () => {
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await harness.client.callTool({ name, arguments: args });
+      return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
+    };
+    const listed = await call('list_commands', { filter: 'layer.newSolid' });
+    expect(listed.isError).toBe(false);
+    expect((listed.body.data as { commands: Array<{ id: string }> }).commands.map((command) => command.id)).toEqual(['layer.newSolid']);
+
+    const described = await call('describe_command', { command: 'prop.set' });
+    expect(described.isError).toBe(false);
+    expect((described.body.data as { schema: { required: string[] } }).schema.required).toEqual(['clipId', 'property', 'value']);
+    const missing = await call('describe_command', { command: 'no.such.command' });
+    expect(missing.isError).toBe(true);
+    expect(missing.body.code).toBe('INVALID_ARGS');
+
+    const created = await call('execute_command', { project: dir, command: 'layer.newSolid', params: { color: '#112233', at: 0, duration: 1 } });
+    expect(created.isError).toBe(false);
+    const clipId = (created.body.data as { result: { layer: string } }).result.layer;
+    expect(clipId).toMatch(/^clp_/);
+
+    const moved = await call('execute_command', { project: dir, command: 'prop.set', params: { clipId, property: 'position', value: [0.25, 0.75] } });
+    expect(moved.isError).toBe(false);
+    expect((moved.body.data as { result: unknown }).result).toEqual({ clipId, property: 'position', value: [0.25, 0.75] });
+
+    const keyed = await call('execute_command', {
+      project: dir,
+      command: 'clip.update',
+      params: { clipId, patch: { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 0.5, value: 0.8 }] } } },
+    });
+    expect(keyed.isError).toBe(false);
+    const eased = await call('execute_command', { project: dir, command: 'keys.easyEase', params: { clipId, property: 'x' } });
+    expect(eased.isError).toBe(false);
+    expect((eased.body.data as { result: unknown }).result).toEqual({ clipId, property: 'x', ease: 'ease-in-out', keys: 2 });
+
+    const state = await call('get_state', { project: dir });
+    expect(state.isError).toBe(false);
+    const stateData = state.body.data as { state: { tracks: Array<{ clips: Array<{ id: string; start: number; duration: number }> }> }; app: { commands: number } };
+    expect(stateData.app.commands).toBeGreaterThanOrEqual(32);
+    expect(stateData.state.tracks[0]!.clips.find((clip) => clip.id === clipId)).toMatchObject({ id: clipId, start: 0, duration: 1 });
+
+    const scripted = await call('run_script', {
+      project: dir,
+      code: `const layer = app.project.layer(${JSON.stringify(clipId)}); layer.property('x').setValue(0.4); return layer.property('x').value;`,
+    });
+    expect(scripted.isError).toBe(false);
+    expect((scripted.body.data as { result: unknown }).result).toBe(0.4);
+    expect(scripted.body.revision).toBeGreaterThan(0);
+
+    const frame = await call('render_frame', { project: dir, at: 0, width: 160, out: 'out/frame.png' });
+    expect(frame.isError).toBe(false);
+    const frameData = frame.body.data as { out: string; width: number; height: number; bytes: number };
+    expect(frameData).toMatchObject({ width: 160, height: 90 });
+    const png = await readFile(frameData.out);
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+
+    if (findChrome() !== null) {
+      const pageServer = createHttpServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><html><head><title>Shot</title></head><body><h1 data-automation-id="shot.title">Hi</h1></body></html>');
+      });
+      await new Promise<void>((resolveListen) => pageServer.listen(0, '127.0.0.1', () => resolveListen()));
+      try {
+        const address = pageServer.address();
+        const port = typeof address === 'object' && address !== null ? address.port : 0;
+        const shot = await call('screenshot', { project: dir, url: `http://127.0.0.1:${port}/`, width: 640, height: 360, waitMs: 100 });
+        expect(shot.isError).toBe(false);
+        const shotData = shot.body.data as { out: string; width: number; height: number; bytes: number };
+        expect(shotData).toMatchObject({ width: 640, height: 360 });
+        expect((await readFile(shotData.out)).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      } finally {
+        await new Promise<void>((resolveClose) => pageServer.close(() => resolveClose()));
+      }
+    }
+    const badUrl = await call('screenshot', { project: dir, url: 'file:///etc/passwd' });
+    expect(badUrl.isError).toBe(true);
+    expect(badUrl.body.code).toBe('INVALID_ARGS');
   });
 
   it('lints a project through project_lint', async () => {
@@ -1982,7 +2069,7 @@ describe('the MCP surface', () => {
 
   it('creates adjustment layers, notes their grade and bypasses them', async () => {
     const listed = (await harness.client.listTools()).tools;
-    expect(listed).toHaveLength(72);
+    expect(listed).toHaveLength(79);
     for (const name of ['clip_update', 'clip_add']) {
       const tool = listed.find((candidate) => candidate.name === name);
       expect(JSON.stringify(tool?.inputSchema)).toContain('adjustment');
@@ -2883,7 +2970,7 @@ describe('the MCP surface', () => {
     expect(builtBody.data.timeline).toContain('comps: cmp_intro "Intro" 2s 1 clip');
     expect(builtBody.data.timeline).toContain('clp_root 0→2 in 0 [→ comp Intro]');
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
     expect(tools.some((tool) => tool.name.startsWith('comp_'))).toBe(false);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('compId');
     expect(JSON.stringify(tools.find((tool) => tool.name === 'track_add')?.inputSchema)).toContain('"comp"');
@@ -2948,7 +3035,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"model"');
     const added = await call('clip_add', { project: modelDir, id: 'clp_m', trackId: 'trk_v1', assetId: 'ast_m', start: 0, duration: 2 });
     expect(added.isError).toBe(false);
@@ -2980,7 +3067,7 @@ describe('the MCP surface', () => {
       return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
     };
     const tools = (await harness.client.listTools()).tools;
-    expect(tools).toHaveLength(72);
+    expect(tools).toHaveLength(79);
     expect(JSON.stringify(tools.find((tool) => tool.name === 'clip_add')?.inputSchema)).toContain('"particles"');
     const added = await call('clip_add', { project: particleDir, id: 'clp_p', trackId: 'trk_v1', start: 0, duration: 2, particles: { preset: 'snow' } });
     expect(added.isError).toBe(false);
@@ -3035,7 +3122,7 @@ describe('the MCP surface', () => {
         return { isError: response.isError === true, body: JSON.parse(text(response)) as Record<string, unknown> };
       };
       const tools = (await pluginHarness.client.listTools()).tools;
-      expect(tools).toHaveLength(72);
+      expect(tools).toHaveLength(79);
       expect(tools.map((tool) => tool.name)).toContain('vfx_list');
       const listed = await call('vfx_list', {});
       expect(listed.isError).toBe(false);

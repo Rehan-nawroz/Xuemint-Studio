@@ -56,6 +56,7 @@ import { addStickerRoutes } from './routes/stickers.js';
 import { addPluginRoutes } from './routes/plugins.js';
 import { addStockRoutes } from './routes/stock.js';
 import { addControlRoutes } from './routes/control.js';
+import { startControlServer, type ControlServerHandle } from './control-server.js';
 import { addShareRoutes } from './routes/share.js';
 import { CloudService } from './cloud/service.js';
 import { CLOUD_PROVIDERS } from './cloud/providers.js';
@@ -82,9 +83,23 @@ export type StartOptions = {
   pluginCatalog?: { fetch?: typeof fetch };
   /** Tests inject a scripted cloud connector; the Studio otherwise offers the built-in drives. */
   cloudProviders?: readonly CloudProvider[];
+  /** Start the TCP JSON-lines control channel on 127.0.0.1:<controlPort> (0 = ephemeral). */
+  controlPort?: number;
+  /** 64-hex control token override; defaults to XUEMINT_CONTROL_TOKEN, then a random launch token. */
+  controlToken?: string;
+  /** Control token folder; defaults to XUEMINT_CONTROL_DIR, then <root>/.xuemint/control. */
+  controlDir?: string;
+  /** Browser executable override for the control channel's ui.* methods. */
+  controlChrome?: string;
 };
 
-export type StudioHandle = { url: string; port: number; token: string; close(): Promise<void> };
+export type StudioHandle = {
+  url: string;
+  port: number;
+  token: string;
+  close(): Promise<void>;
+  control?: { port: number; token: string; tokenFile: string };
+};
 
 const COOKIE = 'xuemint_studio';
 const DEFAULT_PORT = 4321;
@@ -709,6 +724,31 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     keepOpen: true,
     pluginHost: plugins,
   });
+  let control: ControlServerHandle | undefined;
+  if (options.controlPort !== undefined) {
+    try {
+      control = await startControlServer({
+        root,
+        port: options.controlPort,
+        ...(options.controlToken === undefined ? {} : { token: options.controlToken }),
+        ...(options.controlDir === undefined ? {} : { tokenDir: options.controlDir }),
+        uiUrl: `${url}?token=${encodeURIComponent(token)}`,
+        ...(options.controlChrome === undefined ? {} : { chrome: options.controlChrome }),
+        version: options.version,
+        cwd: root,
+        openStore: async (dir) => openStore(dir),
+        onQuit: () => {
+          void close();
+        },
+      });
+    } catch (error) {
+      server.closeAllConnections();
+      await new Promise<void>((resolveClose) => {
+        server.close(() => resolveClose());
+      });
+      throw error;
+    }
+  }
 
   const TRASH_RETRY_MS = 5000;
 
@@ -737,6 +777,7 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
       await acp.close();
       renders.shutdown();
       tasks.shutdown();
+      await control?.close();
       server.closeAllConnections();
       await new Promise<void>((resolveClose) => {
         server.close(() => resolveClose());
@@ -761,5 +802,11 @@ export async function startStudio(options: StartOptions): Promise<StudioHandle> 
     })
     .catch(() => scheduleTrashSweep());
 
-  return { url, port, token, close };
+  return {
+    url,
+    port,
+    token,
+    close,
+    ...(control === undefined ? {} : { control: { port: control.port, token: control.token, tokenFile: control.tokenFile } }),
+  };
 }

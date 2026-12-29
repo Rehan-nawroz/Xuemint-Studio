@@ -69,7 +69,7 @@ export function findChrome(env: Record<string, string | undefined> = process.env
 
 type CdpMessage = { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown>; error?: { message?: string } };
 
-class CdpSession {
+export class CdpSession {
   private nextId = 0;
   private readonly pending = new Map<number, (message: CdpMessage) => void>();
   private readonly events: { method: string; params: Record<string, unknown> }[] = [];
@@ -130,7 +130,7 @@ class CdpSession {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForPageTarget(port: number, timeoutMs: number): Promise<string> {
+export async function waitForPageTarget(port: number, timeoutMs: number): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -146,7 +146,7 @@ async function waitForPageTarget(port: number, timeoutMs: number): Promise<strin
   throw new Error('The browser did not open a DevTools page target in time.');
 }
 
-async function evaluate(session: CdpSession, expression: string, timeoutMs: number): Promise<unknown> {
+export async function evaluate(session: CdpSession, expression: string, timeoutMs: number): Promise<unknown> {
   const message = await session.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   const result = message.result as { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } | undefined;
   if (result?.exceptionDetails !== undefined) {

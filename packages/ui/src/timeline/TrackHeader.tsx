@@ -42,6 +42,7 @@ export function TrackHeader({
   return (
     <div
       className={`track-header${track.locked ? ' track-header--locked' : ''}`}
+      data-automation-id={`timeline.track.${track.id}`}
       data-height={height <= 44 ? 'compact' : height >= 76 ? 'tall' : 'standard'}
       style={{ height }}
       onContextMenu={(event) => openMenu(event)}
@@ -58,6 +59,7 @@ export function TrackHeader({
             key={button.field}
             type="button"
             className="track-header__button"
+            data-automation-id={`timeline.track.${track.id}.${button.field}`}
             aria-label={button.name}
             title={button.name}
             aria-pressed={track[button.field]}
@@ -69,6 +71,7 @@ export function TrackHeader({
         <button
           type="button"
           className="track-header__button track-header__button--menu"
+          data-automation-id={`timeline.track.${track.id}.menu`}
           aria-label={`Track options for ${label}`}
           aria-haspopup="menu"
           title={`Track options for ${label}`}
