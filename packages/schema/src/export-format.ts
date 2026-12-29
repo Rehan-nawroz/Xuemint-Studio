@@ -6,7 +6,7 @@
  */
 
 /** Delivery formats a render accepts. */
-export const EXPORT_FORMATS = ['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg'] as const;
+export const EXPORT_FORMATS = ['h264', 'h265', 'av1', 'prores', 'prores4444', 'dnxhr', 'webm', 'hls', 'gif', 'png', 'exr', 'tiff', 'targa', 'jpeg'] as const;
 
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
@@ -15,7 +15,7 @@ export const DEFAULT_EXPORT_FORMAT: ExportFormat = 'h264';
 
 export type ExportAudioCodec = 'aac' | 'pcm_s16le' | 'opus' | 'none';
 
-export type ExportMuxer = 'mp4' | 'mov' | 'webm' | 'gif' | 'image2';
+export type ExportMuxer = 'mp4' | 'mov' | 'webm' | 'hls' | 'gif' | 'image2';
 
 export type EncoderCandidates = {
   /** Fallback list for platforms with no entry of their own. */
@@ -180,6 +180,21 @@ const PROFILE_SPECS: Record<ExportFormat, ExportFormatSpec> = {
     alphaPixFmt: 'yuva420p',
     alphaArgs: ['-auto-alt-ref', '0'],
     encoders: { default: ['libvpx-vp9'] },
+  },
+  hls: {
+    id: 'hls',
+    label: 'HLS',
+    summary: 'HLS adaptive streaming playlist (.m3u8) with 4-second H.264 MPEG-TS segments and AAC audio, ready for web and mobile players.',
+    extension: '.m3u8',
+    frameExtension: '',
+    sequence: false,
+    audio: 'aac',
+    muxer: 'hls',
+    pixFmt: 'yuv420p',
+    alpha: false,
+    alphaPixFmt: null,
+    alphaArgs: [],
+    encoders: H264_ENCODERS,
   },
   gif: {
     id: 'gif',
