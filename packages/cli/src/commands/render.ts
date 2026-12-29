@@ -96,6 +96,7 @@ export async function renderCommand(context: CommandContext): Promise<CommandRes
     cache: !parsed.switches.has('no-cache'),
     ...(parsed.switches.has('proxies') ? { proxies: true } : {}),
     ...(parsed.switches.has('hwaccel') ? { hwaccel: true } : {}),
+    ...(parsed.switches.has('gpu') ? { gpu: true } : {}),
     ...(fields === undefined ? {} : { fields }),
     ...(postRender === undefined ? {} : { postRender }),
     ...(logPath === undefined ? {} : { logPath }),
