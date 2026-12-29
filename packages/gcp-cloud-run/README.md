@@ -2,24 +2,18 @@
 
 Renders Xuemint Studio projects on Google Cloud Run (BM13): an HTTP service that reads a
 project bundle from Google Cloud Storage, renders it with the shared FFmpeg renderer and writes
-the output back to GCS, a Node SDK to upload projects and call the service, a container image,
-a Cloud Build pipeline and a Terraform module.
+the output back to GCS, plus a Node SDK to upload projects and call the service.
 
-## Deploy
+The service expects Node.js 22 with `ffmpeg`/`ffprobe` available (`XUEMINT_FFMPEG` /
+`XUEMINT_FFPROBE` or on `PATH`) and the runtime to provide an access token from the metadata
+server. Packaging and deploying the service is left to your own infrastructure; this package
+ships no container or deployment recipes.
 
-```bash
-# build and push the image from the repository root
-gcloud builds submit --config packages/gcp-cloud-run/cloudbuild.yaml .
+## Service
 
-# or with Terraform
-cd packages/gcp-cloud-run/terraform
-terraform init
-terraform apply -var project_id=my-project -var image=us-central1-docker.pkg.dev/my-project/xuemint/xuemint-render:latest
-```
-
-The Terraform module creates the GCS bucket (`bucket_name` output), a service account with
-object access, and a Cloud Run v2 service (`service_url` output) with 4 CPU, 8 GiB memory and a
-one-hour request timeout. The service listens on `$PORT` (8080) and exposes:
+`startServer({ port, deps })` starts the HTTP service (the `main.ts` entry reads `PORT`,
+default 8080, and uses the metadata server token). `createRenderApp({ gcs })` returns the
+fetch-style request handler for embedding:
 
 - `GET /health` → `{ "ok": true, "service": "xuemint-cloud-run" }`
 - `POST /render` with `{ "bucket", "projectKey", "outKey", "format"?, "preset"?, "alpha"?, "range"?, "workers"?, "gpu"?, "outName"? }`
@@ -55,4 +49,4 @@ files (HLS segments, PNG frames) are written under the `outKey` prefix.
 ## Tests
 
 `packages/gcp-cloud-run/test/cloudrun-bm13.test.ts` covers the HTTP app with an in-memory GCS
-fake, the real HTTP server, the GCS client, the SDK and the Dockerfile/Terraform/Cloud Build files.
+fake, the real HTTP server, the GCS client and the SDK.
