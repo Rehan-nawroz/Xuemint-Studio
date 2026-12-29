@@ -1,6 +1,7 @@
 export * from './art-cache.js';
 export * from './audio-analysis.js';
 export * from './batch.js';
+export * from './bundle.js';
 export * from './ass.js';
 export * from './beats.js';
 export * from './cache.js';
