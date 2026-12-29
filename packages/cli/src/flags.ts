@@ -68,6 +68,7 @@ const SWITCHES = new Set([
   'parse',
   'lights',
   'pathtrace',
+  'gpu',
   'shadows',
   'no-shadows',
 ]);
