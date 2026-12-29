@@ -43,9 +43,9 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
     const project = store.read();
     const cam = project.camera;
     const lines = [
-      `camera: ${cam.enabled ? 'on' : 'off'} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''} projection ${cam.projection}`,
+      `camera: ${cam.enabled ? 'on' : 'off'} at ${cam.x},${cam.y},${cam.z} tilt ${cam.rotateX}/${cam.rotateY}/${cam.rotateZ} fov ${Number(cam.fov.toFixed(2))} focus ${cam.focus} aperture ${cam.aperture}${cam.keys.length > 0 ? ` keys ${cam.keys.length}` : ''} projection ${cam.projection} renderer ${cam.renderer}${cam.renderer === 'pathtrace' ? ` samples ${cam.pathSamples}` : ''}`,
       ...project.lights.map(
-        (light) => `light ${light.id}: ${light.x},${light.y},${light.z} ${light.color} intensity ${light.intensity} radius ${light.radius}`,
+        (light) => `light ${light.id}: ${light.x},${light.y},${light.z} ${light.color} intensity ${light.intensity} radius ${light.radius}${light.shadows ? ' shadows' : ''}`,
       ),
     ];
     if (project.lights.length === 0) lines.push('lights: (none)');
@@ -60,6 +60,7 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
       }
       const color = value(parsed, 'color');
       if (color !== undefined) args.color = color;
+      if (parsed.switches.has('shadows')) args.shadows = true;
       const id = value(parsed, 'id');
       if (id !== undefined) args.id = id;
       const before = new Set(store.read().lights.map((light) => light.id));
@@ -80,8 +81,10 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
       }
       const color = value(parsed, 'color');
       if (color !== undefined) args.color = color;
+      if (parsed.switches.has('shadows')) args.shadows = true;
+      else if (parsed.switches.has('no-shadows')) args.shadows = false;
       if (Object.keys(args).length === 1) {
-        throw new UsageError('camera light update needs one of --x, --y, --z, --color, --intensity or --radius');
+        throw new UsageError('camera light update needs one of --x, --y, --z, --color, --intensity, --radius, --shadows or --no-shadows');
       }
       const result = await store.apply({ author, ops: [{ op: 'light.update', args }] });
       return { project: result.project, note: `Updated light ${lightId}.` };
@@ -134,12 +137,18 @@ export async function cameraCommand(context: CommandContext): Promise<CommandRes
     }
     args.projection = projection;
   }
+  const renderer = value(parsed, 'renderer');
+  if (renderer !== undefined) {
+    if (renderer !== 'raster' && renderer !== 'pathtrace') throw new UsageError('--renderer must be raster or pathtrace');
+    args.renderer = renderer;
+  }
+  if (value(parsed, 'path-samples') !== undefined) args.pathSamples = number(parsed, 'path-samples');
   const keys = keysArg(context);
   if (keys !== undefined) args.keys = keys;
   if (parsed.switches.has('reset')) args.reset = true;
   if (Object.keys(args).length === 0) {
     throw new UsageError(
-      'camera needs --enabled|--disabled, --x, --y, --z, --rotate-x, --rotate-y, --rotate-z, --fov, --focus, --aperture, --projection perspective|orthographic, --keys, --keys-file, --reset, show, view --view front|top|left|right|custom, or light add|update|rm',
+      'camera needs --enabled|--disabled, --x, --y, --z, --rotate-x, --rotate-y, --rotate-z, --fov, --focus, --aperture, --projection perspective|orthographic, --renderer raster|pathtrace, --path-samples, --keys, --keys-file, --reset, show, view --view front|top|left|right|custom, or light add|update|rm',
     );
   }
   const result = await store.apply({ author, ops: [{ op: 'camera.set', args }] });
