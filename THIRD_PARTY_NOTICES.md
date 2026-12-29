@@ -54,6 +54,88 @@ and third-party bundled material under other licenses are not taken.
 | `crates/plugin/src`, `docs/plugins.md` | `packages/plugins/src/wasm.ts`, `packages/cli/src/commands/plugin.ts` | The WebAssembly effect ABI 1/2 (no imports, `ec_api_version`, `ec_manifest_ptr`/`ec_manifest_len`, `ec_alloc`, `ec_render`/`ec_render2`, premultiplied RGBA f32 pixels processed in place, flattened parameters, neighbouring frames with flags) and the effect manifest shape, reimplemented on Node's WebAssembly with a hand-built test module. |
 | `crates/helper-host`, `docs/external-helpers.md` | `packages/render/src/effect-helper.ts`, `packages/cli/src/commands/plugin.ts` | The external effect helper process protocol v1: a child process started with a helper flag, JSON lines on stdin/stdout with prefixed replies, a frame exchange file addressed by image refs, and the hello/describe/render/destroy/ping/shutdown messages, reimplemented in TypeScript with a fixture helper. |
 
+## pyaaf2
+
+- Repository: https://github.com/markreidvfx/pyaaf2 (version 1.7.1)
+- Copyright: Copyright (c) 2017 Mark Reid
+- License: MIT License (see below)
+- Changes: the AAF MetaDictionary and Header/Dictionary property-definition subtree was
+  extracted from a minimal AAF file written by pyaaf2, compressed and embedded as a static
+  template (`packages/core/src/aaf-dictionary.ts`); Xuemint's own object-graph writer
+  (`packages/core/src/aaf.ts`) builds the rest of the file.
+
+| pyaaf2 file | Xuemint file | What was taken |
+|---|---|---|
+| `src/aaf2/model/metadict.py`, `src/aaf2/model/header.py`, `src/aaf2/model/dictionary.py` | `packages/core/src/aaf-dictionary.ts` | The AAF MetaDictionary-1 and Header-2/Dictionary-3b04 property-definition entries (names, pids, types, type definitions) as serialized in an AAF file, stored as a zlib-compressed base64 template. |
+
+## FilmCraft CFB
+
+- Source: crates.io `filmcraft-cfb` 0.9.0
+- Copyright: Copyright (c) the FilmCraft contributors
+- License: MIT OR Apache-2.0 (see below), used under the MIT License
+- Changes: ported from Rust to TypeScript for Xuemint Studio's compound file reader and writer.
+
+| filmcraft-cfb file | Xuemint file | What was taken |
+|---|---|---|
+| `src/lib.rs` | `packages/core/src/cfb.ts` | The [MS-CFB] compound file writer and reader: header, FAT, DIFAT, mini stream and miniFAT, directory entries with balanced red-black sibling trees, and name validation; reimplemented in TypeScript. |
+
+## FilmCraft Interchange
+
+- Source: crates.io `filmcraft-interchange` 0.9.0
+- Copyright: Copyright (c) the FilmCraft contributors
+- License: MIT OR Apache-2.0 (see below), used under the MIT License
+- Changes: ported from Rust to TypeScript for Xuemint Studio's OMF export.
+
+| filmcraft-interchange file | Xuemint file | What was taken |
+|---|---|---|
+| `src/omf.rs`, `src/bento.rs` | `packages/core/src/omf.ts` | The Bento container reader/writer and the OMF 2.0 writer (HEAD, CMOB, SEQU, SCLP, FILL, EFFE/CVAL/ESLT gain, MMOB, SMOB, WAVD descriptor, locators, DDEF/EDEF/IDNT); reimplemented in TypeScript. |
+
+## aftereffects-aep-parser
+
+- Repository: https://github.com/boltframe/aftereffects-aep-parser
+- Copyright: Copyright (c) 2020 Boltframe
+- License: MIT License (see below)
+- Changes: used as a reference for the After Effects project chunk layout; the parser in
+  `packages/core/src/aep.ts` is written from scratch in TypeScript.
+
+| aftereffects-aep-parser file | Xuemint file | What was taken |
+|---|---|---|
+| `parser/*.go` | `packages/core/src/aep.ts` | The RIFX `Egg!` chunk layout and the offsets of composition, layer and property-group fields used as a reference for the parser. |
+
+## dot-aep
+
+- Repository: https://github.com/virtualritz/dot-aep
+- Copyright: Copyright (c) 2025 dot-aep contributors
+- License: Apache License, Version 2.0 OR MIT License (see below), used under the MIT License
+- Changes: used as a reference for After Effects property offsets; the parser in
+  `packages/core/src/aep.ts` is written from scratch in TypeScript.
+
+| dot-aep file | Xuemint file | What was taken |
+|---|---|---|
+| `src/` | `packages/core/src/aep.ts` | The After Effects composition and layer property offsets used as a reference for the parser. |
+
+## HyperFrames (BM4 additions)
+
+- Repository: https://github.com/heygen-com/hyperframes (commit `24d6e14a12860d9c538c83027d4905c6eaa68d77`)
+- Copyright: Copyright 2026 HeyGen, Inc.
+- License: Apache License, Version 2.0 (see below)
+- Changes: design reference only; the Figma importer is written from scratch in TypeScript.
+
+| HyperFrames file | Xuemint file | What was taken |
+|---|---|---|
+| `packages/figma/src` | `packages/core/src/figma.ts` | The Figma REST API import design (file/nodes response walking, frame flattening, fill and text style mapping) as a reference. |
+
+## EffectCraft (BM4 additions)
+
+- Repository: https://github.com/storytold/effectcraft (commit `b2af70654a77dcfcf7dec2526006582ea5bb81d5`)
+- Copyright: Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors
+- License: MIT License (see below), at Xuemint's option under the project's MIT OR Apache-2.0 dual license
+- Changes: design reference only; the PSD and PDF/EPS importers are written from scratch in TypeScript.
+
+| EffectCraft file | Xuemint file | What was taken |
+|---|---|---|
+| `crates/psd/src`, `crates/pdf/src`, `docs/file-format-parity.md` | `packages/core/src/psd.ts`, `packages/core/src/pdf.ts` | The PSD/PSB and PDF/AI/EPS import coverage (layer records, text and solid-colour descriptors, content stream operators) as a reference. |
+
 ## License texts
 
 ### Apache License 2.0 (HyperFrames)
@@ -257,6 +339,109 @@ Apache License
 MIT License
 
 Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### MIT License (pyaaf2)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2017 Mark Reid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### MIT License (FilmCraft CFB and FilmCraft Interchange)
+
+```
+MIT License
+
+Copyright (c) the FilmCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### MIT License (aftereffects-aep-parser)
+
+```
+MIT License
+
+Copyright (c) 2020 Boltframe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### MIT License (dot-aep)
+
+```
+MIT License
+
+Copyright (c) 2025 dot-aep contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
