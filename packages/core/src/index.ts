@@ -10,6 +10,7 @@ export * from './create.js';
 export * from './figma.js';
 export * from './film.js';
 export * from './history.js';
+export * from './interop-import.js';
 export * from './interop.js';
 export * from './library.js';
 export * from './lint.js';
