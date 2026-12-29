@@ -1,3 +1,4 @@
+export * from './aep.js';
 export * from './apply.js';
 export * from './audio-fx.js';
 export * from './blender.js';
