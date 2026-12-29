@@ -12,6 +12,7 @@ export * from './interop.js';
 export * from './library.js';
 export * from './lint.js';
 export * from './merge.js';
+export * from './omf.js';
 export * from './ops/index.js';
 export * from './pdf.js';
 export * from './png.js';
