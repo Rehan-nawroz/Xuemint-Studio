@@ -32,6 +32,11 @@ export const cameraSetArgs = z
       .enum(['perspective', 'orthographic'])
       .optional()
       .describe('Projection: perspective (default) shrinks distant layers; orthographic keeps parallel lines parallel (Front/Top/Left/Right views).'),
+    renderer: z
+      .enum(['raster', 'pathtrace'])
+      .optional()
+      .describe('3D renderer: raster (default) warps each layer in turn; pathtrace traces camera rays through the 3D scene for stills.'),
+    pathSamples: z.number().int().min(1).max(64).optional().describe('Path-tracing samples per pixel when renderer is pathtrace (default 8).'),
     keys: z
       .array(CameraKeySchema)
       .max(24)
@@ -68,6 +73,8 @@ export const cameraSet = defineOp<CameraSetArgs>({
       focus: args.focus ?? base.focus,
       aperture: args.aperture ?? base.aperture,
       projection: args.projection ?? base.projection,
+      renderer: args.renderer ?? base.renderer,
+      pathSamples: args.pathSamples ?? base.pathSamples,
       keys: args.keys === undefined ? base.keys : (args.keys ?? []),
     };
     const parsed = CameraSchema.safeParse(merged);
@@ -89,6 +96,7 @@ export const lightAddArgs = z
     color: z.string().regex(COLOR).optional().describe("Light colour as '#rrggbb' (default white)."),
     intensity: z.number().finite().min(0).max(2).optional().describe('Light strength; 1 adds a full white light at the lit point (default 1).'),
     radius: z.number().finite().min(0.1).max(8).optional().describe('Falloff radius in canvas heights (default 2).'),
+    shadows: z.boolean().optional().describe('Cast ray-traced shadows: other 3D layers block this light (default false).'),
   })
   .strict();
 
@@ -118,6 +126,7 @@ export const lightAdd = defineOp<LightAddArgs>({
       color: args.color ?? '#FFFFFF',
       intensity: args.intensity ?? 1,
       radius: args.radius ?? 2,
+      shadows: args.shadows ?? false,
     };
     const parsed = LightsSchema.safeParse([...project.lights, light]);
     if (!parsed.success) {
@@ -138,6 +147,7 @@ export const lightUpdateArgs = z
     color: z.string().regex(COLOR).optional(),
     intensity: z.number().finite().min(0).max(2).optional(),
     radius: z.number().finite().min(0.1).max(8).optional(),
+    shadows: z.boolean().optional(),
   })
   .strict()
   .refine((args) => Object.entries(args).some(([key, value]) => key !== 'lightId' && value !== undefined), {
@@ -166,6 +176,7 @@ export const lightUpdate = defineOp<LightUpdateArgs>({
       color: args.color ?? existing.color,
       intensity: args.intensity ?? existing.intensity,
       radius: args.radius ?? existing.radius,
+      shadows: args.shadows ?? existing.shadows,
     };
     const parsed = LightSchema.safeParse(updated);
     if (!parsed.success) {
