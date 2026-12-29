@@ -1,6 +1,34 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { exportEdl, exportFcpxml, exportOtio, importLottie, importSvg, shapePlacementOps, titlePlacementOps } from '@xuemint/core';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import {
+  anchor01,
+  encodePng,
+  exportAaf,
+  exportBlenderCamera,
+  exportEdl,
+  exportFcpxml,
+  exportOmf,
+  exportOtio,
+  fetchFigmaFile,
+  imageClipOps,
+  importAep,
+  importFigma,
+  importLottie,
+  importPsd,
+  importSvg,
+  importVector,
+  parseFigmaRef,
+  shapeClipOps,
+  shapePlacementOps,
+  solidRectShape,
+  textClipOps,
+  titlePlacementOps,
+  vectorImportOps,
+  type ImportOp,
+  type ImportTextDraft,
+} from '@xuemint/core';
 import { XuemintError } from '@xuemint/schema';
 import { UsageError, number, value } from '../flags.js';
 import type { CommandContext, CommandResult } from '../run.js';
@@ -16,9 +44,20 @@ function readText(file: string, cwd: string, dir: string): string {
   throw new UsageError(`cannot read file "${file}"`);
 }
 
+function readBytes(file: string, cwd: string, dir: string): Buffer {
+  for (const base of [cwd, dir]) {
+    try {
+      return readFileSync(resolve(base, file));
+    } catch {
+      continue;
+    }
+  }
+  throw new UsageError(`cannot read file "${file}"`);
+}
+
 /**
- * Interchange: import Lottie animations and SVG drawings as editable shape/text layers, and
- * export the timeline as FCPXML 1.9, OpenTimelineIO JSON or a CMX3600 EDL.
+ * Interchange: import Lottie, SVG, PSD, PDF/AI/EPS, AEP and Figma files as editable layers, and
+ * export the timeline as FCPXML 1.9, OpenTimelineIO JSON, CMX3600 EDL, AAF, OMF or a Blender camera script.
  */
 export async function interopCommand(context: CommandContext): Promise<CommandResult> {
   const { store, author, parsed, io } = context;
@@ -110,14 +149,271 @@ export async function interopCommand(context: CommandContext): Promise<CommandRe
       ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
     };
   }
+  if (action === 'psd') {
+    const file = value(parsed, 'file');
+    if (file === undefined) throw new UsageError('interop psd needs --file <path>');
+    const imported = importPsd(readBytes(file, io.cwd, store.dir));
+    const at = number(parsed, 'at', 0);
+    const duration = number(parsed, 'duration', 3);
+    const ops: ImportOp[] = [];
+    const textClipIds: string[] = [];
+    const shapeClipIds: string[] = [];
+    const imageClipIds: string[] = [];
+    const workDir = await mkdtemp(join(tmpdir(), 'xuemint-cli-import-'));
+    try {
+      const pendingImages: Array<{ assetId: string; name: string }> = [];
+      for (const layer of imported.layers) {
+        if (layer.kind === 'text' && layer.text !== undefined) {
+          const placed = textClipOps(
+            {
+              value: layer.text.value,
+              fontSize: layer.text.fontSize ?? 48,
+              color: layer.text.color ?? '#FFFFFF',
+              x: anchor01(layer.x + layer.width / 2),
+              y: anchor01(layer.y + layer.height / 2),
+            },
+            { at, duration, name: layer.name },
+          );
+          ops.push(...placed.ops);
+          textClipIds.push(placed.clipId);
+        } else if (layer.kind === 'solid' && layer.solidColor !== undefined) {
+          const placed = shapeClipOps([solidRectShape(layer.solidColor, layer.x, layer.y, layer.width, layer.height)], { at, duration, name: layer.name });
+          ops.push(...placed.ops);
+          shapeClipIds.push(placed.clipId);
+        } else if (layer.kind === 'pixel' && layer.pixels !== undefined) {
+          const pngPath = join(workDir, `layer-${pendingImages.length}.png`);
+          writeFileSync(pngPath, encodePng(layer.pixels.width, layer.pixels.height, layer.pixels.rgba));
+          const asset = await store.importAsset(pngPath, author);
+          pendingImages.push({ assetId: asset.id, name: layer.name });
+        }
+      }
+      for (const image of pendingImages) {
+        const placed = imageClipOps(image.assetId, { at, duration, name: image.name });
+        ops.push(...placed.ops);
+        imageClipIds.push(placed.clipId);
+      }
+    } finally {
+      await rm(workDir, { recursive: true, force: true });
+    }
+    if (ops.length === 0) {
+      throw new XuemintError('INVALID_ARGS', 'The PSD file has no pixel, solid or text layers to import.', { skipped: imported.skipped });
+    }
+    const result = await store.apply({ author, ops });
+    const report = {
+      ok: true,
+      width: imported.width,
+      height: imported.height,
+      depth: imported.depth,
+      mode: imported.mode,
+      layers: imported.layers.length,
+      skipped: imported.skipped,
+      shapeClipIds,
+      textClipIds,
+      imageClipIds,
+      revision: result.project.revision,
+    };
+    return {
+      project: result.project,
+      note: `Imported ${imported.layers.length} layer(s) from PSD (${textClipIds.length} text, ${shapeClipIds.length} solid, ${imageClipIds.length} pixel).`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
+  if (action === 'pdf' || action === 'ai' || action === 'eps') {
+    const file = value(parsed, 'file');
+    if (file === undefined) throw new UsageError(`interop ${action} needs --file <path>`);
+    const bytes = readBytes(file, io.cwd, store.dir);
+    const page = number(parsed, 'page', 0);
+    const imported = importVector(bytes, { page });
+    const at = number(parsed, 'at', 0);
+    const duration = number(parsed, 'duration', 3);
+    const track = value(parsed, 'track');
+    const project = store.read();
+    const texts: ImportTextDraft[] = imported.texts.map((t) => ({ value: t.value, fontSize: t.fontSize, color: t.color, x: anchor01(t.x), y: anchor01(t.y) }));
+    const plan = vectorImportOps(project, { shapes: imported.shapes, texts }, { at, duration, track });
+    const ops: ImportOp[] = [...plan.ops];
+    const imageClipIds: string[] = [];
+    const workDir = await mkdtemp(join(tmpdir(), 'xuemint-cli-import-'));
+    try {
+      const pendingImages: Array<{ assetId: string; name: string }> = [];
+      for (const image of imported.images.slice(0, 8)) {
+        const pngPath = join(workDir, `image-${pendingImages.length}.${image.format === 'jpeg' ? 'jpg' : 'png'}`);
+        if (image.format === 'jpeg' && image.jpeg !== undefined) writeFileSync(pngPath, image.jpeg);
+        else if (image.rgba !== undefined) writeFileSync(pngPath, encodePng(image.pixelWidth, image.pixelHeight, image.rgba));
+        else continue;
+        const asset = await store.importAsset(pngPath, author);
+        pendingImages.push({ assetId: asset.id, name: image.name });
+      }
+      for (const image of pendingImages) {
+        const placed = imageClipOps(image.assetId, { at, duration, name: image.name });
+        ops.push(...placed.ops);
+        imageClipIds.push(placed.clipId);
+      }
+    } finally {
+      await rm(workDir, { recursive: true, force: true });
+    }
+    if (ops.length === 0) {
+      throw new XuemintError('INVALID_ARGS', `The ${action.toUpperCase()} file has no shapes, text or images to import.`, { skipped: imported.skipped });
+    }
+    const result = await store.apply({ author, ops });
+    const report = {
+      ok: true,
+      width: imported.width,
+      height: imported.height,
+      pages: imported.pages,
+      shapes: imported.shapes.length,
+      texts: imported.texts.length,
+      images: imported.images.length,
+      skipped: imported.skipped,
+      shapeClipId: plan.shapeClipId,
+      textClipIds: plan.textClipIds,
+      imageClipIds,
+      revision: result.project.revision,
+    };
+    return {
+      project: result.project,
+      note: `Imported ${imported.shapes.length} shape(s), ${imported.texts.length} text block(s) and ${imageClipIds.length} image(s) from ${action.toUpperCase()}.`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
+  if (action === 'aep') {
+    const file = value(parsed, 'file');
+    if (file === undefined) throw new UsageError('interop aep needs --file <path>');
+    const imported = importAep(readBytes(file, io.cwd, store.dir));
+    const compName = value(parsed, 'comp');
+    const comp = compName === undefined ? imported.compositions[0] : imported.compositions.find((c) => c.name === compName);
+    if (comp === undefined) {
+      throw new XuemintError('INVALID_ARGS', compName === undefined ? 'The AEP file has no compositions.' : `No composition named "${compName}" in the AEP file.`, {
+        compositions: imported.compositions.map((c) => c.name),
+      });
+    }
+    const at = number(parsed, 'at', 0);
+    const duration = number(parsed, 'duration', Math.max(0.1, Math.min(comp.duration, 30)));
+    const ops: ImportOp[] = [];
+    const textClipIds: string[] = [];
+    const shapeClipIds: string[] = [];
+    for (const layer of comp.layers) {
+      if (!layer.visible) continue;
+      if (layer.kind === 'text' && layer.text !== undefined) {
+        const placed = textClipOps(
+          {
+            value: layer.text.value,
+            fontSize: layer.text.fontSize ?? 48,
+            color: layer.text.color ?? '#FFFFFF',
+            x: anchor01(layer.x + layer.width / 2),
+            y: anchor01(layer.y + layer.height / 2),
+          },
+          { at, duration, name: layer.name },
+        );
+        ops.push(...placed.ops);
+        textClipIds.push(placed.clipId);
+      } else if (layer.kind === 'shape' || layer.kind === 'solid') {
+        const placed = shapeClipOps([solidRectShape('#FFFFFF', layer.x, layer.y, layer.width, layer.height)], { at, duration, name: layer.name });
+        ops.push(...placed.ops);
+        shapeClipIds.push(placed.clipId);
+      }
+    }
+    if (ops.length === 0) {
+      throw new XuemintError('INVALID_ARGS', `The composition "${comp.name}" has no text, shape or solid layers to import.`, { layers: comp.layers.length });
+    }
+    const result = await store.apply({ author, ops });
+    const report = {
+      ok: true,
+      depth: imported.depth,
+      composition: comp.name,
+      width: comp.width,
+      height: comp.height,
+      fps: comp.fps,
+      duration,
+      layers: comp.layers.length,
+      compositions: imported.compositions.map((c) => c.name),
+      footage: imported.footage.length,
+      shapeClipIds,
+      textClipIds,
+      revision: result.project.revision,
+    };
+    return {
+      project: result.project,
+      note: `Imported ${textClipIds.length} text and ${shapeClipIds.length} shape layer(s) from AEP composition "${comp.name}".`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
+  if (action === 'figma') {
+    const file = value(parsed, 'file');
+    const ref = value(parsed, 'ref');
+    if (file === undefined && ref === undefined) throw new UsageError('interop figma needs --file <json> or --ref <figma url or key>');
+    let data: unknown;
+    if (file !== undefined) {
+      const text = readText(file, io.cwd, store.dir);
+      try {
+        data = JSON.parse(text) as unknown;
+      } catch {
+        throw new XuemintError('INVALID_ARGS', 'The Figma file is not valid JSON.', {});
+      }
+    } else {
+      const token = value(parsed, 'token') ?? process.env.FIGMA_TOKEN ?? '';
+      data = await fetchFigmaFile(parseFigmaRef(ref!), token);
+    }
+    const imported = importFigma(data);
+    const at = number(parsed, 'at', 0);
+    const duration = number(parsed, 'duration', 3);
+    const track = value(parsed, 'track');
+    const project = store.read();
+    const texts: ImportTextDraft[] = imported.texts.map((t) => ({ value: t.value, fontSize: t.fontSize, color: t.color, x: anchor01(t.x), y: anchor01(t.y) }));
+    const plan = vectorImportOps(project, { shapes: imported.shapes, texts }, { at, duration, track });
+    if (plan.ops.length === 0) {
+      throw new XuemintError('INVALID_ARGS', 'The Figma file has no shapes or text to import.', { skipped: imported.skipped });
+    }
+    const result = await store.apply({ author, ops: plan.ops });
+    const report = {
+      ok: true,
+      width: imported.width,
+      height: imported.height,
+      shapes: imported.shapes.length,
+      texts: imported.texts.length,
+      images: imported.images.length,
+      skipped: imported.skipped,
+      shapeClipId: plan.shapeClipId,
+      textClipIds: plan.textClipIds,
+      revision: result.project.revision,
+    };
+    return {
+      project: result.project,
+      note: `Imported ${imported.shapes.length} shape(s) and ${imported.texts.length} text block(s) from Figma.`,
+      ...(parsed.switches.has('json') ? { raw: JSON.stringify(report) } : {}),
+    };
+  }
+  if (action === 'aaf' || action === 'omf') {
+    const project = store.read();
+    const bytes = action === 'aaf' ? exportAaf(project) : exportOmf(project);
+    const out = value(parsed, 'out');
+    if (out === undefined) return { project, note: '', raw: Buffer.from(bytes).toString('base64') };
+    const target = resolve(store.dir, out);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes);
+    return { project, note: `Wrote ${action.toUpperCase()} (${bytes.length} bytes) to ${out}.` };
+  }
+  if (action === 'blender') {
+    const project = store.read();
+    const script = exportBlenderCamera(project, {
+      ...(value(parsed, 'name') === undefined ? {} : { name: value(parsed, 'name') }),
+      ...(parsed.switches.has('lights') ? { includeLights: true } : {}),
+    });
+    const out = value(parsed, 'out');
+    if (out === undefined) return { project, note: '', raw: script };
+    const target = resolve(store.dir, out);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, script, 'utf8');
+    return { project, note: `Wrote Blender camera script to ${out}.` };
+  }
   if (action === 'fcpxml' || action === 'otio' || action === 'edl') {
     const project = store.read();
     const text = action === 'fcpxml' ? exportFcpxml(project) : action === 'otio' ? exportOtio(project) : exportEdl(project);
     const out = value(parsed, 'out');
     if (out === undefined) return { project, note: '', raw: text };
     const target = resolve(store.dir, out);
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, text, 'utf8');
     return { project, note: `Wrote ${action.toUpperCase()} to ${out}.` };
   }
-  throw new UsageError('interop needs an action: lottie, svg, fcpxml, otio or edl');
+  throw new UsageError('interop needs an action: lottie, svg, psd, pdf, ai, eps, aep, figma, fcpxml, otio, edl, aaf, omf or blender');
 }
