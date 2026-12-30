@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import './setup.js';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Settings } from '../src/pages/Settings.js';
 import type { StudioApi } from '../src/api/client.js';
+import { APPEARANCE_KEY, DEFAULT_APPEARANCE, THEME_KEY, readStoredAppearance, setAppearance } from '../src/app/theme.js';
+import { setLocale } from '../src/i18n/store.js';
 
 function fakeClient() {
   const calls: Array<{ method: string; path: string; body?: unknown }> = [];
@@ -33,7 +35,87 @@ async function openPane(user: ReturnType<typeof userEvent.setup>, name: RegExp):
   await user.click(await screen.findByRole('tab', { name }));
 }
 
+beforeEach(() => {
+  setAppearance(DEFAULT_APPEARANCE);
+  window.localStorage.clear();
+  document.cookie = `${APPEARANCE_KEY}=; Max-Age=0; Path=/`;
+  document.cookie = `${THEME_KEY}=; Max-Age=0; Path=/`;
+  setLocale('en');
+});
+
 describe('Settings', () => {
+  it('applies appearance choices from the Appearance card', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await screen.findByRole('heading', { name: 'Appearance' });
+
+    await user.selectOptions(screen.getByLabelText('Theme mode'), 'light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    await user.click(screen.getByRole('radio', { name: 'Forest' }));
+    expect(document.documentElement.dataset.palette).toBe('forest');
+    await user.selectOptions(screen.getByLabelText('Monitor theme'), 'dark');
+    expect(document.documentElement.dataset.monitorTheme).toBe('dark');
+    await user.click(screen.getByRole('switch', { name: /built-in browser/i }));
+    await user.selectOptions(screen.getByLabelText('Font style'), 'serif');
+    expect(document.documentElement.dataset.fontStyle).toBe('serif');
+    await user.selectOptions(screen.getByLabelText('Text size'), 'large');
+    expect(document.documentElement.dataset.textSize).toBe('large');
+    await user.selectOptions(screen.getByLabelText('Content width'), 'wide');
+    expect(document.documentElement.dataset.contentWidth).toBe('wide');
+    await user.selectOptions(screen.getByLabelText('File icons'), 'rounded');
+    expect(document.documentElement.dataset.fileIcons).toBe('rounded');
+    await user.click(screen.getByRole('switch', { name: /blur and glass effects/i }));
+    expect(document.documentElement.dataset.blur).toBe('off');
+
+    expect(readStoredAppearance()).toMatchObject({
+      themeMode: 'light',
+      palette: 'forest',
+      monitorTheme: 'dark',
+      builtinBrowser: true,
+      fontStyle: 'serif',
+      textSize: 'large',
+      contentWidth: 'wide',
+      fileIcons: 'rounded',
+      blurEffects: false,
+    });
+  });
+
+  it('changes the display language from the Appearance card', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await screen.findByRole('heading', { name: 'Appearance' });
+    try {
+      await user.selectOptions(screen.getByLabelText('Language'), 'fr');
+      expect(document.documentElement.lang).toBe('fr');
+      expect(await screen.findByRole('heading', { name: 'Apparence' })).toBeInTheDocument();
+    } finally {
+      setLocale('en');
+    }
+  });
+
+  it('searches the grouped settings sections and shows an empty state', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await screen.findByRole('heading', { name: 'Appearance' });
+    const search = screen.getByRole('searchbox', { name: /search settings/i });
+
+    await user.type(search, 'provider');
+    expect(screen.getByRole('tab', { name: /^Providers/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Appearance/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Providers' })).toBeInTheDocument();
+
+    await user.clear(search);
+    expect(screen.getByRole('tab', { name: /^Appearance/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+
+    await user.type(search, 'no-such-setting');
+    expect(screen.getByText(/no settings match your search/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
   it('masks a saved key and only sends it when changed', async () => {
     const fake = fakeClient();
     const user = userEvent.setup();
