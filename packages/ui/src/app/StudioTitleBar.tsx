@@ -1,6 +1,4 @@
 import { Icon } from '../components/Icon.js';
-import { LanguagePicker } from '../components/LanguagePicker.js';
-import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BrandOrb } from '../components/brand/BrandOrb.js';
 import { useT } from '../i18n/index.js';
 import { UpdatePill } from './UpdatePill.js';
@@ -30,8 +28,6 @@ export function StudioTitleBar({
       <span className="titlebar__spacer" />
       {meta === undefined ? null : <span className="titlebar__meta"><bdi>{meta}</bdi></span>}
       <UpdatePill />
-      <LanguagePicker />
-      <ThemeToggle />
       <a
         className="icon-button"
         href="#/settings"
