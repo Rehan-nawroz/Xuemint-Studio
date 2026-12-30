@@ -2,6 +2,7 @@
 // MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
 
 import { useT } from '../i18n/index.js';
+import { ExternalLink } from './ExternalLink.js';
 
 /**
  * Link out to the repository, drawn as a small framed GitHub mark. The plate
@@ -14,10 +15,9 @@ const REPOSITORY = 'https://github.com/Rehan-nawroz/Xuemint-Studio';
 export function GithubButton({ className }: { className?: string }) {
   const t = useT();
   return (
-    <a
+    <ExternalLink
       className={`github-button${className === undefined ? '' : ` ${className}`}`}
       href={REPOSITORY}
-      target="_blank"
       rel="noreferrer"
       aria-label={t('app.githubAria')}
       title={t('app.githubAria')}
@@ -28,6 +28,6 @@ export function GithubButton({ className }: { className?: string }) {
         </svg>
       </span>
       <span className="github-button__plate" aria-hidden="true" />
-    </a>
+    </ExternalLink>
   );
 }
