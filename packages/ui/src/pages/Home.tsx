@@ -13,7 +13,6 @@ import { StatusBar } from '../app/StatusBar.js';
 import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
-import { useTheme } from '../app/theme.js';
 import { useLocale, usePlural, useT, type MessageKey } from '../i18n/index.js';
 import {
   createFilm,
@@ -54,7 +53,6 @@ export function Home({ client }: { client: StudioApi }) {
   const formatRoot = useRef<HTMLDivElement | null>(null);
   const formatTrigger = useRef<HTMLButtonElement | null>(null);
   const formatList = useRef<HTMLDivElement | null>(null);
-  const { theme, toggle } = useTheme();
   const t = useT();
   const plural = usePlural();
   const { locale } = useLocale();
@@ -150,16 +148,6 @@ export function Home({ client }: { client: StudioApi }) {
         { label: t('menu.newFilm'), disabled: creating, onSelect: () => void create() },
         { separator: true },
         { label: t('common.settings'), onSelect: () => { window.location.hash = '#/settings'; } },
-      ],
-    },
-    {
-      id: 'view',
-      label: t('menu.view'),
-      items: [
-        {
-          label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'),
-          onSelect: toggle,
-        },
       ],
     },
     {
