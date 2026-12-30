@@ -7,13 +7,11 @@ import { StatusBar } from '../app/StatusBar.js';
 import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
-import { useTheme } from '../app/theme.js';
 import { useT } from '../i18n/index.js';
 import { PluginsWorkspace } from '../plugins/PluginsWorkspace.js';
 
 export function PluginsPage({ client }: { client: StudioApi }) {
   const t = useT();
-  const { theme, toggle } = useTheme();
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
 
   const menus: Menu[] = [
@@ -24,11 +22,6 @@ export function PluginsPage({ client }: { client: StudioApi }) {
         { label: t('menu.projectLibrary'), onSelect: () => { window.location.hash = '#/'; } },
         { label: t('common.settings'), onSelect: () => { window.location.hash = '#/settings'; } },
       ],
-    },
-    {
-      id: 'view',
-      label: t('menu.view'),
-      items: [{ label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'), onSelect: toggle }],
     },
     {
       id: 'help',
