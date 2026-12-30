@@ -1,24 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
+import { ExternalLink } from '../components/ExternalLink.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { LangFlag } from '../components/LangFlag.js';
 import { SkipLink } from '../components/SkipLink.js';
 import {
+  SettingsCard,
   SettingsGroup,
   SettingsPane,
   SettingsPanel,
   SettingsRow,
-  SettingsSegmented,
   SettingsSwitch,
 } from '../components/settings/Settings.js';
 import { StatusBar } from '../app/StatusBar.js';
 import { StudioMenu } from '../app/StudioMenu.js';
 import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
-import { useTheme } from '../app/theme.js';
-import { LOCALE_LIST, LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.js';
+import { useAppearance, type ContentWidth, type FileIcons, type FontStyle, type MonitorTheme, type PaletteId, type TextSize, type ThemeMode } from '../app/theme.js';
+import { LOCALE_LIST, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n/index.js';
 import { hashForRoute, settingsReturnRoute, type Route } from '../app/useHashRoute.js';
 import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
 import { updateActionLabel, updateStatusLine, useUpdates, versionLabel } from '../app/updates.js';
@@ -47,15 +48,98 @@ type SettingsBody = {
 
 type SectionId = 'appearance' | 'language' | 'workspace' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
 
-const SECTIONS: ReadonlyArray<{ id: SectionId; labelKey: MessageKey; icon: IconName }> = [
-  { id: 'appearance', labelKey: 'settings.navAppearance', icon: 'sun' },
-  { id: 'language', labelKey: 'settings.navLanguage', icon: 'globe' },
-  { id: 'workspace', labelKey: 'settings.navWorkspace', icon: 'folder' },
-  { id: 'providers', labelKey: 'settings.navProviders', icon: 'wire' },
-  { id: 'approval', labelKey: 'settings.navApproval', icon: 'lock' },
-  { id: 'plugins', labelKey: 'settings.navPlugins', icon: 'puzzle' },
-  { id: 'agents', labelKey: 'settings.navAgents', icon: 'chat' },
-  { id: 'about', labelKey: 'settings.navAbout', icon: 'info' },
+type SectionDefinition = {
+  id: SectionId;
+  labelKey: MessageKey;
+  icon: IconName;
+  groupKey: MessageKey;
+  keywords: string;
+};
+
+const SECTIONS: readonly SectionDefinition[] = [
+  {
+    id: 'appearance',
+    labelKey: 'settings.navAppearance',
+    icon: 'sun',
+    groupKey: 'settings.groupPersonal',
+    keywords: 'appearance theme dark light system palette forest mint bee parchment monitor font style text size content width file icons blur glass language',
+  },
+  {
+    id: 'language',
+    labelKey: 'settings.navLanguage',
+    icon: 'globe',
+    groupKey: 'settings.groupPersonal',
+    keywords: 'language locale english chinese spanish russian arabic hindi portuguese french german japanese',
+  },
+  {
+    id: 'workspace',
+    labelKey: 'settings.navWorkspace',
+    icon: 'folder',
+    groupKey: 'settings.groupPersonal',
+    keywords: 'projects folder workspace directory path storage location',
+  },
+  {
+    id: 'providers',
+    labelKey: 'settings.navProviders',
+    icon: 'wire',
+    groupKey: 'settings.groupIntegrations',
+    keywords: 'providers api key model openai anthropic endpoint service',
+  },
+  {
+    id: 'plugins',
+    labelKey: 'settings.navPlugins',
+    icon: 'puzzle',
+    groupKey: 'settings.groupIntegrations',
+    keywords: 'plugins extensions add-ons catalog',
+  },
+  {
+    id: 'agents',
+    labelKey: 'settings.navAgents',
+    icon: 'chat',
+    groupKey: 'settings.groupIntegrations',
+    keywords: 'acp agents stdio command coding',
+  },
+  {
+    id: 'approval',
+    labelKey: 'settings.navApproval',
+    icon: 'lock',
+    groupKey: 'settings.groupSystem',
+    keywords: 'approval destructive confirm permission safety',
+  },
+  {
+    id: 'about',
+    labelKey: 'settings.navAbout',
+    icon: 'info',
+    groupKey: 'settings.groupSystem',
+    keywords: 'about version updates platform release',
+  },
+];
+
+const PALETTES: ReadonlyArray<{
+  id: PaletteId;
+  labelKey: MessageKey;
+  preview: { bg: string; side: string; surface: string; accent: string };
+}> = [
+  {
+    id: 'forest',
+    labelKey: 'settings.paletteForest',
+    preview: { bg: '#10221a', side: '#0b1912', surface: '#1b3428', accent: '#58d39a' },
+  },
+  {
+    id: 'mint',
+    labelKey: 'settings.paletteMint',
+    preview: { bg: '#e7f5f2', side: '#d7ede9', surface: '#ffffff', accent: '#2aa89a' },
+  },
+  {
+    id: 'bee',
+    labelKey: 'settings.paletteBee',
+    preview: { bg: '#f7edcf', side: '#eee0b5', surface: '#fff9e8', accent: '#d09a2a' },
+  },
+  {
+    id: 'parchment',
+    labelKey: 'settings.paletteParchment',
+    preview: { bg: '#f3ece0', side: '#e8dece', surface: '#fffaf2', accent: '#d6336c' },
+  },
 ];
 
 /** Enough to tell a Windows download from a macOS one without a native call. */
@@ -91,10 +175,11 @@ export function Settings({ client }: { client: StudioApi }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>('appearance');
+  const [query, setQuery] = useState('');
   const [returnRoute] = useState<Route>(settingsReturnRoute);
   const { locale, setLocale } = useLocale();
   const t = useT();
-  const { theme, setTheme } = useTheme();
+  const { appearance, theme, setAppearance } = useAppearance();
   const update = useUpdates();
   const version = update.state?.currentVersion ?? null;
   const updateStatus = update.state?.status ?? 'unsupported';
@@ -250,13 +335,6 @@ export function Settings({ client }: { client: StudioApi }) {
       ],
     },
     {
-      id: 'view',
-      label: t('menu.view'),
-      items: [
-        { label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'), onSelect: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
-      ],
-    },
-    {
       id: 'help',
       label: t('menu.help'),
       items: [
@@ -266,10 +344,24 @@ export function Settings({ client }: { client: StudioApi }) {
     },
   ];
 
-  const navSections = SECTIONS.map((section) => ({
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleSections = normalizedQuery === ''
+    ? SECTIONS
+    : SECTIONS.filter((section) =>
+        [t(section.labelKey), t(section.groupKey), section.keywords]
+          .join(' ')
+          .toLowerCase()
+          .includes(normalizedQuery));
+  const visibleSection = visibleSections.some((section) => section.id === activeSection)
+    ? activeSection
+    : visibleSections[0]?.id ?? null;
+  const showFooter = visibleSection === 'providers' || visibleSection === 'approval' || visibleSection === 'agents';
+
+  const navSections = visibleSections.map((section) => ({
     id: section.id,
     label: t(section.labelKey),
     icon: <Icon name={section.icon} size={15} />,
+    group: t(section.groupKey),
     meta:
       section.id === 'language'
         ? <span lang={locale}>{LOCALES[locale].short}</span>
@@ -288,26 +380,32 @@ export function Settings({ client }: { client: StudioApi }) {
       <main className="settings" id="main" tabIndex={-1}>
         <SettingsPanel
           sections={navSections}
-          value={activeSection}
+          value={visibleSection ?? ''}
           onValueChange={(id) => setActiveSection(id as SectionId)}
           label={t('settings.navAria')}
           heading={
-            <>
-              <div>
-                <span className="settings-panel__eyebrow">{t('settings.eyebrow')}</span>
-                <h1 id="settings-title">{t('settings.title')}</h1>
-              </div>
+            <div className="settings-panel__top">
+              <a className="settings-panel__back" href={hashForRoute(returnRoute)} title={closeSettingsTitle(returnRoute)}>
+                <Icon name="arrowLeft" size={14} />
+                <span>{t('settings.backToApp')}</span>
+              </a>
               <a
                 className="settings-panel__close"
                 href={hashForRoute(returnRoute)}
                 aria-label={t('settings.closeAria')}
                 title={closeSettingsTitle(returnRoute)}
               >
-                <Icon name="close" size={15} />
+                <Icon name="close" size={14} />
               </a>
-            </>
+              <h1 id="settings-title" className="sr-only">{t('settings.title')}</h1>
+            </div>
           }
           note={<><Icon name="lock" size={11} /> {t('settings.keysNote')}</>}
+          searchValue={query}
+          onSearchChange={setQuery}
+          searchLabel={t('settings.searchAria')}
+          searchPlaceholder={t('settings.searchAria')}
+          searchClearLabel={t('settings.searchClear')}
         >
           {settings === null ? (
             <div className="settings-pane" role="status">
@@ -321,31 +419,213 @@ export function Settings({ client }: { client: StudioApi }) {
             </div>
           ) : null}
 
-          {settings === null ? null : activeSection === 'appearance' ? (
+          {settings === null ? null : visibleSection === 'appearance' ? (
             <SettingsPane
               id="appearance"
               title={t('settings.appearanceTitle')}
               description={t('settings.appearanceDesc')}
             >
-              <SettingsGroup>
+              <SettingsCard label={t('settings.interfaceStyle')}>
                 <SettingsRow
-                  label={t('settings.themeAria')}
-                  description={theme === 'dark' ? t('theme.darkDesc') : t('theme.lightDesc')}
+                  label={t('settings.themeMode')}
+                  description={t('settings.themeModeDesc')}
                 >
-                  <SettingsSegmented
-                    value={theme}
-                    onChange={(next) => setTheme(next === 'light' ? 'light' : 'dark')}
-                    options={[
-                      { value: 'dark', label: t('theme.dark'), icon: <Icon name="moon" size={13} /> },
-                      { value: 'light', label: t('theme.light'), icon: <Icon name="sun" size={13} /> },
-                    ]}
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.themeMode')}
+                    value={appearance.themeMode}
+                    onChange={(event) => setAppearance({ themeMode: event.target.value as ThemeMode })}
+                  >
+                    <option value="dark">{t('theme.dark')}</option>
+                    <option value="light">{t('theme.light')}</option>
+                    <option value="system">{t('settings.themeSystem')}</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="settings-icon-button"
+                    aria-label={theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
+                    title={theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
+                    onClick={() => setAppearance({ themeMode: theme === 'dark' ? 'light' : 'dark' })}
+                  >
+                    <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={14} />
+                  </button>
+                </SettingsRow>
+
+                <div className="settings-palette">
+                  <span className="settings-palette__label" id="settings-palette-label">{t('settings.palette')}</span>
+                  <div className="settings-palette__grid" role="radiogroup" aria-labelledby="settings-palette-label">
+                    {PALETTES.map((palette) => (
+                      <label
+                        key={palette.id}
+                        className="settings-palette__card"
+                        data-selected={appearance.palette === palette.id ? '' : undefined}
+                      >
+                        <input
+                          type="radio"
+                          className="sr-only"
+                          name="settings-palette"
+                          value={palette.id}
+                          checked={appearance.palette === palette.id}
+                          onChange={() => setAppearance({ palette: palette.id })}
+                        />
+                        <span
+                          className="settings-palette__preview"
+                          style={{
+                            '--preview-bg': palette.preview.bg,
+                            '--preview-side': palette.preview.side,
+                            '--preview-surface': palette.preview.surface,
+                            '--preview-accent': palette.preview.accent,
+                          } as CSSProperties}
+                          aria-hidden="true"
+                        >
+                          <span className="settings-palette__preview-side" />
+                          <span className="settings-palette__preview-main">
+                            <span className="settings-palette__preview-line" />
+                            <span className="settings-palette__preview-line settings-palette__preview-line--short" />
+                            <span className="settings-palette__preview-pill" />
+                          </span>
+                        </span>
+                        <span className="settings-palette__name">{t(palette.labelKey)}</span>
+                        {appearance.palette === palette.id ? (
+                          <Icon className="settings-palette__check" name="check" size={11} />
+                        ) : null}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <SettingsRow
+                  label={t('settings.monitorTheme')}
+                  description={t('settings.monitorThemeDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.monitorTheme')}
+                    value={appearance.monitorTheme}
+                    onChange={(event) => setAppearance({ monitorTheme: event.target.value as MonitorTheme })}
+                  >
+                    <option value="follow">{t('settings.monitorFollow')}</option>
+                    <option value="dark">{t('theme.dark')}</option>
+                    <option value="light">{t('theme.light')}</option>
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.builtinBrowser')}
+                  description={t('settings.builtinBrowserDesc')}
+                >
+                  <SettingsSwitch
+                    checked={appearance.builtinBrowser}
+                    onChange={(checked) => setAppearance({ builtinBrowser: checked })}
                   />
                 </SettingsRow>
-              </SettingsGroup>
+
+                <SettingsRow
+                  label={t('settings.languageTitle')}
+                  description={t('settings.languageDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.languageTitle')}
+                    value={locale}
+                    onChange={(event) => setLocale(event.target.value as Locale)}
+                  >
+                    {LOCALE_LIST.map((entry) => (
+                      <option key={entry.code} value={entry.code} lang={entry.code}>
+                        {entry.nativeName}
+                      </option>
+                    ))}
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.fontStyle')}
+                  description={t('settings.fontStyleDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.fontStyle')}
+                    value={appearance.fontStyle}
+                    onChange={(event) => setAppearance({ fontStyle: event.target.value as FontStyle })}
+                  >
+                    <option value="sans">{t('settings.fontSans')}</option>
+                    <option value="serif">{t('settings.fontSerif')}</option>
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.textSize')}
+                  description={t('settings.textSizeDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.textSize')}
+                    value={appearance.textSize}
+                    onChange={(event) => setAppearance({ textSize: event.target.value as TextSize })}
+                  >
+                    <option value="small">{t('settings.textSmall')}</option>
+                    <option value="medium">{t('settings.textMedium')}</option>
+                    <option value="large">{t('settings.textLarge')}</option>
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.contentWidth')}
+                  description={t('settings.contentWidthDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.contentWidth')}
+                    value={appearance.contentWidth}
+                    onChange={(event) => setAppearance({ contentWidth: event.target.value as ContentWidth })}
+                  >
+                    <option value="standard">{t('settings.widthStandard')}</option>
+                    <option value="wide">{t('settings.widthWide')}</option>
+                    <option value="full">{t('settings.widthFull')}</option>
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.fileIcons')}
+                  description={t('settings.fileIconsDesc')}
+                >
+                  <select
+                    className="settings-select"
+                    aria-label={t('settings.fileIcons')}
+                    value={appearance.fileIcons}
+                    onChange={(event) => setAppearance({ fileIcons: event.target.value as FileIcons })}
+                  >
+                    <option value="studio">{t('settings.fileIconsStudio')}</option>
+                    <option value="rounded">{t('settings.fileIconsRounded')}</option>
+                    <option value="minimal">{t('settings.fileIconsMinimal')}</option>
+                  </select>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.blurEffects')}
+                  description={t('settings.blurEffectsDesc')}
+                >
+                  <SettingsSwitch
+                    checked={appearance.blurEffects}
+                    onChange={(checked) => setAppearance({ blurEffects: checked })}
+                  />
+                </SettingsRow>
+              </SettingsCard>
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'language' ? (
+          {settings === null ? null : visibleSection === null ? (
+            <div className="settings-pane" role="status">
+              <div className="settings-pane__inner">
+                <div className="settings-no-results">
+                  <Icon name="search" size={22} />
+                  <p>{t('settings.noResults')}</p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {settings === null ? null : visibleSection === 'language' ? (
             <SettingsPane
               id="language"
               title={t('settings.languageTitle')}
@@ -382,7 +662,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'workspace' ? (
+          {settings === null ? null : visibleSection === 'workspace' ? (
             <SettingsPane
               id="workspace"
               title={t('settings.workspaceTitle')}
@@ -413,7 +693,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'providers' ? (
+          {settings === null ? null : visibleSection === 'providers' ? (
             <SettingsPane
               id="providers"
               title={t('settings.providersTitle')}
@@ -525,7 +805,7 @@ export function Settings({ client }: { client: StudioApi }) {
                     <span className="field__hint">
                       {preset === undefined
                         ? t('settings.anyEndpoint')
-                        : <>{preset.note} <a href={preset.keyUrl} target="_blank" rel="noreferrer">{t('settings.getKey')}</a></>}
+                        : <>{preset.note} <ExternalLink href={preset.keyUrl}>{t('settings.getKey')}</ExternalLink></>}
                     </span>
                   </div>
                   <label className="field">
@@ -563,7 +843,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'approval' ? (
+          {settings === null ? null : visibleSection === 'approval' ? (
             <SettingsPane
               id="approval"
               title={t('settings.approvalTitle')}
@@ -584,7 +864,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'plugins' ? (
+          {settings === null ? null : visibleSection === 'plugins' ? (
             <SettingsPane
               id="plugins"
               title={t('rail.plugins')}
@@ -594,7 +874,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'agents' ? (
+          {settings === null ? null : visibleSection === 'agents' ? (
             <SettingsPane
               id="agents"
               title={t('settings.agentsTitle')}
@@ -648,7 +928,7 @@ export function Settings({ client }: { client: StudioApi }) {
             </SettingsPane>
           ) : null}
 
-          {settings === null ? null : activeSection === 'about' ? (
+          {settings === null ? null : visibleSection === 'about' ? (
             <SettingsPane
               id="about"
               title={t('settings.aboutTitle')}
@@ -689,7 +969,7 @@ export function Settings({ client }: { client: StudioApi }) {
           ) : null}
         </SettingsPanel>
       </main>
-      {settings === null ? null : (
+      {settings === null || !showFooter ? null : (
         <footer className="settings__footer">
           <p
             className={`settings__footer-status${error === null ? '' : ' settings__footer-status--error'}${saved === null ? '' : ' settings__footer-status--saved'}`}
