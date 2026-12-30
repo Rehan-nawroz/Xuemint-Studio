@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../app/App.js';
 import { LoadingScreen } from '../components/LoadingScreen.js';
-import { initTheme } from '../app/theme.js';
+import { initAppearance } from '../app/theme.js';
 import { initLocale } from '../i18n/index.js';
 import { BrowserStudioApi } from './api.js';
 import { registerServiceWorker } from './media.js';
@@ -15,7 +15,7 @@ import '../styles/plugins.css';
 import '../styles/media-fit.css';
 import '../styles/settings.css';
 
-initTheme();
+initAppearance();
 initLocale();
 void registerServiceWorker();
 
