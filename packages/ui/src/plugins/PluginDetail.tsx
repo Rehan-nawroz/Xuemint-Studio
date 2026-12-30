@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { describeError, type StudioApi } from '../api/client.js';
 import { Button } from '../components/Button.js';
+import { ExternalLink } from '../components/ExternalLink.js';
 import { Icon } from '../components/Icon.js';
 import { useT } from '../i18n/index.js';
 import { PluginReadme } from './PluginReadme.js';
@@ -160,7 +161,7 @@ export function PluginDetail({
               {repository === undefined ? null : (
                 <>
                   {' · '}
-                  <a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer">{repository}</a>
+                  <ExternalLink href={`https://github.com/${repository}`} rel="noreferrer">{repository}</ExternalLink>
                 </>
               )}
             </div>
@@ -209,14 +210,13 @@ export function PluginDetail({
                 ) : (
                   <div className="plugin-unavailable">
                     <p>{t('plugin.readmeUnavailable')}</p>
-                    <a
+                    <ExternalLink
                       className="button"
                       href={`https://github.com/${installed.remote.repository}/tree/${installed.remote.commit}`}
-                      target="_blank"
                       rel="noreferrer"
                     >
                       {t('plugin.openOnGithub')}
-                    </a>
+                    </ExternalLink>
                   </div>
                 )
               ) : detailLoading && detail === undefined ? (
@@ -225,12 +225,12 @@ export function PluginDetail({
                 <div className="plugin-alert plugin-alert--error" role="alert">
                   <p>{detailError}</p>
                   <Button onClick={() => void onLoadDetail()}>{t('plugin.tryAgain')}</Button>
-                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">{t('plugin.openOnGithub')}</a>
+                  <ExternalLink className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} rel="noreferrer">{t('plugin.openOnGithub')}</ExternalLink>
                 </div>
               ) : readme === null ? (
                 <div className="plugin-unavailable">
                   <p>{detail?.plugin.readmeError ?? t('plugin.noReadme')}</p>
-                  <a className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} target="_blank" rel="noreferrer">{t('plugin.openOnGithub')}</a>
+                  <ExternalLink className="button" href={githubUrl(catalog.repository, commit, plugin.readme)} rel="noreferrer">{t('plugin.openOnGithub')}</ExternalLink>
                 </div>
               ) : (
                 <PluginReadme readme={readme} repository={catalog.repository} commit={commit} path={readmePath} />
@@ -298,15 +298,15 @@ export function PluginDetail({
             {repository === undefined ? null : (
               <div>
                 <dt>{t('plugin.repository')}</dt>
-                <dd><a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer">{repository}</a></dd>
+                <dd><ExternalLink href={`https://github.com/${repository}`} rel="noreferrer">{repository}</ExternalLink></dd>
               </div>
             )}
             <div><dt>{t('plugin.source')}</dt><dd>{unverified ? t('plugin.sourceUnverified') : sourceOfficial ? t('plugin.sourceOfficial') : t('plugin.sourceLocal')}</dd></div>
           </dl>
           {licensePath === undefined || repository === undefined ? null : (
-            <a className="plugin-detail__license" href={githubUrl(repository, commit, licensePath)} target="_blank" rel="noreferrer">
+            <ExternalLink className="plugin-detail__license" href={githubUrl(repository, commit, licensePath)} rel="noreferrer">
               {t('plugin.readLicense')}
-            </a>
+            </ExternalLink>
           )}
           <div className="plugin-detail__permission-list">
             <h3>{t('plugin.permissions')}</h3>
