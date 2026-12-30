@@ -63,6 +63,8 @@ describe('App routes', () => {
     expect(parseHash('#/')).toEqual({ name: 'home' });
     expect(parseHash('#/p/trip%202')).toEqual({ name: 'project', dir: 'trip 2' });
     expect(parseHash('#/settings')).toEqual({ name: 'settings' });
+    expect(parseHash('#/settings/privacy')).toEqual({ name: 'settings', section: 'privacy' });
+    expect(parseHash('#/settings/terms')).toEqual({ name: 'settings', section: 'terms' });
     expect(parseHash('#/plugins')).toEqual({ name: 'plugins' });
     expect(parseHash('#/elsewhere')).toEqual({ name: 'home' });
   });
@@ -70,6 +72,13 @@ describe('App routes', () => {
   it('shows the project home at the root route', () => {
     render(<App client={client()} />);
     expect(screen.getByRole('heading', { name: /your next cut/i })).toBeInTheDocument();
+  });
+
+  it('opens the Privacy Policy from a deep link', async () => {
+    window.location.hash = '#/settings/privacy';
+    render(<App client={appClient()} />);
+    expect(await screen.findByRole('heading', { name: 'Privacy Policy', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText(/what stays on your device/i)).toBeInTheDocument();
   });
 
   it('opens the editor shell for a project route', async () => {

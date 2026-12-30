@@ -50,7 +50,7 @@ export type ExpressionOptions = {
   timeoutMs?: number;
 };
 
-const DEFAULT_TIMEOUT_MS = 50;
+const DEFAULT_TIMEOUT_MS = 500;
 
 /**
  * The bootstrap runs inside the sandbox and defines the expression object model

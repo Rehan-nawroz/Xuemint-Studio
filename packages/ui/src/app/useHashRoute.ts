@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 
-export type Route = { name: 'home' } | { name: 'settings' } | { name: 'plugins' } | { name: 'project'; dir: string };
+export type SettingsSection = 'privacy' | 'terms';
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'settings'; section?: SettingsSection }
+  | { name: 'plugins' }
+  | { name: 'project'; dir: string };
 
 const SETTINGS_ORIGIN_KEY = 'xuemint.studio.settings-origin';
 
 /** `#/p/<dir>` opens a film; unknown hashes open the project home. */
 export function parseHash(hash: string): Route {
   if (hash === '#/settings' || hash === '#/settings/') return { name: 'settings' };
+  const settingsMatch = /^#\/settings\/(privacy|terms)\/?$/.exec(hash);
+  if (settingsMatch !== null) return { name: 'settings', section: settingsMatch[1] as SettingsSection };
   if (hash === '#/plugins' || hash === '#/plugins/') return { name: 'plugins' };
   const match = /^#\/p\/([^/?#]+)\/?$/.exec(hash);
   if (match === null) return { name: 'home' };
@@ -21,7 +29,7 @@ export function parseHash(hash: string): Route {
 export function hashForRoute(route: Route): string {
   if (route.name === 'project') return `#/p/${encodeURIComponent(route.dir)}`;
   if (route.name === 'plugins') return '#/plugins';
-  if (route.name === 'settings') return '#/settings';
+  if (route.name === 'settings') return route.section === undefined ? '#/settings' : `#/settings/${route.section}`;
   return '#/';
 }
 

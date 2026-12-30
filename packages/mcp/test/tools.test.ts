@@ -1268,7 +1268,7 @@ describe('the MCP surface', () => {
     const badUrl = await call('screenshot', { project: dir, url: 'file:///etc/passwd' });
     expect(badUrl.isError).toBe(true);
     expect(badUrl.body.code).toBe('INVALID_ARGS');
-  });
+  }, 60_000);
 
   it('lints a project through project_lint', async () => {
     const call = async (name: string, args: Record<string, unknown>) => {

@@ -78,7 +78,7 @@ export function App({ client }: { client?: StudioApi }) {
     route.name === 'project' ? (
       <Editor key={route.dir} dir={route.dir} client={api} />
     ) : route.name === 'settings' ? (
-      <Settings client={api} />
+      <Settings client={api} initialSection={route.section} />
     ) : route.name === 'plugins' ? (
       <PluginsPage client={api} />
     ) : (

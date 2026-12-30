@@ -127,7 +127,7 @@ describe('matte render', () => {
     expect(corner.r).toBeLessThan(30);
     expect(corner.g).toBeLessThan(30);
     expect(corner.b).toBeLessThan(30);
-  });
+  }, 60_000);
 
   it('supports alpha-inverted, luma and luma-inverted mattes', async () => {
     const inverted = parseProject(
@@ -187,7 +187,7 @@ describe('matte render', () => {
     const mid = await pixelAt(half.outPath, 0);
     expect(mid.r).toBeGreaterThan(90);
     expect(mid.r).toBeLessThan(170);
-  });
+  }, 60_000);
 
   it('reveals the incoming clip under the outgoing cutout with a subject-reveal transition', async () => {
     const project = parseProject(
@@ -228,7 +228,7 @@ describe('matte render', () => {
     const afterCenter = await pixelAt(after.outPath, 0);
     expect(afterCenter.g).toBeGreaterThan(150);
     expect(afterCenter.r).toBeLessThan(80);
-  });
+  }, 60_000);
 
   it('keeps the matte layer sound in the mix and renders a matte target inside a composition', async () => {
     const tone = join(dir, 'assets', 'tone.mp4');

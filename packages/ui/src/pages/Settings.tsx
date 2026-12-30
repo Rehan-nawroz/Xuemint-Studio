@@ -4,6 +4,7 @@ import { Button } from '../components/Button.js';
 import { ExternalLink } from '../components/ExternalLink.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { LegalDocumentView } from '../components/LegalDocument.js';
 import { LangFlag } from '../components/LangFlag.js';
 import { SkipLink } from '../components/SkipLink.js';
 import {
@@ -20,7 +21,8 @@ import type { Menu } from '../app/menu.js';
 import { StudioTitleBar } from '../app/StudioTitleBar.js';
 import { useAppearance, type ContentWidth, type FileIcons, type FontStyle, type MonitorTheme, type PaletteId, type TextSize, type ThemeMode } from '../app/theme.js';
 import { LOCALE_LIST, LOCALES, useLocale, useT, type Locale, type MessageKey } from '../i18n/index.js';
-import { hashForRoute, settingsReturnRoute, type Route } from '../app/useHashRoute.js';
+import { hashForRoute, settingsReturnRoute, type Route, type SettingsSection } from '../app/useHashRoute.js';
+import { formatLegalDate } from '../legal/index.js';
 import { PROVIDER_PRESETS, presetById, uniqueProviderId } from '../app/provider-presets.js';
 import { updateActionLabel, updateStatusLine, useUpdates, versionLabel } from '../app/updates.js';
 import { PluginsSettings } from './PluginsSettings.js';
@@ -46,7 +48,7 @@ type SettingsBody = {
   acp: AcpAgent[];
 };
 
-type SectionId = 'appearance' | 'language' | 'workspace' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about';
+type SectionId = 'appearance' | 'language' | 'workspace' | 'providers' | 'approval' | 'plugins' | 'agents' | 'about' | 'privacy' | 'terms';
 
 type SectionDefinition = {
   id: SectionId;
@@ -113,6 +115,20 @@ const SECTIONS: readonly SectionDefinition[] = [
     groupKey: 'settings.groupSystem',
     keywords: 'about version updates platform release',
   },
+  {
+    id: 'privacy',
+    labelKey: 'legal.privacy',
+    icon: 'shield',
+    groupKey: 'settings.groupLegal',
+    keywords: 'privacy policy data local keys network provider third party tracking telemetry legal',
+  },
+  {
+    id: 'terms',
+    labelKey: 'legal.terms',
+    icon: 'fileText',
+    groupKey: 'settings.groupLegal',
+    keywords: 'terms use license eula source available commercial copyright ai content legal',
+  },
 ];
 
 const PALETTES: ReadonlyArray<{
@@ -164,7 +180,7 @@ function closeSettingsTitle(route: Route): string {
   return 'Close settings and return to the project library';
 }
 
-export function Settings({ client }: { client: StudioApi }) {
+export function Settings({ client, initialSection }: { client: StudioApi; initialSection?: SettingsSection }) {
   const [settings, setSettings] = useState<SettingsBody | null>(null);
   const [drafts, setDrafts] = useState<ProviderDraft[]>([]);
   const [acp, setAcp] = useState<AcpAgent[]>([]);
@@ -174,7 +190,7 @@ export function Settings({ client }: { client: StudioApi }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
-  const [activeSection, setActiveSection] = useState<SectionId>('appearance');
+  const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? 'appearance');
   const [query, setQuery] = useState('');
   const [returnRoute] = useState<Route>(settingsReturnRoute);
   const { locale, setLocale } = useLocale();
@@ -193,6 +209,10 @@ export function Settings({ client }: { client: StudioApi }) {
   const [fresh, setFresh] = useState<ProviderDraft>({ id: '', label: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', imageModel: '', hasSecret: false, apiKey: '' });
   const [service, setService] = useState('custom');
   const preset = presetById(service);
+
+  useEffect(() => {
+    if (initialSection !== undefined) setActiveSection(initialSection);
+  }, [initialSection]);
 
   useEffect(() => {
     const workspace = typeof window === 'undefined' ? undefined : window.xuemint?.workspace;
@@ -965,6 +985,28 @@ export function Settings({ client }: { client: StudioApi }) {
                   <span className="settings-facts__note">{t('settings.installedOnly')}</span>
                 )}
               </div>
+            </SettingsPane>
+          ) : null}
+
+          {settings === null ? null : visibleSection === 'privacy' ? (
+            <SettingsPane
+              id="privacy"
+              title={t('legal.privacy')}
+              description={t('settings.privacyDesc')}
+              actions={<span className="settings-pane__count">{t('legal.lastUpdated', { date: formatLegalDate(locale) })}</span>}
+            >
+              <LegalDocumentView kind="privacy" />
+            </SettingsPane>
+          ) : null}
+
+          {settings === null ? null : visibleSection === 'terms' ? (
+            <SettingsPane
+              id="terms"
+              title={t('legal.terms')}
+              description={t('settings.termsDesc')}
+              actions={<span className="settings-pane__count">{t('legal.lastUpdated', { date: formatLegalDate(locale) })}</span>}
+            >
+              <LegalDocumentView kind="terms" />
             </SettingsPane>
           ) : null}
         </SettingsPanel>

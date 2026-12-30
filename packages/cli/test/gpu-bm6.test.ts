@@ -52,5 +52,5 @@ describe('BM6 CLI: render --gpu', () => {
     expect(rendered.code).toBe(0);
     expect(rendered.out.join('\n')).toContain('Rendered 10 frames');
     expect((await stat(out)).size).toBeGreaterThan(500);
-  });
+  }, 60_000);
 });

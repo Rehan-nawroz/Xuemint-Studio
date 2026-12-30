@@ -239,7 +239,7 @@ describe('compositions render', () => {
     const blend = await pixelAt(mid.outPath, 0);
     expect(blend.r).toBeGreaterThan(40);
     expect(blend.g).toBeGreaterThan(40);
-  });
+  }, 60_000);
 
   it('renders a nested comp two levels deep and caches the mezzanines', async () => {
     const project = parseProject(

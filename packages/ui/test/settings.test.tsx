@@ -111,6 +111,11 @@ describe('Settings', () => {
     expect(screen.getByRole('tab', { name: /^Appearance/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
 
+    await user.type(search, 'privacy');
+    expect(screen.getByRole('tab', { name: /^Privacy Policy/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeInTheDocument();
+
+    await user.clear(search);
     await user.type(search, 'no-such-setting');
     expect(screen.getByText(/no settings match your search/i)).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -228,6 +233,36 @@ describe('Settings', () => {
       expect(screen.getByText(/restarting xuemint studio/i)).toBeInTheDocument();
     } finally {
       delete window.xuemint;
+    }
+  });
+
+  it('shows the Privacy Policy and Terms of Use sections with readable content', async () => {
+    const fake = fakeClient();
+    const user = userEvent.setup();
+    render(<Settings client={fake.client} />);
+    await screen.findByRole('heading', { name: 'Appearance' });
+
+    await openPane(user, /^Privacy Policy/);
+    expect(await screen.findByRole('heading', { name: 'Privacy Policy', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText(/what stays on your device/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Last updated December 30, 2026$/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /terms of use/i }).some((link) => link.getAttribute('href') === '#/settings/terms')).toBe(true);
+
+    await openPane(user, /^Terms of Use/);
+    expect(await screen.findByRole('heading', { name: 'Terms of Use', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText(/source-available license/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /privacy policy/i }).some((link) => link.getAttribute('href') === '#/settings/privacy')).toBe(true);
+  });
+
+  it('opens a deep-linked legal section and marks translated copies as convenience translations', async () => {
+    const fake = fakeClient();
+    setLocale('fr');
+    try {
+      render(<Settings client={fake.client} initialSection="privacy" />);
+      expect(await screen.findByRole('heading', { name: 'Politique de confidentialité', level: 2 })).toBeInTheDocument();
+      expect(screen.getByText(/la version anglaise fait foi/i)).toBeInTheDocument();
+    } finally {
+      setLocale('en');
     }
   });
 

@@ -279,6 +279,14 @@ export function Home({ client }: { client: StudioApi }) {
               <Icon name="info" />
               {t('home.aboutPreview')}
             </button>
+            <a href="#/settings/privacy">
+              <Icon name="shield" />
+              {t('legal.privacy')}
+            </a>
+            <a href="#/settings/terms">
+              <Icon name="fileText" />
+              {t('legal.terms')}
+            </a>
           </div>
           <p className="start__note">{t('home.noteLine1')}<br />{t('home.noteLine2')}</p>
         </section>

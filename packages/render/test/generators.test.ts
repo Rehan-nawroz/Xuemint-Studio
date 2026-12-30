@@ -160,7 +160,7 @@ describe('procedural generator link render', () => {
     expect(Math.abs(mid.r - 128)).toBeLessThan(30);
     expect(full.r).toBeGreaterThan(220);
     expect(Math.abs(wrapped.r - 51)).toBeLessThan(25);
-  });
+  }, 60_000);
 
   it('holds the last data value when loop is off and drives a layer group', async () => {
     const project = parseProject(

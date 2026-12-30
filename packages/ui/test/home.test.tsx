@@ -134,6 +134,13 @@ describe('project home', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it('links to the Privacy Policy and Terms of Use from the footer', async () => {
+    render(<Home client={fakeClient()} />);
+    await screen.findByText(/no films yet/i);
+    expect(screen.getAllByRole('link', { name: 'Privacy Policy' }).some((link) => link.getAttribute('href') === '#/settings/privacy')).toBe(true);
+    expect(screen.getAllByRole('link', { name: 'Terms of Use' }).some((link) => link.getAttribute('href') === '#/settings/terms')).toBe(true);
+  });
+
   it('closes the delete dialog on Escape', async () => {
     const user = userEvent.setup();
     const remove = vi.fn(async () => undefined);

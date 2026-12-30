@@ -11,6 +11,7 @@ function serious(results: Awaited<ReturnType<AxeBuilder['analyze']>>) {
 test('changes appearance in Settings and remembers it', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(`${baseUrlWithToken}#/settings`);
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
   await expect(page.locator('.titlebar').getByRole('button', { name: /switch to (light|dark) theme/i })).toHaveCount(0);
@@ -39,6 +40,7 @@ test('changes appearance in Settings and remembers it', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-blur', 'off');
 
   await page.reload();
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
   await expect(page.locator('html')).toHaveAttribute('data-monitor-theme', 'dark');
@@ -51,5 +53,17 @@ test('changes appearance in Settings and remembers it', async ({ page }) => {
   await page.goto(`${baseUrlWithToken}#/`);
   await expect(page.locator('.titlebar')).toBeVisible();
   await expect(page.locator('.titlebar').getByRole('button', { name: /switch to (light|dark) theme/i })).toHaveCount(0);
+  await expect(page.locator('.statusbar__legal').getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+  await expect(page.locator('.statusbar__legal').getByRole('link', { name: 'Terms of Use' })).toBeVisible();
+  expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
+
+  await page.goto(`${baseUrlWithToken}#/settings/privacy`);
+  await expect(page.getByRole('heading', { name: 'Privacy Policy', level: 2 })).toBeVisible();
+  await expect(page.getByText('What stays on your device')).toBeVisible();
+  expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
+
+  await page.goto(`${baseUrlWithToken}#/settings/terms`);
+  await expect(page.getByRole('heading', { name: 'Terms of Use', level: 2 })).toBeVisible();
+  await expect(page.getByText('Source-available license')).toBeVisible();
   expect(serious(await new AxeBuilder({ page }).analyze())).toEqual([]);
 });

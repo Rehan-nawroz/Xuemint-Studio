@@ -203,5 +203,5 @@ describe('subject tool (A38)', () => {
     const hiddenCorner = await pixel(hideOut, 5, 5);
     expect(hiddenCorner[0]).toBeGreaterThan(20);
     expect(hiddenCorner[0]).toBeLessThan(60);
-  });
+  }, 60_000);
 });

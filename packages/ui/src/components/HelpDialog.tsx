@@ -62,6 +62,11 @@ export function HelpDialog({ kind, onClose }: { kind: 'shortcuts' | 'about'; onC
             <p>{t('help.aboutBody')}</p>
             <p className="about__version">{t('help.version', { version: versionLabel(version) })}</p>
             <p className="about__note">{t('help.aboutNote')}</p>
+            <p className="about__legal">
+              <a href="#/settings/privacy" onClick={onClose}>{t('legal.privacy')}</a>
+              <span aria-hidden="true">·</span>
+              <a href="#/settings/terms" onClick={onClose}>{t('legal.terms')}</a>
+            </p>
           </div>
         )}
       </div>

@@ -16,7 +16,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 <p align="center">
   <a href="https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/Xuemint-Studio?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
-  <img src="https://img.shields.io/badge/tests-3146-blue" alt="Tests: 3,146" />
+  <img src="https://img.shields.io/badge/tests-3151-blue" alt="Tests: 3,151" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9" />
@@ -296,7 +296,7 @@ Delivery formats include H.264, H.265, AV1, ProRes, ProRes 4444, DNxHR, WebM, GI
 
 ## Quality and testing
 
-The Vitest suite covers **3,146 tests across 399 files** (unit, component, server, MCP, render, motion, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests. Some GPU compositing tests require an FFmpeg build with Vulkan filters (`overlay_vulkan`, `blend_vulkan`).
+The Vitest suite covers **3,151 tests across 400 files** (unit, component, server, MCP, render, motion, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests. Some GPU compositing tests require an FFmpeg build with Vulkan filters (`overlay_vulkan`, `blend_vulkan`).
 
 ```bash
 pnpm typecheck      # types across the workspace

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseProject, type Project } from '@xuemint/schema';
-import { gpuComposeGraph, gpuCompositingProblem, probeGpu, renderGpu, renderProject, resolveFfmpeg } from '../src/index.js';
+import { gpuComposeGraph, gpuCompositingProblem, probeGpu, renderGpu, renderProject, resolveFfmpeg, type GpuCapabilities } from '../src/index.js';
 
 const W = 64;
 const H = 36;
@@ -56,11 +56,13 @@ function rgb(buf: Buffer, x: number, y: number): [number, number, number] {
 
 let dir: string;
 let ffmpeg: string;
+let caps: GpuCapabilities;
 let previousEncoder: string | undefined;
 
 beforeAll(async () => {
   const paths = await resolveFfmpeg();
   ffmpeg = paths.ffmpeg;
+  caps = await probeGpu(ffmpeg);
   dir = await mkdtemp(join(tmpdir(), 'xuemint gpu '));
   await mkdir(join(dir, 'assets'), { recursive: true });
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=red:s=${W}x${H}`, '-frames:v', '1', join(dir, 'assets', 'red.png')]);
@@ -77,13 +79,14 @@ afterAll(async () => {
 
 describe('BM6 GPU acceleration: Vulkan compositing layer', () => {
   it('probes the ffmpeg build for Vulkan compositing filters and encoders', async () => {
-    const caps = await probeGpu(ffmpeg);
-    expect(caps.hwaccels.length).toBeGreaterThan(0);
-    expect(caps.encoders).toContain('libx264');
-    expect(caps.filters).toContain('overlay_vulkan');
-    expect(caps.filters).toContain('blend_vulkan');
-    expect(caps.vulkan).toBe(true);
-    expect(caps.compositing).toBe(true);
+    const probed = await probeGpu(ffmpeg);
+    expect(probed.hwaccels.length).toBeGreaterThan(0);
+    expect(probed.encoders).toContain('libx264');
+    expect(probed.vulkan).toBe(probed.hwaccels.includes('vulkan'));
+    expect(probed.overlayVulkan).toBe(probed.filters.includes('overlay_vulkan'));
+    expect(probed.blendVulkan).toBe(probed.filters.includes('blend_vulkan'));
+    expect(probed.compositing).toBe(probed.vulkan && probed.overlayVulkan && probed.blendVulkan);
+    expect(probed).toEqual(caps);
   });
 
   it('accepts flat video/image stacks and refuses features the GPU layer does not cover', () => {
@@ -124,7 +127,11 @@ describe('BM6 GPU acceleration: Vulkan compositing layer', () => {
     expect(blendGraph.filter).toContain('blend_vulkan=all_mode=multiply:all_opacity=0.5');
   });
 
-  it('composites layers on the GPU and encodes the film', async () => {
+  it('composites layers on the GPU and encodes the film', async (ctx) => {
+    if (!caps.compositing) {
+      ctx.skip();
+      return;
+    }
     const outPath = join(dir, 'out', 'gpu.mp4');
     const result = await renderGpu(project(), { projectDir: dir, outPath, ffmpegPath: ffmpeg });
     expect(result.layers).toBe(2);
