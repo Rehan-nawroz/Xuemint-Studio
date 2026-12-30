@@ -12,7 +12,7 @@
 
 ## Checklist
 
-- [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md) and understand that Xuemint Studio is source-available under the **EULA** (not open source) and that code contributions require a separate written agreement with the licensor.
+- [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md) and agree to the [Contributor License Agreement](../CLA.md). I understand that Xuemint Studio's base code is source-available under the **EULA** (not open source), that I keep copyright in my original contribution while granting Xuemint Studio a royalty-free license to use it, and that I may not commercially use or redistribute the base code outside the EULA.
 - [ ] Every new UI string is added to all ten locale files with matching placeholders (if UI changed).
 - [ ] Every edit goes through the operation layer and returns the current `revision` (if the operation layer / tools changed).
 - [ ] Tests were added or updated for the change, including MCP tool-count assertions if a tool was added or renamed.

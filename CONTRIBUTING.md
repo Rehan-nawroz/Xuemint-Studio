@@ -4,12 +4,25 @@ Thanks for taking the time to help. Xuemint Studio is a desktop video editor whe
 
 ## First, the license
 
-Xuemint Studio is **source-available under the [Xuemint End User License Agreement](LICENSE) — not open source**. You are welcome to read and study the source and to run the app for personal, educational, and evaluation use. You may not redistribute the source or binaries, publish forks, or use the project commercially without written permission.
+Xuemint Studio's base code is **source-available under the [Xuemint End User License Agreement](LICENSE) — not open source**. You are welcome to read and study the source and to run the app for personal, educational, and evaluation use. You may not redistribute the source or binaries, publish forks, or use the base code commercially without written permission. The EULA continues to govern your use of Xuemint Studio, and contributing does not change that or grant You any commercial rights in the base code.
 
-Feedback and bug reports are welcome under the EULA (section 6). **Code contributions are accepted only under a separate written agreement with the licensor**, so please open an issue (or email the maintainer) to discuss a change *before* writing a large patch. Small documentation fixes and typo corrections are fine to send directly.
+Feedback and bug reports are welcome under the EULA (section 6).
+
+## Contributor License Agreement
+
+You can contribute code, UI, logic, documentation, translations, tests, designs, and other improvements under the [Xuemint Studio Contributor License Agreement](CLA.md) ("CLA"). By submitting a Contribution — for example, by opening a pull request or sending a patch — You agree to the CLA. In short:
+
+- **You keep your copyright.** Your original Contribution stays Yours; Xuemint Studio does not take ownership of it.
+- **You grant a royalty-free license.** You give Xuemint Studio a perpetual, irrevocable, worldwide, non-exclusive, royalty-free, transferable, and sublicensable license to use, modify, distribute, and commercially exploit Your Contribution as part of Xuemint Studio and related products, including under the EULA and commercial licenses.
+- **You confirm You have the right to contribute.** Your Contribution is Your original work (or You have permission to submit it), does not knowingly infringe third-party rights, and contains no secrets, malicious code, or undisclosed third-party material.
+- **No payment is owed.** Contributions are voluntary and royalty-free; there is no fee, royalty, or other compensation for them.
+- **The base code stays source-available.** Contributing does not give You or anyone else the right to use the base code commercially, redistribute it, or publish forks outside the EULA.
+
+Please read the full [CLA.md](CLA.md) before submitting. If You do not agree to the CLA, please do not submit a Contribution. Submitting a pull request or patch under these terms is how You accept the CLA for ordinary Contributions; Xuemint Studio may ask for additional written confirmation for larger Contributions or Contributions made on behalf of an organization. You can still open an issue (or email the maintainer) to discuss a change *before* writing a large patch. Small documentation fixes and typo corrections are welcome under the same terms.
 
 ## Ways to help
 
+- **Improve the app** — UI, logic, rendering, tools, tests, documentation, and fixes under the CLA above.
 - **Report a bug** — use the [bug report form](https://github.com/Rehan-nawroz/Xuemint-Studio/issues/new/choose). Include your app version (**Settings → About**), Windows version, exact steps, and what you expected to happen.
 - **Suggest a feature** — use the feature request form and describe the problem you are trying to solve, not only the solution.
 - **Report a security issue privately** — follow [SECURITY.md](SECURITY.md). Never open a public issue for a vulnerability.
@@ -90,4 +103,4 @@ The test suite encodes scratch clips with `libx264`; the FFmpeg bundled inside t
 
 ## Questions
 
-Open an issue, or email the maintainer at **rehan.ali45640@gmail.com**. For commercial licensing or permission requests, open an issue in this repository.
+Open an issue, or email the maintainer at **rehan.ali45640@gmail.com**. For questions about the [CLA](CLA.md), contribution terms, commercial licensing, or permission requests, open an issue in this repository.

@@ -1,7 +1,7 @@
 XUEMINT STUDIO — END USER LICENSE AGREEMENT (EULA)
 ===================================================
 
-Copyright (c) 2026 Xuemint Studio. All rights reserved.
+Copyright (c) 2026 Xuemint Studio and its contributors. All rights reserved.
 
 This End User License Agreement ("Agreement") is a legal agreement between you
 ("You" or "Licensee") and the Xuemint Studio project ("Licensor") covering the
@@ -106,8 +106,10 @@ terminates the license granted here automatically.
 ------------
 
 The Software, including its Source Code, design, brand assets, and
-documentation, is and remains the exclusive property of Licensor. This
-Agreement does not convey any ownership interest in the Software. The
+documentation, is and remains the property of Licensor, subject to the
+rights of third parties and contributors under their respective licenses
+(including the Xuemint Studio Contributor License Agreement in CLA.md).
+This Agreement does not convey any ownership interest in the Software. The
 Xuemint name and logo are trademarks of Licensor; no trademark rights are
 granted by this Agreement.
 
@@ -132,8 +134,16 @@ feedback about the Software ("Feedback"), You grant Licensor a perpetual,
 irrevocable, worldwide, royalty-free license to use and exploit that
 Feedback for any purpose, without obligation to You. Feedback does not
 grant You any right to contribute Source Code to, or receive any license
-beyond, this Agreement. Any contribution of code or other material is
-accepted only under a separate written agreement with Licensor.
+beyond, this Agreement.
+
+Any contribution of code, UI, logic, documentation, design, translations,
+tests, or other material ("Contribution") is accepted only under the
+Xuemint Studio Contributor License Agreement in CLA.md, or another written
+agreement with Licensor. By submitting a Contribution, You agree to the
+CLA. You retain ownership of Your original Contribution, but You grant
+Licensor the rights described in the CLA. Nothing in this Agreement or the
+CLA grants You any ownership or commercial rights in the Software's base
+code beyond the limited rights in Section 2.
 
 
 7. TERMINATION
