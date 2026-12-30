@@ -39,7 +39,6 @@ import { StatusBar } from './StatusBar.js';
 import { StudioMenu } from './StudioMenu.js';
 import type { Menu } from './menu.js';
 import { StudioTitleBar } from './StudioTitleBar.js';
-import { useTheme } from './theme.js';
 import { usePlural, useT } from '../i18n/index.js';
 import { clipFor, trackOfClip, useShortcuts, type EditorShortcutCommands } from './useShortcuts.js';
 import { CompsPanel } from '../comps/CompsPanel.js';
@@ -122,11 +121,16 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
   const [skipMediaFit, setSkipMediaFit] = useState(readMediaFitSkip);
   const [pendingMedia, setPendingMedia] = useState<{ asset: Asset; target: MediaTarget } | null>(null);
   const [canvasSeed, setCanvasSeed] = useState<{ assetId: string; token: number } | null>(null);
-  const { theme, toggle } = useTheme();
 
   useEffect(() => {
     void store.getState().load(dir);
   }, [store, dir]);
+
+  useEffect(() => {
+    const showBrowser = (): void => setSideTab('browser');
+    window.addEventListener('xuemint:show-browser', showBrowser);
+    return () => window.removeEventListener('xuemint:show-browser', showBrowser);
+  }, []);
 
   // Idle polling notices another author without pulling the document during playback.
   useEffect(() => {
@@ -693,8 +697,6 @@ function Editor({ dir, client }: { dir: string; client: StudioApi }) {
             })),
           ],
         },
-        { separator: true },
-        { label: theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark'), onSelect: toggle },
       ],
     },
     {
