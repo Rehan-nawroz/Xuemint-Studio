@@ -16,7 +16,7 @@ Type a sentence. Watch the timeline build itself. Stay the director.</p>
 <p align="center">
   <a href="https://github.com/Rehan-nawroz/Xuemint-Studio/releases/latest"><img src="https://img.shields.io/github/v/release/Rehan-nawroz/Xuemint-Studio?label=download&color=D6336C" alt="Download the latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-EULA-blue" alt="License: EULA" /></a>
-  <img src="https://img.shields.io/badge/tests-1005_passing-brightgreen" alt="Tests: 1005 passing" />
+  <img src="https://img.shields.io/badge/tests-3146-blue" alt="Tests: 3,146" />
   <img src="https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white" alt="Electron 44" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9" />
@@ -54,6 +54,7 @@ It runs entirely on your machine: your key, your footage, your film — in ten l
 - [The demo](#the-demo)
 - [Contributing](#contributing)
 - [License](#license)
+- [Third-party notices](#third-party-notices)
 - [Acknowledgements](#acknowledgements)
 
 ## Why we built it
@@ -66,17 +67,21 @@ Xuemint Studio is our answer to that: take something slow, manual, and expensive
 
 ## What you can do
 
-- **Edit for real.** Multi-track timeline, live preview, clip trimming/splitting/slipping, transitions, fades, keyframed motion, text layers, captions, and a full inspector.
+- **Edit for real.** Multi-track timeline, live preview, clip trimming/splitting/slipping, overlapping clips on lanes, transitions, fades, keyframed motion with bezier curves and speed ramps, text, vector shape, particle, adjustment, 3D model, and HTML/WebGL layers, compositions, layer groups, null objects, expressions, captions, and a full inspector.
+- **Finish picture and sound.** Advanced grade editor with LUT import and scopes, managed color (working and output spaces, HDR10/HLG, float), 62 visual effects, motion tracking, stabilisation, subject isolation (graph-cut, MobileSAM prompts, face landmarks), and puppet/liquify warps; audio FX chain presets, parametric EQ, levelling, voiceover carving, beat and section detection, and loudness/true-peak mastering.
+- **Captions and recuts.** Import SRT/VTT/JSON captions, transcribe speech locally with Whisper, style the caption track, recut a clip to remove long pauses, and cut the timeline to ranges.
+- **Move work between tools.** Import Lottie, SVG, PSD, PDF, AI, EPS, AEP, and Figma files as editable layers; export Lottie/dotLottie; and import or export FCPXML, OpenTimelineIO, EDL, AAF, and OMF, plus a Blender camera script.
 - **Choose where your films live.** Pick your projects folder during setup, on first launch, or later in **Settings → Projects folder**. Each new film gets its own folder inside it — media, edits, renders, and motion workspace together — so the agent always works in one place and you always know where everything is.
-- **Direct an agent in chat.** The built-in **Xuemint Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed. Skills in the composer's `+` menu add whole production playbooks — most notably **Integration promo** — and the agent can also record voice-overs and generate images through your provider.
-- **Let outside agents drive.** A first-class MCP server (stdio and Streamable HTTP, 33 tools) exposes the same operations to any MCP-capable agent host.
+- **Direct an agent in chat.** The built-in **Xuemint Editor** persona lives in the chat panel: streamed replies, human-labelled tool steps, a live "what it's doing right now" status, approvals for risky operations, and an honest summary of what changed. Skills in the composer's `+` menu add whole production playbooks — **Integration promo**, audio FX, captions and recuts, style sampling, reverse-any-video, and the creative registry — and the agent can also record voice-overs and generate images through your provider.
+- **Let outside agents drive.** A first-class MCP server (stdio and Streamable HTTP, 79 tools) exposes the same operations to any MCP-capable agent host.
 - **Plan on a canvas.** A node board for notes, shots, image prompts, voice lines, links, and media — with wires, inline editing, and drag-and-drop attachment. Agents can read and write the board too.
-- **Use a creative catalog.** Text looks, stickers, picture effects, film grades, caption styles, and whole-film templates — the same catalog in the panel and in the agent's `preset_apply` tool, so they can never drift.
+- **Use a creative catalog.** About 490 ready-made blocks and presets — text looks, stickers, picture effects, film grades, caption styles, speed ramps, multi-layer blocks, and whole-film templates — the same catalog in the panel and in the agent's catalog tools, so they can never drift.
 - **Bring your own key.** Plug-and-play presets for OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, or any custom OpenAI-compatible/Anthropic endpoint. Keys stay local.
-- **Render and export.** A real FFmpeg pipeline exports finished MP4s (with loudness targets and aspect presets), poster stills, and subtitle sidecars.
+- **Render and export.** A real FFmpeg pipeline exports H.264, H.265, AV1, ProRes, ProRes 4444, DNxHR, WebM, GIF, and PNG/EXR/TIFF/Targa/JPEG sequences with alpha, loudness and true-peak targets, aspect presets, variable-driven templates, batch/personalised renders, distributed render queues, poster stills, and SRT/VTT/ASS sidecars. The same core runs as AWS Lambda and Google Cloud Run handlers, and a browser/wasm build runs the editor and export entirely in the browser.
 - **Make motion graphics.** Remotion compositions live inside the project. The agent can research a product site or local software folder, write a storyboard and shot list, build a kinetic-typography scene, stage brand assets, synthesise a frame-synced score, render stills or the film, and inspect the result for blank frames, loudness, and true-peak headroom — then the finished clip joins the timeline like any other source.
-- **Extend it.** A permissioned plugin system with a catalog, GitHub installs pinned to a commit, and per-plugin access review. Local agents can also join a review room over the Agent Client Protocol (ACP).
-- **Work your way.** Dark and light themes, ten languages including right-to-left Arabic, keyboard shortcuts throughout, cloud-drive and stock-media imports, self-updating builds, and a CLI that speaks the same operations.
+- **Extend it.** A permissioned plugin system with a catalog, GitHub installs pinned to a commit, per-plugin access review, WASM effect plugins in a worker sandbox with memory and time caps, and external effect helpers over a JSON-lines pipe. Local agents can also join a review room over the Agent Client Protocol (ACP).
+- **Make it yours.** Settings has a grouped, searchable sidebar and card-based pages. **Appearance** controls theme mode (Dark, Light, or System), four palettes (Forest, Mint, Bee, Parchment), monitor theme, the built-in browser for external links, language, font style (Sans or Serif), text size (Small, Medium, or Large), content width (Standard, Wide, or Full), file icon style (Studio, Rounded, or Minimal), and blur and glass effects — changes apply immediately, stay on this machine, and older theme preferences migrate automatically.
+- **Work your way.** Ten languages including right-to-left Arabic, keyboard shortcuts throughout, cloud-drive and stock-media imports, self-updating builds, and a CLI that speaks the same operations.
 
 ## Screenshots
 
@@ -98,11 +103,17 @@ Grades, effects, text looks, stickers, captions, and templates with live preview
 
 ![The Filters panel showing grade presets with previews](assets/screenshots/filters.png)
 
+### Appearance in Settings
+
+Settings has a grouped, searchable sidebar and card-based pages. **Appearance** puts theme mode, palette cards, font style, text size, content width, file icons, and blur and glass effects in one place — every choice applies right away and stays on this machine.
+
+![The Appearance page in Settings showing theme mode, palette cards, and display controls](assets/screenshots/settings-appearance.png)
+
 ### Your key, your model
 
-Pick a service, paste a key, done — the endpoint and a sensible first model are filled in. Providers live in their own section of the redesigned Settings, with a card for each saved provider; models are fetched live from the provider and the chat sends your chosen provider and model with every turn.
+Pick a service, paste a key, done — the endpoint and a sensible first model are filled in. Providers live in their own section of Settings, with a card for each saved provider; models are fetched live from the provider and the chat sends your chosen provider and model with every turn.
 
-![The redesigned Settings showing two saved provider cards](assets/screenshots/settings-providers.png)
+![Settings showing two saved provider cards](assets/screenshots/settings-providers.png)
 
 ### A home for your films
 
@@ -157,7 +168,7 @@ The key rule: **every change goes through one operation layer**, whether it come
 | `motion_render` | Render a composition to MP4 — reporting the true output size when scaled — and import it as an asset and/or place it on the timeline. |
 | `film_inspect` | Inspect a rendered film: decode, blank or frozen frames, loudness, true peak, and a contact sheet. |
 
-Under those, the regular editing operations (`clip.add`, `clip.trim`, `clip.update`, `track.add`, …) are generated as individual tools from the same registry, along with any enabled plugin actions — **33 tools** on the default MCP surface. In the app's chat, the agent additionally gets `web_read` and `directory_inspect` to research a product site or local folder for a promo, and `voice_over` / `image_generate` to make spoken audio or picture assets through your provider.
+Under those, the regular editing operations (`clip.add`, `clip.trim`, `clip.update`, `track.add`, …) are generated as individual tools from the same registry, along with any enabled plugin actions — **79 tools** on the default MCP surface. In the app's chat, the agent additionally gets `web_read` and `directory_inspect` to research a product site or local folder for a promo, and `voice_over` / `image_generate` to make spoken audio or picture assets through your provider.
 
 Tools are annotated honestly (`readOnlyHint`, `destructiveHint`), and destructive operations can require your approval before they run.
 
@@ -204,6 +215,7 @@ Keys are stored locally in a secrets file readable only by your user account, ne
 | Rendering | FFmpeg (pinned LGPL bundle; `h264_mf` / `libopenh264` on Windows), ASS captions, filtergraph grades & motion |
 | Motion graphics | Remotion 4 (bundler + renderer) with bundled OFL typefaces — Instrument Sans, Instrument Serif, JetBrains Mono |
 | Server | Node HTTP studio on loopback with token auth, range-served media, render queue |
+| Cloud & web | AWS Lambda and GCP Cloud Run render handlers, static browser/wasm editor build |
 | Testing | Vitest 3 (unit + jsdom), Playwright (end-to-end + accessibility), real-render and motion-render tests |
 | Tooling | pnpm 9 workspaces, electron-builder, esbuild |
 
@@ -211,19 +223,25 @@ Keys are stored locally in a secrets file readable only by your user account, ne
 
 ```
 packages/
-  ui/        React editor: timeline, preview, inspector, canvas, chat, settings, i18n
-  desktop/   Electron main/preload, window & theme sync, projects folder, updater, bundled FFmpeg, NSIS installer
-  studio/    Local HTTP server: projects, assets, renders, chat, providers, plugins
-  agent/     Provider adapters, agent turn loop, prompts, skills, secrets, settings, ACP
-  mcp/       MCP server (stdio + Streamable HTTP) and the shared tool surface
-  core/      Operation layer, project store, undo log, presets, three-way merge
-  schema/    Zod schemas for the film, the board, and the wire format
-  motion/    Remotion workspace: manifest, scaffold, stills, bridge to the renderer
-  render/    FFmpeg filtergraph, encoder selection, captions, stills, contact sheets, score synthesis, film inspection
-  plugins/   Plugin manifests, permissions, catalog, GitHub installs, host
-  cli/       `xuemint` command line over the same operations
-assets/      Brand kit and README screenshots
-public/      Preview media and brand identity sources
+  ui/            React editor: timeline, preview, inspector, canvas, chat, settings, i18n, browser/wasm build
+  desktop/       Electron main/preload, window & theme sync, projects folder, updater, bundled FFmpeg, NSIS installer
+  studio/        Local HTTP server: projects, assets, renders, chat, providers, plugins, control channel
+  agent/         Provider adapters, agent turn loop, prompts, skills, secrets, settings, ACP
+  mcp/           MCP server (stdio + Streamable HTTP) and the shared tool surface
+  core/          Operation layer, project store, undo log, presets, interchange, three-way merge
+  schema/        Zod schemas for the film, the board, audio, color, keyframes, and the wire format
+  motion/        Remotion workspace: manifest, scaffold, stills, bridge to the renderer
+  render/        FFmpeg filtergraph, encoder selection, captions, effects, tracking, subject isolation, audio analysis, stills, contact sheets, score synthesis, film inspection
+  plugins/       Plugin manifests, permissions, catalog, GitHub installs, host, WASM effect sandbox
+  cli/           `xuemint` command line over the same operations
+  aws-lambda/    AWS Lambda render handler and S3 bundle SDK
+  gcp-cloud-run/ Google Cloud Run render service and GCS bundle SDK
+skills/        Agent skills (core workflow, CLI, registry, reverse-any-video, style sampling, captions and recuts, audio FX)
+translations/  README translations
+scripts/       Release staging and render-test scripts
+assets/        Brand kit and README screenshots
+public/        Preview media and brand identity sources
+THIRD_PARTY_NOTICES.md  Third-party attribution and full license texts
 ```
 
 ## Getting started
@@ -238,7 +256,7 @@ If no projects folder was saved yet, the first launch asks once — **Choose fol
 
 Windows may show a SmartScreen warning because the current build is not code-signed yet. Choose **More info → Run anyway** if you trust the download.
 
-**Prerequisites:** Node.js ≥ 22 and pnpm 9. Windows is the shipped desktop target; the studio and UI also run in a browser for development.
+**Prerequisites:** Node.js ≥ 22 and pnpm 9. Windows is the shipped desktop target; the studio and UI also run in a browser for development, and `pnpm --filter @xuemint/ui build:web` builds the static browser/wasm editor.
 
 ```bash
 pnpm install
@@ -257,6 +275,7 @@ pnpm dev:app                                  # build UI + main, launch Electron
 ```bash
 pnpm --filter @xuemint/studio start   # prints a loopback URL with an access token
 pnpm dev:ui                           # Vite dev server, proxies /api to the studio
+pnpm --filter @xuemint/ui build:web   # static browser/wasm editor in packages/ui/dist-web
 ```
 
 ### Build the Windows installer
@@ -273,9 +292,11 @@ The renderer builds an FFmpeg filtergraph from the project document — trims, s
 
 Motion graphics render through Remotion (`motion_render`, with `motion_still` for selected frames or timestamps). The score synthesiser (`motion_score`) and film inspector (`film_inspect`) live in `@xuemint/render`, so the in-app agent and an external MCP client share the same code for frame-synced music and cues, decode checks, blank/frozen-frame detection, loudness, true-peak headroom, and contact sheets.
 
+Delivery formats include H.264, H.265, AV1, ProRes, ProRes 4444, DNxHR, WebM, GIF, and PNG/EXR/TIFF/Targa/JPEG sequences; options include alpha, range renders, hardware acceleration, field order, post-render actions, loudness and true-peak targets, and variable-driven templates. Batch and personalisation renders (`xuemint batch`), shared-queue distributed rendering (`xuemint distribute` and `xuemint worker`), and the AWS Lambda (`@xuemint/aws-lambda`) and Google Cloud Run (`@xuemint/gcp-cloud-run`) handlers run the same renderer away from the desktop app. A static browser/wasm build (`pnpm --filter @xuemint/ui build:web`) composites and exports in the browser with local projects and media. See [docs/deploy.md](docs/deploy.md) for deployment notes.
+
 ## Quality and testing
 
-The whole suite runs green: **1005 tests across 145 files** (unit, component, server, MCP, render, motion, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests.
+The Vitest suite covers **3,146 tests across 399 files** (unit, component, server, MCP, render, motion, and CLI), plus Playwright end-to-end specs with accessibility checks and real-render tests. Some GPU compositing tests require an FFmpeg build with Vulkan filters (`overlay_vulkan`, `blend_vulkan`).
 
 ```bash
 pnpm typecheck      # types across the workspace
@@ -303,8 +324,9 @@ Runs locally · Your key · Your footage · Your film.
 
 ## Contributing
 
-Bug reports, feature ideas, and documentation fixes are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md). Xuemint Studio is source-available under the EULA, not open source, and code contributions are accepted only under a separate written agreement with the licensor, so please open an issue before sending a large patch.
+Bug reports, feature ideas, documentation fixes, UI work, and code or logic contributions are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md). Contributors keep copyright in their original work and grant Xuemint Studio a perpetual, worldwide, royalty-free license to use, modify, distribute, and commercially exploit it under the [Contributor License Agreement](CLA.md). Xuemint Studio's base code remains source-available under the EULA, not open source: contributing does not grant commercial rights, redistribution rights, or fork rights in the base code. Please read the CLA before sending a patch.
 
+- [Contributor License Agreement](CLA.md) — royalty-free contribution terms; contributors keep copyright in their original work.
 - [Code of Conduct](CODE_OF_CONDUCT.md) — the behaviour we expect in issues, pull requests, and releases.
 - [Security policy](SECURITY.md) — report vulnerabilities privately; never in a public issue.
 - [Issue templates](https://github.com/Rehan-nawroz/Xuemint-Studio/issues/new/choose) — bug reports and feature requests.
@@ -318,10 +340,26 @@ In short:
 
 - You may **read and study the source**, and **install and run the software for personal, educational, and evaluation use**, free of charge.
 - You may **not** redistribute the source or binaries, publish forks, or use the software or its code **commercially** without prior written permission.
+- Contributors keep copyright in their original contributions and grant Xuemint Studio a royalty-free license to use, modify, distribute, and commercially exploit them under the [Contributor License Agreement](CLA.md). The base code remains source-available only; contributing does not grant commercial or redistribution rights in it.
 - The Xuemint name and logo are not licensed for use on other products.
-- Third-party components (Electron, React, FFmpeg, Lucide, …) remain under their own licenses.
+- Third-party components (Electron, React, FFmpeg, Lucide, …) remain under their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the reference projects and model presets.
 
 For commercial licensing or any permission request, open an issue in this repository. Security issues should follow [SECURITY.md](SECURITY.md) instead of a public issue.
+
+## Third-party notices
+
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the third-party projects, reference implementations, and learned model presets that Xuemint Studio draws on, with the full license texts:
+
+- **HyperFrames** — Apache-2.0; reference for the rendering and delivery pipeline, batch and shared-queue distributed render design, audio analysis, captions workflow, skills, lint gate, and share/player design.
+- **EffectCraft** — MIT (dual MIT OR Apache-2.0); reference for visual effects, expressions and scripting, the control channel, interchange formats, keyframes, WASM plugins, external helpers, and learned-model pipelines.
+- **pyaaf2** — MIT; AAF MetaDictionary and Header/Dictionary property-definition template.
+- **FilmCraft CFB / FilmCraft Interchange** — MIT (dual MIT OR Apache-2.0); compound file reader/writer and OMF 2.0 writer.
+- **Boltframe AEP parser reference** — MIT; AEP project chunk layout reference.
+- **dot-aep** — MIT (dual Apache-2.0 OR MIT); AEP property offsets reference.
+- **BM8 learned models** — U^2-Net, MediaPipe Face Mesh / Face Landmarker / BlazeFace, and MobileSAM presets downloaded on demand and not redistributed; Apache-2.0 model weights and the MIT-licensed Acly MobileSAM ONNX export.
+- **BM13 cloud render and web build** — design references to HyperFrames' AWS Lambda and Google Cloud Run handlers (Apache-2.0) and the EffectCraft web app (MIT).
+
+The full license texts are reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Acknowledgements
 
@@ -330,6 +368,7 @@ For commercial licensing or any permission request, open an issue in this reposi
 - [Remotion](https://www.remotion.dev/) — programmatic video for motion graphics; Instrument Sans, Instrument Serif, and JetBrains Mono ship under the SIL Open Font License.
 - [Lucide](https://lucide.dev/) — royalty-free icons (ISC license), alongside our custom set.
 - [Model Context Protocol](https://modelcontextprotocol.io/) — the open tool surface external agents connect through.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — attribution and license texts for the reference implementations and learned model presets listed above.
 
 <p align="center">
   <img src="assets/brand/xuemint-sprite-badge-512.png" alt="" width="48" /><br/>
