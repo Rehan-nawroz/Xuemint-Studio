@@ -1,5 +1,6 @@
 import {
   createContext,
+  Fragment,
   useContext,
   useId,
   useLayoutEffect,
@@ -8,6 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { Icon } from '../Icon.js';
 
 /** Below this panel width the rail sits above the pane instead of beside it. */
 const STACK_BELOW = 672;
@@ -18,6 +20,8 @@ export type SettingsNavSection = {
   icon?: ReactNode;
   /** A short fact after the label: a count, or the current value. */
   meta?: ReactNode;
+  /** Sidebar group heading shown above the first section in that group. */
+  group?: string;
 };
 
 type LayoutContextValue = { stacked: boolean };
@@ -36,6 +40,11 @@ export function SettingsPanel({
   label,
   heading,
   note,
+  searchValue = '',
+  onSearchChange,
+  searchLabel,
+  searchPlaceholder,
+  searchClearLabel,
   children,
 }: {
   sections: readonly SettingsNavSection[];
@@ -44,6 +53,11 @@ export function SettingsPanel({
   label: string;
   heading: ReactNode;
   note?: ReactNode;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
+  searchLabel?: string;
+  searchPlaceholder?: string;
+  searchClearLabel?: string;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement | null>(null);
@@ -78,39 +92,76 @@ export function SettingsPanel({
     list.current?.querySelector<HTMLElement>(`#settings-tab-${target.id}`)?.focus();
   }
 
+  let previousGroup: string | undefined;
+
   return (
     <LayoutContext.Provider value={{ stacked }}>
       <div ref={root} className="settings-panel" data-layout={stacked ? 'stacked' : 'columns'}>
         <nav className="settings-panel__nav" aria-label={label}>
           <div className="settings-panel__head">{heading}</div>
-          <div
-            ref={list}
-            className="settings-panel__tabs"
-            role="tablist"
-            aria-orientation={stacked ? 'horizontal' : 'vertical'}
-            aria-labelledby="settings-title"
-            onKeyDown={onKeyDown}
-          >
-            {sections.map((section) => (
-              <button
-                key={section.id}
-                id={`settings-tab-${section.id}`}
-                type="button"
-                role="tab"
-                className="settings-tab"
-                aria-selected={section.id === value}
-                aria-controls={`settings-pane-${section.id}`}
-                tabIndex={section.id === value ? 0 : -1}
-                onClick={() => onValueChange(section.id)}
-              >
-                {section.icon === undefined ? null : (
-                  <span className="settings-tab__icon" aria-hidden="true">{section.icon}</span>
-                )}
-                <span className="settings-tab__label">{section.label}</span>
-                {section.meta === undefined ? null : <span className="settings-tab__meta">{section.meta}</span>}
-              </button>
-            ))}
-          </div>
+          {onSearchChange === undefined ? null : (
+            <div className="settings-panel__search">
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                value={searchValue}
+                onChange={(event) => onSearchChange(event.target.value)}
+                aria-label={searchLabel}
+                placeholder={searchPlaceholder ?? searchLabel}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {searchValue === '' ? null : (
+                <button
+                  type="button"
+                  className="settings-panel__search-clear"
+                  aria-label={searchClearLabel}
+                  title={searchClearLabel}
+                  onClick={() => onSearchChange('')}
+                >
+                  <Icon name="close" size={11} />
+                </button>
+              )}
+            </div>
+          )}
+          {sections.length === 0 ? null : (
+            <div
+              ref={list}
+              className="settings-panel__tabs"
+              role="tablist"
+              aria-orientation={stacked ? 'horizontal' : 'vertical'}
+              aria-labelledby="settings-title"
+              onKeyDown={onKeyDown}
+            >
+              {sections.map((section) => {
+                const showGroup = section.group !== undefined && section.group !== previousGroup;
+                previousGroup = section.group;
+                return (
+                  <Fragment key={section.id}>
+                    {showGroup ? (
+                      <div className="settings-nav__group-label" role="presentation">{section.group}</div>
+                    ) : null}
+                    <button
+                      id={`settings-tab-${section.id}`}
+                      type="button"
+                      role="tab"
+                      className="settings-tab"
+                      aria-selected={section.id === value}
+                      aria-controls={`settings-pane-${section.id}`}
+                      tabIndex={section.id === value ? 0 : -1}
+                      onClick={() => onValueChange(section.id)}
+                    >
+                      {section.icon === undefined ? null : (
+                        <span className="settings-tab__icon" aria-hidden="true">{section.icon}</span>
+                      )}
+                      <span className="settings-tab__label">{section.label}</span>
+                      {section.meta === undefined ? null : <span className="settings-tab__meta">{section.meta}</span>}
+                    </button>
+                  </Fragment>
+                );
+              })}
+            </div>
+          )}
           {note === undefined ? null : <div className="settings-panel__note">{note}</div>}
         </nav>
         <div className="settings-panel__panes">{children}</div>
@@ -180,6 +231,23 @@ export function SettingsGroup({
         </div>
       )}
       <div className="settings-group__rows">{children}</div>
+    </section>
+  );
+}
+
+/** A rounded card of rows with a small heading above it, like the Appearance page. */
+export function SettingsCard({
+  label,
+  children,
+}: {
+  label?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="settings-card" aria-labelledby={label === undefined ? undefined : id}>
+      {label === undefined ? null : <h3 id={id} className="settings-card__label">{label}</h3>}
+      <div className="settings-card__rows">{children}</div>
     </section>
   );
 }
