@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.js';
 import { LoadingScreen } from './components/LoadingScreen.js';
-import { initTheme } from './app/theme.js';
+import { initAppearance } from './app/theme.js';
 import { initLocale } from './i18n/index.js';
 import type {} from './bridge.js';
 import './styles/fonts.css';
@@ -17,7 +17,7 @@ import './styles/settings.css';
 // The desktop shell draws its own window controls inside the title bar.
 if (window.xuemint?.platform !== undefined) document.documentElement.dataset.shell = 'desktop';
 
-initTheme();
+initAppearance();
 initLocale();
 
 const root = document.getElementById('root');
