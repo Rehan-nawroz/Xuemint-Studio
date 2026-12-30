@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import { ExternalLink } from '../components/ExternalLink.js';
 import { useT } from '../i18n/index.js';
 
 const README_UI_LIMIT = 200_000;
@@ -103,7 +104,7 @@ export function PluginReadme({ readme, repository, commit, path }: PluginReadmeP
     a: ({ href, children }) => {
       const target = linkTarget(href, repository, commit, directory);
       if (target === undefined) return <span>{children}</span>;
-      return <a href={target} target="_blank" rel="noopener noreferrer">{children}</a>;
+      return <ExternalLink href={target}>{children}</ExternalLink>;
     },
     img: ({ src, alt }) => picture(src, alt, repository, commit, directory),
   }), [commit, directory, repository]);
@@ -119,7 +120,7 @@ export function PluginReadme({ readme, repository, commit, path }: PluginReadmeP
       </ReactMarkdown>
       {truncated && (
         <p className="plugin-readme-more">
-          {t('plugin.readmeLong')} <a href={`https://github.com/${repository}/blob/${commit}/${encodePath(path === '.' ? '' : path)}/README.md`} target="_blank" rel="noopener noreferrer">{t('plugin.openOnGithub')}</a>.
+          {t('plugin.readmeLong')} <ExternalLink href={`https://github.com/${repository}/blob/${commit}/${encodePath(path === '.' ? '' : path)}/README.md`}>{t('plugin.openOnGithub')}</ExternalLink>.
         </p>
       )}
     </div>
