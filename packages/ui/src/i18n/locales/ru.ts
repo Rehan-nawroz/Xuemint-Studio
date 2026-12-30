@@ -136,6 +136,7 @@ export const ru: Messages = {
   'home.noteLine2': 'Безопасные ревизии · хранение локально.',
   'home.recentFilms': 'Недавние фильмы',
   'home.recentSubtitle': 'Продолжите с того места, где остановились.',
+  'home.continueEditing': 'Продолжить монтаж',
   'home.loadingProjects': 'Загрузка проектов…',
   'home.emptyProjects': 'Фильмов пока нет. Начните новый слева.',
   'home.colName': 'Название',
@@ -558,6 +559,7 @@ export const ru: Messages = {
 
   // Inspector
   'inspector.projectInfo': 'О проекте',
+  'inspector.projectAndCamera': 'Проект и камера',
   'inspector.projectName': 'Название проекта',
   'inspector.projectLocation': 'Расположение файлов проекта',
   'inspector.resolution': 'Разрешение',

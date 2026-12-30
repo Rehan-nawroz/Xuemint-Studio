@@ -92,6 +92,18 @@ describe('project home', () => {
     expect(screen.getByText('Demo')).toBeInTheDocument();
   });
 
+  it('features the most recently edited film with a continue editing card', async () => {
+    const older = { ...summary('older', 'Older cut'), updatedAt: new Date('2026-01-01T00:00:00Z').toISOString() };
+    const newer = { ...summary('newer', 'Newer cut'), updatedAt: new Date('2026-02-01T00:00:00Z').toISOString() };
+    render(<Home client={fakeClient({ projects: [older, newer] })} />);
+
+    const cards = await screen.findAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent('Newer cut');
+    expect(cards[0]).toHaveTextContent(/continue editing/i);
+    expect(cards[1]).toHaveTextContent('Older cut');
+  });
+
   it('confirms with a yes/no dialog before deleting a project', async () => {
     const user = userEvent.setup();
     const remove = vi.fn(async () => undefined);

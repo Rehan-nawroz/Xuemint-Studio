@@ -3,12 +3,11 @@ import type { ProjectSummary } from '@xuemint/schema';
 import { describeError, type StudioApi } from '../api/client.js';
 import { BrandOrb } from '../components/brand/BrandOrb.js';
 import { DeleteConfirmCard } from '../components/DeleteConfirmCard.js';
+import { FilmCard } from '../components/FilmCard.js';
 import { GithubButton } from '../components/GithubButton.js';
 import { HelpDialog } from '../components/HelpDialog.js';
 import { Icon } from '../components/Icon.js';
-import { MohairButton } from '../components/MohairButton.js';
 import { MorphText } from '../components/MorphText.js';
-import { ProjectRow } from '../components/ProjectRow.js';
 import { SkipLink } from '../components/SkipLink.js';
 import { StatusBar } from '../app/StatusBar.js';
 import { StudioMenu } from '../app/StudioMenu.js';
@@ -174,6 +173,15 @@ export function Home({ client }: { client: StudioApi }) {
   ];
 
   const count = projects?.length ?? 0;
+  const ordered = projects === null
+    ? null
+    : [...projects].sort((a, b) => {
+        const aTime = Date.parse(a.updatedAt);
+        const bTime = Date.parse(b.updatedAt);
+        return Number.isFinite(aTime) && Number.isFinite(bTime) ? bTime - aTime : 0;
+      });
+  const featuredProject = ordered?.[0];
+  const otherProjects = ordered === null ? [] : ordered.slice(1);
   const format = filmFormatById(formatId);
   const morphWords = [t('home.morphCut'), t('home.morphEdit'), t('home.morphFilm'), t('home.morphTake')];
   /* Chinese and Japanese build the headline without word spaces; the rest need one. */
@@ -251,19 +259,25 @@ export function Home({ client }: { client: StudioApi }) {
             ) : null}
           </div>
           <div className="start__actions">
-            <MohairButton
-              label={creating ? t('home.creatingCta') : t('home.newFilmCta')}
-              furColor="#d6336c"
-              buttonWidth={760}
-              buttonHeight={200}
-              radius={100}
-              furLength={4.5}
-              placement={{ y: -24 }}
-              font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 800, fontSize: '100px' }}
+            <button
+              type="button"
+              className="start__cta"
+              disabled={creating}
+              aria-label={creating ? t('home.creatingCta') : t('home.newFilmCta')}
               onClick={() => {
                 if (!creating) void create();
               }}
-            />
+            >
+              <span className="start__cta-icon" aria-hidden="true">
+                <Icon name={creating ? 'clock' : 'film'} size={18} />
+              </span>
+              <span className="start__cta-label" aria-hidden="true">
+                {creating ? t('home.creatingCta') : t('home.newFilmCta')}
+              </span>
+              <span className="start__cta-arrow" aria-hidden="true">
+                <Icon name="chevron" size={16} />
+              </span>
+            </button>
           </div>
           <div className="start__repo">
             <GithubButton />
@@ -292,36 +306,33 @@ export function Home({ client }: { client: StudioApi }) {
 
           {error !== null ? <p className="home__error" role="alert">{error}</p> : null}
 
-          {projects === null ? (
+          {ordered === null ? (
             <p className="panel-hint">{t('home.loadingProjects')}</p>
-          ) : projects.length === 0 ? (
+          ) : ordered.length === 0 ? (
             <div className="recent__empty">
               <BrandOrb size={44} animated={false} />
               <p>{t('home.emptyProjects')}</p>
             </div>
-          ) : (
-            <div className="projects__wrap">
-              <table className="projects">
-                <caption className="sr-only">{t('home.recentFilms')}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('home.colName')}</th>
-                    <th scope="col">{t('home.colDuration')}</th>
-                    <th scope="col">{t('home.colModified')}</th>
-                    <th scope="col"><span className="sr-only">{t('home.colActions')}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projects.map((project) => (
-                    <ProjectRow
+          ) : featuredProject === undefined ? null : (
+            <div className="recent__list">
+              <FilmCard
+                project={featuredProject}
+                featured
+                onOpen={() => openProject(featuredProject.dir)}
+                onDelete={() => setPendingDelete(featuredProject)}
+              />
+              {otherProjects.length === 0 ? null : (
+                <div className="film-grid">
+                  {otherProjects.map((project) => (
+                    <FilmCard
                       key={project.dir}
                       project={project}
                       onOpen={() => openProject(project.dir)}
                       onDelete={() => setPendingDelete(project)}
                     />
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
           )}
 

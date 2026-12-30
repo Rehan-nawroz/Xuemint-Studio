@@ -48,7 +48,8 @@ export function ActivityRail({
               title={label}
               onClick={() => onSelect(view.id)}
             >
-              <Icon name={view.icon} size={18} />
+              <Icon name={view.icon} size={17} />
+              <span className="activity-rail__label">{label}</span>
             </button>
           );
         })}
@@ -66,7 +67,8 @@ export function ActivityRail({
               title={label}
               onClick={() => onSelect(view.id)}
             >
-              <Icon name={view.icon} size={18} />
+              <Icon name={view.icon} size={17} />
+              <span className="activity-rail__label">{label}</span>
             </button>
           );
         })}
@@ -77,7 +79,8 @@ export function ActivityRail({
           title={prefsLabel}
           onClick={onPreferences}
         >
-          <Icon name="settings" size={17} />
+          <Icon name="settings" size={16} />
+          <span className="activity-rail__label">{prefsLabel}</span>
         </button>
       </div>
     </nav>

@@ -136,6 +136,7 @@ export const hi: Messages = {
   'home.noteLine2': 'रीविज़न-सुरक्षित · स्थानीय रूप से सहेजा गया।',
   'home.recentFilms': 'हाल की फ़िल्में',
   'home.recentSubtitle': 'वहीं से शुरू करें जहाँ आपने छोड़ा था।',
+  'home.continueEditing': 'संपादन जारी रखें',
   'home.loadingProjects': 'प्रोजेक्ट लोड हो रहे हैं…',
   'home.emptyProjects': 'अभी कोई फ़िल्म नहीं। बाईं ओर से एक शुरू करें।',
   'home.colName': 'नाम',
@@ -556,6 +557,7 @@ export const hi: Messages = {
 
   // Inspector
   'inspector.projectInfo': 'प्रोजेक्ट जानकारी',
+  'inspector.projectAndCamera': 'प्रोजेक्ट और कैमरा',
   'inspector.projectName': 'प्रोजेक्ट नाम',
   'inspector.projectLocation': 'प्रोजेक्ट फ़ाइलें कहाँ हैं',
   'inspector.resolution': 'रिज़ॉल्यूशन',

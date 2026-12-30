@@ -131,6 +131,7 @@ export const ar: Messages = {
   'home.noteLine2': 'آمنة للمراجعة · محفوظة محليًا.',
   'home.recentFilms': 'الأفلام الأخيرة',
   'home.recentSubtitle': 'تابع من حيث توقفت.',
+  'home.continueEditing': 'متابعة التحرير',
   'home.loadingProjects': 'جارٍ تحميل المشاريع…',
   'home.emptyProjects': 'لا توجد أفلام بعد. ابدأ واحدًا من اليسار.',
   'home.colName': 'الاسم',
@@ -540,6 +541,7 @@ export const ar: Messages = {
   'library.adjustingClip': 'ضبط {id}',
 
   'inspector.projectInfo': 'معلومات المشروع',
+  'inspector.projectAndCamera': 'المشروع والكاميرا',
   'inspector.projectName': 'اسم المشروع',
   'inspector.projectLocation': 'موقع ملفات المشروع',
   'inspector.resolution': 'الدقة',

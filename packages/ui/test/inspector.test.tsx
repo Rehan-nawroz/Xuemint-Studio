@@ -63,6 +63,15 @@ describe('Inspector', () => {
     expect(screen.getByText(/fades cannot overlap/i)).toBeInTheDocument();
   });
 
+  it('puts clip controls before project and camera sections when a clip is selected', () => {
+    renderInspector(projectWithClip());
+
+    const clipHeading = screen.getByRole('heading', { name: /^clip$/i });
+    const projectHeading = screen.getByRole('heading', { name: /project info/i });
+    expect(clipHeading.compareDocumentPosition(projectHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText(/^start$/i)).toBeInTheDocument();
+  });
+
   it('shows the source out-point when speed changes', async () => {
     const fake = renderInspector(projectWithClip());
     const speed = screen.getByLabelText(/^speed$/i);

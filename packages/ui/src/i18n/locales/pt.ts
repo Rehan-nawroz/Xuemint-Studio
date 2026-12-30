@@ -136,6 +136,7 @@ export const pt: Messages = {
   'home.noteLine2': 'Seguro contra revisões · salvo localmente.',
   'home.recentFilms': 'Filmes recentes',
   'home.recentSubtitle': 'Continue de onde parou.',
+  'home.continueEditing': 'Continuar editando',
   'home.loadingProjects': 'Carregando projetos…',
   'home.emptyProjects': 'Nenhum filme ainda. Comece um à esquerda.',
   'home.colName': 'Nome',
@@ -558,6 +559,7 @@ export const pt: Messages = {
 
   // Inspector
   'inspector.projectInfo': 'Informações do projeto',
+  'inspector.projectAndCamera': 'Projeto e câmera',
   'inspector.projectName': 'Nome do projeto',
   'inspector.projectLocation': 'Local dos arquivos do projeto',
   'inspector.resolution': 'Resolução',

@@ -25,6 +25,7 @@ import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
 import { TrackingSection } from './TrackingSection.js';
 import { ProjectInfo } from './ProjectInfo.js';
+import { useT } from '../i18n/index.js';
 
 export function Inspector({
   store,
@@ -40,6 +41,7 @@ export function Inspector({
   const project = useStore(store, (state) => state.project);
   const selection = useStore(store, (state) => state.selection);
   const selectedGroupId = useStore(store, (state) => state.selectedGroupId);
+  const t = useT();
   if (project === null) return null;
   const selectedGroup = selectedGroupId === null ? undefined : project.groups.find((group) => group.id === selectedGroupId);
 
@@ -52,10 +54,10 @@ export function Inspector({
   if (selectedGroup !== undefined) {
     return (
       <div className="inspector" data-automation-id="inspector">
-        <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
-        <FilmSection project={project} store={store} />
         <GroupSection group={selectedGroup} project={project} store={store} />
         <LinkSection key={selectedGroup.id} target={{ kind: 'group', groupId: selectedGroup.id }} project={project} store={store} dir={dir} />
+        <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
+        <FilmSection project={project} store={store} />
       </div>
     );
   }
@@ -69,15 +71,28 @@ export function Inspector({
     );
   }
 
+  if (selectedTrack === undefined || selectedClip === undefined) {
+    return (
+      <div className="inspector" data-automation-id="inspector">
+        <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
+        <FilmSection project={project} store={store} />
+        <CameraSection project={project} store={store} />
+      </div>
+    );
+  }
+
   return (
     <div className="inspector" data-automation-id="inspector">
-      <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
-      <FilmSection project={project} store={store} />
-      <CameraSection project={project} store={store} />
-      {selectedTrack === undefined || selectedClip === undefined ? null : (
-        <>
-          <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
-          {selectedClip.text === null && !selectedClip.adjustment && !selectedClip.nullObject && (selectedClip.assetId !== null || selectedClip.compId != null || selectedClip.shape !== null || selectedClip.model !== null || selectedClip.particles !== null) ? (
+      <ClipSection clip={selectedClip} track={selectedTrack} store={store} />
+      <details className="inspector__group">
+        <summary className="inspector__group-summary">{t('inspector.projectAndCamera')}</summary>
+        <div className="inspector__group-body">
+          <ProjectInfo project={project} dir={dir} onEdit={onSettings} />
+          <FilmSection project={project} store={store} />
+          <CameraSection project={project} store={store} />
+        </div>
+      </details>
+      {selectedClip.text === null && !selectedClip.adjustment && !selectedClip.nullObject && (selectedClip.assetId !== null || selectedClip.compId != null || selectedClip.shape !== null || selectedClip.model !== null || selectedClip.particles !== null) ? (
             <Scene3dSection clip={selectedClip} track={selectedTrack} store={store} />
           ) : null}
           {selectedClip.shape === null ? null : (
@@ -123,9 +138,7 @@ export function Inspector({
             </>
           )}
           <FinishingSection clip={selectedClip} track={selectedTrack} store={store} dir={dir} project={project} client={client} />
-          <TrackSection track={selectedTrack} store={store} />
-        </>
-      )}
+      <TrackSection track={selectedTrack} store={store} />
     </div>
   );
 }

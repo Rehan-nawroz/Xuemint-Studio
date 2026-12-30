@@ -134,6 +134,7 @@ export const en = {
   'home.noteLine2': 'Revision-safe · saved locally.',
   'home.recentFilms': 'Recent films',
   'home.recentSubtitle': 'Pick up where you left off.',
+  'home.continueEditing': 'Continue editing',
   'home.loadingProjects': 'Loading projects…',
   'home.emptyProjects': 'No films yet. Start one from the left.',
   'home.colName': 'Name',
@@ -556,6 +557,7 @@ export const en = {
 
   // Inspector
   'inspector.projectInfo': 'Project info',
+  'inspector.projectAndCamera': 'Project & camera',
   'inspector.projectName': 'Project name',
   'inspector.projectLocation': 'Project files location',
   'inspector.resolution': 'Resolution',

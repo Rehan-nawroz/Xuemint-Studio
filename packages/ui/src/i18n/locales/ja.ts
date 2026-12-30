@@ -136,6 +136,7 @@ export const ja: Messages = {
   'home.noteLine2': 'リビジョン安全 · ローカルに保存。',
   'home.recentFilms': '最近のフィルム',
   'home.recentSubtitle': '前回の続きから再開しましょう。',
+  'home.continueEditing': '編集を続ける',
   'home.loadingProjects': 'プロジェクトを読み込み中…',
   'home.emptyProjects': 'フィルムはまだありません。左側から始めましょう。',
   'home.colName': '名前',
@@ -558,6 +559,7 @@ export const ja: Messages = {
 
   // Inspector
   'inspector.projectInfo': 'プロジェクト情報',
+  'inspector.projectAndCamera': 'プロジェクトとカメラ',
   'inspector.projectName': 'プロジェクト名',
   'inspector.projectLocation': 'プロジェクトファイルの場所',
   'inspector.resolution': '解像度',

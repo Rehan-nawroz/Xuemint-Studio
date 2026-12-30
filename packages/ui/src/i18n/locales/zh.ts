@@ -136,6 +136,7 @@ export const zh: Messages = {
   'home.noteLine2': '修订安全 · 本地保存。',
   'home.recentFilms': '最近影片',
   'home.recentSubtitle': '从上次停下的地方继续。',
+  'home.continueEditing': '继续编辑',
   'home.loadingProjects': '正在加载项目…',
   'home.emptyProjects': '还没有影片。从左侧新建一部吧。',
   'home.colName': '名称',
@@ -557,6 +558,7 @@ export const zh: Messages = {
 
   // Inspector
   'inspector.projectInfo': '项目信息',
+  'inspector.projectAndCamera': '项目与摄影机',
   'inspector.projectName': '项目名称',
   'inspector.projectLocation': '项目文件位置',
   'inspector.resolution': '分辨率',
