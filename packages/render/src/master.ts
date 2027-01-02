@@ -68,8 +68,10 @@ const MIN_LRA_SLOPE = 1;
 const MAX_LRA_SLOPE = 15;
 const MIN_RATIO = 0.5;
 const MAX_RATIO = 3;
-/* Largest ceiling trim used to absorb the encoder's own inter-sample overshoot. */
-const MAX_CEILING_BACKOFF_DB = 1.5;
+/* Largest ceiling trim used to absorb the encoder's own inter-sample overshoot; AAC can ring
+   several dB above a dense transient, so the planner needs room to step down until the decoded
+   probe actually clears the ceiling. */
+const MAX_CEILING_BACKOFF_DB = 6;
 /* A hard-clipped waveform rings further in AAC, so the clipped path may trim the ceiling further. */
 const MAX_CLIP_BACKOFF_DB = 12;
 /* Damped trim steps keep a noisy decoded peak from oscillating around the requested hot ceiling. */
@@ -246,6 +248,10 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
     /* A clipped master can bounce a little around the exact peak because AAC's overshoot
        follows the waveform. Keep the close pass instead of blindly returning the last one. */
     let bestClipped: { master: AudioMaster; reading: LoudnessReading; passes: number; error: number } | null = null;
+    /* The limiter path can also bounce around AAC's inter-sample ringing on dense material:
+       keep the feasible pass (decoded peak inside the requested ceiling) closest to the loudness
+       and range targets instead of returning whichever last trim happened to land. */
+    let bestLimiter: { master: AudioMaster; reading: LoudnessReading; passes: number; error: number } | null = null;
 
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       const master: AudioMaster = {
@@ -266,6 +272,13 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
         const error = Math.max(loudnessMiss, peakMiss);
         if (bestClipped === null || error < bestClipped.error - 1e-9) {
           bestClipped = { master, reading, passes, error };
+        }
+      } else if (!clipped && initialCeilingDb !== null && reading.peak !== null && reading.peak <= initialCeilingDb + PEAK_TOLERANCE) {
+        const loudnessMiss = targetLufs !== null && reading.lufs !== null ? Math.abs(targetLufs - reading.lufs) : 0;
+        const rangeMiss = targetLra !== null && reading.lra !== null ? Math.abs(targetLra - reading.lra) : 0;
+        const error = loudnessMiss + rangeMiss + Math.abs(reading.peak - initialCeilingDb) * 0.001;
+        if (bestLimiter === null || error < bestLimiter.error - 1e-9) {
+          bestLimiter = { master, reading, passes, error };
         }
       }
 
@@ -298,9 +311,10 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
               if (nextGain !== gainDb) changed = true;
             }
           }
-        } else if (reading.peak > ceilingDb + PEAK_TOLERANCE) {
-          const trim = Math.min(reading.peak - ceilingDb + 0.1, MAX_CEILING_BACKOFF_DB);
-          const floor = initialCeilingDb === null ? ceilingDb : initialCeilingDb - MAX_CEILING_BACKOFF_DB;
+        } else if (reading.peak > (initialCeilingDb ?? ceilingDb) + PEAK_TOLERANCE) {
+          const targetCeiling = initialCeilingDb ?? ceilingDb;
+          const trim = Math.min(reading.peak - targetCeiling + 0.1, MAX_CEILING_BACKOFF_DB);
+          const floor = targetCeiling - MAX_CEILING_BACKOFF_DB;
           nextCeiling = Math.max(floor, Math.max(-23, ceilingDb) - trim);
           if (nextCeiling !== ceilingDb) changed = true;
         }
@@ -374,7 +388,9 @@ export async function planMaster(resolved: ResolvedMastering, ctx: MasterContext
 
     const chosen = clipped && bestClipped !== null
       ? { master: bestClipped.master, reading: bestClipped.reading, passes: bestClipped.passes }
-      : { master: measured, reading: final, passes };
+      : !clipped && bestLimiter !== null
+        ? { master: bestLimiter.master, reading: bestLimiter.reading, passes: bestLimiter.passes }
+        : { master: measured, reading: final, passes };
     return {
       gainDb: chosen.master.gainDb,
       ceiling: chosen.master.ceiling,

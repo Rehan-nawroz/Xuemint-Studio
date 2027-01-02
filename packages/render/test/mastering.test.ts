@@ -69,6 +69,28 @@ function audioProject(withAudio: boolean, seconds = 2): Project {
   });
 }
 
+function squareProject(): Project {
+  return parseProject({
+    schemaVersion: 4,
+    id: 'prj_square01',
+    name: 'Square master',
+    width: 64,
+    height: 36,
+    fps: 10,
+    background: '#000000',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_v', kind: 'video', path: 'assets/card-10.mp4', duration: 10, width: 64, height: 36 },
+      { id: 'ast_square', kind: 'audio', path: 'assets/square.wav', duration: 3, width: null, height: null, hasAudio: true },
+    ],
+    tracks: [
+      { id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_v', assetId: 'ast_v', start: 0, duration: 3 }] },
+      { id: 'trk_a1', kind: 'audio', clips: [{ id: 'clp_square', assetId: 'ast_square', start: 0, duration: 3 }] },
+    ],
+  });
+}
+
 let paths: FfmpegPaths;
 let dir: string;
 let raw: LoudnessReading;
@@ -80,6 +102,11 @@ beforeAll(async () => {
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=10:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'assets', 'card.mp4')]);
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-af', 'volume=24dB,asoftclip=type=hard:threshold=0.08:output=1', '-c:a', 'aac', '-b:a', '192k', join(dir, 'assets', 'tone.m4a')]);
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=10:d=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'assets', 'card-10.mp4')]);
+  await run(paths.ffmpeg, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'aevalsrc=0.85*sgn(sin(2*PI*220*t)):s=48000:d=3',
+    '-c:a', 'pcm_s16le', join(dir, 'assets', 'square.wav'),
+  ]);
   await run(paths.ffmpeg, [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=5',
@@ -222,6 +249,26 @@ describe('renderProject mastering', () => {
     expect(ranged.lra).not.toBeNull();
     expect(ranged.lra!).toBeLessThan(plan!.rawLra!);
     expect(Math.abs(ranged.lufs! - -20)).toBeLessThanOrEqual(0.8);
+  }, 120_000);
+
+  it('trims the limiter ceiling until the AAC true peak clears the requested ceiling on a dense square wave', async () => {
+    const film = squareProject();
+    const plan = await planMaster(resolveMastering({ loudness: 0, truePeak: -1.5 }), {
+      project: film,
+      projectDir: dir,
+      ffmpeg: paths.ffmpeg,
+    });
+    expect(plan).not.toBeNull();
+    expect(plan!.mode).toBe('limiter');
+    expect(plan!.passes).toBeLessThanOrEqual(9);
+    expect(plan!.finalPeak).not.toBeNull();
+    expect(plan!.finalPeak!).toBeLessThanOrEqual(-1.45);
+
+    const out = join(dir, 'square-master.mp4');
+    await renderProject(film, { projectDir: dir, outPath: out, loudness: 0, truePeak: -1.5 });
+    const decoded = await measure(paths.ffmpeg, out);
+    expect(decoded.peak).not.toBeNull();
+    expect(decoded.peak!).toBeLessThanOrEqual(-1.4);
   }, 120_000);
 
   it('refuses out-of-range mastering values before spawning a render', async () => {
