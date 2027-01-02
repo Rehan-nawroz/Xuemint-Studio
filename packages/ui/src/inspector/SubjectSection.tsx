@@ -53,7 +53,7 @@ export function SubjectSection({
   const [busy, setBusy] = useState(false);
   const asset = clip.assetId === null ? undefined : project.assets.find((candidate) => candidate.id === clip.assetId);
   if (asset === undefined || (asset.kind !== 'video' && asset.kind !== 'image')) return null;
-  if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) return null;
+  if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null) return null;
   if (clip.adjustment || clip.nullObject || clip.compId !== null) return null;
   const locked = track.locked;
   const num = (value: string, fallback: number): number => {

@@ -54,6 +54,7 @@ import { proxyCommand } from './commands/proxy.js';
 import { cacheCommand } from './commands/cache.js';
 import { modelCommand } from './commands/model.js';
 import { particlesCommand } from './commands/particles.js';
+import { waveformCommand } from './commands/waveform.js';
 import { stabilizeCommand } from './commands/stabilize.js';
 import { subjectCommand } from './commands/subject.js';
 import { warpCommand } from './commands/warp.js';
@@ -146,6 +147,12 @@ export const CLI_VERBS: Record<string, CliVerb> = {
     usage:
       "shape <dir> add [--kind rect|ellipse|polygon|path] [--track <id>] [--at 0] [--duration 3] | shape <dir> set <clipId> --shape '<shape layer JSON>' | --file <layer.json> | shape <dir> show <clipId>",
     ops: ['clip.add', 'clip.setShape', 'track.add'],
+  },
+  waveform: {
+    summary: 'Add an audio-reactive waveform layer, edit it, or show it',
+    usage:
+      'waveform <dir> add --source <clipId> [--style bars|dots|dashes|line] [--bars 64] [--gap 0.35] [--height 0.22] [--min-height 0.04] [--slant -30] [--variation 0.35] [--pulse 1.2] [--seed 1] [--center-gap 0] [--color #ffffff] [--color2 #ffffff] [--opacity 1] [--glow 0] [--blend normal|add|screen] [--track <id>] [--at 0] [--duration 4] | waveform <dir> set <clipId> [--source <clipId>] [--style ...] [--bars 64] [--gap 0.35] [--height 0.22] [--min-height 0.04] [--slant -30] [--variation 0.35] [--pulse 1.2] [--seed 1] [--center-gap 0] [--color #ffffff] [--color2 #ffffff] [--opacity 1] [--glow 0] [--blend normal|add|screen] | waveform <dir> show <clipId>',
+    ops: ['clip.add', 'clip.setWaveform', 'track.add'],
   },
   particles: {
     summary: 'Add a particle layer, edit its settings, or show them',
@@ -512,6 +519,8 @@ function dispatch(verb: string, context: CommandContext): Promise<CommandResult>
       return modelCommand(context);
     case 'particles':
       return particlesCommand(context);
+    case 'waveform':
+      return waveformCommand(context);
     case 'tracking':
       return trackingCommand(context);
     case 'stabilize':

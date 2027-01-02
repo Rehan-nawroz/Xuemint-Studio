@@ -57,6 +57,11 @@ function assertWarpable(clip: Clip, trackKind: string): void {
       clipId: clip.id,
     });
   }
+  if (clip.waveform !== null) {
+    throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is a waveform layer; it has no source media to warp.`, {
+      clipId: clip.id,
+    });
+  }
   if (clip.compId !== null) {
     throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} plays a composition; warp is for asset clips.`, {
       clipId: clip.id,

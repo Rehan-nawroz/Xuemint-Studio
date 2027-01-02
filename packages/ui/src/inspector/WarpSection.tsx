@@ -86,7 +86,8 @@ export function WarpSection({
     clip.compId !== null ||
     clip.shape !== null ||
     clip.model !== null ||
-    clip.particles !== null
+    clip.particles !== null ||
+    clip.waveform !== null
   ) {
     return null;
   }

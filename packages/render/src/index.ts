@@ -46,6 +46,7 @@ export * from './pathtrace.js';
 export * from './scene3d.js';
 export * from './scripting.js';
 export * from './shape-art.js';
+export * from './waveform-art.js';
 export * from './score.js';
 export * from './inpaint.js';
 export * from './stabilize.js';

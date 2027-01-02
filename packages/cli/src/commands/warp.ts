@@ -31,6 +31,7 @@ function assertWarpable(project: Project, clip: Clip): void {
     clip.shape !== null ||
     clip.model !== null ||
     clip.particles !== null ||
+    clip.waveform !== null ||
     clip.compId !== null ||
     clip.assetId === null
   ) {

@@ -12,6 +12,7 @@ import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { ShapeLayerSchema, shapeItemProblem } from './shape.js';
 import { ModelLayerSchema, modelKeyProblem } from './model.js';
 import { ParticleLayerSchema, particleSpriteProblem } from './particles.js';
+import { WaveformLayerSchema, waveformLayerProblem } from './waveform.js';
 import { StabilizeSchema, stabilizeProblem } from './stabilize.js';
 import { SubjectSchema, subjectProblem } from './subject.js';
 import { WarpSchema, warpProblem } from './warp.js';
@@ -377,6 +378,8 @@ export const ClipSchema = z
     model: ModelLayerSchema.nullable().default(null),
     /** A particle layer: a procedural picture drawn from a seeded particle system (dust, sparks, snow, confetti, smoke, trail, crowd). */
     particles: ParticleLayerSchema.nullable().default(null),
+    /** An audio-reactive waveform layer: a procedural picture drawn from a root audio clip's stored energy envelope. */
+    waveform: WaveformLayerSchema.nullable().default(null),
     /** Warp stabilisation (A37): the solved correction path applied to the clip's source picture. */
     stabilize: StabilizeSchema.nullable().default(null),
     /** Automatic subject isolation (A38): settings and stats of the solved roto mask that cuts out the subject. */
@@ -468,6 +471,7 @@ export const ClipSchema = z
       if (clip.shape !== null) refuse('shape', 'An adjustment layer has no shape; it applies its look to the picture beneath it.');
       if (clip.model !== null) refuse('model', 'An adjustment layer has no model; it applies its look to the picture beneath it.');
       if (clip.particles !== null) refuse('particles', 'An adjustment layer has no particles; it applies its look to the picture beneath it.');
+      if (clip.waveform !== null) refuse('waveform', 'An adjustment layer has no waveform; it applies its look to the picture beneath it.');
       if (clip.stabilize !== null) refuse('stabilize', 'An adjustment layer has no media to stabilise; stabilisation is for picture clips.');
       if (clip.subject !== null) refuse('subject', 'An adjustment layer has no picture to isolate a subject from; subject isolation is for picture clips.');
       if (clip.warp !== null) refuse('warp', 'An adjustment layer has no picture to warp; warp is for picture clips.');
@@ -516,6 +520,7 @@ export const ClipSchema = z
       if (clip.shape !== null) refuse('shape', 'A null object has no shape; it is an invisible controller layer.');
       if (clip.model !== null) refuse('model', 'A null object has no model; it is an invisible controller layer.');
       if (clip.particles !== null) refuse('particles', 'A null object has no particles; it is an invisible controller layer.');
+      if (clip.waveform !== null) refuse('waveform', 'A null object has no waveform; it is an invisible controller layer.');
       if (clip.stabilize !== null) refuse('stabilize', 'A null object has no picture; stabilisation is for picture clips.');
       if (clip.subject !== null) refuse('subject', 'A null object has no picture; subject isolation is for picture clips.');
       if (clip.warp !== null) refuse('warp', 'A null object has no picture; warp is for picture clips.');
@@ -624,6 +629,13 @@ export const ClipSchema = z
           message: 'A composition clip has no particle layer; particle layers are their own picture clips.',
         });
       }
+      if (clip.waveform !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['waveform'],
+          message: 'A composition clip has no waveform layer; waveform layers are their own picture clips.',
+        });
+      }
       if (clip.stabilize !== null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -653,6 +665,7 @@ export const ClipSchema = z
       if (clip.assetId !== null) refuse('assetId', 'A shape layer draws its own paths; it has no media asset.');
       if (clip.text !== null) refuse('text', 'A clip is either a text layer or a shape layer, not both.');
       if (clip.particles !== null) refuse('particles', 'A clip is either a shape layer or a particle layer, not both.');
+      if (clip.waveform !== null) refuse('waveform', 'A clip is either a shape layer or a waveform layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A shape layer draws its own paths; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A shape layer draws its own paths; it has no source media to isolate a subject from.');
       if (clip.warp !== null) refuse('warp', 'A shape layer draws its own paths; it has no source media to warp.');
@@ -682,6 +695,7 @@ export const ClipSchema = z
       if (clip.text !== null) refuse('text', 'A clip is either a text layer or a model layer, not both.');
       if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a model layer, not both.');
       if (clip.particles !== null) refuse('particles', 'A clip is either a model layer or a particle layer, not both.');
+      if (clip.waveform !== null) refuse('waveform', 'A clip is either a model layer or a waveform layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A model layer draws its own model; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A model layer draws its own model; it has no source media to isolate a subject from.');
       if (clip.warp !== null) refuse('warp', 'A model layer draws its own model; it has no source media to warp.');
@@ -708,6 +722,7 @@ export const ClipSchema = z
       if (clip.text !== null) refuse('text', 'A clip is either a text layer or a particle layer, not both.');
       if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a particle layer, not both.');
       if (clip.model !== null) refuse('model', 'A clip is either a model layer or a particle layer, not both.');
+      if (clip.waveform !== null) refuse('waveform', 'A clip is either a waveform layer or a particle layer, not both.');
       if (clip.stabilize !== null) refuse('stabilize', 'A particle layer draws its own particles; it has no source media to stabilise.');
       if (clip.subject !== null) refuse('subject', 'A particle layer draws its own particles; it has no source media to isolate a subject from.');
       if (clip.warp !== null) refuse('warp', 'A particle layer draws its own particles; it has no source media to warp.');
@@ -722,6 +737,33 @@ export const ClipSchema = z
       if (clip.multiband !== null) refuse('multiband', 'A particle layer has no sound; sound controls are for media clips.');
       if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A particle layer has no sound; sound fades are for media clips.');
       if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A particle layer has no sound; sound fades are for media clips.');
+    }
+    if (clip.waveform !== null) {
+      const refuse = (path: string, message: string): void => {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      };
+      if (clip.assetId !== null) refuse('assetId', 'A waveform layer draws its own visualizer; it has no media asset.');
+      if (clip.compId !== null) refuse('compId', 'A waveform layer draws its own visualizer; it has no composition.');
+      if (clip.text !== null) refuse('text', 'A clip is either a text layer or a waveform layer, not both.');
+      if (clip.shape !== null) refuse('shape', 'A clip is either a shape layer or a waveform layer, not both.');
+      if (clip.model !== null) refuse('model', 'A clip is either a model layer or a waveform layer, not both.');
+      if (clip.particles !== null) refuse('particles', 'A clip is either a waveform layer or a particle layer, not both.');
+      if (clip.adjustment) refuse('adjustment', 'A clip is either an adjustment layer or a waveform layer, not both.');
+      if (clip.nullObject) refuse('nullObject', 'A clip is either a null object or a waveform layer, not both.');
+      if (clip.stabilize !== null) refuse('stabilize', 'A waveform layer draws its own visualizer; it has no source media to stabilise.');
+      if (clip.subject !== null) refuse('subject', 'A waveform layer draws its own visualizer; it has no source media to isolate a subject from.');
+      if (clip.warp !== null) refuse('warp', 'A waveform layer draws its own visualizer; it has no source media to warp.');
+      if (clip.in !== 0) refuse('in', 'A waveform layer has no source media; in stays 0.');
+      if (clip.speed !== 1) refuse('speed', 'A waveform layer has no source media; speed stays 1.');
+      if (clip.volume !== 1) refuse('volume', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (!isNeutralEq(clip.eq)) refuse('eq', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.pitch !== 0) refuse('pitch', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.duck !== null) refuse('duck', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.reverb !== null) refuse('reverb', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.compressor !== null) refuse('compressor', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.multiband !== null) refuse('multiband', 'A waveform layer has no sound; sound controls are for media clips.');
+      if (clip.audioFadeIn !== 0) refuse('audioFadeIn', 'A waveform layer has no sound; sound fades are for media clips.');
+      if (clip.audioFadeOut !== 0) refuse('audioFadeOut', 'A waveform layer has no sound; sound fades are for media clips.');
     }
     if (clip.text !== null) {
       if (clip.stabilize !== null) {
@@ -1051,6 +1093,13 @@ export const TrackSchema = z
           message: `Clip ${clip.id} is a particle layer and can only sit on a video track, not a ${track.kind} track.`,
         });
       }
+      if (clip.waveform !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['clips', index, 'waveform'],
+          message: `Clip ${clip.id} is a waveform layer and can only sit on a video track, not a ${track.kind} track.`,
+        });
+      }
     });
   });
 
@@ -1194,6 +1243,12 @@ export const ProjectSchema = z
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: spriteProblem });
           }
         }
+        if (clip.waveform !== null) {
+          const waveformProblem = waveformLayerProblem(project, clip.waveform);
+          if (waveformProblem !== null) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: waveformProblem });
+          }
+        }
         const problem = matteProblem(project.tracks, clip);
         if (problem !== null) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: problem });
@@ -1224,6 +1279,13 @@ export const ProjectSchema = z
               code: z.ZodIssueCode.custom,
               path: ['compositions'],
               message: `Clip ${clip.id} is inside a composition; layer groups hold clips on the film timeline (group the comp clip instead).`,
+            });
+          }
+          if (clip.waveform !== null) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['compositions'],
+              message: `Clip ${clip.id} is a waveform layer inside a composition; waveform layers read root-film audio and sit on the film timeline.`,
             });
           }
         }

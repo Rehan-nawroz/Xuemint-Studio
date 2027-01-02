@@ -27,6 +27,7 @@ import {
   rasterizeModelLayer,
   rasterizeParticleLayer,
   rasterizeShapeLayer,
+  rasterizeWaveformLayer,
   ROTO_POINT_MIN_SIZE,
   rotoShapeAt,
   shapeLayerIsStatic,
@@ -584,6 +585,65 @@ function ParticleCanvas({
   return (
     <canvas
       data-testid="stage-particles"
+      ref={(element) => {
+        canvasRef.current = element;
+        register(element);
+      }}
+      className="stage__media"
+      aria-hidden="true"
+      style={layer.needsCanvas ? { ...flipStyle(layer), visibility: 'hidden' } : flipStyle(layer)}
+    />
+  );
+}
+
+/* Waveform layers rasterise in the browser at preview resolution with the same rasteriser the renderer uses. */
+function WaveformCanvas({
+  layer,
+  project,
+  register,
+}: {
+  layer: StageLayer;
+  project: Project;
+  register: (element: HTMLCanvasElement | null) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  const painted = useRef('');
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const current = layerRef.current;
+    const waveform = current.waveform;
+    if (canvas === null || waveform === null) return;
+    const aspect =
+      current.visual.width > 0 && current.visual.height > 0 ? current.visual.width / current.visual.height : 16 / 9;
+    const width = aspect >= 1 ? PARTICLE_MAX_WIDTH : Math.max(2, Math.round(PARTICLE_MAX_WIDTH * aspect));
+    const height = aspect >= 1 ? Math.max(2, Math.round(PARTICLE_MAX_WIDTH / aspect)) : PARTICLE_MAX_WIDTH;
+    const at = current.start + current.local;
+    const signature = `${width}x${height}|${at}|${JSON.stringify(waveform)}|${project.revision}`;
+    if (signature === painted.current && canvas.width === width && canvas.height === height) return;
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext('2d');
+    } catch {
+      ctx = null;
+    }
+    if (ctx === null || typeof ctx.putImageData !== 'function') return;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const raster = rasterizeWaveformLayer(project, waveform, at, width, height);
+    try {
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), width, height), 0, 0);
+      painted.current = signature;
+    } catch {
+      /* jsdom has no pixel pipeline; the canvas simply stays blank there. */
+    }
+  }, [layer, project]);
+  return (
+    <canvas
+      data-testid="stage-waveform"
       ref={(element) => {
         canvasRef.current = element;
         register(element);
@@ -1399,6 +1459,7 @@ export function Stage({
   const shapes = useRef(new Map<string, HTMLCanvasElement>());
   const models = useRef(new Map<string, HTMLCanvasElement>());
   const particles = useRef(new Map<string, HTMLCanvasElement>());
+  const waveforms = useRef(new Map<string, HTMLCanvasElement>());
   const audios = useRef(new Map<string, HTMLAudioElement>());
 
   /* Imported .cube LUTs for the stage's grade preview are fetched once per project and cached. */
@@ -1698,7 +1759,7 @@ export function Stage({
     void apply([{ op: 'clip.update', args: { clipId: drag.clipId, x, y } }]);
   }
 
-  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model' | 'particles'; aboveText: boolean }) {
+  function renderVisual({ clipId, assetId, kind }: { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model' | 'particles' | 'waveform'; aboveText: boolean }) {
           const shown = model.layers.find((candidate) => candidate.clipId === clipId);
           const layer = shown ?? lastLayer.current.get(clipId);
           const offset = drag?.clipId === clipId ? drag : null;
@@ -1756,9 +1817,11 @@ export function Stage({
                         ? shapes.current.get(clipId)
                         : kind === 'model'
                           ? models.current.get(clipId)
-                          : kind === 'particles'
-                            ? particles.current.get(clipId)
-                            : images.current.get(clipId)
+                          : kind === 'waveform'
+                            ? waveforms.current.get(clipId)
+                            : kind === 'particles'
+                              ? particles.current.get(clipId)
+                              : images.current.get(clipId)
                   }
                   layer={layer}
                 />
@@ -1796,6 +1859,17 @@ export function Stage({
                       register={(element) => {
                         if (element === null) models.current.delete(clipId);
                         else models.current.set(clipId, element);
+                      }}
+                    />
+                  ) : null
+                ) : kind === 'waveform' ? (
+                  layer !== undefined ? (
+                    <WaveformCanvas
+                      layer={layer}
+                      project={project!}
+                      register={(element) => {
+                        if (element === null) waveforms.current.delete(clipId);
+                        else waveforms.current.set(clipId, element);
                       }}
                     />
                   ) : null
@@ -1860,14 +1934,16 @@ export function Stage({
                           ? shapes.current.get(clipId)
                           : kind === 'model'
                             ? models.current.get(clipId)
-                            : kind === 'particles'
-                              ? particles.current.get(clipId)
-                              : images.current.get(clipId)
+                            : kind === 'waveform'
+                              ? waveforms.current.get(clipId)
+                              : kind === 'particles'
+                                ? particles.current.get(clipId)
+                                : images.current.get(clipId)
                     }
                     layer={layer}
                     project={project}
                     cubeTick={cubeTick}
-                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id) ?? shapes.current.get(id) ?? models.current.get(id) ?? particles.current.get(id)}
+                    mediaFor={(id) => videos.current.get(id) ?? images.current.get(id) ?? shapes.current.get(id) ?? models.current.get(id) ?? waveforms.current.get(id) ?? particles.current.get(id)}
                     stageCanvas={canvas}
                   />
                 ) : null}

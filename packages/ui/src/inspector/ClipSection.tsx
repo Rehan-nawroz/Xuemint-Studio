@@ -65,7 +65,7 @@ export function ClipSection({ clip, track, store }: { clip: Clip; track: Track; 
           </div>
           <Field label={t('inspector.opacity')} type="number" min={0} max={1} step={0.01} value={clip.opacity} disabled={locked} onCommit={(opacity) => update({ opacity })} />
         </>
-      ) : clip.shape !== null || clip.particles !== null ? (
+      ) : clip.shape !== null || clip.particles !== null || clip.waveform !== null ? (
         <>
           <div className="field-row">
             <Field label={t('inspector.x')} type="number" min={0} max={1} step={0.01} value={clip.x} disabled={locked} onCommit={(x) => update({ x })} />

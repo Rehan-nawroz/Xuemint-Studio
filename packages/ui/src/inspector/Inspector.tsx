@@ -20,6 +20,7 @@ import { ShapeSection } from './ShapeSection.js';
 import { StabilizeSection } from './StabilizeSection.js';
 import { SubjectSection } from './SubjectSection.js';
 import { WarpSection } from './WarpSection.js';
+import { WaveformSection } from './WaveformSection.js';
 import { FilmSection } from './FilmSection.js';
 import { TextPanel } from './TextPanel.js';
 import { TrackSection } from './TrackSection.js';
@@ -103,6 +104,9 @@ export function Inspector({
           )}
           {selectedClip.particles === null ? null : (
             <ParticleSection clip={selectedClip} track={selectedTrack} store={store} />
+          )}
+          {selectedClip.waveform === null ? null : (
+            <WaveformSection clip={selectedClip} track={selectedTrack} store={store} />
           )}
           {selectedClip.assetId === null ? null : (
             <TrackingSection clip={selectedClip} track={selectedTrack} project={project} store={store} dir={dir} />

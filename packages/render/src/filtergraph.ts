@@ -99,6 +99,7 @@ import { filmLength } from './timeline-duration.js';
 import type { HtmlFile } from './html-art.js';
 import type { ModelFile } from './model-art.js';
 import type { ParticleFile } from './particle-art.js';
+import type { WaveformFile } from './waveform-art.js';
 import type { ShapeFile } from './shape-art.js';
 import type { SceneFile } from './scene3d.js';
 import type { InpaintFile } from './inpaint.js';
@@ -185,6 +186,8 @@ export type CompileOptions = {
   modelFiles?: Record<string, ModelFile>;
   /* Rasterised particle layers keyed by clip id; `particles` clips read them like media. */
   particleFiles?: Record<string, ParticleFile>;
+  /* Rasterised waveform layers keyed by clip id; `waveform` clips read them like media. */
+  waveformFiles?: Record<string, WaveformFile>;
   /* Captured HTML/WebGL layers keyed by clip id; `.html` asset clips read them like media. */
   htmlFiles?: Record<string, HtmlFile>;
   /* 3D-warped picture sequences keyed by clip id; projected clips read them like media. */
@@ -292,7 +295,7 @@ function cutMap(project: Project): Map<string, Cut> {
     const pictures = track.clips.filter(
       (clip) =>
         clip.text === null &&
-        (clip.assetId !== null || clip.compId !== null || clip.shape !== null || clip.model !== null || clip.particles !== null),
+        (clip.assetId !== null || clip.compId !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null),
     );
     for (const clip of pictures) {
       const previous = touchingBefore(pictures, clip);
@@ -1084,6 +1087,20 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     });
   }
 
+  const waveformFiles = opts.waveformFiles ?? {};
+  /* Waveform layers join the asset table under `waveform:<clipId>`: an animated frame sequence at the project frame rate. */
+  for (const [clipId, waveform] of Object.entries(waveformFiles)) {
+    assets.set(`waveform:${clipId}`, {
+      id: `waveform:${clipId}`,
+      kind: 'video',
+      path: waveform.file,
+      duration: waveform.duration,
+      width: waveform.width,
+      height: waveform.height,
+      hasAudio: false,
+    });
+  }
+
   const htmlFiles = opts.htmlFiles ?? {};
   /* Captured HTML layers join the asset table under `html:<clipId>`: a numbered PNG sequence at
      the project frame rate, captured from the page in headless Chrome. */
@@ -1246,6 +1263,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const particles = particleFiles[assetId.slice('particles:'.length)];
       if (particles?.animated === true) inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
       else inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
+    } else if (assetId.startsWith('waveform:')) {
+      inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (assetId.startsWith('html:')) {
       inputs.push('-framerate', num(fps), '-start_number', '1', '-i', path);
     } else if (asset.kind === 'image') inputs.push('-loop', '1', '-framerate', num(fps), '-i', path);
@@ -1276,15 +1295,17 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ? `stabilize:${clip.id}`
         : sceneFiles[clip.id] !== undefined
         ? `scene:${clip.id}`
-        : clip.particles !== null
-          ? `particles:${clip.id}`
-          : clip.model !== null
+        : clip.waveform !== null
+          ? `waveform:${clip.id}`
+          : clip.particles !== null
+            ? `particles:${clip.id}`
+            : clip.model !== null
             ? `model:${clip.id}`
-            : clip.shape !== null
-              ? `shape:${clip.id}`
-              : htmlFiles[clip.id] !== undefined
-                ? `html:${clip.id}`
-                : compSource(clip);
+              : clip.shape !== null
+                ? `shape:${clip.id}`
+                : htmlFiles[clip.id] !== undefined
+                  ? `html:${clip.id}`
+                  : compSource(clip);
     const asset = assets.get(sourceId);
     if (
       !asset ||
@@ -1292,6 +1313,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       clip.shape !== null ||
       clip.model !== null ||
       clip.particles !== null ||
+      clip.waveform !== null ||
       htmlFiles[clip.id] !== undefined ||
       sceneFiles[clip.id] !== undefined ||
       stabilizeFiles[clip.id] !== undefined ||
@@ -1340,17 +1362,19 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         visual.push({ clip, trackId: track.id });
         continue;
       }
-      if (!clip.assetId && !clip.compId && clip.shape === null && clip.model === null && clip.particles === null) continue;
+      if (!clip.assetId && !clip.compId && clip.shape === null && clip.model === null && clip.particles === null && clip.waveform === null) continue;
       const sourceId =
-        clip.particles !== null
-          ? `particles:${clip.id}`
-          : clip.model !== null
-            ? `model:${clip.id}`
-            : clip.shape !== null
-              ? `shape:${clip.id}`
-              : htmlFiles[clip.id] !== undefined
-                ? `html:${clip.id}`
-                : compSource(clip);
+        clip.waveform !== null
+          ? `waveform:${clip.id}`
+          : clip.particles !== null
+            ? `particles:${clip.id}`
+            : clip.model !== null
+              ? `model:${clip.id}`
+              : clip.shape !== null
+                ? `shape:${clip.id}`
+                : htmlFiles[clip.id] !== undefined
+                  ? `html:${clip.id}`
+                  : compSource(clip);
       const asset: Asset | undefined = assets.get(sourceId);
       if (asset?.kind === 'audio' || (!asset && track.kind === 'audio')) {
         if (!track.muted) audio.push({ clip, trackId: track.id });
@@ -2493,7 +2517,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? (modelFiles[clip.id]?.firstFrame ?? 0)
           : clip.particles !== null
             ? (particleFiles[clip.id]?.firstFrame ?? 0)
-            : (htmlFiles[clip.id]?.firstFrame ?? 0);
+            : clip.waveform !== null
+              ? (waveformFiles[clip.id]?.firstFrame ?? 0)
+              : (htmlFiles[clip.id]?.firstFrame ?? 0);
     const artIn = (value: number): number => {
       const offset = value - artFirstFrame / fps;
       return offset < 1e-6 ? 0 : offset;

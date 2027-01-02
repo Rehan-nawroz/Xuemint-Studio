@@ -64,6 +64,7 @@ import {
   type Selective,
   type ShapeLayer,
   type Track,
+  type WaveformLayer,
   type TransitionKind,
 } from '@xuemint/schema';
 import { vfxPreviewStyle, type VfxCssPreview } from '../library/previews.js';
@@ -143,13 +144,15 @@ export type StageScene3d = {
 export type StageLayer = {
   clipId: string;
   assetId: string;
-  kind: 'video' | 'image' | 'shape' | 'model' | 'particles';
+  kind: 'video' | 'image' | 'shape' | 'model' | 'particles' | 'waveform';
   /* The clip's vector shape layer (A31); null for media clips. */
   shape: ShapeLayer | null;
   /* The clip's 3D model layer (A34); null for media clips. */
   model: ModelLayer | null;
   /* The clip's particle layer (A35); null for media clips. */
   particles: ParticleLayer | null;
+  /* The clip's audio-reactive waveform layer (BP8); null for other clips. */
+  waveform: WaveformLayer | null;
   /* The model file format named by the asset path; null for non-model clips. */
   modelFormat: ModelFormat | null;
   left: number;
@@ -180,6 +183,8 @@ export type StageLayer = {
   /* A40 control-point warp (puppet pins, control mesh, liquify strokes) applied to the picture. */
   warp: Clip['warp'];
   local: number;
+  /* Clip start on the film timeline in seconds, so waveform layers can sample film-time audio. */
+  start: number;
   /* True when CSS alone cannot draw the clip: grade, colour key or shape masks need the pixel canvas. */
   needsCanvas: boolean;
   tint: string | null;
@@ -276,7 +281,7 @@ export type StageModel = {
   controllers: StageController[];
 };
 
-export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model' | 'particles'; aboveText: boolean };
+export type StageVisualEntry = { clipId: string; assetId: string; kind: 'video' | 'image' | 'shape' | 'model' | 'particles' | 'waveform'; aboveText: boolean };
 
 function assetOf(project: Project, id: string | null): Asset | undefined {
   return id === null ? undefined : project.assets.find((asset) => asset.id === id);
@@ -318,6 +323,10 @@ export function stageVisuals(project: Project): StageVisualEntry[] {
         }
         if (clip.particles !== null) {
           list.push({ clipId: `${prefix}${clip.id}`, assetId: '', kind: 'particles', aboveText: aboveText || clip.aboveText });
+          continue;
+        }
+        if (clip.waveform !== null) {
+          list.push({ clipId: `${prefix}${clip.id}`, assetId: '', kind: 'waveform', aboveText: aboveText || clip.aboveText });
           continue;
         }
         const asset = assetOf(project, clip.assetId);
@@ -778,9 +787,10 @@ function makeLayer(
   const shape = clip.shape;
   const model = clip.model;
   const particles = clip.particles;
+  const waveform = clip.waveform;
   const asset = assetOf(project, clip.assetId);
   const mediaKind = asset !== undefined && (asset.kind === 'video' || asset.kind === 'image') ? asset.kind : null;
-  if (shape === null && model === null && particles === null && mediaKind === null) return null;
+  if (shape === null && model === null && particles === null && waveform === null && mediaKind === null) return null;
   const sourceAspect =
     mediaKind !== null && asset !== undefined && asset.width !== null && asset.height !== null && asset.width > 0 && asset.height > 0
       ? asset.width / asset.height
@@ -793,11 +803,12 @@ function makeLayer(
     group !== undefined && (group.selective !== null || !isNeutralAdvancedGrade(group.grade) || group.invert !== 0);
   return {
     clipId: clip.id,
-    assetId: shape !== null || particles !== null ? '' : asset!.id,
-    kind: shape !== null ? 'shape' : particles !== null ? 'particles' : model !== null ? 'model' : mediaKind!,
+    assetId: shape !== null || particles !== null || waveform !== null ? '' : asset!.id,
+    kind: shape !== null ? 'shape' : waveform !== null ? 'waveform' : particles !== null ? 'particles' : model !== null ? 'model' : mediaKind!,
     shape,
     model,
     particles,
+    waveform,
     modelFormat: model !== null && asset !== undefined ? modelFormatOf(asset.path) : null,
     left: projected === null ? box.left : projected.left,
     top: projected === null ? box.top : projected.top,
@@ -812,7 +823,7 @@ function makeLayer(
       linkValueAt(project, { kind: 'clip', clipId: clip.id, property: 'volume' }, at) ??
         evaluateKeyframes(clip.keyframes.volume, clip.volume, box.local),
     ),
-    src: shape !== null || particles !== null ? '' : `media/${asset!.id}`,
+    src: shape !== null || particles !== null || waveform !== null ? '' : `media/${asset!.id}`,
     filter: box.baseFilter,
     canvasFilter: null,
     adjustments: [],
@@ -824,6 +835,7 @@ function makeLayer(
     subjectMask: clip.subject !== null ? subjectRotoMask(clip.subject) : null,
     warp: clip.warp,
     local: box.local,
+    start: clip.start,
     needsCanvas: needsCanvas(clip) || groupNeedsCanvas,
     tint: box.tint.color,
     tintOpacity: box.tint.opacity,
@@ -1201,7 +1213,7 @@ export function stageModel(project: Project, at: number, canvas: StageCanvas, de
         candidate.text === null &&
         !candidate.adjustment &&
         !matteSources.has(candidate.id) &&
-        (candidate.assetId !== null || candidate.compId != null || candidate.shape !== null || candidate.model !== null || candidate.particles !== null),
+        (candidate.assetId !== null || candidate.compId != null || candidate.shape !== null || candidate.model !== null || candidate.particles !== null || candidate.waveform !== null),
     );
     for (const clip of ordered) {
       if (!active(clip, at)) continue;

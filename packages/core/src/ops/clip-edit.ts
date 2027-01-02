@@ -4,7 +4,9 @@ import {
   ClipTextStyleSchema,
   ModelLayerSchema,
   ParticleLayerSchema,
+  WaveformLayerSchema,
   particleSpriteProblem,
+  waveformLayerProblem,
   ShapeLayerSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
@@ -557,6 +559,52 @@ export const clipSetParticles = defineOp<ClipSetParticlesArgs>({
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,
       clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, particles: parsed.data } : other)),
+    }));
+  },
+});
+
+export const clipSetWaveformArgs = z
+  .object({
+    clipId: z.string().min(1).describe('The waveform clip to change.'),
+    waveform: WaveformLayerSchema.describe(
+      'The whole waveform layer: {sourceClipId, style?: "bars"|"dots"|"dashes"|"line", bars?, gap?, height?, minHeight?, slant?, variation?, pulse?, seed?, centerGap?, color?, color2?, opacity?, blend?, glow?}.',
+    ),
+  })
+  .strict();
+
+export type ClipSetWaveformArgs = z.infer<typeof clipSetWaveformArgs>;
+
+/** Replace the waveform layer settings of a waveform clip; timing, transform, keyframes and links stay. */
+export const clipSetWaveform = defineOp<ClipSetWaveformArgs>({
+  name: 'clip.setWaveform',
+  description:
+    'Replace the waveform layer settings of a waveform clip: sourceClipId (root-film audio clip), style (bars, dots, dashes, line), bars, gap, height, minHeight, slant, variation, pulse, seed, centerGap, color, color2, opacity, blend and glow. The clip keeps its timing, transform, keyframes and links.',
+  schema: clipSetWaveformArgs,
+  readOnly: false,
+  destructive: false,
+  expose: false,
+  apply(project, args) {
+    const { clip, track } = findClip(project, args.clipId);
+    assertTrackEditable(track);
+    if (clip.waveform === null) {
+      throw new XuemintError('NOT_WAVEFORM_CLIP', `Clip ${clip.id} has no waveform layer; only waveform clips can be edited.`, {
+        clipId: clip.id,
+      });
+    }
+    const parsed = WaveformLayerSchema.safeParse(args.waveform);
+    if (!parsed.success) {
+      throw new XuemintError('INVALID_ARGS', `Invalid waveform layer: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`, {
+        clipId: clip.id,
+        issues: parsed.error.issues,
+      });
+    }
+    const waveformProblem = waveformLayerProblem(project, parsed.data);
+    if (waveformProblem !== null) {
+      throw new XuemintError('INVALID_ARGS', waveformProblem, { clipId: clip.id, sourceClipId: parsed.data.sourceClipId });
+    }
+    return withTrack(project, track.id, (candidate) => ({
+      ...candidate,
+      clips: candidate.clips.map((other) => (other.id === clip.id ? { ...other, waveform: parsed.data } : other)),
     }));
   },
 });

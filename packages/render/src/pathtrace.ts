@@ -329,7 +329,7 @@ export async function pathTraceStill(project: Project, opts: PathTraceStillOptio
   for (const track of tracks) {
     if (track.hidden) continue;
     for (const clip of track.clips) {
-      if (clip.text !== null || clip.shape !== null || clip.adjustment || clip.nullObject) continue;
+      if (clip.text !== null || clip.shape !== null || clip.waveform !== null || clip.adjustment || clip.nullObject) continue;
       if (clip.assetId === null && clip.compId === null && clip.particles === null) continue;
       if (!clipNeeds3d(clip, project)) continue;
       const local = at - clip.start;

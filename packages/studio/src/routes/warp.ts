@@ -52,7 +52,7 @@ function findClip(project: Project, clipId: string): Clip {
 }
 
 function assertWarpable(project: Project, clip: Clip): void {
-  if (clip.adjustment || clip.nullObject || clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.compId !== null || clip.assetId === null) {
+  if (clip.adjustment || clip.nullObject || clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null || clip.compId !== null || clip.assetId === null) {
     throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no source media to warp; warp is for asset picture clips.`, {
       clipId: clip.id,
     });

@@ -53,6 +53,7 @@ import { prepareProxies } from './proxy.js';
 import { assertPluginVfx, hasKernelVfx, prepareVfxKernels, type VfxPluginRegistry } from './vfx-plugin.js';
 import { prepareModels } from './model-art.js';
 import { prepareParticles } from './particle-art.js';
+import { prepareWaveforms } from './waveform-art.js';
 import { prepareHtml } from './html-art.js';
 import { prepareShapes } from './shape-art.js';
 import { prepareScene3d } from './scene3d.js';
@@ -567,6 +568,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Particle layers rasterise to PNGs first, like shape layers. */
   const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow, ffmpeg });
+  /* Audio-reactive waveform layers rasterise to PNG sequences from stored audio energy. */
+  const waveforms = await prepareWaveforms(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* HTML/WebGL layers capture to PNG sequences in headless Chrome, like shape layers. */
   const html = await prepareHtml(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */
@@ -652,6 +655,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     subjectFiles: subject.files,
     modelFiles: models.files,
     particleFiles: particles.files,
+    waveformFiles: waveforms.files,
     htmlFiles: html.files,
     ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
     ...(proxies === null ? {} : { proxyFiles: proxies.files }),
@@ -727,6 +731,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
           subjectFiles: subject.files,
           modelFiles: models.files,
           particleFiles: particles.files,
+          waveformFiles: waveforms.files,
           htmlFiles: html.files,
           ...(fonts.dir === null ? {} : { fontsDir: fonts.dir }),
           ...(proxies === null ? {} : { proxyFiles: proxies.files }),
@@ -920,6 +925,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     if (graphScript !== null) await rm(graphScript, { force: true });
     await removeCubes(graph.cubes);
     await prepared.cleanup();
+    await waveforms.cleanup();
     await stabilize.cleanup();
     await inpaint.cleanup();
     await warp.cleanup();

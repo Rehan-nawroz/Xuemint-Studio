@@ -1730,8 +1730,8 @@ function exportLottieLayer(
     return base;
   }
 
-  if (clip.model !== null || clip.particles !== null || asset?.kind === 'model' || asset?.kind === 'html') {
-    warn(`${label}: 3D, particle and HTML layers are not part of Lottie (hidden null layer)`);
+  if (clip.model !== null || clip.particles !== null || clip.waveform !== null || asset?.kind === 'model' || asset?.kind === 'html') {
+    warn(`${label}: 3D, particle, waveform and HTML layers are not part of Lottie (hidden null layer)`);
     base.hd = true;
     return base;
   }

@@ -111,6 +111,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>, templates?: Map<s
   const vector = clip.shape === null ? '' : ` shape ${clip.shape.shapes.map((item) => item.kind).join('+')}`;
   const modelNote = clip.model === null ? '' : ` model ${clip.model.yaw}/${clip.model.pitch}/${clip.model.roll}`;
   const particleNote = clip.particles === null ? '' : ` particles ${clip.particles.preset} x${resolveParticleLayer(clip.particles).count}`;
+  const waveformNote = clip.waveform === null ? '' : ` waveform ${clip.waveform.style} x${clip.waveform.bars}`;
   const stabilizeNote = clip.stabilize === null ? '' : ` stabilize ${clip.stabilize.method} smooth ${clip.stabilize.smoothness} crop ${clip.stabilize.crop}${clip.stabilize.rollingShutter > 0 ? ` rs ${clip.stabilize.rollingShutter}` : ''}`;
   const subjectNote = clip.subject === null ? '' : ` subject ${clip.subject.mode} ${clip.subject.sampleCount} samples ${Math.round(clip.subject.coverage * 100)}%`;
   const warpParts = clip.warp === null || isNeutralWarp(clip.warp) ? [] : [clip.warp.pins.length > 0 ? `pins ${clip.warp.pins.length}` : null, clip.warp.mesh === null ? null : `mesh ${clip.warp.mesh.cols}x${clip.warp.mesh.rows}`, clip.warp.liquify.length > 0 ? `liquify ${clip.warp.liquify.length}` : null].filter((part): part is string => part !== null);
@@ -135,7 +136,7 @@ function clipLine(clip: Clip, linkNotes?: Map<string, string>, templates?: Map<s
       ? ''
       : `${clip.text.runs.length > 0 ? ` runs ${clip.text.runs.length}` : ''}${clip.text.fill === 'gradient' ? ` gradient ${clip.text.fillColor2} ${clip.text.fillAngle}` : ''}${reveal === 'none' ? '' : ` reveal ${reveal} ${revealInterval}`}${curve === 0 ? '' : ` curve ${curve}`}${highlight.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR ? '' : ` highlight ${highlight}`}`;
   const fx = clip.text === null ? '' : textEffectNotes(clip.text);
-  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${stabilizeNote}${subjectNote}${warpNote}${matte}${vfx}${pluginVfx}${templateNote}${shutter}${blend}${above}${depth}${graded}`;
+  return `${clip.id} ${at(clip.start)}→${at(clip.start + clip.duration)} in ${at(clip.in)}${label}${rich}${fx}${keys}${sound}${negative}${key}${bars}${masks}${shapes}${vector}${modelNote}${particleNote}${waveformNote}${stabilizeNote}${subjectNote}${warpNote}${matte}${vfx}${pluginVfx}${templateNote}${shutter}${blend}${above}${depth}${graded}`;
 }
 
 /** A19 effect extras ride the cut line only when they differ from the neutral defaults. */

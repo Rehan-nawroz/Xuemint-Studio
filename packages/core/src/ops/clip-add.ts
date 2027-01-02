@@ -19,7 +19,9 @@ import {
   MatteSchema,
   ModelLayerSchema,
   ParticleLayerSchema,
+  WaveformLayerSchema,
   particleSpriteProblem,
+  waveformLayerProblem,
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
@@ -106,6 +108,9 @@ export const clipAddArgs = z
     ),
     shape: ShapeLayerSchema.optional().describe(
       'A vector shape layer: {shapes: [{kind: "rect"|"ellipse"|"polygon"|"path", center?, size?, roundness?, points?, nodes?, closed?, fill {enabled, color, opacity, gradient?}, stroke {enabled, color, width, opacity, cap}, operators [{kind: "trim"|"repeater"|"round"|"offset"|"wiggle"|"merge", ...}], keys?}]} (1..16 shapes, bottom to top). Geometry is in canvas fractions (x across the width, y down the height); stroke width, round radius, offset distance and wiggle amplitude are fractions of the shorter canvas side. A shape clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
+    ),
+    waveform: WaveformLayerSchema.optional().describe(
+      'An audio-reactive waveform layer: {sourceClipId, style? "bars"|"dots"|"dashes"|"line", bars?, gap?, height?, minHeight?, slant?, variation?, pulse?, seed?, centerGap?, color?, color2?, opacity?, blend?, glow?}. Reads the source root-film clip\'s stored audio analysis energy envelope and draws bars, dots, slanted dashes or a line on a video track with no asset or text.',
     ),
     particles: ParticleLayerSchema.optional().describe(
       'A particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, sprite? (project image asset id; particles draw that artwork), blend?, fade?, trail?, loop?}. A procedural picture drawn from a seeded particle system; omitted fields fall back to the preset. A particle clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
@@ -257,7 +262,7 @@ function buildText(args: z.infer<typeof TextBlockArgs>): ClipText {
 export const clipAdd = defineOp<ClipAddArgs>({
   name: 'clip.add',
   description:
-    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing, exit and composable animators; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), a vector shape layer (shape: {shapes: [...]} — rect, ellipse, polygon and bezier path shapes with solid or gradient fills, strokes, trim paths, repeaters, round corners, offset paths, wiggle paths, boolean merge and path keys, drawn on a video track with no asset or text), a particle layer (particles: {preset: dust|sparks|snow|confetti|smoke|trail|crowd, ...} — a seeded particle system with emitter, direction, speed, gravity, wind, turbulence, lifetime, size, colours, shape, blend, fade, trail and loop, drawn on a video track with no asset or text), an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration), or a null object (nullObject: true, no asset/text/sound on a video track: an invisible controller whose transform, keyframes and motion drive every clip that names it as parent). parentId on any picture, composition or null clip inherits the parent position, scale and rotation (not opacity) through the chain. Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
+    'Place a clip on a track: a slice of an asset at a start time, a project composition (compId: plays a reusable nested timeline as a clip on a video track; in is the comp-local offset and duration must fit the comp length), a block of text (with optional inline style runs, gradient fill, word/letter reveal timing, karaoke highlight colour, curved arc text, 34 entrance animations incl. mask reveals, and text effects: glow, double outline, frame, 3D extrude, RGB split, texture, motion blur, blend mode, stacked shadows, easing, exit and composable animators; text x/y are the ASS anchor — align left/center/right anchors the left edge/middle/right edge at x — not the box corner), a vector shape layer (shape: {shapes: [...]} — rect, ellipse, polygon and bezier path shapes with solid or gradient fills, strokes, trim paths, repeaters, round corners, offset paths, wiggle paths, boolean merge and path keys, drawn on a video track with no asset or text), a particle layer (particles: {preset: dust|sparks|snow|confetti|smoke|trail|crowd, ...} — a seeded particle system with emitter, direction, speed, gravity, wind, turbulence, lifetime, size, colours, shape, blend, fade, trail and loop, drawn on a video track with no asset or text), an audio-reactive waveform layer (waveform: {sourceClipId, style?: bars|dots|dashes|line, ...} — draws bars, dots, slanted dashes or a line from the source audio clip stored energy envelope, on a video track with no asset or text), an adjustment layer (adjustment: true, no asset/text on a video track: its look/grade/effects/selective/invert filter the composite of every layer beneath it for its duration), or a null object (nullObject: true, no asset/text/sound on a video track: an invisible controller whose transform, keyframes and motion drive every clip that names it as parent). parentId on any picture, composition or null clip inherits the parent position, scale and rotation (not opacity) through the chain. Clips on the same track may overlap: the later-starting clip draws on top and sound clips mix. Accepts the look sliders plus an advanced colour grade (exposure, tonal ranges, levels, curves, wheels, HSL bands, split tone, LUT, vignette/grain/glow/sharpen/blur), invert, a selective colour key, frame bars, rectangular masks (blur, paint or pixelate regions over baked-in graphics), shape masks / rotoscoping (rect, ellipse and polygon shapes that hide, show, blur or paint with keyframed points), track mattes (matte: {clipId, mode: alpha|alpha-inverted|luma|luma-inverted} uses another picture clip on the same timeline as an alpha or luma matte; the matte layer is hidden and can carry roto masks to cut out a subject), above-text layering, sound EQ/pitch/ducking (duck is a sidechain under another track) and keyframes for scale, x, y, rotation, opacity, speed (a speed track is a speed ramp) and volume. snap "marker"|"beat" lands the start on a timeline marker or beat marker.',
   schema: clipAddArgs,
   readOnly: false,
   destructive: false,
@@ -307,6 +312,12 @@ export const clipAdd = defineOp<ClipAddArgs>({
         throw new XuemintError('INVALID_ARGS', spriteProblem, { clipId: id, sprite: args.particles.sprite });
       }
     }
+    if (args.waveform !== undefined) {
+      const waveformProblem = waveformLayerProblem(project, args.waveform);
+      if (waveformProblem !== null) {
+        throw new XuemintError('INVALID_ARGS', waveformProblem, { clipId: id, sourceClipId: args.waveform.sourceClipId });
+      }
+    }
 
     const parsed = ClipSchema.safeParse({
       id,
@@ -327,6 +338,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       shape: args.shape ?? null,
       model,
       particles: args.particles ?? null,
+      waveform: args.waveform ?? null,
       x: args.x,
       y: args.y,
       scale: args.scale,

@@ -16,6 +16,7 @@ import {
   adjustmentPlacementOps,
   particlePlacementOps,
   presetOps,
+  waveformPlacementOps,
   shapePlacementOps,
   titlePlacementOps,
   type PresetOp,
@@ -476,6 +477,32 @@ const SPECS: CommandSpec[] = [
         num(params, 'duration', false) ?? 4,
         str(params, 'trackId', false),
       ).ops,
+  },
+  {
+    id: 'waveform.add',
+    label: 'Add waveform',
+    description: 'Place an audio-reactive waveform layer on a video track.',
+    ops: ['track.add', 'clip.add'],
+    params: [
+      { name: 'sourceClipId', type: 'string', required: true, description: 'Root-film audio clip id whose energy drives the waveform.' },
+      { name: 'style', type: 'string', description: 'bars, dots, dashes or line (default bars).' },
+      { name: 'at', type: 'number', description: 'Start time in seconds (default 0).' },
+      { name: 'duration', type: 'number', description: 'Length in seconds (default 4).' },
+      { name: 'trackId', type: 'string', description: 'Video track id.' },
+    ],
+    readOnly: false,
+    destructive: false,
+    build: (project, params) => {
+      const sourceClipId = str(params, 'sourceClipId')!;
+      const style = str(params, 'style', false);
+      return waveformPlacementOps(
+        project,
+        num(params, 'at', false) ?? 0,
+        { sourceClipId, ...(style === undefined ? {} : { style: style as 'bars' | 'dots' | 'dashes' | 'line' }) },
+        num(params, 'duration', false) ?? 4,
+        str(params, 'trackId', false),
+      ).ops;
+    },
   },
   {
     id: 'adjustment.add',

@@ -872,7 +872,7 @@ function subjectClip(project: Project, clipId: string): { clip: Clip; asset: Pro
     if (track.kind === 'audio') {
       throw new XuemintError('INVALID_ARGS', `Clip ${clipId} sits on an audio track; subject isolation is for picture clips.`, { clipId });
     }
-    if (clip.adjustment || clip.nullObject || clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.compId !== null) {
+    if (clip.adjustment || clip.nullObject || clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null || clip.compId !== null) {
       throw new XuemintError('INVALID_ARGS', `Clip ${clipId} has no source media to isolate a subject from; subject isolation is for asset picture clips.`, {
         clipId,
       });
@@ -1107,7 +1107,7 @@ export async function prepareSubject(project: Project, opts: PrepareSubjectOptio
     for (const clip of track.clips) {
       const subject = clip.subject;
       if (subject === null) continue;
-      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) continue;
+      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null) continue;
       if (clip.adjustment || clip.nullObject || clip.compId !== null || clip.assetId === null) continue;
       const asset = assets.get(clip.assetId);
       if (asset === undefined || asset.kind === 'audio') continue;

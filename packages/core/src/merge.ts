@@ -271,6 +271,7 @@ function mergeClip(base: Clip, ours: Clip, theirs: Clip, path: string, conflicts
     shape: mergeScalar(base.shape, ours.shape, theirs.shape, `${path}/shape`, conflicts),
     model: mergeScalar(base.model, ours.model, theirs.model, `${path}/model`, conflicts),
     particles: mergeScalar(base.particles, ours.particles, theirs.particles, `${path}/particles`, conflicts),
+    waveform: mergeScalar(base.waveform, ours.waveform, theirs.waveform, `${path}/waveform`, conflicts),
     stabilize: mergeScalar(base.stabilize, ours.stabilize, theirs.stabilize, `${path}/stabilize`, conflicts),
     subject: mergeScalar(base.subject, ours.subject, theirs.subject, `${path}/subject`, conflicts),
     warp: mergeScalar(base.warp, ours.warp, theirs.warp, `${path}/warp`, conflicts),

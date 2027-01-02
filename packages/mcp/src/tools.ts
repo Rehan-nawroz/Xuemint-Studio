@@ -468,6 +468,9 @@ export function timelineOf(project: Project): string {
       if (clip.particles !== null) {
         notes.push(`particles ${clip.particles.preset} x${resolveParticleLayer(clip.particles).count}`);
       }
+      if (clip.waveform !== null) {
+        notes.push(`waveform ${clip.waveform.style} x${clip.waveform.bars}`);
+      }
       if (clip.stabilize !== null) {
         notes.push(
           `stabilize ${clip.stabilize.method} smooth ${clip.stabilize.smoothness} crop ${clip.stabilize.crop}${clip.stabilize.rollingShutter > 0 ? ` rs ${clip.stabilize.rollingShutter}` : ''}`,
@@ -3102,6 +3105,7 @@ function stabilizeTool(deps: ToolDeps): ToolDefinition {
           clip.shape !== null ||
           clip.model !== null ||
           clip.particles !== null ||
+          clip.waveform !== null ||
           clip.compId !== null ||
           clip.assetId === null
         ) {
@@ -3413,6 +3417,7 @@ function warpTool(deps: ToolDeps): ToolDefinition {
           clip.shape !== null ||
           clip.model !== null ||
           clip.particles !== null ||
+          clip.waveform !== null ||
           clip.compId !== null ||
           clip.assetId === null
         ) {

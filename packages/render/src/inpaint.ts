@@ -73,7 +73,7 @@ export async function prepareInpaint(project: Project, opts: PrepareInpaintOptio
       if (masks.length === 0) continue;
       /* A warped clip bakes its inpaint fill into the warp sequence instead. */
       if (clip.warp !== null && !isNeutralWarp(clip.warp)) continue;
-      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) continue;
+      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null) continue;
       if (clip.adjustment || clip.nullObject || clip.compId !== null || clip.assetId === null) continue;
       const asset = assets.get(clip.assetId);
       if (asset === undefined || asset.kind === 'audio') continue;

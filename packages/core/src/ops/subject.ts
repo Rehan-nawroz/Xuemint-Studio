@@ -59,6 +59,11 @@ function assertIsolatable(clip: Clip, trackKind: string): void {
       clipId: clip.id,
     });
   }
+  if (clip.waveform !== null) {
+    throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} is a waveform layer; it has no source media to isolate a subject from.`, {
+      clipId: clip.id,
+    });
+  }
   if (clip.compId !== null) {
     throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} plays a composition; subject isolation is for asset clips.`, {
       clipId: clip.id,

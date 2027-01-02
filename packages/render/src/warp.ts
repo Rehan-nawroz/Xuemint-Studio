@@ -82,7 +82,7 @@ export async function prepareWarp(project: Project, opts: PrepareWarpOptions): P
     if (track.hidden) continue;
     for (const clip of track.clips) {
       if (clip.warp === null || isNeutralWarp(clip.warp)) continue;
-      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null) continue;
+      if (clip.text !== null || clip.shape !== null || clip.model !== null || clip.particles !== null || clip.waveform !== null) continue;
       if (clip.adjustment || clip.nullObject || clip.compId !== null || clip.assetId === null) continue;
       const asset = assets.get(clip.assetId);
       if (asset === undefined || asset.kind === 'audio') continue;
