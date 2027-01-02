@@ -217,3 +217,25 @@ describe('add particle placement (A35)', () => {
     expect(add.args.particles).toEqual({ preset: 'sparks' });
   });
 });
+
+describe('light-effect particle presets (BP9)', () => {
+  it('lists the bokeh, light leak and streak presets and shapes and edits them', () => {
+    const ops: Op[] = [];
+    renderInspector(particlesProject({ preset: 'bokeh' }), ops);
+    const section = screen.getByRole('region', { name: 'Particles' });
+    const preset = within(section).getByLabelText('Preset') as HTMLSelectElement;
+    const shape = within(section).getByLabelText('Shape') as HTMLSelectElement;
+    expect(preset.value).toBe('bokeh');
+    expect(shape.value).toBe('bokeh');
+    const presetLabels = [...preset.querySelectorAll('option')].map((option) => option.textContent);
+    expect(presetLabels).toEqual(expect.arrayContaining(['Bokeh', 'Light leak', 'Anamorphic streak']));
+    const shapeLabels = [...shape.querySelectorAll('option')].map((option) => option.textContent);
+    expect(shapeLabels).toEqual(expect.arrayContaining(['Bokeh orb', 'Streak']));
+    fireEvent.change(preset, { target: { value: 'light-leak' } });
+    fireEvent.change(shape, { target: { value: 'streak' } });
+    expect(ops).toEqual([
+      { op: 'clip.setParticles', args: { clipId: 'clp_a', particles: { preset: 'light-leak', seed: 1 } } },
+      { op: 'clip.setParticles', args: { clipId: 'clp_a', particles: { preset: 'bokeh', seed: 1, shape: 'streak' } } },
+    ]);
+  });
+});

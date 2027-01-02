@@ -376,7 +376,7 @@ export const ClipSchema = z
     shape: ShapeLayerSchema.nullable().default(null),
     /** A 3D model layer: a picture clip drawn from an imported .obj/.gltf/.glb asset (assetId). */
     model: ModelLayerSchema.nullable().default(null),
-    /** A particle layer: a procedural picture drawn from a seeded particle system (dust, sparks, snow, confetti, smoke, trail, crowd). */
+    /** A particle layer: a procedural picture drawn from a seeded particle system (dust, sparks, snow, confetti, smoke, trail, crowd, bokeh, light-leak, streak). */
     particles: ParticleLayerSchema.nullable().default(null),
     /** An audio-reactive waveform layer: a procedural picture drawn from a root audio clip's stored energy envelope. */
     waveform: WaveformLayerSchema.nullable().default(null),

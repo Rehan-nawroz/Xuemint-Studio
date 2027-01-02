@@ -69,8 +69,8 @@ function pixel(raster: ParticleRaster, x: number, y: number): number[] {
 describe('particle layer schema (A35)', () => {
   it('defaults a particle layer to dust with seed 1 and refuses out-of-range fields', () => {
     expect(ParticleLayerSchema.parse({})).toEqual({ preset: 'dust', seed: 1 });
-    expect(PARTICLE_PRESETS).toEqual(['dust', 'sparks', 'snow', 'confetti', 'smoke', 'trail', 'crowd']);
-    expect(PARTICLE_SHAPES).toEqual(['circle', 'square', 'spark', 'snowflake', 'confetti', 'smoke']);
+    expect(PARTICLE_PRESETS).toEqual(['dust', 'sparks', 'snow', 'confetti', 'smoke', 'trail', 'crowd', 'bokeh', 'light-leak', 'streak']);
+    expect(PARTICLE_SHAPES).toEqual(['circle', 'square', 'spark', 'snowflake', 'confetti', 'smoke', 'bokeh', 'streak']);
     expect(PARTICLE_BLENDS).toEqual(['normal', 'add', 'screen']);
     expect(PARTICLE_FADES).toEqual(['none', 'in', 'out', 'both']);
     expect(ParticleLayerSchema.safeParse({ preset: 'fire' }).success).toBe(false);
@@ -510,3 +510,76 @@ describe('particle clip schema (A35)', () => {
     expect(() => parseProject(clipDoc({ eq: { low: 3 } }))).toThrow(/sound controls are for media clips/i);
   });
 });
+
+describe('bokeh, light-leak and streak particle presets (BP9)', () => {
+  const W = 200;
+  const H = 100;
+
+  it('resolves the bokeh preset to soft, animated additive orbs', () => {
+    const resolved = resolveParticleLayer({ preset: 'bokeh', seed: 2 });
+    expect(resolved.shape).toBe('bokeh');
+    expect(resolved.blend).toBe('add');
+    expect(resolved.count).toBeGreaterThanOrEqual(20);
+    expect(resolved.size).toBeGreaterThan(0.04);
+    const a = rasterizeParticleLayer({ preset: 'bokeh', seed: 2 }, 0.5, W, H);
+    const b = rasterizeParticleLayer({ preset: 'bokeh', seed: 2 }, 2.5, W, H);
+    expect(countOpaque(a)).toBeGreaterThan(0);
+    expect(a.data).not.toEqual(b.data);
+    let partial = 0;
+    for (let i = 3; i < a.data.length; i += 4) if (a.data[i]! > 0 && a.data[i]! < 255) partial += 1;
+    expect(partial).toBeGreaterThan(100);
+    expect(particleLayerIsStatic({ preset: 'bokeh', seed: 2 })).toBe(false);
+  });
+
+  it('resolves the light-leak preset to a warm glow hugging the left edge', () => {
+    const resolved = resolveParticleLayer({ preset: 'light-leak', seed: 3 });
+    expect(resolved.shape).toBe('smoke');
+    expect(resolved.blend).toBe('screen');
+    expect(resolved.emitter.x).toBeLessThan(0.1);
+    const raster = rasterizeParticleLayer({ preset: 'light-leak', seed: 3 }, 1, W, H);
+    const left = countOpaque({ ...raster, data: cropColumns(raster, 0, 66) });
+    const right = countOpaque({ ...raster, data: cropColumns(raster, 134, 200) });
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeGreaterThan(right * 2);
+    let warm = 0;
+    let maxR = 0;
+    for (let i = 0; i < raster.data.length; i += 4) {
+      if (raster.data[i + 3]! === 0) continue;
+      if (raster.data[i]! > raster.data[i + 1]! && raster.data[i + 1]! > raster.data[i + 2]!) warm += 1;
+      maxR = Math.max(maxR, raster.data[i]!);
+    }
+    expect(warm).toBeGreaterThan(0);
+    expect(maxR).toBeGreaterThan(120);
+    const later = rasterizeParticleLayer({ preset: 'light-leak', seed: 3 }, 2, W, H);
+    expect(raster.data).not.toEqual(later.data);
+  });
+
+  it('resolves the streak preset to a static horizontal anamorphic streak', () => {
+    const resolved = resolveParticleLayer({ preset: 'streak', seed: 1 });
+    expect(resolved.shape).toBe('streak');
+    expect(resolved.blend).toBe('add');
+    expect(resolved.count).toBe(1);
+    expect(particleLayerIsStatic({ preset: 'streak', seed: 1 })).toBe(true);
+    const raster = rasterizeParticleLayer({ preset: 'streak', seed: 1 }, 0, W, H);
+    const later = rasterizeParticleLayer({ preset: 'streak', seed: 1 }, 2, W, H);
+    expect(raster.data).toEqual(later.data);
+    expect(pixel(raster, 100, 50)).toEqual([255, 255, 255, 255]);
+    expect(pixel(raster, 100, 0)[3]).toBe(0);
+    expect(pixel(raster, 2, 50)[3]).toBe(0);
+    let row = 0;
+    for (let x = 0; x < W; x += 1) if (pixel(raster, x, 50)[3]! > 8) row += 1;
+    let column = 0;
+    for (let y = 0; y < H; y += 1) if (pixel(raster, 100, y)[3]! > 8) column += 1;
+    expect(row).toBeGreaterThan(W * 0.5);
+    expect(row).toBeGreaterThan(column * 5);
+  });
+});
+
+function cropColumns(raster: ParticleRaster, from: number, to: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray((to - from) * raster.height * 4);
+  for (let y = 0; y < raster.height; y += 1) {
+    const src = (y * raster.width + from) * 4;
+    out.set(raster.data.subarray(src, src + (to - from) * 4), y * (to - from) * 4);
+  }
+  return out;
+}

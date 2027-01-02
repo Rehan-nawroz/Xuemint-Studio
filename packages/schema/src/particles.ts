@@ -3,7 +3,7 @@ import { HexColourSchema, parseHex } from './selective.js';
 
 /**
  * Particle layers (A35): a procedural picture layer drawn from a deterministic seeded particle
- * system — dust, sparks, snow, confetti, smoke, trails or crowds — with an emitter, direction,
+ * system — dust, sparks, snow, confetti, smoke, trails, crowds, bokeh orbs, light leaks or anamorphic streaks — with an emitter, direction,
  * spread, speed, gravity, wind, turbulence, lifetime, size, colours, shape, blend, fade, trail and
  * loop. Geometry and the pure-JS rasteriser live here so the Studio stage and the renderer draw
  * the same pixels; the renderer feeds the rasterised frames to ffmpeg as an image sequence (like
@@ -13,11 +13,11 @@ import { HexColourSchema, parseHex } from './selective.js';
  * uniform on any aspect. A layer names a preset and may override any field; omitted fields fall
  * back to the preset's value.
  */
-export const PARTICLE_PRESETS = ['dust', 'sparks', 'snow', 'confetti', 'smoke', 'trail', 'crowd'] as const;
+export const PARTICLE_PRESETS = ['dust', 'sparks', 'snow', 'confetti', 'smoke', 'trail', 'crowd', 'bokeh', 'light-leak', 'streak'] as const;
 
 export type ParticlePreset = (typeof PARTICLE_PRESETS)[number];
 
-export const PARTICLE_SHAPES = ['circle', 'square', 'spark', 'snowflake', 'confetti', 'smoke'] as const;
+export const PARTICLE_SHAPES = ['circle', 'square', 'spark', 'snowflake', 'confetti', 'smoke', 'bokeh', 'streak'] as const;
 
 export type ParticleShape = (typeof PARTICLE_SHAPES)[number];
 
@@ -67,7 +67,7 @@ export const ParticleLayerSchema = z
     color: HexColourSchema.optional().describe('First colour as #rrggbb.'),
     color2: HexColourSchema.optional().describe('Second colour as #rrggbb; each particle picks a blend of the two.'),
     opacity: z.number().finite().min(0).max(1).optional().describe('Overall opacity 0..1.'),
-    shape: z.enum(PARTICLE_SHAPES).optional().describe('Particle shape: circle, square, spark, snowflake, confetti or smoke.'),
+    shape: z.enum(PARTICLE_SHAPES).optional().describe('Particle shape: circle, square, spark, snowflake, confetti, smoke, bokeh or streak.'),
     sprite: z
       .string()
       .min(1)
@@ -258,6 +258,69 @@ const PRESET_DEFAULTS: Record<ParticlePreset, PresetValues> = {
     trail: 0,
     loop: true,
   },
+  bokeh: {
+    count: 28,
+    emitter: { x: 0.5, y: 0.5, width: 1, height: 1 },
+    direction: -20,
+    spread: 360,
+    speed: 0.035,
+    gravity: -0.006,
+    wind: 0,
+    turbulence: 0.25,
+    lifetime: 7,
+    size: 0.075,
+    sizeVariance: 0.55,
+    color: '#ffe6bf',
+    color2: '#fff8e8',
+    opacity: 0.55,
+    shape: 'bokeh',
+    blend: 'add',
+    fade: 'both',
+    trail: 0,
+    loop: true,
+  },
+  'light-leak': {
+    count: 16,
+    emitter: { x: 0.03, y: 0.5, width: 0.06, height: 1 },
+    direction: 0,
+    spread: 24,
+    speed: 0.035,
+    gravity: -0.008,
+    wind: 0,
+    turbulence: 0.06,
+    lifetime: 8,
+    size: 0.32,
+    sizeVariance: 0.4,
+    color: '#ffb36b',
+    color2: '#ffe2b0',
+    opacity: 0.3,
+    shape: 'smoke',
+    blend: 'screen',
+    fade: 'both',
+    trail: 0,
+    loop: true,
+  },
+  streak: {
+    count: 1,
+    emitter: { x: 0.5, y: 0.5, width: 0, height: 0 },
+    direction: 0,
+    spread: 0,
+    speed: 0,
+    gravity: 0,
+    wind: 0,
+    turbulence: 0,
+    lifetime: 4,
+    size: 0.2,
+    sizeVariance: 0,
+    color: '#ffffff',
+    color2: '#ffffff',
+    opacity: 1,
+    shape: 'streak',
+    blend: 'add',
+    fade: 'none',
+    trail: 0,
+    loop: true,
+  },
 };
 
 /** Fill every omitted field from the layer's preset. */
@@ -413,7 +476,7 @@ const TRAIL_GHOSTS = 4;
  * Rasterise one frame of a particle layer to straight-alpha RGBA at `width` x `height`: every
  * particle is born at its staggered birth time, moves ballistically with gravity, wind and
  * turbulence, fades over its lifetime and is drawn as its shape (circle, square, spark,
- * snowflake, confetti or smoke) or its decoded sprite artwork with normal, add or screen
+ * snowflake, confetti, smoke, bokeh or streak) or its decoded sprite artwork with normal, add or screen
  * blending; `trail` adds fading ghosts along the path.
  */
 export function rasterizeParticleLayer(
@@ -619,6 +682,52 @@ export function rasterizeParticleLayer(
         const ux = Math.cos(a) * radius * 1.6;
         const uy = Math.sin(a) * radius * 1.6;
         drawCapsule(px - ux, py - uy, px + ux, py + uy, Math.max(0.4, radius * 0.22), cr, cg, cb, alpha);
+      }
+      return;
+    }
+    if (r.shape === 'bokeh') {
+      /* Soft out-of-focus orb: a smooth body with a brighter rim and a gentle centre glow. */
+      const x0 = Math.max(0, Math.floor(px - radius - 1));
+      const x1 = Math.min(width - 1, Math.ceil(px + radius + 1));
+      const y0 = Math.max(0, Math.floor(py - radius - 1));
+      const y1 = Math.min(height - 1, Math.ceil(py + radius + 1));
+      const rimWidth = 0.1 + 0.08 * (1 - r.sizeVariance);
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          const d = Math.hypot(x + 0.5 - px, y + 0.5 - py);
+          const q = d / radius;
+          if (q >= 1) continue;
+          const edge = 1 - q;
+          const body = edge * edge * (3 - 2 * edge) * (0.55 + 0.45 * edge);
+          const rim = Math.exp(-Math.pow((q - 0.82) / rimWidth, 2)) * 0.32 * edge;
+          const coverage = Math.min(1, body + rim);
+          if (coverage > 0) blendPixel(y * width + x, cr, cg, cb, alpha * coverage);
+        }
+      }
+      return;
+    }
+    if (r.shape === 'streak') {
+      /* Anamorphic horizontal streak: a long tapered core with a soft vertical halo. */
+      const halfLen = radius * (width / height) * 2.4;
+      const halfThick = Math.max(0.75, radius * 0.1);
+      const glowHalf = Math.max(1.2, radius * 0.24);
+      const x0 = Math.max(0, Math.floor(px - halfLen));
+      const x1 = Math.min(width - 1, Math.ceil(px + halfLen));
+      const y0 = Math.max(0, Math.floor(py - glowHalf * 3));
+      const y1 = Math.min(height - 1, Math.ceil(py + glowHalf * 3));
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          const dx = x + 0.5 - px;
+          const dy = y + 0.5 - py;
+          const u = Math.abs(dx) / halfLen;
+          if (u >= 1) continue;
+          const taper = Math.pow(1 - u * u, 0.55);
+          const core = Math.exp(-0.5 * Math.pow(dy / halfThick, 2));
+          const halo = Math.exp(-0.5 * Math.pow(dy / glowHalf, 2));
+          const hot = Math.exp(-Math.pow(dx / (halfLen * 0.35), 2) - Math.pow(dy / (halfThick * 1.4), 2)) * 0.55;
+          const coverage = Math.min(1, taper * (core * 0.9 + halo * 0.18) + hot * (1 - u * 0.5));
+          if (coverage > 0) blendPixel(y * width + x, cr, cg, cb, alpha * coverage);
+        }
       }
       return;
     }

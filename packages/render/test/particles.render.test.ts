@@ -279,3 +279,57 @@ describe('particle render', () => {
     expect(diffCount(still, filmFrame)).toBeLessThan(200);
   });
 });
+
+describe('bokeh, light-leak and streak render presets (BP9)', () => {
+  it('renders drifting soft bokeh orbs that animate over time', async () => {
+    const bokeh = particleProject({ preset: 'bokeh', seed: 2 });
+    const a = join(dir, 'bokeh-a.png');
+    const b = join(dir, 'bokeh-b.png');
+    await exportStill(bokeh, { projectDir: dir, outPath: a, at: 0.5, ffmpegPath: paths.ffmpeg });
+    await exportStill(bokeh, { projectDir: dir, outPath: b, at: 2.5, ffmpegPath: paths.ffmpeg });
+    const fa = await stillFrame(a);
+    const fb = await stillFrame(b);
+    const warm = (r: number, g: number, b: number): boolean => r > 90 && g > 70 && b > 40;
+    expect(litCount(fa, warm)).toBeGreaterThan(150);
+    expect(litCount(fa, warm)).toBeLessThan(W * H * 0.85);
+    expect(diffCount(fa, fb)).toBeGreaterThan(100);
+  });
+
+  it('renders a warm light leak hugging the left edge', async () => {
+    const leak = particleProject({ preset: 'light-leak', seed: 3 });
+    const out = join(dir, 'leak.png');
+    await exportStill(leak, { projectDir: dir, outPath: out, at: 1, ffmpegPath: paths.ffmpeg });
+    const frame = await stillFrame(out);
+    const warm = (r: number, g: number, b: number): boolean => r > 50 && r > g && g > b;
+    let left = 0;
+    let right = 0;
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const [r, g, b] = rgb(frame, x, y);
+        if (!warm(r, g, b)) continue;
+        if (x < W / 3) left += 1;
+        else if (x > (W * 2) / 3) right += 1;
+      }
+    }
+    expect(left).toBeGreaterThan(300);
+    expect(left).toBeGreaterThan(right * 2);
+    expect(rgb(frame, W - 3, H / 2)[0]).toBeLessThan(60);
+  });
+
+  it('renders a horizontal anamorphic streak on black', async () => {
+    const streak = particleProject({ preset: 'streak', seed: 1, color: '#FFFFFF', color2: '#FFFFFF' });
+    const out = join(dir, 'streak.png');
+    await exportStill(streak, { projectDir: dir, outPath: out, at: 0.5, ffmpegPath: paths.ffmpeg });
+    const frame = await stillFrame(out);
+    const white = (r: number, g: number, b: number): boolean => r > 150 && g > 150 && b > 150;
+    expect(rgb(frame, W / 2, H / 2)[0]).toBeGreaterThan(200);
+    expect(litCount(frame, white)).toBeGreaterThan(150);
+    expect(rgb(frame, W / 2, 2)[0]).toBeLessThan(20);
+    let row = 0;
+    let column = 0;
+    for (let x = 0; x < W; x += 1) if (white(...rgb(frame, x, H / 2))) row += 1;
+    for (let y = 0; y < H; y += 1) if (white(...rgb(frame, W / 2, y))) column += 1;
+    expect(row).toBeGreaterThan(W * 0.5);
+    expect(row).toBeGreaterThan(column * 4);
+  });
+});

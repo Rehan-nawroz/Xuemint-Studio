@@ -37,7 +37,7 @@ const PLAYBOOK_LINES = [
   '- Mattes: clip.update matte {clipId, mode alpha|alpha-inverted|luma|luma-inverted} masks by another; null clears; subject-reveal.',
   '- Shapes: clip.add shape {shapes:[{kind rect|ellipse|polygon|path, center/size|points, fill, stroke, operators [trim,repeater,round,offset,wiggle,merge], keys}]} <=16; clip.setShape replaces.',
   '- Models: asset_import .obj/.gltf/.glb; clip.add {assetId, model:{yaw,pitch,roll,spin,size,color,ambient,wireframe,keys}}; clip.setModel replaces.',
-  '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd, count, seed, emitter, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
+  '- Particles: clip.add particles {preset dust|sparks|snow|confetti|smoke|trail|crowd|bokeh|light-leak|streak, count, seed, emitter, speed, gravity, wind, turbulence, lifetime, size, shape, blend, fade, trail, loop}; clip.setParticles replaces.',
   '- Tracking: track {clipId, kind point|planar|face|camera, region?}; link source {kind:"track", trackId, property}.',
   '- Stabilise: stabilize {clipId, smoothness, crop, method position|similarity, rollingShutter}; stabilize.remove clears.',
   '- Subject: subject {clipId, seed?, tolerance, feather, edgeSnap, mode show|hide}; subject.remove clears.',

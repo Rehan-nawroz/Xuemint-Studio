@@ -92,7 +92,7 @@ export async function particlesCommand(context: CommandContext): Promise<Command
     const clipId = parsed.positionals[2];
     if (clipId === undefined) {
       throw new UsageError(
-        'particles set needs a clip id: particles <dir> set <clipId> [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--sprite <assetId>|none] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop]',
+        'particles set needs a clip id: particles <dir> set <clipId> [--preset dust|sparks|snow|confetti|smoke|trail|crowd|bokeh|light-leak|streak] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke|bokeh|streak] [--sprite <assetId>|none] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop]',
       );
     }
     const project = store.read();

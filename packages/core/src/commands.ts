@@ -462,7 +462,7 @@ const SPECS: CommandSpec[] = [
     description: 'Place a particle layer on a video track.',
     ops: ['track.add', 'clip.add'],
     params: [
-      { name: 'preset', type: 'string', description: 'dust, sparks, snow, confetti, smoke, trail or crowd.' },
+      { name: 'preset', type: 'string', description: 'dust, sparks, snow, confetti, smoke, trail, crowd, bokeh, light-leak or streak.' },
       { name: 'at', type: 'number', description: 'Start time in seconds (default 0).' },
       { name: 'duration', type: 'number', description: 'Length in seconds (default 4).' },
       { name: 'trackId', type: 'string', description: 'Video track id.' },
