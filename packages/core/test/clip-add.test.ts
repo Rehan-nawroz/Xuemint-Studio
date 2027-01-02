@@ -189,3 +189,37 @@ it('refuses an audio asset on a video track', () => {
     }),
   ).toThrowError(expect.objectContaining({ code: 'INVALID_ARGS', details: expect.objectContaining({ assetId: 'ast_a' }) }));
 });
+
+it('defaults video clips on picture tracks to silent source audio, keeps audio tracks and explicit volume', () => {
+  const project = parseProject({
+    schemaVersion: 4,
+    id: 'prj_vol12345',
+    name: 'Volume demo',
+    width: 320,
+    height: 180,
+    fps: 30,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [
+      { id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 320, height: 180, hasAudio: true },
+      { id: 'ast_a', kind: 'audio', path: 'assets/ast_a.wav', duration: 10, width: null, height: null, hasAudio: true },
+    ],
+    tracks: [
+      { id: 'trk_v1', kind: 'video', clips: [] },
+      { id: 'trk_a1', kind: 'audio', clips: [] },
+    ],
+  });
+  const out = applyBatch(project, {
+    author: A,
+    ops: [
+      { op: 'clip.add', args: { id: 'clp_muted', trackId: 'trk_v1', assetId: 'ast_v', start: 0, duration: 2 } },
+      { op: 'clip.add', args: { id: 'clp_loud', trackId: 'trk_v1', assetId: 'ast_v', start: 2, duration: 2, volume: 1 } },
+      { op: 'clip.add', args: { id: 'clp_audio', trackId: 'trk_a1', assetId: 'ast_a', start: 0, duration: 2 } },
+    ],
+  });
+  const clips = new Map(out.project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
+  expect(clips.get('clp_muted')!.volume).toBe(0);
+  expect(clips.get('clp_loud')!.volume).toBe(1);
+  expect(clips.get('clp_audio')!.volume).toBe(1);
+});

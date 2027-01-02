@@ -268,3 +268,33 @@ describe('BM15 composition lint', () => {
     expect(blocked.counts.unbundledFonts).toBe(1);
   });
 });
+
+describe('BP18 source audio lint', () => {
+  it('warns when a picture clip mixes embedded video audio and stays quiet when muted', () => {
+    const project = base({
+      assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 1920, height: 1080, hasAudio: true }],
+      tracks: [
+        {
+          id: 'trk_v',
+          kind: 'video',
+          clips: [
+            { id: 'clp_loud', assetId: 'ast_v', start: 0, duration: 2, volume: 1 },
+            { id: 'clp_silent', assetId: 'ast_v', start: 2, duration: 2, volume: 0 },
+            { id: 'clp_ramp', assetId: 'ast_v', start: 4, duration: 2, volume: 0, keyframes: { volume: [{ at: 0, value: 0 }, { at: 2, value: 1 }] } },
+          ],
+        },
+        {
+          id: 'trk_muted',
+          kind: 'video',
+          muted: true,
+          clips: [{ id: 'clp_muted_track', assetId: 'ast_v', start: 0, duration: 2, volume: 1 }],
+        },
+      ],
+    });
+    const report = lintProject(project);
+    const issues = report.issues.filter((issue) => issue.rule === 'source-audio-mix');
+    expect(issues.map((issue) => issue.clipId).sort()).toEqual(['clp_loud', 'clp_ramp']);
+    expect(issues.every((issue) => issue.severity === 'warning')).toBe(true);
+    expect(issues[0]!.hint).toContain('volume to 0');
+  });
+});

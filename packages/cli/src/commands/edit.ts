@@ -65,9 +65,10 @@ export async function addAsset(context: CommandContext): Promise<CommandResult> 
   if (!requested && !project.tracks.some((track) => track.id === trackId)) {
     ops.push({ op: 'track.add', args: { id: trackId, kind } });
   }
+  const volume = value(parsed, 'volume') === undefined ? undefined : number(parsed, 'volume');
   ops.push({
     op: 'clip.add',
-    args: { trackId, assetId: asset.id, start: number(parsed, 'at', 0), duration: length, in: 0 },
+    args: { trackId, assetId: asset.id, start: number(parsed, 'at', 0), duration: length, in: 0, ...(volume === undefined ? {} : { volume }) },
   });
 
   const result = await store.apply({ author, ops });

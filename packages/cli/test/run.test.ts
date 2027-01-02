@@ -2382,7 +2382,7 @@ describe('run', () => {
         );
       });
     await newProject();
-    expect(await run(['add', dir, '--asset', voiced, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['add', dir, '--asset', voiced, '--at', '0', '--duration', '2', '--volume', '1', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
     const low = join(root, 'rate-44100.mp4');
     expect(await run(['render', dir, '-o', low, '--sample-rate', '44100', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
     expect(await audioRate(low)).toBe(44100);

@@ -190,6 +190,14 @@ function lintClip(
           hint: 'Move the clip to an audio track.',
         });
       }
+      if (track.kind === 'video' && asset.kind === 'video' && asset.hasAudio && !track.muted && (clip.volume > 0 || (clip.keyframes.volume?.length ?? 0) > 0)) {
+        add({
+          rule: 'source-audio-mix',
+          severity: 'warning',
+          message: `Clip ${clip.id} on video track ${track.id} mixes the embedded audio of video asset ${asset.id} into the output.`,
+          hint: 'Set the clip volume to 0, mute the track, or pass volume explicitly when the source audio is wanted.',
+        });
+      }
     }
   }
   if (clip.matte != null && !context.clipIds.has(clip.matte.clipId)) {

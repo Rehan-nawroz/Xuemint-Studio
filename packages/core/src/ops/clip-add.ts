@@ -72,7 +72,7 @@ export const clipAddArgs = z
     duration: z.number().finite().positive().describe('How long the clip runs, in seconds.'),
     in: z.number().finite().nonnegative().optional().describe('Where in the source media the clip starts, in seconds. Defaults to 0.'),
     speed: z.number().finite().positive().max(100).optional(),
-    volume: z.number().finite().min(0).max(4).optional().describe('Sound level; 1 is the source level, up to 4 boosts.'),
+    volume: z.number().finite().min(0).max(4).optional().describe('Sound level; 1 is the source level, up to 4 boosts. Video clips on picture tracks default to 0 (silent) so their embedded audio does not leak into the mix; pass 1 to hear the source or add the clip to an audio track.'),
     eq: AudioEqSchema.optional().describe(
       'Three-band tone control on the sound: {low, mid, high in dB -24..24 (0 leaves the band alone), lowHz?, midHz?, highHz? band centres in Hz}. Omit for a flat sound.',
     ),
@@ -308,7 +308,7 @@ export const clipAdd = defineOp<ClipAddArgs>({
       duration: args.duration,
       in: args.in ?? 0,
       speed: args.speed ?? 1,
-      volume: args.volume ?? 1,
+      volume: args.volume ?? (asset?.kind === 'video' && track.kind !== 'audio' ? 0 : 1),
       eq: args.eq,
       pitch: args.pitch,
       duck: args.duck ?? null,

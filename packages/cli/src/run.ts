@@ -87,7 +87,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   add: {
     summary: 'Import an asset and place it, or place a composition',
     usage:
-      'add <dir> --asset <file> [--track <id>] [--at 0] [--duration <s>] | add <dir> --comp <id> [--track <id>] [--at 0] [--in 0] [--duration <s>]',
+      'add <dir> --asset <file> [--track <id>] [--at 0] [--duration <s>] [--volume 0] | add <dir> --comp <id> [--track <id>] [--at 0] [--in 0] [--duration <s>]',
     ops: ['clip.add', 'track.add'],
   },
   comp: {
