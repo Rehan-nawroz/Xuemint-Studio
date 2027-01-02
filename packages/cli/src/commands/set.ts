@@ -385,10 +385,11 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-null')) args.nullObject = false;
     const group = value(parsed, 'group');
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
+    if (parsed.switches.has('auto-fill')) args.autoFill = true;
     const textArgs = textStyleArgs(parsed, 'text');
     if (Object.keys(args).length === 1 && Object.keys(textArgs).length === 0) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --eq-bands, --eq-bands-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group, or a text style flag such as --font, --font-size, --color, --bold, --fill, --glow, --texture, --font-variations, --text-x or --text-y`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --eq-bands, --eq-bands-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group, --auto-fill, or a text style flag such as --font, --font-size, --color, --bold, --fill, --glow, --texture, --font-variations, --text-x or --text-y`,
       );
     }
     const ops: OpInvocation[] = [];

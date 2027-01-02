@@ -278,6 +278,47 @@ export type Crop = z.infer<typeof CropSchema>;
 
 export const CROP_NONE: Crop = { left: 0, top: 0, right: 0, bottom: 0 };
 
+function roundCrop(value: number): number {
+  return Math.round(Math.max(0, Math.min(0.45, value)) * 100000) / 100000;
+}
+
+/**
+ * Crop fractions that make the kept source region match the target aspect ratio, centred on
+ * `focusX`/`focusY` (0..1 in source space). With these fractions a clip at scale 1 fills a frame
+ * of the target aspect with no letterboxing; the crop stays within the schema's 45% per edge.
+ */
+export function autoFillCrop(
+  sourceWidth: number,
+  sourceHeight: number,
+  targetWidth: number,
+  targetHeight: number,
+  focusX = 0.5,
+  focusY = 0.5,
+): Crop {
+  if (!(sourceWidth > 0 && sourceHeight > 0 && targetWidth > 0 && targetHeight > 0)) return { ...CROP_NONE };
+  const sourceAspect = sourceWidth / sourceHeight;
+  const targetAspect = targetWidth / targetHeight;
+  if (Math.abs(sourceAspect - targetAspect) < 1e-9) return { ...CROP_NONE };
+  const fx = Math.max(0, Math.min(1, focusX));
+  const fy = Math.max(0, Math.min(1, focusY));
+  const split = (kept: number, focus: number): [number, number] => {
+    const total = Math.min(0.9, Math.max(0, 1 - kept));
+    const wanted = Math.max(0, Math.min(total, focus - kept / 2));
+    const low = Math.max(0, total - 0.45);
+    const high = Math.min(0.45, total);
+    const near = Math.max(low, Math.min(high, wanted));
+    return [roundCrop(near), roundCrop(total - near)];
+  };
+  if (sourceAspect > targetAspect) {
+    const kept = Math.max(0.1, Math.min(1, targetAspect / sourceAspect));
+    const [left, right] = split(kept, fx);
+    return { left, top: 0, right, bottom: 0 };
+  }
+  const kept = Math.max(0.1, Math.min(1, sourceAspect / targetAspect));
+  const [top, bottom] = split(kept, fy);
+  return { left: 0, top, right: 0, bottom };
+}
+
 /** A transition belongs to the incoming clip and runs from its first frame. */
 export { TransitionKindSchema, TransitionSchema, type TransitionKind, type Transition };
 

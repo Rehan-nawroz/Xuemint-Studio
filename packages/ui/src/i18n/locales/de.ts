@@ -1035,6 +1035,8 @@ export const de: Messages = {
   'inspector.cropRight': 'Rechts zuschneiden',
   'inspector.cropTop': 'Oben zuschneiden',
   'inspector.cropBottom': 'Unten zuschneiden',
+  'inspector.cropPreview': 'Zuschneidevorschau',
+  'inspector.fillFrame': 'Bild füllen',
   'inspector.flipH': 'Horizontal spiegeln',
   'inspector.flipV': 'Vertikal spiegeln',
   'inspector.motion': 'Bewegung',

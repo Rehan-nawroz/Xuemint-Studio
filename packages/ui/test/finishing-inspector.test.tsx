@@ -73,6 +73,22 @@ describe('finishing inspector', () => {
     ]);
   });
 
+  it('offers auto-fill and previews the kept crop region', async () => {
+    const user = userEvent.setup();
+    const project = makeProject({
+      assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 90, height: 160, hasAudio: true }],
+      tracks: [makeTrack({ clips: [makeClip({ crop: { left: 0.1, top: 0.2, right: 0.3, bottom: 0.1 } })] })],
+    });
+    const fake = renderInspector(project);
+    const kept = screen.getByTestId('crop-preview').firstElementChild as HTMLElement;
+    expect(kept.style.left).toBe('10%');
+    expect(kept.style.top).toBe('20%');
+    expect(kept.style.right).toBe('30%');
+    expect(kept.style.bottom).toBe('10%');
+    await user.click(screen.getByRole('button', { name: 'Fill frame' }));
+    expect(fake.ops).toEqual([{ op: 'clip.update', args: { clipId: 'clp_a', autoFill: true } }]);
+  });
+
   it('sends a horizontal flip from its checkbox', async () => {
     const user = userEvent.setup();
     const fake = renderInspector(makeProject());

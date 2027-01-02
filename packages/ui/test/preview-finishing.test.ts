@@ -74,6 +74,18 @@ describe('stage finishing', () => {
     expect(visual.top).toBeCloseTo(90 - scale * 0.55 * 180);
   });
 
+  it('keeps the whole letterboxed source rect when a crop matches the canvas aspect', () => {
+    const project = makeProject({
+      assets: [{ id: 'ast_v', kind: 'video', path: 'assets/ast_v.mp4', duration: 10, width: 90, height: 160, hasAudio: true }],
+      tracks: [makeTrack({ clips: [makeClip({ crop: { left: 0.25, top: 0, right: 0.25, bottom: 0 } })] })],
+    });
+    const visual = stageModel(project, 0.5, { width: 320, height: 180 }).layers[0]!.visual;
+    expect(visual.left).toBeCloseTo(109.375, 4);
+    expect(visual.top).toBeCloseTo(0, 4);
+    expect(visual.width).toBeCloseTo(101.25, 4);
+    expect(visual.height).toBeCloseTo(180, 4);
+  });
+
   it('carries frame bars to the stage and defaults them to neutral', () => {
     const bars = { top: 0.12, right: 0.05, bottom: 0.12, left: 0, color: '#ffffff' };
     expect(stageModel(withClip({ bars }), 0.5, { width: 320, height: 180 }).layers[0]!.bars).toEqual(bars);

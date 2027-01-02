@@ -1035,6 +1035,8 @@ export const fr: Messages = {
   'inspector.cropRight': 'Recadrer à droite',
   'inspector.cropTop': 'Recadrer en haut',
   'inspector.cropBottom': 'Recadrer en bas',
+  'inspector.cropPreview': 'Aperçu du recadrage',
+  'inspector.fillFrame': 'Remplir le cadre',
   'inspector.flipH': 'Retourner horizontalement',
   'inspector.flipV': 'Retourner verticalement',
   'inspector.motion': 'Mouvement',

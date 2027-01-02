@@ -1017,6 +1017,8 @@ export const ar: Messages = {
   'inspector.cropRight': 'قصّ اليمين',
   'inspector.cropTop': 'قصّ الأعلى',
   'inspector.cropBottom': 'قصّ الأسفل',
+  'inspector.cropPreview': 'معاينة الاقتصاص',
+  'inspector.fillFrame': 'ملء الإطار',
   'inspector.flipH': 'انعكاس أفقي',
   'inspector.flipV': 'انعكاس عمودي',
   'inspector.motion': 'الحركة',

@@ -1035,6 +1035,8 @@ export const ja: Messages = {
   'inspector.cropRight': '右をトリミング',
   'inspector.cropTop': '上をトリミング',
   'inspector.cropBottom': '下をトリミング',
+  'inspector.cropPreview': 'トリミングプレビュー',
+  'inspector.fillFrame': 'フレームを埋める',
   'inspector.flipH': '水平反転',
   'inspector.flipV': '垂直反転',
   'inspector.motion': 'モーション',

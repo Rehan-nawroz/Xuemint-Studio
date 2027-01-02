@@ -732,6 +732,11 @@ export function FinishingSection({
   const update = (args: Record<string, unknown>): void => {
     void store.getState().apply([{ op: 'clip.update', args: { clipId: clip.id, ...args } }]);
   };
+  const sourceAsset = clip.assetId === null ? undefined : project.assets.find((asset) => asset.id === clip.assetId);
+  const sourceWidth = sourceAsset?.width ?? project.width;
+  const sourceHeight = sourceAsset?.height ?? project.height;
+  const canAutoFill =
+    !locked && ((sourceAsset?.width !== null && sourceAsset?.width !== undefined && sourceAsset.height !== null && sourceAsset.height !== undefined) || clip.compId !== null);
   /* A null object has no picture: only its controller motion is editable here. */
   if (clip.nullObject) {
     return (
@@ -1094,14 +1099,40 @@ export function FinishingSection({
       <section className="inspector__section" aria-label={t('inspector.cropFlipAria')}>
         <div className="finishing__head">
           <h3>{t('inspector.cropFlip')}</h3>
-          <button
-            type="button"
-            className="button button--ghost finishing__reset"
-            disabled={locked}
-            onClick={() => update({ crop: { left: 0, top: 0, right: 0, bottom: 0 }, flipH: false, flipV: false })}
-          >
-            {t('common.reset')}
-          </button>
+          <div className="finishing__buttons">
+            <button
+              type="button"
+              className="button button--ghost finishing__reset"
+              disabled={!canAutoFill}
+              onClick={() => update({ autoFill: true })}
+            >
+              {t('inspector.fillFrame')}
+            </button>
+            <button
+              type="button"
+              className="button button--ghost finishing__reset"
+              disabled={locked}
+              onClick={() => update({ crop: { left: 0, top: 0, right: 0, bottom: 0 }, flipH: false, flipV: false })}
+            >
+              {t('common.reset')}
+            </button>
+          </div>
+        </div>
+        <div
+          className="crop-preview"
+          data-testid="crop-preview"
+          aria-label={t('inspector.cropPreview')}
+          style={{ width: `${Math.round(84 * Math.max(0.5, Math.min(2.5, sourceWidth / sourceHeight)))}px` }}
+        >
+          <div
+            className="crop-preview__kept"
+            style={{
+              left: `${clip.crop.left * 100}%`,
+              top: `${clip.crop.top * 100}%`,
+              right: `${clip.crop.right * 100}%`,
+              bottom: `${clip.crop.bottom * 100}%`,
+            }}
+          />
         </div>
         <div className="field-row">
           <Field label={t('inspector.cropLeft')} type="number" min={0} max={0.45} step={0.01} value={clip.crop.left} disabled={locked} onCommit={(left) => update({ crop: { ...clip.crop, left } })} />

@@ -2359,9 +2359,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       'format=rgba',
       clip.flipH ? 'hflip' : null,
       clip.flipV ? 'vflip' : null,
-      ...fit,
       crop,
-      ...(crop === null ? [] : fit),
+      ...fit,
       ...(speedKeys
         ? ['setpts=PTS-STARTPTS', `setpts='round((${speedPtsExpr(speedKeys, clip.speed, 'T')}+${num(clip.start)})/TB)'`]
         : [
@@ -2580,8 +2579,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       graphStart,
     );
     const zoom = motion.zoom;
-    /* Fit the picture into the source's box, then crop the box and fit the kept picture again.
-       The stage draws the same two fits, so a crop zooms exactly as much as the export does. */
+    /* Crop the source first (fractions of the source picture itself), then fit the kept picture
+       into the clip box. The stage draws the same source-relative crop and fit, so crop fractions
+       and scale mean the same thing in the preview and the export. */
     const fit = [
       `scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease`,
       `pad=${boxW}:${boxH}:(ow-iw)/2:(oh-ih)/2:color=black@0`,
@@ -2610,9 +2610,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         'format=rgba',
         source.flipH ? 'hflip' : null,
         source.flipV ? 'vflip' : null,
-        ...blendFit,
         crop,
-        ...(crop === null ? [] : blendFit),
+        ...blendFit,
         source.rotation !== 0 && !rotationKeys
           ? `rotate=${num(radians)}:ow=rotw(${num(radians)}):oh=roth(${num(radians)}):c=${identity}`
           : null,
@@ -2746,9 +2745,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       'format=rgba',
       source.flipH ? 'hflip' : null,
       source.flipV ? 'vflip' : null,
-      ...fit,
       crop,
-      ...(crop === null ? [] : fit),
+      ...fit,
       freeze > 0 ? `tpad=stop_mode=clone:stop_duration=${num(freeze)}` : null,
       ...(speedKeys
         ? [

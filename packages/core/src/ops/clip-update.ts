@@ -29,6 +29,7 @@ import {
   SHUTTER_MAX_SAMPLES,
   SHUTTER_MIN_SAMPLES,
   TransitionSchema,
+  autoFillCrop,
   clipTemplateValuesProblem,
   compDuration,
   findComp,
@@ -187,6 +188,12 @@ export const clipUpdateArgs = z
         "Replace the clip's selective colour key: {target:'#rrggbb', tolerance?, softness?, hue?, saturation?, amount?, region?:{x,y,width,height,shape:'ellipse'|'rect',feather}?}. Only pixels whose chroma is near target shift: hue in degrees (-180..180), saturation -1..1, amount 0..1. region (canvas fractions) limits the key to an ellipse or rectangle. Send the complete object; null clears the key.",
       ),
     crop: CropSchema.optional(),
+    autoFill: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Crop the clip's picture to the film canvas aspect ratio (centred on the source) and reset scale to 1 so the kept region fills the frame; picture clips with a video/image asset or a composition only.",
+      ),
     bars: BarsSchema.optional().describe(
       "Frame bars drawn over the picture's edges on picture clips: {top, right, bottom, left in box fractions 0..0.45 (opposite edges sum <= 0.9), color '#rrggbb' (default #000000)}. Send the complete object; all zeros clear them. Text clips refuse bars.",
     ),
@@ -335,6 +342,25 @@ export const clipUpdate = defineOp<ClipUpdateArgs>({
     if (args.invert !== undefined) merged.invert = args.invert;
     if (args.selective !== undefined) merged.selective = args.selective;
     if (args.crop !== undefined) merged.crop = args.crop;
+    if (args.autoFill === true) {
+      let sourceWidth: number | null = null;
+      let sourceHeight: number | null = null;
+      if (clip.assetId !== null) {
+        const asset = findAsset(project, clip.assetId);
+        sourceWidth = asset.width;
+        sourceHeight = asset.height;
+      } else if (clip.compId !== null) {
+        const comp = findComp(project, clip.compId);
+        if (!comp) throw new XuemintError('COMP_NOT_FOUND', `No composition ${clip.compId} in this project.`, { compId: clip.compId });
+        sourceWidth = project.width;
+        sourceHeight = project.height;
+      }
+      if (sourceWidth === null || sourceHeight === null) {
+        throw new XuemintError('INVALID_ARGS', `Clip ${clip.id} has no picture dimensions to fill the frame with.`, { clipId: clip.id });
+      }
+      merged.crop = autoFillCrop(sourceWidth, sourceHeight, project.width, project.height);
+      merged.scale = 1;
+    }
     if (args.bars !== undefined) merged.bars = args.bars;
     if (args.masks !== undefined) merged.masks = args.masks ?? [];
     if (args.mask !== undefined) merged.mask = args.mask ?? [];

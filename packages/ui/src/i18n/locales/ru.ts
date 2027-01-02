@@ -1035,6 +1035,8 @@ export const ru: Messages = {
   'inspector.cropRight': 'Обрезать справа',
   'inspector.cropTop': 'Обрезать сверху',
   'inspector.cropBottom': 'Обрезать снизу',
+  'inspector.cropPreview': 'Предпросмотр обрезки',
+  'inspector.fillFrame': 'Заполнить кадр',
   'inspector.flipH': 'Отразить по горизонтали',
   'inspector.flipV': 'Отразить по вертикали',
   'inspector.motion': 'Движение',

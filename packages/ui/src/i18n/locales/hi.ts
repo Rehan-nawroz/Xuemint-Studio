@@ -1033,6 +1033,8 @@ export const hi: Messages = {
   'inspector.cropRight': 'दाईं ओर क्रॉप',
   'inspector.cropTop': 'ऊपर क्रॉप',
   'inspector.cropBottom': 'नीचे क्रॉप',
+  'inspector.cropPreview': 'क्रॉप पूर्वावलोकन',
+  'inspector.fillFrame': 'फ़्रेम भरें',
   'inspector.flipH': 'क्षैतिज फ़्लिप',
   'inspector.flipV': 'लंबवत फ़्लिप',
   'inspector.motion': 'मोशन',

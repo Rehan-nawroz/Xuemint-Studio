@@ -71,11 +71,13 @@ it('never asks the shipped LGPL ffmpeg for a filter it does not carry', () => {
   expect(filters).not.toMatch(/(^|,)eq=/);
 });
 
-it('fits, crops and fits again so a crop zooms the kept picture', () => {
+it('crops the source before fitting the kept picture into the clip box', () => {
   const filters = graph(oneClip({ crop: { left: 0.1, top: 0.2, right: 0.3, bottom: 0.1 } }));
-  expect(filters).toContain('crop=w=iw*0.6:h=ih*0.7:x=iw*0.1:y=ih*0.2');
-  expect(filters.split('scale=320:180:force_original_aspect_ratio=decrease')).toHaveLength(3);
-  expect(filters.split('pad=320:180:(ow-iw)/2:(oh-ih)/2:color=black@0')).toHaveLength(3);
+  expect(filters).toContain(
+    'format=rgba,crop=w=iw*0.6:h=ih*0.7:x=iw*0.1:y=ih*0.2,scale=320:180:force_original_aspect_ratio=decrease',
+  );
+  expect(filters.match(/scale=320:180:force_original_aspect_ratio=decrease/g)).toHaveLength(1);
+  expect(filters.match(/pad=320:180:\(ow-iw\)\/2:\(oh-ih\)\/2:color=black@0/g)).toHaveLength(1);
 });
 
 it('flips before the crop and the fit', () => {

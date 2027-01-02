@@ -1034,6 +1034,8 @@ export const zh: Messages = {
   'inspector.cropRight': '右侧裁剪',
   'inspector.cropTop': '顶部裁剪',
   'inspector.cropBottom': '底部裁剪',
+  'inspector.cropPreview': '裁剪预览',
+  'inspector.fillFrame': '填满画面',
   'inspector.flipH': '水平翻转',
   'inspector.flipV': '垂直翻转',
   'inspector.motion': '运动',

@@ -661,6 +661,28 @@ describe('run', () => {
     expect(doc.tracks[0]!.clips[0]!.duration).toBe(4);
   });
 
+  it('auto-fills a portrait clip to the frame aspect and resets scale', async () => {
+    const png = join(root, 'portrait.png');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=90x160:d=0.1', '-frames:v', '1', png],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    await newProject();
+    expect(await run(['add', dir, '--asset', png, '--at', '0', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; scale: number; crop: { left: number; top: number; right: number; bottom: number } }> }> };
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clipId = before.tracks[0]!.clips[0]!.id;
+    expect(await run(['set', dir, 'clip', clipId, '--scale', '1.5', '--auto-fill', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const after = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(after.tracks[0]!.clips[0]).toMatchObject({
+      scale: 1,
+      crop: { left: 0, top: 0.3418, right: 0, bottom: 0.3418 },
+    });
+  });
+
   it('imports, lists and removes a .cube LUT with the lut command', async () => {
     await newProject();
     const file = join(root, 'sepia.cube');

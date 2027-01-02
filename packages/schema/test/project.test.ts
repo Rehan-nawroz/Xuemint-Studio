@@ -3,6 +3,7 @@ import {
   ClipTextSchema,
   XuemintError,
   SCHEMA_VERSION,
+  autoFillCrop,
   durationOf,
   newId,
   parseProject,
@@ -208,4 +209,30 @@ it('defaults color to the neutral sRGB pipeline and keeps managed colour setting
   expect(project.color).toMatchObject({ workingSpace: 'acescg', output: 'hdr10', float: true });
   expect(project.color.hdr).toMatchObject({ maxCll: 2000, maxFall: 400 });
   expect(() => parseProject({ ...doc, color: { output: 'dolby' } })).toThrowError(XuemintError);
+});
+
+
+it('computes a centred crop whose kept region matches the target aspect', () => {
+  const landscape = autoFillCrop(1920, 1080, 1440, 1600);
+  expect(landscape.left).toBeCloseTo(0.246875, 4);
+  expect(landscape.right).toBeCloseTo(0.246875, 4);
+  expect(landscape.top).toBe(0);
+  expect(landscape.bottom).toBe(0);
+  const portrait = autoFillCrop(90, 160, 320, 180);
+  expect(portrait.left).toBe(0);
+  expect(portrait.right).toBe(0);
+  expect(portrait.top).toBeCloseTo(0.3418, 4);
+  expect(portrait.bottom).toBeCloseTo(0.3418, 4);
+  expect(autoFillCrop(1920, 1080, 1920, 1080)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+});
+
+it('keeps an auto-fill crop inside the schema crop limits and respects a focus point', () => {
+  const wide = autoFillCrop(4000, 1000, 1000, 1000, 0, 0.5);
+  expect(wide.left).toBe(0.3);
+  expect(wide.right).toBe(0.45);
+  expect(wide.left + wide.right).toBeLessThanOrEqual(0.9);
+  const focused = autoFillCrop(1000, 4000, 1000, 1000, 0.5, 0.9);
+  expect(focused.top).toBe(0.45);
+  expect(focused.bottom).toBe(0.3);
+  expect(focused.top + focused.bottom).toBeLessThanOrEqual(0.9);
 });

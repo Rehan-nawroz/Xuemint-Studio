@@ -1035,6 +1035,8 @@ export const pt: Messages = {
   'inspector.cropRight': 'Cortar à direita',
   'inspector.cropTop': 'Cortar acima',
   'inspector.cropBottom': 'Cortar abaixo',
+  'inspector.cropPreview': 'Pré-visualização do corte',
+  'inspector.fillFrame': 'Preencher quadro',
   'inspector.flipH': 'Espelhar horizontal',
   'inspector.flipV': 'Espelhar vertical',
   'inspector.motion': 'Movimento',

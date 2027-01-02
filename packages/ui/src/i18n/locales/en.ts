@@ -1033,6 +1033,8 @@ export const en = {
   'inspector.cropRight': 'Crop right',
   'inspector.cropTop': 'Crop top',
   'inspector.cropBottom': 'Crop bottom',
+  'inspector.cropPreview': 'Crop preview',
+  'inspector.fillFrame': 'Fill frame',
   'inspector.flipH': 'Flip horizontal',
   'inspector.flipV': 'Flip vertical',
   'inspector.motion': 'Motion',

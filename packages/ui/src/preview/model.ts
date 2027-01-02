@@ -510,22 +510,23 @@ function tintFor(clip: GradeSource): { color: string | null; opacity: number } {
 }
 
 /**
- * Crop keeps the layer's box and fits the kept picture into it, exactly as the renderer does:
- * the largest uniform scale whose kept area still fits, centred on the kept area.
+ * Crop fractions select a region of the source picture; the kept region is then fitted (contain)
+ * into the clip box, exactly as the renderer does after its source-relative crop. Returns the
+ * whole source rectangle scaled so the CSS crop inset leaves the kept region in the box.
  */
-function visualFor(clip: Clip, width: number, height: number): StageVisual {
+function visualFor(clip: Clip, width: number, height: number, sourceAspect = width / height): StageVisual {
   const { left, top, right, bottom } = clip.crop;
   if (left === 0 && top === 0 && right === 0 && bottom === 0) return { left: 0, top: 0, width, height };
   const keptWidth = 1 - left - right;
   const keptHeight = 1 - top - bottom;
-  const scale = Math.min(1 / keptWidth, 1 / keptHeight);
-  const centreX = ((left + (1 - right)) / 2) * width;
-  const centreY = ((top + (1 - bottom)) / 2) * height;
+  const fit = Math.min(width / (sourceAspect * keptWidth), height / keptHeight);
+  const cropLeft = (width - sourceAspect * keptWidth * fit) / 2;
+  const cropTop = (height - keptHeight * fit) / 2;
   return {
-    left: width / 2 - scale * centreX,
-    top: height / 2 - scale * centreY,
-    width: width * scale,
-    height: height * scale,
+    left: cropLeft - left * sourceAspect * fit,
+    top: cropTop - top * fit,
+    width: sourceAspect * fit,
+    height: fit,
   };
 }
 
@@ -780,6 +781,10 @@ function makeLayer(
   const asset = assetOf(project, clip.assetId);
   const mediaKind = asset !== undefined && (asset.kind === 'video' || asset.kind === 'image') ? asset.kind : null;
   if (shape === null && model === null && particles === null && mediaKind === null) return null;
+  const sourceAspect =
+    mediaKind !== null && asset !== undefined && asset.width !== null && asset.height !== null && asset.width > 0 && asset.height > 0
+      ? asset.width / asset.height
+      : project.width / project.height;
   const box = layerBox(project, canvas, fit, clip, at, frozen);
   const projected = scene3dFor(project, clip, box.local, fit, canvas);
   const group = groupOf(project, clip.groupId);
@@ -822,7 +827,7 @@ function makeLayer(
     needsCanvas: needsCanvas(clip) || groupNeedsCanvas,
     tint: box.tint.color,
     tintOpacity: box.tint.opacity,
-    visual: visualFor(clip, box.width, box.height),
+    visual: visualFor(clip, box.width, box.height, sourceAspect),
     crop: clip.crop,
     bars: clip.bars,
     masks: clip.masks,
@@ -909,7 +914,7 @@ function compLayers(
   if (compTime >= compDuration(comp) + 1e-9) return empty;
   const innerProject: Project = { ...project, tracks: comp.tracks, markers: [] };
   const inner = stageModel(innerProject, compTime, canvas, depth + 1);
-  const outerVisual = visualFor(clip, box.width, box.height);
+  const outerVisual = visualFor(clip, box.width, box.height, project.width / project.height);
   const sx = outerVisual.width / canvas.width;
   const sy = outerVisual.height / canvas.height;
   const originLeft = box.left + outerVisual.left;

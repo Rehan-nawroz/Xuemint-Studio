@@ -155,3 +155,42 @@ it('clears a copied transition when the copy lands away from a cut', () => {
   const copy = out.tracks[0]!.clips.find((clip) => clip.id !== 'clp_a' && clip.id !== 'clp_b')!;
   expect(copy.transition).toBeNull();
 });
+
+it('auto-fills a clip by cropping its source to the frame aspect and resetting scale', () => {
+  const portrait = parseProject({
+    schemaVersion: 3,
+    id: 'prj_abc12345',
+    name: 'Demo',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [{ id: 'ast_1', kind: 'image', path: 'assets/ast_1.png', duration: null, width: 180, height: 320 }],
+    tracks: [{ id: 'trk_v1', kind: 'video', clips: [{ id: 'clp_a', assetId: 'ast_1', start: 0, duration: 2, in: 0, scale: 1.4 }] }],
+  });
+  const out = run(portrait, [{ op: 'clip.update', args: { clipId: 'clp_a', autoFill: true } }]);
+  const clip = clipOf(out, 'clp_a');
+  expect(clip.scale).toBe(1);
+  expect(clip.crop).toEqual({ left: 0, top: 0.3418, right: 0, bottom: 0.3418 });
+});
+
+it('refuses auto-fill when the clip has no picture dimensions', () => {
+  const silent = parseProject({
+    schemaVersion: 3,
+    id: 'prj_abc12345',
+    name: 'Demo',
+    width: 320,
+    height: 180,
+    fps: 10,
+    background: '#0F1F1B',
+    revision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    assets: [{ id: 'ast_1', kind: 'audio', path: 'assets/ast_1.wav', duration: 10, width: null, height: null, hasAudio: true }],
+    tracks: [{ id: 'trk_v1', kind: 'audio', clips: [{ id: 'clp_a', assetId: 'ast_1', start: 0, duration: 2, in: 0 }] }],
+  });
+  expect(() => run(silent, [{ op: 'clip.update', args: { clipId: 'clp_a', autoFill: true } }])).toThrowError(
+    expect.objectContaining({ code: 'INVALID_ARGS' }),
+  );
+});
