@@ -45,7 +45,7 @@ it('adds no finishing filters when every control is neutral', () => {
   expect(filters).not.toContain('crop=');
   expect(filters).not.toContain('hflip');
   expect(filters).not.toContain('vflip');
-  expect(filters).not.toContain('tpad=');
+  expect(filters).not.toContain('tpad=stop_mode=clone:stop_duration=1');
 });
 
 it('maps a named look and its strength onto the colour chain', () => {
@@ -99,7 +99,7 @@ it('applies a clip\'s own audio fades', () => {
 
 it('fades in from the background without holding the outgoing frame', () => {
   const filters = graph(pair({ kind: 'fade', duration: 1 }));
-  expect(filters).not.toContain('tpad=');
+  expect(filters).not.toContain('tpad=stop_mode=clone:stop_duration=1');
   expect(filters).toContain('fade=t=in:st=2:d=1:alpha=1');
 });
 

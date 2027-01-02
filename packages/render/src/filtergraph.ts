@@ -1306,10 +1306,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const index = nextInput;
     nextInput += 1;
     if (proxy !== undefined) proxyInputs.add(index);
-    if (seekFrom > 0) inputs.push('-ss', num(seekFrom));
+    /* Seek a hair early: an exact frame time rounded up by num() otherwise drops the frame. */
+    const seekEps = 0.001;
+    const inputSeek = Math.max(0, seekFrom - seekEps);
+    if (inputSeek > 0) inputs.push('-ss', num(inputSeek));
     if (opts.hwaccel === true && asset.kind === 'video') inputs.push('-hwaccel', 'auto');
     /* Half a second of slack: the branch's own `trim` cuts to the exact span. */
-    inputs.push('-t', num(span + 0.5), '-i', path);
+    inputs.push('-t', num(span + 0.5 + seekEps), '-i', path);
     const chosen = { index, seeked: true };
     visualInputs.set(clip.id, chosen);
     return chosen;
@@ -2260,6 +2263,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const opacityKeys = activeKeys(keys.opacity);
     const speedKeys = activeKeys(keys.speed);
     const span = speedKeys ? speedSourceSpan(clip.speed, speedKeys, 0, clip.duration) : clip.duration * clip.speed;
+    const matteFps = (clip.assetId !== null ? assets.get(clip.assetId)?.fps : null) ?? fps;
+    const matteMinSpeed = Math.max(0.01, Math.min(clip.speed, ...(speedKeys ?? []).map((key) => key.value)));
+    const matteTailPad = 1 / (matteFps * matteMinSpeed) + 2 / fps;
     const { index: input, seeked } = clipInput(clip, span);
     const firstTrim = seeked
       ? `trim=start=0:duration=${num(span)}`
@@ -2363,6 +2369,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(clip.start)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(clip.speed)}+${num(clip.start)}/TB)`,
           ]),
+      !speedKeys && clip.speed < 1 ? `fps=${num(fps)}` : null,
+      `tpad=stop_mode=clone:stop_duration=${num(matteTailPad)}`,
       gradeChain(clip, clipColor),
     ];
     const chainPreMasks = [selectiveChain(clip), invertChain(clip)];
@@ -2408,7 +2416,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     }
     segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[mtb${mi}]`);
     segments.push(
-      `[mtb${mi}][ovm${mi}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration + frameEps)})':eof_action=pass,format=rgba[mt${mi}]`,
+      `[mtb${mi}][ovm${mi}]overlay=x='${xExpr}':y='${yExpr}':enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration - 0.0001)})':eof_action=pass,format=rgba[mt${mi}]`,
     );
   }
 
@@ -2469,7 +2477,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         height,
       );
       segments.push(
-        `[adbase${index}][adout${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration + frameEps)})':eof_action=pass[b${index}]`,
+        `[adbase${index}][adout${index}]overlay=x=0:y=0:enable='between(t,${num(clip.start - frameEps)},${num(clip.start + clip.duration - 0.0001)})':eof_action=pass[b${index}]`,
       );
       base = `[b${index}]`;
       return;
@@ -2540,6 +2548,9 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const span = speedKeys
       ? speedSourceSpan(source.speed, speedKeys, 0, source.duration)
       : source.duration * source.speed;
+    const sourceFps = (source.assetId !== null ? assets.get(source.assetId)?.fps : null) ?? fps;
+    const minSpeed = Math.max(0.01, Math.min(source.speed, ...(speedKeys ?? []).map((key) => key.value)));
+    const tailPad = 1 / (sourceFps * minSpeed) + 2 / fps;
     /* A48 shutter-angle motion blur: the chain is pre-rolled and tailed so the shifted
        sub-frame window still covers the clip's first and last frames. The pre-roll is capped by
        the source's in-point and by the graph clock (it never starts before graph time 0). */
@@ -2610,6 +2621,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
           ? ['setpts=PTS-STARTPTS', `setpts='(${speedPtsExpr(speedKeys, source.speed, 'T')})/TB'`]
           : [source.speed === 1 ? 'setpts=PTS-STARTPTS' : `setpts=(PTS-STARTPTS)/${num(source.speed)}`]),
         `fps=${num(fps)}`,
+        `tpad=stop_mode=clone:stop_duration=${num(source.duration)}`,
+        `trim=start=0:duration=${num(source.duration)}`,
         source.start > 0 ? `tpad=start_duration=${num(source.start)}:start_mode=add:color=${identity}` : null,
         tail > 0 ? `tpad=stop_duration=${num(tail)}:stop_mode=add:color=${identity}` : null,
         rotationKeys
@@ -2747,8 +2760,13 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
               ? `setpts=PTS-STARTPTS+round(${num(source.start - preSecActual)}/TB)`
               : `setpts=round((PTS-STARTPTS)/${num(source.speed)}+${num(source.start - preSecActual)}/TB)`,
           ]),
-      blur === null ? null : `fps=${num(fps * blur.upsample)}`,
-      blur === null ? null : `tpad=stop_mode=clone:stop_duration=${num(blur.tailSec + 0.1)}`,
+      blur === null && !speedKeys && source.speed < 1 ? `fps=${num(fps)}` : null,
+      blur === null
+        ? `tpad=stop_mode=clone:stop_duration=${num(freeze + tailPad)}`
+        : `fps=${num(fps * blur.upsample)}`,
+      blur === null
+        ? null
+        : `tpad=stop_mode=clone:stop_duration=${num(Math.max(blur.tailSec + 0.1, freeze + tailPad))}`,
       gradeChain(source, clipColor),
     ];
     /* Dip to white / black: the stage paints the incoming source with a tint that ramps to full at
@@ -2925,7 +2943,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
       const mt = `[mt${matteIdx}]`;
       segments.push(`color=c=black@0:s=${width}x${height}:r=${num(fps)}:d=${num(duration)},format=rgba[tb${index}]`);
       segments.push(
-        `[tb${index}]${ovLabel}overlay=x='${placedX}':y='${placedY}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass,format=rgba[tf${index}]`,
+        `[tb${index}]${ovLabel}overlay=x='${placedX}':y='${placedY}':enable='between(t,${num(source.start - frameEps)},${num(end - 0.0001)})':eof_action=pass,format=rgba[tf${index}]`,
       );
       const mk = `[mk${index}]`;
       if (matte.mode === 'alpha') {
@@ -2983,7 +3001,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         `[xbga${index}][xwin${index}]overlay=x=0:y=0:enable='gte(t,${num(source.start - frameEps)})*lt(t,${num(cutEnd + frameEps)})':eof_action=pass[xmid${index}]`,
       );
       segments.push(
-        `[xmid${index}][xovb${index}]overlay=x='${layerX}':y='${layerY}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `[xmid${index}][xovb${index}]overlay=x='${layerX}':y='${layerY}':enable='gte(t,${num(cutEnd - frameEps)})*lte(t,${num(end - 0.0001)})':eof_action=pass[b${index}]`,
       );
     } else {
       let ovRef = layerLabel;
@@ -3000,7 +3018,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         ovRef = `[dip${index}]`;
       }
       segments.push(
-        `${target}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(source.start - frameEps)},${num(end + frameEps)})':eof_action=pass[b${index}]`,
+        `${target}${ovRef}overlay=x='${layerX}':y='${layerY}':enable='between(t,${num(source.start - frameEps)},${num(end - 0.0001)})':eof_action=pass[b${index}]`,
       );
     }
     let result = `[b${index}]`;
@@ -3057,7 +3075,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     const gMerged = gOpacity === null ? `[gom${gtag}]` : `[gop${gtag}]`;
     if (gOpacity !== null) segments.push(`[gom${gtag}]${gOpacity}[gop${gtag}]`);
     segments.push(
-      `${base}${gMerged}overlay=x=0:y=0:enable='between(t,${num(gSpan.start - graphStart - frameEps)},${num(gSpan.end - graphStart + frameEps)})':eof_action=pass[gout${index}]`,
+      `${base}${gMerged}overlay=x=0:y=0:enable='between(t,${num(gSpan.start - graphStart - frameEps)},${num(gSpan.end - graphStart - 0.0001)})':eof_action=pass[gout${index}]`,
     );
     base = `[gout${index}]`;
   });

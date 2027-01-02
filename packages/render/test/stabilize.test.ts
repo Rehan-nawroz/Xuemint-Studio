@@ -147,7 +147,7 @@ describe('A37 stabilize filtergraph', () => {
     const plain = parseProject({ ...project, tracks: [{ id: 'trk_v', kind: 'video', clips: [{ id: 'clp_a', assetId: 'ast_v', start: 0, duration: 2, in: 1, speed: 2 }] }] });
     const graph = compile(plain, { projectDir: '/tmp/xuemint-stabilize-test', fps: 10 });
     expect(graph.inputs.join(' ')).not.toContain('stabilize/');
-    expect(graph.inputs.join(' ')).toContain('-ss 1');
+    expect(graph.inputs.join(' ')).toContain('-ss 0.999');
     expect(graph.filterComplex).toContain('trim=start=0:duration=4');
   });
 });

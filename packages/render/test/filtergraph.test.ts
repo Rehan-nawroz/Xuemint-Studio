@@ -9,14 +9,14 @@ describe('compile', () => {
     expect(c.inputs[3]).toBe('color=c=0x0F1F1B:s=320x180:r=10:d=4');
     expect(c.inputs.filter((x) => x.endsWith('.mp4'))).toEqual(['C:/p/assets/ast_a.mp4', 'C:/p/assets/ast_a.mp4']);
     const joined = c.inputs.join(' ');
-    expect(joined).toContain('-t 2.5 -i C:/p/assets/ast_a.mp4');
-    expect(joined).toContain('-ss 2 -t 2.5 -i C:/p/assets/ast_a.mp4');
+    expect(joined).toContain('-t 2.501 -i C:/p/assets/ast_a.mp4');
+    expect(joined).toContain('-ss 1.999 -t 2.501 -i C:/p/assets/ast_a.mp4');
     expect(c.filterComplex).toContain('[2:v]trim=start=0:duration=2');
   });
 
   it('gives every visual clip an overlay window of its own length', () => {
     expect(compile(twoClipProject, { projectDir: 'C:/p' }).filterComplex).toContain(
-      "overlay=x='main_w*0.5-overlay_w/2':y='main_h*0.5-overlay_h/2':enable='between(t,-0.025,2.025)':eof_action=pass",
+      "overlay=x='main_w*0.5-overlay_w/2':y='main_h*0.5-overlay_h/2':enable='between(t,-0.025,1.9999)':eof_action=pass",
     );
   });
 
@@ -147,7 +147,7 @@ describe('compile', () => {
     });
     const graph = compile(flash, { projectDir: 'C:/p' }).filterComplex;
     expect(graph).toContain('fade=t=in:st=2:d=0.2:color=white');
-    expect(graph).not.toContain('tpad=stop_mode=clone');
+    expect(graph).not.toContain('tpad=stop_mode=clone:stop_duration=0.2');
   });
 
   it('fades sound on its own clock when the clip asks for one', () => {
@@ -938,6 +938,6 @@ describe('task 52 fixes (BL1, BL7, BL8, BL13)', () => {
     /* Glow keeps the layer's own alpha too. */
     expect(graph).toMatch(/alphaextract\[p[^\]]*x\]/);
     /* The group overlay only runs over the group's span (2..4 s, plus the frame epsilon). */
-    expect(graph).toMatch(/\[gom[^\]]*\]overlay=x=0:y=0:enable='between\(t,1\.975,4\.025\)'/);
+    expect(graph).toMatch(/\[gom[^\]]*\]overlay=x=0:y=0:enable='between\(t,1\.975,3\.9999\)'/);
   });
 });

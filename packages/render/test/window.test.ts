@@ -65,7 +65,7 @@ describe('windowed compile (unit)', () => {
     expect(late.windowStart).toBe(4.3);
     expect(late.filterComplex.match(/overlay=/g)).toHaveLength(1);
     expect(late.filterComplex).not.toContain('[ov1]');
-    expect(late.inputs.join(' ')).toContain('-ss 2.3');
+    expect(late.inputs.join(' ')).toContain('-ss 2.299');
     expect(late.inputs.filter((part) => part.includes('assets/ast_a.mp4'))).toHaveLength(1);
     expect(late.filterComplex).toContain('enable=');
     expect(late.filterComplex).not.toContain('between(t,4.3');
@@ -117,7 +117,7 @@ describe('windowed compile (unit)', () => {
     /* The slice keeps the full clip's frame count for transition maths. */
     const graph = compile(project, { projectDir: 'C:/p', window: { start: 2, duration: 1 } });
     expect(graph.windowStart).toBe(2);
-    expect(graph.inputs.join(' ')).toContain('-ss 2');
+    expect(graph.inputs.join(' ')).toContain('-ss 1.999');
     /* Zoom-in is probed on film time: start 0 and span 4, with graph t shifted by 2. */
     expect(graph.filterComplex).toContain('(t+2)');
     expect(graph.filterComplex).toContain('/4');
