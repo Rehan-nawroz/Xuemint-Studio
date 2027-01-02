@@ -24,7 +24,8 @@ describe('BM6 GPU acceleration: hardware encoders and decode', () => {
     expect(encodersForFormat('h265', 'win32').slice(0, 3)).toEqual(['hevc_nvenc', 'hevc_qsv', 'hevc_amf']);
     expect(encodersForFormat('h265', 'linux')[0]).toBe('hevc_nvenc');
     expect(selectEncoder({ platform: 'win32', available: ['h264_nvenc', 'h264_mf', 'libopenh264'] }, {}).encoder).toBe('h264_nvenc');
-    expect(selectEncoder({ platform: 'win32', available: ['h264_mf', 'libopenh264'] }, {}).encoder).toBe('h264_mf');
+    expect(selectEncoder({ platform: 'win32', available: ['h264_mf', 'libopenh264'] }, {}).encoder).toBe('libopenh264');
+    expect(selectEncoder({ platform: 'win32', available: ['h264_mf'] }, {}).encoder).toBe('h264_mf');
     expect(selectEncoder({ platform: 'linux', available: ['hevc_nvenc', 'libx265'], format: 'h265' }, {}).encoder).toBe('hevc_nvenc');
     expect(selectEncoder({ platform: 'win32', available: ['h264_nvenc'], format: 'h264' }, {}).args).toEqual(['-b:v', '12M']);
   });

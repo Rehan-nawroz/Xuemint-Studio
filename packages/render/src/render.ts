@@ -62,6 +62,7 @@ import { prepareWarp } from './warp.js';
 import { prepareStabilize } from './stabilize.js';
 import { prepareSubject } from './subject.js';
 import { prepareFonts } from './font-art.js';
+import { removeDir } from './art-cache.js';
 import { filterComplexArgs } from './filter-script.js';
 import { readImportedCubes, removeCubes, writeCubes } from './imported-cubes.js';
 import { AUDIO_BITRATE, planMaster } from './master.js';
@@ -268,6 +269,25 @@ type RunOptions = { onProgress?: (progress: RenderProgress) => void; signal?: Ab
 
 function cancelled(): XuemintError {
   return new XuemintError('RENDER_FAILED', 'Render cancelled.', { cancelled: true });
+}
+
+const RETRYABLE_FS = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/** Rename on Windows can transiently fail while a just-exited ffmpeg still releases its handle. */
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      last = error;
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (!RETRYABLE_FS.has(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 60 * (attempt + 1)));
+    }
+  }
+  throw last;
 }
 
 /**
@@ -707,6 +727,15 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       reported = clamped;
       opts.onProgress?.({ frame: clamped, outTime: clamped / project.fps });
     };
+    /* One failed or cancelled chunk aborts its siblings before the temp folder is removed, so a
+       lingering ffmpeg never makes Windows cleanup throw EBUSY over the real render error. */
+    const chunkAbort = new AbortController();
+    const abortChunks = (): void => {
+      if (!chunkAbort.signal.aborted) chunkAbort.abort();
+    };
+    if (opts.signal?.aborted) abortChunks();
+    else opts.signal?.addEventListener('abort', abortChunks, { once: true });
+    let chunkFailure: unknown;
     try {
       if (spec.sequence) await mkdir(partPath, { recursive: true });
       const targets: string[] = [];
@@ -785,10 +814,10 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
               : ['-c:v', 'ffv1', '-pix_fmt', mezz, '-f', 'matroska', `${target}.part`]),
           ];
           await runFfmpeg(ffmpeg, args, {
-            signal: opts.signal,
+            signal: chunkAbort.signal,
             onProgress: (step) => report(Math.min(frames, doneFrames + step.frame) * 0.5),
           });
-          if (!spec.sequence) await rename(`${target}.part`, target);
+          if (!spec.sequence) await renameWithRetry(`${target}.part`, target);
         } finally {
           if (chunkGraph.ass !== null) await rm(chunkCaptions, { force: true });
           for (const path of extraPaths) await rm(path, { force: true });
@@ -798,14 +827,23 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       let nextChunk = 0;
       const runners = Array.from({ length: Math.min(workers, chunks.length) }, async () => {
         for (;;) {
+          if (chunkAbort.signal.aborted) return;
           const chunk = chunks[nextChunk];
           nextChunk += 1;
           if (chunk === undefined) return;
-          await renderChunk(chunk);
+          try {
+            await renderChunk(chunk);
+          } catch (error) {
+            if (chunkFailure === undefined) chunkFailure = error;
+            abortChunks();
+            throw error;
+          }
           doneFrames += chunk.frames;
         }
       });
-      await Promise.all(runners);
+      await Promise.allSettled(runners);
+      if (chunkFailure !== undefined) throw chunkFailure;
+      if (chunkAbort.signal.aborted) throw cancelled();
       if (!spec.sequence) {
         let audioPath: string | null = null;
         const pass = audioPass(format, sampleRate);
@@ -845,7 +883,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
                   ...pass.args,
                   audioPath,
                 ],
-                { signal: opts.signal },
+                { signal: chunkAbort.signal },
               );
             } finally {
               if (filter.script !== null) await rm(filter.script, { force: true });
@@ -870,13 +908,14 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
             ...(opts.fields === undefined ? {} : { fields: opts.fields }),
           }),
           {
-            signal: opts.signal,
+            signal: chunkAbort.signal,
             onProgress: (step) => report(frames * 0.5 + frames * 0.5 * Math.min(1, step.frame / Math.max(1, frames))),
           },
         );
       }
     } finally {
-      await rm(tempDir, { recursive: true, force: true });
+      opts.signal?.removeEventListener('abort', abortChunks);
+      await removeDir(tempDir).catch(() => undefined);
     }
   }
 
@@ -900,7 +939,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
       );
     }
     if (spec.sequence) await rm(opts.outPath, { recursive: true, force: true });
-    await rename(partPath, opts.outPath);
+    await renameWithRetry(partPath, opts.outPath);
     if (cacheKey !== null) await storeRender(opts.projectDir, cacheKey, opts.outPath, spec.sequence).catch(() => undefined);
     if (opts.postRender !== undefined) await runPostRender(opts.postRender);
     if (opts.logPath !== undefined) {
@@ -911,7 +950,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     }
     return { outPath: opts.outPath, duration, frames };
   } catch (error) {
-    await rm(partPath, { recursive: true, force: true });
+    await removeDir(partPath).catch(() => undefined);
     if (opts.logPath !== undefined) {
       await appendRenderLog(
         opts.logPath,

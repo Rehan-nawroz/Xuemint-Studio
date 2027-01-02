@@ -313,3 +313,30 @@ describe('multi-frame rendering with ffmpeg', () => {
     expect(meanDiff(a, b)).toBeLessThan(2);
   }, 120_000);
 });
+
+describe('multi-frame rendering failure cleanup (BP11)', () => {
+  it('aborts sibling chunks and removes temp files when a parallel render is cancelled', async () => {
+    const project = makeProject();
+    const out = join(dir, 'cancelled-parallel.mp4');
+    const controller = new AbortController();
+    let aborted = false;
+    await expect(
+      renderProject(project, {
+        projectDir: dir,
+        outPath: out,
+        workers: 2,
+        signal: controller.signal,
+        onProgress: () => {
+          if (!aborted) {
+            aborted = true;
+            controller.abort();
+          }
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'RENDER_FAILED', details: { cancelled: true } });
+    expect(aborted).toBe(true);
+    const leftovers = (await readdir(join(dir, '.xuemint')).catch(() => [] as string[])).filter((name) => name.startsWith('mfr-'));
+    expect(leftovers).toEqual([]);
+    await expect(readFile(out)).rejects.toThrow();
+  }, 120_000);
+});

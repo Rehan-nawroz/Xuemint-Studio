@@ -52,7 +52,7 @@ export type ExportFormatSpec = {
 const H264_ENCODERS: EncoderCandidates = {
   default: [],
   darwin: ['h264_videotoolbox', 'libopenh264'],
-  win32: ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264'],
+  win32: ['h264_nvenc', 'h264_qsv', 'h264_amf', 'libopenh264', 'h264_mf'],
   linux: ['h264_nvenc', 'h264_qsv', 'libopenh264'],
 };
 
