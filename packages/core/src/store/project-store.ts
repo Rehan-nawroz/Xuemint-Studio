@@ -19,6 +19,7 @@ import {
   parseCube,
   parseFontAxes,
   parseFontFamily,
+  parseFontSubfamily,
   parseProject,
   serializeBoard,
   serializeProject,
@@ -418,8 +419,8 @@ export class ProjectStore {
         if (error instanceof XuemintError) throw error;
         throw ioFailure('read', file, error);
       }
-      const family = parseFontFamily(buffer);
-      if (family === null) {
+      const baseFamily = parseFontFamily(buffer);
+      if (baseFamily === null) {
         throw new XuemintError('INVALID_ARGS', `${basename(file)} has no readable font family name.`, { file });
       }
       const sha256 = createHash('sha256').update(buffer).digest('hex');
@@ -431,6 +432,25 @@ export class ProjectStore {
         } catch {
           // The record points at a file that is gone; import the bytes again instead of returning it.
         }
+      }
+      /* Two faces can share a family name (Poppins Italic and Poppins Light Italic); keep each
+         addressable by appending its subfamily when the plain family is already taken. */
+      const subfamily = parseFontSubfamily(buffer);
+      const taken = new Set(this.doc.fonts.map((entry) => entry.family.toLowerCase()));
+      let family = baseFamily;
+      if (taken.has(family.toLowerCase())) {
+        const style = (subfamily ?? '').replace(/[\u0000-\u001f\u007f,]/g, ' ').replace(/\s+/g, ' ').trim();
+        const candidates: string[] = [];
+        if (style !== '' && !family.toLowerCase().includes(style.toLowerCase())) candidates.push(`${family} ${style}`);
+        for (let suffix = 2; suffix < 100; suffix += 1) candidates.push(`${family} ${suffix}`);
+        const unique = candidates.find((candidate) => {
+          const cleaned = candidate.slice(0, 100).trim();
+          return cleaned !== '' && !taken.has(cleaned.toLowerCase());
+        });
+        if (unique === undefined) {
+          throw new XuemintError('INVALID_ARGS', `Too many fonts share the family name ${baseFamily}.`, { file });
+        }
+        family = unique.slice(0, 100).trim();
       }
       const id = newId('fnt');
       const relative = `fonts/${id}${extension}`;

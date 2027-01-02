@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { OpInvocation } from '@xuemint/core';
 import { UsageError, number, value } from '../flags.js';
+import { textStyleArgs } from './edit.js';
 import type { CommandContext, CommandResult } from '../run.js';
 
 /* Every placement field takes a number; the names differ only in their dash. */
@@ -383,12 +385,25 @@ export async function setCommand(context: CommandContext): Promise<CommandResult
     else if (parsed.switches.has('no-null')) args.nullObject = false;
     const group = value(parsed, 'group');
     if (group !== undefined) args.groupId = group === 'none' || group === 'null' ? null : group;
-    if (Object.keys(args).length === 1) {
+    const textArgs = textStyleArgs(parsed, 'text');
+    if (Object.keys(args).length === 1 && Object.keys(textArgs).length === 0) {
       throw new UsageError(
-        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --eq-bands, --eq-bands-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group`,
+        `set clip needs one of ${CLIP_FLAGS.map((name) => `--${name}`).join(', ')}, --motion, --motion-edge, --shutter-angle, --shutter-samples, --shutter-phase, --blend, --effects, --effects-file, --plugin-effects, --plugin-effects-file, --template-values, --transition, --keyframes, --keyframes-file, --selective, --selective-file, --bars, --bars-file, --masks, --masks-file, --mask, --mask-file, --matte, --matte-mode, --eq, --eq-file, --eq-bands, --eq-bands-file, --duck, --duck-file, --reverb, --reverb-file, --compressor, --compressor-file, --multiband, --multiband-file, --grade, --grade-file, --comp-id, --above-text, --no-above-text, --adjustment or --no-adjustment, --parent, --null or --no-null, --group, or a text style flag such as --font, --font-size, --color, --bold, --fill, --glow, --texture, --font-variations, --text-x or --text-y`,
       );
     }
-    const result = await store.apply({ author, ops: [{ op: 'clip.update', args }] });
+    const ops: OpInvocation[] = [];
+    if (Object.keys(args).length > 1) ops.push({ op: 'clip.update', args });
+    if (Object.keys(textArgs).length > 0) {
+      const current = store.read();
+      const found = [...current.tracks, ...current.compositions.flatMap((comp) => comp.tracks)]
+        .flatMap((track) => track.clips)
+        .find((clip) => clip.id === id);
+      if (!found || found.text === null) {
+        throw new UsageError(`clip ${id} has no text block; text style flags such as --font/--font-size need a caption clip`);
+      }
+      ops.push({ op: 'clip.setText', args: { clipId: id, value: found.text.value, ...textArgs } });
+    }
+    const result = await store.apply({ author, ops });
     return { project: result.project, note: `Updated ${id}.` };
   }
 

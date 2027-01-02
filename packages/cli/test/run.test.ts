@@ -38,22 +38,33 @@ async function placeFixture(at: string, duration: string): Promise<string> {
   return document.tracks[0]!.clips[0]!.id;
 }
 
-/* Minimal sfnt with one Windows UTF-16BE `name` table record (nameID 1, English). */
-function ttf(family: string): Buffer {
-  const bytes = Buffer.alloc(family.length * 2);
-  for (let i = 0; i < family.length; i++) bytes.writeUInt16BE(family.charCodeAt(i), i * 2);
-  const nameHeader = Buffer.alloc(6);
+/* Minimal sfnt with Windows UTF-16BE `name` records (family nameID 1, optional subfamily nameID 2). */
+function ttf(family: string, subfamily?: string): Buffer {
+  const names = [
+    { id: 1, text: family },
+    ...(subfamily === undefined ? [] : [{ id: 2, text: subfamily }]),
+  ];
+  const encoded = names.map((entry) => {
+    const bytes = Buffer.alloc(entry.text.length * 2);
+    for (let i = 0; i < entry.text.length; i += 1) bytes.writeUInt16BE(entry.text.charCodeAt(i), i * 2);
+    return { id: entry.id, bytes };
+  });
+  const nameHeader = Buffer.alloc(6 + encoded.length * 12);
   nameHeader.writeUInt16BE(0, 0);
-  nameHeader.writeUInt16BE(1, 2);
-  nameHeader.writeUInt16BE(18, 4);
-  const record = Buffer.alloc(12);
-  record.writeUInt16BE(3, 0);
-  record.writeUInt16BE(1, 2);
-  record.writeUInt16BE(0x0409, 4);
-  record.writeUInt16BE(1, 6);
-  record.writeUInt16BE(bytes.length, 8);
-  record.writeUInt16BE(0, 10);
-  const nameTable = Buffer.concat([nameHeader, record, bytes]);
+  nameHeader.writeUInt16BE(encoded.length, 2);
+  nameHeader.writeUInt16BE(6 + encoded.length * 12, 4);
+  let offset = 0;
+  encoded.forEach((entry, index) => {
+    const at = 6 + index * 12;
+    nameHeader.writeUInt16BE(3, at);
+    nameHeader.writeUInt16BE(1, at + 2);
+    nameHeader.writeUInt16BE(0x0409, at + 4);
+    nameHeader.writeUInt16BE(entry.id, at + 6);
+    nameHeader.writeUInt16BE(entry.bytes.length, at + 8);
+    nameHeader.writeUInt16BE(offset, at + 10);
+    offset += entry.bytes.length;
+  });
+  const nameTable = Buffer.concat([nameHeader, ...encoded.map((entry) => entry.bytes)]);
   const directory = Buffer.alloc(12 + 16);
   directory.writeUInt32BE(0x00010000, 0);
   directory.writeUInt16BE(1, 4);
@@ -532,6 +543,122 @@ describe('run', () => {
     const bad: Lines = { out: [], err: [] };
     expect(await run(['text', dir, '--text', 'Var', '--font-variations', 'not json'], makeIo(bad))).toBe(2);
     expect(bad.err.join('\n')).toContain('--font-variations must be JSON');
+  });
+
+  it('disambiguates duplicate font families with the face subfamily', async () => {
+    await newProject();
+    const italic = join(root, 'Poppins-Italic.ttf');
+    const lightItalic = join(root, 'Poppins-LightItalic.ttf');
+    await writeFile(italic, ttf('Poppins', 'Italic'));
+    await writeFile(lightItalic, ttf('Poppins', 'Light Italic'));
+    expect(await run(['font', dir, 'add', italic], makeIo({ out: [], err: [] }))).toBe(0);
+    const lines: Lines = { out: [], err: [] };
+    expect(await run(['font', dir, 'add', lightItalic], makeIo(lines))).toBe(0);
+    expect(lines.out.join('\n')).toContain('Bundled Poppins Light Italic');
+    const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { fonts: Array<{ family: string }> };
+    expect(project.fonts.map((font) => font.family)).toEqual(['Poppins', 'Poppins Light Italic']);
+  });
+
+  it('accepts full native text style flags on text and set clip', async () => {
+    await newProject();
+    const created: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        [
+          'text', dir, '--text', 'MONEY', '--at', '0', '--duration', '2', '--font', 'Playfair Display', '--font-size', '96',
+          '--color', '#ffe4a0', '--x', '0.5', '--y', '0.523', '--align', 'center', '--bold', '--italic', '--underline',
+          '--uppercase', '--letter-spacing', '2', '--fill', 'gradient', '--fill-color2', '#b79a55', '--fill-angle', '180',
+          '--reveal', 'letters', '--reveal-interval', '0.2', '--glow', '8', '--glow-color', '#ffe9b0', '--glow-strength', '0.5',
+          '--shadow', '0', '--shadow-layers', '2', '--shadow-blur', '6', '--outline-width', '0', '--outline-color', '#000000',
+          '--texture', 'distress', '--texture-strength', '1', '--box', '--box-color', '#112233', '--box-opacity', '0.6',
+          '--font-variations', '[{"axis":"wght","value":700}]', '--json',
+        ],
+        makeIo(created),
+      ),
+    ).toBe(0);
+    type Doc = { tracks: Array<{ clips: Array<{ id: string; scale: number; text: Record<string, unknown> | null }> }> };
+    let doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clip = doc.tracks[0]!.clips[0]!;
+    expect(clip.text).toMatchObject({
+      value: 'MONEY',
+      fontFamily: 'Playfair Display',
+      fontSize: 96,
+      color: '#ffe4a0',
+      x: 0.5,
+      y: 0.523,
+      align: 'center',
+      bold: true,
+      italic: true,
+      underline: true,
+      uppercase: true,
+      letterSpacing: 2,
+      fill: 'gradient',
+      fillColor2: '#b79a55',
+      fillAngle: 180,
+      reveal: 'letters',
+      revealInterval: 0.2,
+      glow: 8,
+      glowColor: '#ffe9b0',
+      glowStrength: 0.5,
+      shadow: 0,
+      shadowLayers: 2,
+      shadowBlur: 6,
+      outlineWidth: 0,
+      outlineColor: '#000000',
+      texture: 'distress',
+      textureStrength: 1,
+      box: true,
+      boxColor: '#112233',
+      boxOpacity: 0.6,
+      fontVariations: [{ axis: 'wght', value: 700 }],
+    });
+
+    const updated: Lines = { out: [], err: [] };
+    expect(
+      await run(
+        [
+          'set', dir, 'clip', clip.id, '--scale', '0.8', '--font', 'Inter', '--font-size', '72', '--color', '#ff0000',
+          '--no-italic', '--text-x', '0.4', '--text-y', 'none', '--fill', 'solid', '--texture', 'grunge',
+          '--texture-strength', '0.8', '--shadow-layers', '1', '--json',
+        ],
+        makeIo(updated),
+      ),
+    ).toBe(0);
+    doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const changed = doc.tracks[0]!.clips[0]!;
+    expect(changed.scale).toBe(0.8);
+    expect(changed.text).toMatchObject({
+      value: 'MONEY',
+      fontFamily: 'Inter',
+      fontSize: 72,
+      color: '#ff0000',
+      italic: false,
+      x: 0.4,
+      fill: 'solid',
+      texture: 'grunge',
+      textureStrength: 0.8,
+      shadowLayers: 1,
+    });
+    expect(changed.text).not.toHaveProperty('y');
+  });
+
+  it('places a still image with a default four-second duration', async () => {
+    const png = join(root, 'still.png');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=64x36:d=0.1', '-frames:v', '1', png],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    await newProject();
+    expect(await run(['add', dir, '--asset', png, '--at', '0', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as {
+      assets: Array<{ kind: string; duration: number | null }>;
+      tracks: Array<{ clips: Array<{ duration: number }> }>;
+    };
+    expect(doc.assets[0]).toMatchObject({ kind: 'image', duration: null });
+    expect(doc.tracks[0]!.clips[0]!.duration).toBe(4);
   });
 
   it('imports, lists and removes a .cube LUT with the lut command', async () => {
@@ -2410,6 +2537,19 @@ describe('run', () => {
     expect(await run(['subs', dir, '--format', 'vtt'], makeIo(lines))).toBe(0);
     expect(lines.out.join('\n')).toContain('WEBVTT');
   });
+
+  it('renders a fresh still after a project edit while the still cache is on', async () => {
+    await newProject();
+    expect(await run(['text', dir, '--text', 'CACHE', '--at', '0', '--duration', '2', '--color', '#ffffff', '--font-size', '80'], makeIo({ out: [], err: [] }))).toBe(0);
+    const doc = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as { tracks: Array<{ clips: Array<{ id: string }> }> };
+    const clipId = doc.tracks[0]!.clips[0]!.id;
+    const first = join(root, 'cache-a.png');
+    const second = join(root, 'cache-b.png');
+    expect(await run(['still', dir, '--at', '0.5', '-o', first, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['set', dir, 'clip', clipId, '--color', '#ff0000'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(await run(['still', dir, '--at', '0.5', '-o', second, '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    expect(Buffer.compare(await readFile(first), await readFile(second))).not.toBe(0);
+  }, 60_000);
 
   it('lists the operations', async () => {
     const lines: Lines = { out: [], err: [] };

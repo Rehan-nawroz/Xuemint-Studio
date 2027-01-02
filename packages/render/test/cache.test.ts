@@ -98,6 +98,10 @@ describe('render cache', () => {
     const stillA = await stillCacheKey(project, dir, { at: 0.5 });
     const stillB = await stillCacheKey(project, dir, { at: 1.5 });
     expect(stillA).not.toBe(stillB);
+    const editedStill = await stillCacheKey({ ...project, background: '#0000ff' }, dir, { at: 0.5 });
+    expect(editedStill).not.toBe(stillA);
+    const bumpedStill = await stillCacheKey({ ...project, revision: 7 }, dir, { at: 0.5 });
+    expect(bumpedStill).not.toBe(stillA);
   });
 
   it('reuses a cached render, copies it to the new path and invalidates on an edit', async () => {

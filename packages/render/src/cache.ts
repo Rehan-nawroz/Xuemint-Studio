@@ -102,12 +102,30 @@ export function vfxFingerprint(vfx: Record<string, VfxContribution> | undefined)
     });
 }
 
+async function fontFingerprints(project: Project, projectDir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const font of [...project.fonts].sort((a, b) => a.id.localeCompare(b.id))) {
+    const path = isAbsolute(font.path) ? font.path : join(projectDir, font.path);
+    let size = 0;
+    let mtime = 0;
+    try {
+      const info = await stat(path);
+      size = info.size;
+      mtime = Math.round(info.mtimeMs);
+    } catch {
+      // A missing font is caught when the render reads it; the hash just stays stable.
+    }
+    out.push(`${font.id}:${font.family}:${font.sha256}:${size}:${mtime}`);
+  }
+  return out;
+}
+
 async function basePayload(project: Project, projectDir: string): Promise<Record<string, unknown>> {
   return {
     version: CACHE_VERSION,
     project: contentOf(project),
     assets: await assetFingerprints(project, projectDir),
-    fonts: project.fonts.map((font) => `${font.id}:${font.sha256}`).sort(),
+    fonts: await fontFingerprints(project, projectDir),
     luts: project.luts.map((lut) => `${lut.id}:${lut.sha256}`).sort(),
   };
 }
@@ -145,6 +163,9 @@ export async function renderCacheKey(project: Project, projectDir: string, input
 export async function stillCacheKey(project: Project, projectDir: string, input: StillCacheInput): Promise<string> {
   const payload = {
     ...(await basePayload(project, projectDir)),
+    /* Any project revision bumps the still key, so an edit always renders fresh even if a field
+       was rewritten through a path that did not change the pixel-relevant content hash. */
+    revision: project.revision,
     kind: 'still',
     input: {
       at: Number(input.at.toFixed(6)),

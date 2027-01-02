@@ -51,7 +51,10 @@ export async function addAsset(context: CommandContext): Promise<CommandResult> 
   /* `add --asset` places media on the timeline; `--track` may name a track inside a composition. */
   const file = resolve(io.cwd, required(parsed, 'asset'));
   const asset = await store.importAsset(file, author);
-  const length = value(parsed, 'duration') === undefined ? asset.duration : number(parsed, 'duration');
+  const length =
+    value(parsed, 'duration') === undefined
+      ? asset.duration ?? (asset.kind === 'image' ? 4 : null)
+      : number(parsed, 'duration');
   if (length === null || length === undefined) {
     throw new XuemintError('INVALID_ARGS', `${basename(file)} has no length of its own; pass --duration for a still image.`, {
       assetId: asset.id,
@@ -102,18 +105,39 @@ function runsArg(parsed: CommandContext['parsed'], io: CommandContext['io']): un
   }
 }
 
-function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown> {
+export function textStyleArgs(
+  parsed: CommandContext['parsed'],
+  anchors?: 'x' | 'text',
+): Record<string, unknown> {
   const args: Record<string, unknown> = {};
-  const fill = value(parsed, 'fill');
-  if (fill !== undefined) args.fill = fill;
-  const fillColor2 = value(parsed, 'fill-color2');
-  if (fillColor2 !== undefined) args.fillColor2 = fillColor2;
+  const textFields: Array<[string, string]> = [
+    ['font', 'fontFamily'],
+    ['color', 'color'],
+    ['align', 'align'],
+    ['fill', 'fill'],
+    ['fill-color2', 'fillColor2'],
+    ['reveal', 'reveal'],
+    ['animation', 'animation'],
+    ['highlight-color', 'highlightColor'],
+    ['glow-color', 'glowColor'],
+    ['outline-color', 'outlineColor'],
+    ['outline2-color', 'outline2Color'],
+    ['frame', 'frame'],
+    ['frame-color', 'frameColor'],
+    ['extrude-color', 'extrudeColor'],
+    ['texture', 'texture'],
+    ['text-blend', 'textBlend'],
+    ['easing', 'easing'],
+    ['exit', 'exitAnimation'],
+    ['shadow-color', 'shadowColor'],
+    ['box-color', 'boxColor'],
+  ];
+  for (const [flag, key] of textFields) {
+    const entry = value(parsed, flag);
+    if (entry !== undefined) args[key] = entry;
+  }
   if (value(parsed, 'fill-angle') !== undefined) args.fillAngle = number(parsed, 'fill-angle');
-  const reveal = value(parsed, 'reveal');
-  if (reveal !== undefined) args.reveal = reveal;
   if (value(parsed, 'reveal-interval') !== undefined) args.revealInterval = number(parsed, 'reveal-interval');
-  const animation = value(parsed, 'animation');
-  if (animation !== undefined) args.animation = animation;
   const animators = value(parsed, 'animators');
   if (animators !== undefined) {
     try {
@@ -130,25 +154,13 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
       throw new UsageError(`--font-variations must be JSON, for example '[{"axis":"wght","value":700}]'`);
     }
   }
-  const highlight = value(parsed, 'highlight-color');
-  if (highlight !== undefined) args.highlightColor = highlight;
   if (value(parsed, 'curve') !== undefined) args.curve = number(parsed, 'curve');
-  const textFields: Array<[string, string]> = [
-    ['glow-color', 'glowColor'],
-    ['outline2-color', 'outline2Color'],
-    ['frame', 'frame'],
-    ['frame-color', 'frameColor'],
-    ['extrude-color', 'extrudeColor'],
-    ['texture', 'texture'],
-    ['text-blend', 'textBlend'],
-    ['easing', 'easing'],
-    ['exit', 'exitAnimation'],
-  ];
-  for (const [flag, key] of textFields) {
-    const entry = value(parsed, flag);
-    if (entry !== undefined) args[key] = entry;
-  }
   const textNumbers: Array<[string, string]> = [
+    ['font-size', 'fontSize'],
+    ['letter-spacing', 'letterSpacing'],
+    ['outline-width', 'outlineWidth'],
+    ['shadow', 'shadow'],
+    ['box-opacity', 'boxOpacity'],
     ['glow', 'glow'],
     ['glow-strength', 'glowStrength'],
     ['outline2', 'outline2Width'],
@@ -168,6 +180,20 @@ function textStyleArgs(parsed: CommandContext['parsed']): Record<string, unknown
   for (const [flag, key] of textNumbers) {
     if (value(parsed, flag) !== undefined) args[key] = number(parsed, flag);
   }
+  for (const key of ['bold', 'italic', 'underline', 'uppercase', 'box'] as const) {
+    if (parsed.switches.has(key)) args[key] = true;
+    else if (parsed.switches.has(`no-${key}`)) args[key] = false;
+  }
+  if (anchors === 'x') {
+    if (value(parsed, 'x') !== undefined) args.x = number(parsed, 'x');
+    if (value(parsed, 'y') !== undefined) args.y = number(parsed, 'y');
+  } else if (anchors === 'text') {
+    for (const [flag, key] of [['text-x', 'x'], ['text-y', 'y']] as const) {
+      const raw = value(parsed, flag);
+      if (raw === undefined) continue;
+      args[key] = raw === 'none' || raw === 'null' ? null : number(parsed, flag);
+    }
+  }
   return args;
 }
 
@@ -176,7 +202,7 @@ export async function textClip(context: CommandContext): Promise<CommandResult> 
   const text = required(parsed, 'text');
   const existing = value(parsed, 'clip');
   const runs = runsArg(parsed, io);
-  const style = textStyleArgs(parsed);
+  const style = textStyleArgs(parsed, 'x');
 
   if (existing !== undefined) {
     const args: Record<string, unknown> = { clipId: existing, value: text, ...style };
