@@ -221,6 +221,18 @@ describe('A19 effect documents', () => {
     expect(new Set(layers).size).toBe(6);
   });
 
+  it('erodes the main glyph with a vector clip and condenses distressed glyphs', () => {
+    const ass = compile(withText('GRUNGE', { texture: 'distress', textureStrength: 1 }), { projectDir: '/tmp/film' }).ass!;
+    const dialogue = lines(ass);
+    expect(dialogue).toHaveLength(6);
+    for (const line of dialogue) {
+      expect(line).toContain('\\clip(1,m ');
+      const sx = Number(/\\fscx(\d+)/.exec(line)![1]);
+      const sy = Number(/\\fscy(\d+)/.exec(line)![1]);
+      expect(sx).toBeLessThan(sy);
+    }
+  });
+
   it('anchors a straight textured block like a plain line rather than on the margin', () => {
     const posOf = (ass: string) =>
       lines(ass).map((line) => {
@@ -341,6 +353,21 @@ describe('real ffmpeg A19 text effects', () => {
     const texturedPixels = await pixels(paths.ffmpeg, textured.outPath);
     expect(count(texturedPixels, notBackground)).toBeGreaterThan(300);
     expect(texturedPixels.equals(plainPixels)).toBe(false);
+  }, 60_000);
+
+  it('cuts broken-fill holes into distressed text while keeping it legible', async () => {
+    const plain = await exportStill(withText('ERODE'), { projectDir: dir, at: 0.5, outPath: join(dir, 'erode-plain.png') });
+    const distressed = await exportStill(withText('ERODE', { texture: 'distress', textureStrength: 1 }), {
+      projectDir: dir,
+      at: 0.5,
+      outPath: join(dir, 'erode.png'),
+    });
+    const lit: Counter = (r, g, b) => r > 100 && g > 100 && b > 100;
+    const plainWhite = count(await pixels(paths.ffmpeg, plain.outPath), lit);
+    const distressedWhite = count(await pixels(paths.ffmpeg, distressed.outPath), lit);
+    expect(plainWhite).toBeGreaterThan(500);
+    expect(distressedWhite).toBeGreaterThan(100);
+    expect(distressedWhite).toBeLessThan(plainWhite * 0.9);
   }, 60_000);
 
   it('uncovers a mask reveal in steps and slides the text down for an exit', async () => {

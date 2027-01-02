@@ -183,9 +183,15 @@ export type TextureGlyph = {
   rotation: number;
   /** Scale multiplier around the glyph centre. */
   scale: number;
+  /** Extra horizontal/vertical scale on top of `scale`; condenses or stretches the glyph. */
+  scaleX: number;
+  scaleY: number;
   /** Multiplier on the glyph's opacity, 0..1. */
   alpha: number;
 };
+
+/** A deterministic erosion grid over a glyph's box; false cells are cut away. */
+export type TextureErosion = { cols: number; rows: number; kept: boolean[] };
 
 /**
  * Deterministic per-character grain for a texture. `index` is the character's position in the
@@ -193,28 +199,95 @@ export type TextureGlyph = {
  */
 export function textureGlyph(texture: TextTexture, index: number, strength: number): TextureGlyph {
   const s = Math.max(0, Math.min(1, strength));
-  if (texture === 'none' || s <= 0) return { dxEm: 0, dyEm: 0, rotation: 0, scale: 1, alpha: 1 };
+  if (texture === 'none' || s <= 0) return { dxEm: 0, dyEm: 0, rotation: 0, scale: 1, scaleX: 1, scaleY: 1, alpha: 1 };
   const a = scatterSeed(index);
   const b = scatterSeed(index + 31);
   const c = scatterSeed(index + 67);
   const d = scatterSeed(index + 101);
   const signed = (value: number): number => value * 2 - 1;
   if (texture === 'grunge') {
-    return { dxEm: signed(a) * 0.035 * s, dyEm: signed(b) * 0.07 * s, rotation: signed(c) * 5 * s, scale: 1 + signed(d) * 0.04 * s, alpha: 1 - 0.25 * s * a };
+    return {
+      dxEm: signed(a) * 0.035 * s,
+      dyEm: signed(b) * 0.07 * s,
+      rotation: signed(c) * 8 * s,
+      scale: 1 + signed(d) * 0.04 * s,
+      scaleX: 1 - 0.18 * s * (0.3 + 0.7 * d),
+      scaleY: 1,
+      alpha: 1 - 0.35 * s * a,
+    };
   }
   if (texture === 'distress') {
-    return { dxEm: signed(a) * 0.02 * s, dyEm: signed(b) * 0.05 * s, rotation: signed(c) * 3 * s, scale: 1, alpha: 1 - 0.45 * s * (0.5 + 0.5 * a) };
+    return {
+      dxEm: signed(a) * 0.07 * s,
+      dyEm: signed(b) * 0.1 * s,
+      rotation: signed(c) * 9 * s,
+      scale: 1,
+      scaleX: 1 - 0.32 * s * (0.35 + 0.65 * d),
+      scaleY: 1 + signed(b) * 0.03 * s,
+      alpha: 1 - 0.5 * s * (0.4 + 0.6 * a),
+    };
   }
   if (texture === 'speckle') {
-    return { dxEm: 0, dyEm: signed(b) * 0.03 * s, rotation: signed(c) * 2 * s, scale: 1 - 0.2 * s * d, alpha: 1 - 0.35 * s * a };
+    return {
+      dxEm: 0,
+      dyEm: signed(b) * 0.04 * s,
+      rotation: signed(c) * 4 * s,
+      scale: 1 - 0.2 * s * d,
+      scaleX: 1 - 0.22 * s * d,
+      scaleY: 1,
+      alpha: 1 - 0.45 * s * a,
+    };
   }
   if (texture === 'scanline') {
     /* Alternating brightness bands so the line reads as scanned rows. */
     const band = index % 2 === 0 ? 1 : 1 - 0.4 * s;
-    return { dxEm: 0, dyEm: 0, rotation: 0, scale: 1, alpha: band };
+    return { dxEm: 0, dyEm: 0, rotation: 0, scale: 1, scaleX: 1 - 0.08 * s, scaleY: 1, alpha: band * (1 - 0.2 * s * a) };
   }
-  /* weathered: letters sag and tilt unevenly. */
-  return { dxEm: signed(a) * 0.02 * s, dyEm: (b - 0.35) * 0.1 * s, rotation: signed(c) * 7 * s, scale: 1 + signed(d) * 0.03 * s, alpha: 1 - 0.2 * s * b };
+  /* weathered: letters sag, tilt and condense unevenly. */
+  return {
+    dxEm: signed(a) * 0.06 * s,
+    dyEm: (b - 0.35) * 0.14 * s,
+    rotation: signed(c) * 10 * s,
+    scale: 1 + signed(d) * 0.03 * s,
+    scaleX: 1 - 0.22 * s * (0.4 + 0.6 * d),
+    scaleY: 1,
+    alpha: 1 - 0.3 * s * b,
+  };
+}
+
+const TEXTURE_EROSION: Record<Exclude<TextTexture, 'none'>, { cols: number; rows: number; holes: number }> = {
+  grunge: { cols: 6, rows: 10, holes: 0.22 },
+  distress: { cols: 7, rows: 12, holes: 0.32 },
+  speckle: { cols: 8, rows: 14, holes: 0.4 },
+  scanline: { cols: 1, rows: 12, holes: 0 },
+  weathered: { cols: 6, rows: 10, holes: 0.26 },
+};
+
+/**
+ * Deterministic broken-fill grid for a texture: cells marked false are clipped out of the main
+ * glyph layer so the fill looks eroded/speckled instead of merely jittered. Scanline keeps
+ * alternating horizontal bands and drops most of the odd rows as strength rises.
+ */
+export function textureErosion(texture: TextTexture, index: number, strength: number): TextureErosion | null {
+  const s = Math.max(0, Math.min(1, strength));
+  if (texture === 'none' || s <= 0) return null;
+  const spec = TEXTURE_EROSION[texture];
+  const kept: boolean[] = [];
+  for (let row = 0; row < spec.rows; row += 1) {
+    for (let col = 0; col < spec.cols; col += 1) {
+      const noise = scatterSeed(index * 131 + row * 19 + col * 7 + 3);
+      let keep: boolean;
+      if (texture === 'scanline') {
+        keep = row % 2 === 0 || noise > 0.8 * s;
+      } else {
+        const edge = col === 0 || col === spec.cols - 1 || row === 0 || row === spec.rows - 1 ? 1.35 : 1;
+        keep = noise > spec.holes * s * edge;
+      }
+      kept.push(keep);
+    }
+  }
+  if (!kept.some(Boolean)) kept[Math.floor(spec.rows / 2) * spec.cols + Math.floor(spec.cols / 2)] = true;
+  return { cols: spec.cols, rows: spec.rows, kept };
 }
 
 export type FrameRect = { x: number; y: number; w: number; h: number };
@@ -609,15 +682,24 @@ export type CurveLayout = {
  * are stacked on top of each other, each with its own centred arc. A straight (`0`) curve lays
  * the characters out on a line so the same consumer handles both cases.
  */
+export type TextAdvance = (char: string, index: number, line: string) => number;
+
+function lineAdvances(line: string, fontSize: number, letterSpacing: number, advanceOf?: TextAdvance): number[] {
+  return Array.from(line, (char, index) => {
+    const glyph = advanceOf === undefined ? fontSize * TEXT_ADVANCE_EM : advanceOf(char, index, line);
+    return glyph + letterSpacing;
+  });
+}
+
 export function curveLayout(
   value: string,
   curve: number,
   fontSize: number,
   letterSpacing: number,
   lineHeightFactor = 1.18,
+  advanceOf?: TextAdvance,
 ): CurveLayout {
   const lines = value.split('\n');
-  const advance = fontSize * TEXT_ADVANCE_EM + letterSpacing;
   const lineHeight = fontSize * lineHeightFactor;
   const sign = curve >= 0 ? 1 : -1;
   const radians = (Math.min(180, Math.abs(curve)) * Math.PI) / 180;
@@ -625,12 +707,16 @@ export function curveLayout(
   let widest = 1;
   lines.forEach((line, lineIndex) => {
     if (line.length === 0) return;
-    const width = line.length * advance;
+    const advances = lineAdvances(line, fontSize, letterSpacing, advanceOf);
+    const width = advances.reduce((total, entry) => total + entry, 0);
     widest = Math.max(widest, width);
     const radius = radians > 1e-6 && line.length > 1 ? width / radians : 0;
     const rowY = (lineIndex - (lines.length - 1) / 2) * lineHeight;
+    let cursor = 0;
     for (let i = 0; i < line.length; i++) {
-      const s = (i + 0.5) * advance - width / 2;
+      const advance = advances[i]!;
+      const s = cursor + advance / 2 - width / 2;
+      cursor += advance;
       const theta = radius > 0 ? s / radius : 0;
       const x = radius > 0 ? radius * Math.sin(theta) : s;
       const localY = radius > 0 ? sign * radius * (1 - Math.cos(theta)) : 0;
@@ -724,9 +810,11 @@ export function pathLayout(
   canvasW: number,
   canvasH: number,
   lineHeightFactor = 1.18,
+  advanceOf?: TextAdvance,
 ): PathLayout {
   const lines = value.split('\n');
-  const advance = fontSize * TEXT_ADVANCE_EM + letterSpacing;
+  const defaultAdvance = fontSize * TEXT_ADVANCE_EM + letterSpacing;
+  let maxAdvance = defaultAdvance;
   const lineHeight = fontSize * lineHeightFactor;
   const samples = flattenTextPath(path, canvasW, canvasH);
   const total = samples[samples.length - 1]?.len ?? 0;
@@ -749,10 +837,15 @@ export function pathLayout(
   let glyphMaxY = -Infinity;
   lines.forEach((line, lineIndex) => {
     if (line.length === 0) return;
-    const width = line.length * advance;
+    const advances = lineAdvances(line, fontSize, letterSpacing, advanceOf);
+    const width = advances.reduce((sum, entry) => sum + entry, 0);
+    if (advances.length > 0) maxAdvance = Math.max(maxAdvance, ...advances);
     const rowY = (lineIndex - (lines.length - 1) / 2) * lineHeight;
+    let cursor = 0;
     for (let i = 0; i < line.length; i++) {
-      const at = total / 2 + (i + 0.5) * advance - width / 2;
+      const advance = advances[i]!;
+      const at = total / 2 + cursor + advance / 2 - width / 2;
+      cursor += advance;
       const sample = sampleAtPath(samples, total, at);
       const radians = (sample.rotation * Math.PI) / 180;
       /* Local normal points down for a left-to-right path; `+rowY` stacks lines downward. */
@@ -765,7 +858,7 @@ export function pathLayout(
       chars.push({ char: line[i]!, line: lineIndex, index: i, x: x - anchorX, y: y - anchorY, rotation: sample.rotation });
     }
   });
-  const width = chars.length === 0 ? 1 : Math.max(1, glyphMaxX - glyphMinX + Math.abs(advance));
+  const width = chars.length === 0 ? 1 : Math.max(1, glyphMaxX - glyphMinX + Math.abs(maxAdvance));
   const height = chars.length === 0 ? 1 : Math.max(1, glyphMaxY - glyphMinY + lineHeight);
   return { chars, width, height, lineHeight, anchorX, anchorY };
 }

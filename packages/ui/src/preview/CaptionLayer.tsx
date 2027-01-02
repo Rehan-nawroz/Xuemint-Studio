@@ -14,9 +14,11 @@ import {
   textEntranceFadeSeconds,
   textEntranceSeconds,
   textExitFadeSeconds,
+  textureErosion,
   textureGlyph,
   type FontVariation,
   type Project,
+  type TextTexture,
 } from '@xuemint/schema';
 import {
   hasEffectStyle,
@@ -33,6 +35,27 @@ import {
 } from './caption-animation.js';
 import { rotationFrom, scaleFrom, turnOrigin } from './caption-transform.js';
 import type { CaptionCue } from './model.js';
+
+/** CSS mask URL for a texture's erosion grid, shared with the ASS vector clip. */
+function textureMaskUrl(texture: TextTexture, index: number, strength: number): string | undefined {
+  const grid = textureErosion(texture, index, strength);
+  if (grid === null) return undefined;
+  const rects: string[] = [];
+  for (let row = 0; row < grid.rows; row += 1) {
+    let col = 0;
+    while (col < grid.cols) {
+      if (!grid.kept[row * grid.cols + col]) {
+        col += 1;
+        continue;
+      }
+      const start = col;
+      while (col < grid.cols && grid.kept[row * grid.cols + col]) col += 1;
+      rects.push(`<rect x="${start}" y="${row}" width="${col - start}" height="1" fill="white"/>`);
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${grid.cols} ${grid.rows}" preserveAspectRatio="none">${rects.join('')}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
 
 /** CSS `font-variation-settings` for a style's axis values; undefined keeps the default instance. */
 function variationSettings(variations: readonly FontVariation[]): string | undefined {
@@ -308,7 +331,8 @@ export function CaptionLayer({
             const baseRotation = centredGlyph ? rotation : 0;
             const glyphRotation =
               baseRotation + glyph.rotation + grain.rotation + (tokenState?.rotation ?? 0) + exitRotate + animator.rotation;
-            const glyphScale = grain.scale * (tokenState?.scale ?? 1) * exitScale * animator.scale;
+            const glyphScaleX = grain.scale * grain.scaleX * (tokenState?.scale ?? 1) * exitScale * animator.scale;
+            const glyphScaleY = grain.scale * grain.scaleY * (tokenState?.scale ?? 1) * exitScale * animator.scale;
             const dx = (layer?.dx ?? 0) * fit + (animator.x + trackingOffset) * textScale;
             const dy = (layer?.dy ?? 0) * fit + animator.y * textScale;
             const transforms = [
@@ -316,9 +340,10 @@ export function CaptionLayer({
               `translate(${glyph.x * textScale + grain.dxEm * style.fontSize * textScale + dx}px, ${glyph.y * textScale + grain.dyEm * style.fontSize * textScale + dy}px)`,
             ];
             if (glyphRotation !== 0) transforms.push(`rotate(${glyphRotation}deg)`);
-            if (glyphScale !== 1) transforms.push(`scale(${glyphScale})`);
+            if (glyphScaleX !== 1 || glyphScaleY !== 1) transforms.push(`scale(${glyphScaleX}, ${glyphScaleY})`);
             const glyphOpacity = grain.alpha * (tokenState?.opacity ?? 1) * (layer?.alpha ?? 1) * exitOpacity * animator.opacity;
             const glyphBlur = ((copy ? (layer?.blur ?? 0) : 0) + animator.blur) * textScale + exitBlur * textScale;
+            const erosionMask = !copy && texture !== 'none' ? textureMaskUrl(texture, globalIndex, style.textureStrength) : undefined;
             const stroke =
               copy && layer.border !== null
                 ? layer.border === 'inherit'
@@ -353,6 +378,16 @@ export function CaptionLayer({
                   color: colour,
                   WebkitTextFillColor: colour,
                   WebkitTextStroke: stroke,
+                  ...(erosionMask === undefined
+                    ? {}
+                    : {
+                        WebkitMaskImage: erosionMask,
+                        maskImage: erosionMask,
+                        WebkitMaskSize: '100% 100%',
+                        maskSize: '100% 100%',
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                      }),
                   filter:
                     [glyphBlur > 0.05 ? `blur(${glyphBlur}px)` : null, cue.filter].filter((part) => part !== null && part !== undefined).join(' ') || undefined,
                   opacity: glyphOpacity < 1 ? glyphOpacity : undefined,

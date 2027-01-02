@@ -3,6 +3,7 @@ import {
   ClipSchema,
   ClipTextSchema,
   ProjectSchema,
+  curveLayout,
   mixHex,
   parseFontFamily,
   parseProject,
@@ -11,6 +12,8 @@ import {
   revealCount,
   runsProblem,
   textChunks,
+  textureErosion,
+  textureGlyph,
   type TextRun,
 } from '../src/index.js';
 
@@ -178,6 +181,40 @@ describe('parseFontFamily', () => {
     expect(parseFontFamily(buffer)).toBe('Bad Name');
     expect(parseFontFamily(Buffer.from('not a font at all'))).toBeNull();
     expect(parseFontFamily(Buffer.alloc(0))).toBeNull();
+  });
+});
+
+describe('texture grain and erosion', () => {
+  it('scatters, condenses and erodes distress text deterministically', () => {
+    const first = textureGlyph('distress', 3, 1);
+    const second = textureGlyph('distress', 3, 1);
+    expect(first).toEqual(second);
+    expect(first.scaleX).toBeLessThan(0.85);
+    expect(Math.abs(first.dxEm) + Math.abs(first.dyEm)).toBeGreaterThan(0.01);
+    expect(first.alpha).toBeLessThan(1);
+    const grid = textureErosion('distress', 3, 1)!;
+    expect(grid.cols).toBeGreaterThan(1);
+    expect(grid.rows).toBeGreaterThan(1);
+    expect(grid.kept.some((keep) => !keep)).toBe(true);
+    expect(grid.kept.some((keep) => keep)).toBe(true);
+    expect(textureErosion('distress', 3, 0)).toBeNull();
+  });
+
+  it('cuts scanline rows into alternating bands', () => {
+    const grid = textureErosion('scanline', 0, 1)!;
+    expect(grid.cols).toBe(1);
+    for (let row = 0; row < grid.rows; row += 1) {
+      if (row % 2 === 0) expect(grid.kept[row]).toBe(true);
+    }
+    expect(grid.kept.some((keep) => !keep)).toBe(true);
+  });
+
+  it('lays curved text out with real glyph advances when supplied', () => {
+    const layout = curveLayout('ABC', 0, 100, 4, 1.18, () => 10);
+    expect(layout.width).toBeCloseTo(3 * 14);
+    expect(layout.chars.map((char) => char.x)).toEqual([-14, 0, 14]);
+    const fallback = curveLayout('ABC', 0, 100, 0);
+    expect(fallback.width).toBeCloseTo(3 * 58);
   });
 });
 

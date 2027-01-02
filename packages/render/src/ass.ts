@@ -28,6 +28,7 @@ import {
   textEntranceFadeSeconds,
   textEntranceSeconds,
   textExitFadeSeconds,
+  textureErosion,
   textureGlyph,
   type CaptionStyle,
   type Clip,
@@ -39,7 +40,9 @@ import {
   type TextAnimation,
   type TextAnimatorProperty,
   type TextAnimatorState,
+  type TextAdvance,
   type TextBlend,
+  type TextTexture,
   type TextEasing,
   type Track,
 } from '@xuemint/schema';
@@ -93,6 +96,16 @@ function fontMetricsFor(
   }
   fontMetricsCache.set(key, metrics);
   return metrics;
+}
+
+/** Real glyph advances from the bundled font, so condensed families lay out at their true width. */
+function textAdvanceFor(style: ResolvedTextStyle, opts: AssOptions): TextAdvance | undefined {
+  const project = optionProjects.get(opts);
+  if (project === undefined || opts.projectDir === undefined) return undefined;
+  const metrics = fontMetricsFor(project, style.fontFamily, style.fontVariations, opts.projectDir);
+  if (metrics === null) return undefined;
+  const scale = style.fontSize / (metrics.ascent + metrics.descent);
+  return (char) => metrics.advanceOf(metrics.glyphId(char.codePointAt(0)!)) * scale;
 }
 
 /** The family libass should look for: the static instance when a variable font has axis values set. */
@@ -578,7 +591,7 @@ function curvedEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): string[]
   const resolved = cue.resolved;
   /* A free path goes through the glyph-effect pipeline (`effectGlyphEvents`) instead. */
   if (hasTextPath(resolved.path) || resolved.curve === 0 || text.value.length === 0) return null;
-  const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
+  const layout = curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing, 1.18, textAdvanceFor(resolved, opts));
   const point = pointOf(cue, opts);
   const scale = clip.scale;
   const percent = Math.round(scale * 100);
@@ -1024,7 +1037,7 @@ function layersOf(cue: Cue, opts: AssOptions): Decor[] {
   return layers;
 }
 
-type RampProps = { scale?: number; rot?: number; blur?: number; fry?: number };
+type RampProps = { scale?: number; scaleX?: number; scaleY?: number; rot?: number; blur?: number; fry?: number };
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -1032,7 +1045,11 @@ function round2(value: number): number {
 
 function rampTags(props: RampProps): string {
   let out = '';
-  if (props.scale !== undefined) out += `\\fscx${props.scale}\\fscy${props.scale}`;
+  if (props.scale !== undefined || props.scaleX !== undefined || props.scaleY !== undefined) {
+    const sx = props.scaleX ?? props.scale ?? 100;
+    const sy = props.scaleY ?? props.scale ?? 100;
+    out += `\\fscx${sx}\\fscy${sy}`;
+  }
   if (props.rot !== undefined) out += `\\frz${round2(props.rot)}`;
   if (props.blur !== undefined) out += `\\blur${round2(Math.max(0, props.blur))}`;
   if (props.fry !== undefined) out += `\\fry${round2(props.fry)}`;
@@ -1045,6 +1062,10 @@ function lerpProps(start: RampProps, end: RampProps, t: number): RampProps {
   const out: RampProps = {};
   const scale = between(start.scale, end.scale);
   if (scale !== undefined) out.scale = Math.round(scale);
+  const scaleX = between(start.scaleX, end.scaleX);
+  if (scaleX !== undefined) out.scaleX = Math.round(scaleX);
+  const scaleY = between(start.scaleY, end.scaleY);
+  if (scaleY !== undefined) out.scaleY = Math.round(scaleY);
   const rot = between(start.rot, end.rot);
   if (rot !== undefined) out.rot = round2(rot);
   const blur = between(start.blur, end.blur);
@@ -1543,6 +1564,39 @@ function effectLineEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): stri
   return events;
 }
 
+/** A screen-space vector clip that keeps only the erosion grid's surviving cells. */
+function textureClip(texture: TextTexture, index: number, strength: number, box: Box): string | null {
+  const grid = textureErosion(texture, index, strength);
+  if (grid === null) return null;
+  const left = box.x0;
+  const top = box.y0;
+  const width = box.x1 - box.x0;
+  const height = box.y1 - box.y0;
+  if (width <= 1 || height <= 1) return null;
+  const cellW = width / grid.cols;
+  const cellH = height / grid.rows;
+  const shapes: string[] = [];
+  for (let row = 0; row < grid.rows; row += 1) {
+    let col = 0;
+    while (col < grid.cols) {
+      if (!grid.kept[row * grid.cols + col]) {
+        col += 1;
+        continue;
+      }
+      const start = col;
+      while (col < grid.cols && grid.kept[row * grid.cols + col]) col += 1;
+      const x0 = Math.round(left + start * cellW);
+      const x1 = Math.round(left + col * cellW);
+      const y0 = Math.round(top + row * cellH);
+      const y1 = Math.round(top + (row + 1) * cellH);
+      if (x1 <= x0 || y1 <= y0) continue;
+      shapes.push(`m ${x0} ${y0} l ${x1} ${y0} ${x1} ${y1} ${x0} ${y1}`);
+    }
+  }
+  if (shapes.length === 0) return null;
+  return `\\clip(1,${shapes.join(' ')})`;
+}
+
 /**
  * Curved and textured lines place every character itself, so each layer becomes one event per
  * glyph. The layout comes from `curveLayout` (straight uniform advance when the curve is 0) and
@@ -1564,10 +1618,16 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
   const tokenAnimation = tokenAnimationOf(resolved.animation, resolved.reveal);
   /* A free text path has its own normalized baseline in canvas space; when set it replaces both
      the circular arc and the x/y anchor. The path's bounding-box centre is the block anchor. */
+  const advanceOf = textAdvanceFor(resolved, opts);
+  const project = optionProjects.get(opts);
+  const metrics =
+    project !== undefined && opts.projectDir !== undefined
+      ? fontMetricsFor(project, resolved.fontFamily, resolved.fontVariations, opts.projectDir)
+      : null;
   const pathResult = hasTextPath(resolved.path)
-    ? pathLayout(text.value, resolved.path, resolved.fontSize, resolved.letterSpacing, opts.width, opts.height)
+    ? pathLayout(text.value, resolved.path, resolved.fontSize, resolved.letterSpacing, opts.width, opts.height, 1.18, advanceOf)
     : null;
-  const layout = pathResult ?? curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing);
+  const layout = pathResult ?? curveLayout(text.value, resolved.curve, resolved.fontSize, resolved.letterSpacing, 1.18, advanceOf);
   /* A straight glyph block sits like a plain line: above the bottom margin, below the top one and
      flush to the left/right margin. Curved and path lines keep their centre anchor, as the DOM does. */
   const straight = pathResult === null && resolved.curve === 0;
@@ -1655,6 +1715,8 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
         const grain = textureGlyph(resolved.texture, globalIndex, resolved.textureStrength);
         const grainRotation = grain.rotation;
         const grainScale = grain.scale;
+        const grainScaleX = grain.scaleX;
+        const grainScaleY = grain.scaleY;
         const grainAlpha = grain.alpha;
 
         layers.forEach((decor, layerIndex) => {
@@ -1679,12 +1741,14 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           const gy = glyph.y + grain.dyEm * resolved.fontSize + dy + animator.y;
           const glyphRotation = rotation + glyph.rotation + grainRotation + animator.rotation;
           const glyphPercent = Math.round(percent * grainScale * animator.scale);
+          const glyphPercentX = Math.round(percent * grainScale * grainScaleX * animator.scale);
+          const glyphPercentY = Math.round(percent * grainScale * grainScaleY * animator.scale);
 
           const tags: string[] = [
             `\\an5`,
             `\\pos(${Math.round(originX + gx * scale)},${Math.round(originY + gy * scale)})`,
             `\\fs${Math.round(resolved.fontSize)}`,
-            `\\fscx${glyphPercent}\\fscy${glyphPercent}`,
+            `\\fscx${glyphPercentX}\\fscy${glyphPercentY}`,
           ];
           if (glyphRotation !== 0) tags.push(`\\frz${round2(glyphRotation)}`);
           if (run?.bold !== undefined && !opts.silhouette) tags.push(`\\b${run.bold ? '1' : '0'}`);
@@ -1715,8 +1779,16 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
           /* Entrance ramps work around each glyph's own anchor. */
           const ramp = rampFor(lineAnim, resolved.easing, glyphPercent, glyphRotation, decor);
           if (ramp !== null && timing.entranceMs > 0) {
-            tags.push(rampTags(ramp.start));
-            tags.push(...rampTicks(ramp.start, ramp.end, ramp.easing, timing.entranceMs));
+            const ratioX = glyphPercentX / Math.max(1, glyphPercent);
+            const ratioY = glyphPercentY / Math.max(1, glyphPercent);
+            const shaped = (props: RampProps): RampProps =>
+              props.scale === undefined
+                ? props
+                : { ...props, scale: undefined, scaleX: Math.round(props.scale * ratioX), scaleY: Math.round(props.scale * ratioY) };
+            const start = shaped(ramp.start);
+            const end = shaped(ramp.end);
+            tags.push(rampTags(start));
+            tags.push(...rampTicks(start, end, ramp.easing, timing.entranceMs));
           }
           if (lineAnim === 'flicker') {
             const first = GLITCH_STEPS[0]!;
@@ -1727,6 +1799,57 @@ function effectGlyphEvents(cue: Cue, style: CaptionStyle, opts: AssOptions): str
               const at = index * stepTime;
               tags.push(`\\t(${at},${at + 1},\\alpha&H${alphaByte(clip.opacity * (decor.alphaMul ?? 1) * grainAlpha * entry.alpha)}&)`);
             }
+          }
+          if (isMain && resolved.texture !== 'none' && span.maskClip === null) {
+            const anchorX = originX + gx * scale;
+            const anchorY = originY + gy * scale;
+            const factorX = (percent / 100) * grainScale * grainScaleX * animator.scale;
+            const factorY = (percent / 100) * grainScale * grainScaleY * animator.scale;
+            const fontSize = run?.fontSize ?? resolved.fontSize;
+            let inkBox: Box | null = null;
+            if (metrics !== null) {
+              const glyphId = metrics.glyphId(character.codePointAt(0)!);
+              const ink = metrics.bboxOf(glyphId);
+              if (ink !== null) {
+                const sx = (fontSize * factorX) / (metrics.ascent + metrics.descent);
+                const sy = (fontSize * factorY) / (metrics.ascent + metrics.descent);
+                const advance = metrics.advanceOf(glyphId);
+                const baseline = metrics.ascent * sy - (fontSize * factorY) / 2;
+                const x0 = anchorX - (advance * sx) / 2 + ink[0] * sx;
+                const x1 = anchorX - (advance * sx) / 2 + ink[2] * sx;
+                const y0 = anchorY + baseline - ink[3] * sy;
+                const y1 = anchorY + baseline - ink[1] * sy;
+                const radians = (glyphRotation * Math.PI) / 180;
+                const cos = Math.cos(radians);
+                const sin = Math.sin(radians);
+                let minX = Infinity;
+                let minY = Infinity;
+                let maxX = -Infinity;
+                let maxY = -Infinity;
+                for (const [px, py] of [
+                  [x0 - anchorX, y0 - anchorY],
+                  [x1 - anchorX, y0 - anchorY],
+                  [x1 - anchorX, y1 - anchorY],
+                  [x0 - anchorX, y1 - anchorY],
+                ] as const) {
+                  const rx = px * cos - py * sin + anchorX;
+                  const ry = px * sin + py * cos + anchorY;
+                  minX = Math.min(minX, rx);
+                  maxX = Math.max(maxX, rx);
+                  minY = Math.min(minY, ry);
+                  maxY = Math.max(maxY, ry);
+                }
+                const pad = Math.abs(fontSize * factorX) * 0.04 + 2;
+                inkBox = { x0: minX - pad, y0: minY - pad, x1: maxX + pad, y1: maxY + pad };
+              }
+            }
+            if (inkBox === null) {
+              const halfX = Math.abs(fontSize * factorX) * 0.62;
+              const halfY = Math.abs(fontSize * factorY) * 0.62;
+              inkBox = { x0: anchorX - halfX, y0: anchorY - halfY, x1: anchorX + halfX, y1: anchorY + halfY };
+            }
+            const erosion = textureClip(resolved.texture, globalIndex, resolved.textureStrength, inkBox);
+            if (erosion !== null) tags.push(erosion);
           }
           if (span.maskClip !== null) tags.push(span.maskClip);
           if (spanFade !== '') tags.push(spanFade);
