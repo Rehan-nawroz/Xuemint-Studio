@@ -754,6 +754,8 @@ export const ru: Messages = {
   'inspector.particlesShape_snowflake': 'Снежинка',
   'inspector.particlesShape_confetti': 'Конфетти',
   'inspector.particlesShape_smoke': 'Дым',
+  'inspector.particlesSprite': 'Спрайт-изображение',
+  'inspector.particlesSpriteNone': 'Встроенная форма',
   'inspector.particlesBlend': 'Смешивание',
   'inspector.particlesBlend_normal': 'Обычное',
   'inspector.particlesBlend_add': 'Сложение',

@@ -79,7 +79,9 @@ export async function particlesCommand(context: CommandContext): Promise<Command
     const at = number(parsed, 'at', 0);
     const duration = number(parsed, 'duration', 4);
     const track = value(parsed, 'track');
-    const placement = particlePlacementOps(project, at, preset, duration, track);
+    const spriteRaw = value(parsed, 'sprite');
+    const sprite = spriteRaw === undefined || spriteRaw === 'none' ? undefined : spriteRaw;
+    const placement = particlePlacementOps(project, at, preset, duration, track, sprite);
     const result = await store.apply({ author, ops: placement.ops });
     return {
       project: result.project,
@@ -90,7 +92,7 @@ export async function particlesCommand(context: CommandContext): Promise<Command
     const clipId = parsed.positionals[2];
     if (clipId === undefined) {
       throw new UsageError(
-        'particles set needs a clip id: particles <dir> set <clipId> [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop]',
+        'particles set needs a clip id: particles <dir> set <clipId> [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--sprite <assetId>|none] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop]',
       );
     }
     const project = store.read();
@@ -111,6 +113,11 @@ export async function particlesCommand(context: CommandContext): Promise<Command
     const shapeRaw = value(parsed, 'shape');
     if (shapeRaw !== undefined) {
       next.shape = choice('shape', shapeRaw, PARTICLE_SHAPES);
+      changed = true;
+    }
+    const spriteRaw = value(parsed, 'sprite');
+    if (spriteRaw !== undefined) {
+      next.sprite = spriteRaw === 'none' ? null : spriteRaw;
       changed = true;
     }
     const blendRaw = value(parsed, 'blend');
@@ -152,7 +159,7 @@ export async function particlesCommand(context: CommandContext): Promise<Command
     }
     if (!changed) {
       throw new UsageError(
-        'particles set needs one of --preset, --count, --seed, --emitter, --direction, --spread, --speed, --gravity, --wind, --turbulence, --lifetime, --size, --size-variance, --color, --color2, --opacity, --shape, --blend, --fade, --trail or --loop/--no-loop',
+        'particles set needs one of --preset, --count, --seed, --emitter, --direction, --spread, --speed, --gravity, --wind, --turbulence, --lifetime, --size, --size-variance, --color, --color2, --opacity, --shape, --sprite, --blend, --fade, --trail or --loop/--no-loop',
       );
     }
     const result = await store.apply({ author, ops: [{ op: 'clip.setParticles', args: { clipId, particles: next } }] });

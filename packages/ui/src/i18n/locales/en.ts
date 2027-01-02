@@ -752,6 +752,8 @@ export const en = {
   'inspector.particlesShape_snowflake': 'Snowflake',
   'inspector.particlesShape_confetti': 'Confetti',
   'inspector.particlesShape_smoke': 'Smoke',
+  'inspector.particlesSprite': 'Sprite image',
+  'inspector.particlesSpriteNone': 'Built-in shape',
   'inspector.particlesBlend': 'Blend',
   'inspector.particlesBlend_normal': 'Normal',
   'inspector.particlesBlend_add': 'Add',

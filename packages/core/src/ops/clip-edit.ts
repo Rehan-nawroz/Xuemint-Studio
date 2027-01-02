@@ -4,6 +4,7 @@ import {
   ClipTextStyleSchema,
   ModelLayerSchema,
   ParticleLayerSchema,
+  particleSpriteProblem,
   ShapeLayerSchema,
   TEXT_ANCHOR_X_HINT,
   TEXT_ANCHOR_Y_HINT,
@@ -518,7 +519,7 @@ export const clipSetParticlesArgs = z
   .object({
     clipId: z.string().min(1).describe('The particle clip to change.'),
     particles: ParticleLayerSchema.describe(
-      'The whole particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, blend?, fade?, trail?, loop?}. Omitted fields fall back to the preset.',
+      'The whole particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, sprite? (project image asset id), blend?, fade?, trail?, loop?}. Omitted fields fall back to the preset.',
     ),
   })
   .strict();
@@ -529,7 +530,7 @@ export type ClipSetParticlesArgs = z.infer<typeof clipSetParticlesArgs>;
 export const clipSetParticles = defineOp<ClipSetParticlesArgs>({
   name: 'clip.setParticles',
   description:
-    'Replace the particle layer settings of a particle clip: preset (dust, sparks, snow, confetti, smoke, trail, crowd), count, seed, emitter, direction, spread, speed, gravity, wind, turbulence, lifetime, size, sizeVariance, color, color2, opacity, shape, blend, fade, trail and loop. The clip keeps its timing, transform, keyframes and links.',
+    'Replace the particle layer settings of a particle clip: preset (dust, sparks, snow, confetti, smoke, trail, crowd), count, seed, emitter, direction, spread, speed, gravity, wind, turbulence, lifetime, size, sizeVariance, color, color2, opacity, shape, sprite (project image asset id; draws that artwork), blend, fade, trail and loop. The clip keeps its timing, transform, keyframes and links.',
   schema: clipSetParticlesArgs,
   readOnly: false,
   destructive: false,
@@ -548,6 +549,10 @@ export const clipSetParticles = defineOp<ClipSetParticlesArgs>({
         clipId: clip.id,
         issues: parsed.error.issues,
       });
+    }
+    const spriteProblem = particleSpriteProblem(parsed.data, project.assets);
+    if (spriteProblem !== null) {
+      throw new XuemintError('INVALID_ARGS', spriteProblem, { clipId: clip.id, sprite: parsed.data.sprite });
     }
     return withTrack(project, track.id, (candidate) => ({
       ...candidate,

@@ -566,7 +566,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   /* 3D model layers rasterise to PNGs first, like shape layers. */
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Particle layers rasterise to PNGs first, like shape layers. */
-  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
+  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow, ffmpeg });
   /* HTML/WebGL layers capture to PNG sequences in headless Chrome, like shape layers. */
   const html = await prepareHtml(project, { projectDir: opts.projectDir, fps: project.fps, window: artWindow });
   /* Variable fonts are instanced to static TTFs and bundled fonts copied into one fonts directory. */

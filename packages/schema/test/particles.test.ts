@@ -13,10 +13,12 @@ import {
   particleLayerIsStatic,
   particlePosition,
   particleSeeds,
+  particleSpriteProblem,
   rasterizeParticleLayer,
   resolveParticleLayer,
   type ParticleLayer,
   type ParticleRaster,
+  type ParticleSprite,
 } from '../src/index.js';
 
 function baseDoc(extra: Record<string, unknown> = {}) {
@@ -98,6 +100,8 @@ describe('particle layer schema (A35)', () => {
     expect(ParticleLayerSchema.safeParse({ emitter: { x: 2, y: 0.5, width: 0.1, height: 0.1 } }).success).toBe(false);
     expect(ParticleLayerSchema.safeParse({ emitter: { x: 0.5, y: 0.5, width: 0.1 } }).success).toBe(false);
     expect(ParticleLayerSchema.safeParse({ loop: 'yes' }).success).toBe(false);
+    expect(ParticleLayerSchema.safeParse({ sprite: '' }).success).toBe(false);
+    expect(ParticleLayerSchema.safeParse({ sprite: 4 }).success).toBe(false);
     expect(ParticleLayerSchema.safeParse({ unknown: 1 }).success).toBe(false);
   });
 
@@ -133,6 +137,22 @@ describe('particle layer schema (A35)', () => {
     const sparks = resolveParticleLayer({ preset: 'sparks', seed: 1 });
     expect(sparks.blend).toBe('add');
     expect(sparks.trail).toBeGreaterThan(0);
+    expect(resolveParticleLayer({ preset: 'confetti', seed: 1 }).sprite).toBeNull();
+    expect(resolveParticleLayer({ preset: 'confetti', seed: 1, sprite: 'ast_bill' }).sprite).toBe('ast_bill');
+  });
+
+  it('validates sprite references against the project assets', () => {
+    const assets = [
+      { id: 'ast_bill', kind: 'image', width: 1200, height: 505 },
+      { id: 'ast_video', kind: 'video', width: 320, height: 180 },
+      { id: 'ast_nodims', kind: 'image', width: null, height: null },
+    ];
+    expect(particleSpriteProblem({ sprite: null }, assets)).toBeNull();
+    expect(particleSpriteProblem({}, assets)).toBeNull();
+    expect(particleSpriteProblem({ sprite: 'ast_bill' }, assets)).toBeNull();
+    expect(particleSpriteProblem({ sprite: 'ast_missing' }, assets)).toContain('not in this project');
+    expect(particleSpriteProblem({ sprite: 'ast_video' }, assets)).toContain('image asset');
+    expect(particleSpriteProblem({ sprite: 'ast_nodims' }, assets)).toContain('no picture dimensions');
   });
 
   it('knows when a particle layer is static', () => {
@@ -303,6 +323,43 @@ describe('particle rasteriser (A35)', () => {
     }
   });
 
+  it('draws custom sprite artwork with its own colours and alpha', () => {
+    const data = new Uint8ClampedArray(4 * 4 * 4);
+    for (let y = 1; y <= 2; y += 1) {
+      for (let x = 1; x <= 2; x += 1) {
+        const o = (y * 4 + x) * 4;
+        data[o] = 255;
+        data[o + 1] = 0;
+        data[o + 2] = 0;
+        data[o + 3] = 255;
+      }
+    }
+    const sprite: ParticleSprite = { width: 4, height: 4, data };
+    const layer: ParticleLayer = {
+      preset: 'dust',
+      seed: 1,
+      count: 1,
+      sprite: 'ast_bill',
+      speed: 0,
+      gravity: 0,
+      wind: 0,
+      turbulence: 0,
+      fade: 'none',
+      size: 0.2,
+      opacity: 1,
+      blend: 'normal',
+      color: '#00ff00',
+      color2: '#00ff00',
+      emitter: { x: 0.5, y: 0.5, width: 0, height: 0 },
+      lifetime: 4,
+      loop: true,
+    };
+    const raster = rasterizeParticleLayer(layer, 0, 100, 100, sprite);
+    expect(pixel(raster, 50, 50)).toEqual([255, 0, 0, 255]);
+    const fallback = rasterizeParticleLayer(layer, 0, 100, 100);
+    expect(pixel(fallback, 50, 50)).toEqual([0, 255, 0, 255]);
+  });
+
   it('mixes overlapping particles differently for normal, add and screen', () => {
     const base = {
       preset: 'dust' as const,
@@ -379,6 +436,17 @@ describe('particle clip schema (A35)', () => {
     const project = parseProject(clipDoc({ particles: { preset: 'snow', count: 40, seed: 12, color: '#AABBCC' } }));
     const clip = project.tracks[0]!.clips[0]!;
     expect(clip.particles).toEqual({ preset: 'snow', count: 40, seed: 12, color: '#aabbcc' });
+  });
+
+  it('accepts a sprite image asset and refuses a missing or non-image sprite asset', () => {
+    const image = { id: 'ast_bill', kind: 'image', path: 'assets/bill.png', duration: null, width: 1200, height: 505 };
+    const project = parseProject(clipDoc({ particles: { preset: 'confetti', sprite: 'ast_bill' } }, { assets: [image] }));
+    expect(project.tracks[0]!.clips[0]!.particles).toEqual({ preset: 'confetti', seed: 1, sprite: 'ast_bill' });
+    expect(() => parseProject(clipDoc({ particles: { preset: 'confetti', sprite: 'ast_missing' } }))).toThrow(/not in this project/i);
+    const video = { id: 'ast_v', kind: 'video', path: 'assets/v.mp4', duration: 4, width: 640, height: 360 };
+    expect(() =>
+      parseProject(clipDoc({ particles: { preset: 'confetti', sprite: 'ast_v' } }, { assets: [video] })),
+    ).toThrow(/image asset/i);
   });
 
   it('refuses a particle layer with an asset, composition, text, shape or model, or on an audio track', () => {

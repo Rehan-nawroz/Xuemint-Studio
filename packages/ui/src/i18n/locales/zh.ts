@@ -753,6 +753,8 @@ export const zh: Messages = {
   'inspector.particlesShape_snowflake': '雪花',
   'inspector.particlesShape_confetti': '彩纸',
   'inspector.particlesShape_smoke': '烟雾',
+  'inspector.particlesSprite': '精灵图像',
+  'inspector.particlesSpriteNone': '内置形状',
   'inspector.particlesBlend': '混合',
   'inspector.particlesBlend_normal': '正常',
   'inspector.particlesBlend_add': '相加',

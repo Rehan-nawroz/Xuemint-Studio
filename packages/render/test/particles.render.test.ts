@@ -78,13 +78,17 @@ beforeAll(async () => {
   const assets = join(dir, 'assets');
   await mkdir(assets, { recursive: true });
   await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180', '-frames:v', '1', join(assets, 'ast_red.png')]);
+  await run(paths.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=40x20', '-frames:v', '1', join(assets, 'bill.png')]);
 });
 
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const assets = [{ id: 'ast_red', kind: 'image' as const, path: 'assets/ast_red.png', duration: 4, width: W, height: H }];
+const assets = [
+  { id: 'ast_red', kind: 'image' as const, path: 'assets/ast_red.png', duration: 4, width: W, height: H },
+  { id: 'ast_bill', kind: 'image' as const, path: 'assets/bill.png', duration: null, width: 40, height: 20 },
+];
 
 function project(extra: Record<string, unknown>): Project {
   return parseProject({
@@ -193,6 +197,35 @@ describe('particle render', () => {
     expect(litCount(compFrame, bright)).toBeGreaterThan(100);
   });
 
+  it('draws custom sprite artwork for particles instead of the built-in shape colour', async () => {
+    const out = join(dir, 'sprite.png');
+    const layer = {
+      preset: 'dust',
+      seed: 1,
+      count: 1,
+      sprite: 'ast_bill',
+      speed: 0,
+      gravity: 0,
+      wind: 0,
+      turbulence: 0,
+      fade: 'none',
+      size: 0.2,
+      opacity: 1,
+      blend: 'normal',
+      color: '#00FF00',
+      color2: '#00FF00',
+      emitter: { x: 0.5, y: 0.5, width: 0, height: 0 },
+      lifetime: 4,
+      loop: true,
+    };
+    await exportStill(particleProject(layer), { projectDir: dir, outPath: out, at: 0.5, ffmpegPath: paths.ffmpeg });
+    const frame = await stillFrame(out);
+    expect(rgb(frame, 160, 90)[2]).toBeGreaterThan(150);
+    expect(rgb(frame, 160, 90)[0]).toBeLessThan(80);
+    expect(litCount(frame, (r, g, b) => b > 120 && r < 100 && g < 100)).toBeGreaterThan(100);
+    expect(rgb(frame, 2, 2)[2]).toBeLessThan(20);
+  });
+
   it('projects a particle layer through the 2.5D camera when it sits in depth', async () => {
     const centred = particleProject(stillDust, { camera: { enabled: true } });
     const panned = particleProject(stillDust, { camera: { enabled: true, x: 0.4 } }, { z: 0.4 });
@@ -206,6 +239,31 @@ describe('particle render', () => {
     const cb = centroidX(fb, bright);
     expect(ca.count).toBeGreaterThan(100);
     expect(cb.x).toBeGreaterThan(ca.x + 8);
+  });
+
+  it('projects a custom sprite particle through the 2.5D camera', async () => {
+    const out = join(dir, 'cam-sprite.png');
+    const layer = {
+      preset: 'dust',
+      seed: 1,
+      count: 1,
+      sprite: 'ast_bill',
+      speed: 0,
+      gravity: 0,
+      wind: 0,
+      turbulence: 0,
+      fade: 'none',
+      size: 0.2,
+      opacity: 1,
+      blend: 'normal',
+      emitter: { x: 0.5, y: 0.5, width: 0, height: 0 },
+      lifetime: 4,
+      loop: true,
+    };
+    await exportStill(particleProject(layer, { camera: { enabled: true } }), { projectDir: dir, outPath: out, at: 0.5, ffmpegPath: paths.ffmpeg });
+    const frame = await stillFrame(out);
+    expect(rgb(frame, 160, 90)[2]).toBeGreaterThan(150);
+    expect(rgb(frame, 160, 90)[0]).toBeLessThan(80);
   });
 
   it('renders the same particle frame in a still and in the film', async () => {

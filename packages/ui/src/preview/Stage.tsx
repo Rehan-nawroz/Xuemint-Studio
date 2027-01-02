@@ -35,6 +35,7 @@ import {
   type Mat3,
   type ModelFormat,
   type ModelGeometry,
+  type ParticleSprite,
   type Project,
   type RotoMask,
   type RotoPoint,
@@ -488,11 +489,67 @@ const PARTICLE_MAX_WIDTH = 640;
  * so the stage shows the pixels the export writes. Static layers paint once; moving systems
  * repaint as the clip-local clock moves.
  */
-function ParticleCanvas({ layer, register }: { layer: StageLayer; register: (element: HTMLCanvasElement | null) => void }) {
+function ParticleCanvas({
+  layer,
+  register,
+  spriteSrc,
+}: {
+  layer: StageLayer;
+  register: (element: HTMLCanvasElement | null) => void;
+  spriteSrc?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRef = useRef(layer);
   layerRef.current = layer;
   const painted = useRef('');
+  const [sprite, setSprite] = useState<ParticleSprite | null>(null);
+  useEffect(() => {
+    if (spriteSrc === undefined) {
+      setSprite(null);
+      return;
+    }
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const naturalWidth = image.naturalWidth || image.width;
+      const naturalHeight = image.naturalHeight || image.height;
+      if (!(naturalWidth > 0 && naturalHeight > 0)) {
+        setSprite(null);
+        return;
+      }
+      const scale = Math.min(1, 512 / Math.max(naturalWidth, naturalHeight));
+      const width = Math.max(1, Math.round(naturalWidth * scale));
+      const height = Math.max(1, Math.round(naturalHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      let ctx: CanvasRenderingContext2D | null = null;
+      try {
+        ctx = canvas.getContext('2d');
+      } catch {
+        ctx = null;
+      }
+      if (ctx === null || typeof ctx.drawImage !== 'function' || typeof ctx.getImageData !== 'function') {
+        setSprite(null);
+        return;
+      }
+      try {
+        ctx.drawImage(image, 0, 0, width, height);
+        const data = ctx.getImageData(0, 0, width, height).data;
+        setSprite({ width, height, data });
+      } catch {
+        setSprite(null);
+      }
+    };
+    image.onerror = () => {
+      if (!cancelled) setSprite(null);
+    };
+    image.src = spriteSrc;
+    return () => {
+      cancelled = true;
+    };
+  }, [spriteSrc]);
   useEffect(() => {
     const canvas = canvasRef.current;
     const current = layerRef.current;
@@ -503,7 +560,7 @@ function ParticleCanvas({ layer, register }: { layer: StageLayer; register: (ele
     const width = aspect >= 1 ? PARTICLE_MAX_WIDTH : Math.max(2, Math.round(PARTICLE_MAX_WIDTH * aspect));
     const height = aspect >= 1 ? Math.max(2, Math.round(PARTICLE_MAX_WIDTH / aspect)) : PARTICLE_MAX_WIDTH;
     const at = particleLayerIsStatic(particles) ? 0 : current.local;
-    const signature = `${width}x${height}|${at}|${JSON.stringify(particles)}`;
+    const signature = `${width}x${height}|${at}|${JSON.stringify(particles)}|${spriteSrc ?? ''}|${sprite === null ? '' : `${sprite.width}x${sprite.height}`}`;
     if (signature === painted.current && canvas.width === width && canvas.height === height) return;
     let ctx: CanvasRenderingContext2D | null = null;
     try {
@@ -516,14 +573,14 @@ function ParticleCanvas({ layer, register }: { layer: StageLayer; register: (ele
       canvas.width = width;
       canvas.height = height;
     }
-    const raster = rasterizeParticleLayer(particles, at, width, height);
+    const raster = rasterizeParticleLayer(particles, at, width, height, sprite);
     try {
       ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), width, height), 0, 0);
       painted.current = signature;
     } catch {
       /* jsdom has no pixel pipeline; the canvas simply stays blank there. */
     }
-  }, [layer]);
+  }, [layer, sprite, spriteSrc]);
   return (
     <canvas
       data-testid="stage-particles"
@@ -1543,6 +1600,13 @@ export function Stage({
     return dir === undefined ? `media/${assetId}` : `api/projects/${encodeURIComponent(dir)}/media/${assetId}`;
   }
 
+  function spriteSrcFor(layer: StageLayer): string | undefined {
+    const sprite = layer.particles?.sprite;
+    if (sprite === null || sprite === undefined) return undefined;
+    const asset = project!.assets.find((candidate) => candidate.id === sprite);
+    return asset?.kind === 'image' ? source(asset.id) : undefined;
+  }
+
   function trackOfClip(clipId: string): Track | undefined {
     const tracks = [...project!.tracks, ...(project!.compositions ?? []).flatMap((comp) => comp.tracks)];
     return tracks.find((candidate) => candidate.clips.some((clip) => clip.id === clipId));
@@ -1739,6 +1803,7 @@ export function Stage({
                   layer !== undefined ? (
                     <ParticleCanvas
                       layer={layer}
+                      spriteSrc={spriteSrcFor(layer)}
                       register={(element) => {
                         if (element === null) particles.current.delete(clipId);
                         else particles.current.set(clipId, element);

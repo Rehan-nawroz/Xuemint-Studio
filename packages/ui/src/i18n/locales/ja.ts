@@ -754,6 +754,8 @@ export const ja: Messages = {
   'inspector.particlesShape_snowflake': '雪の結晶',
   'inspector.particlesShape_confetti': '紙吹雪',
   'inspector.particlesShape_smoke': '煙',
+  'inspector.particlesSprite': 'スプライト画像',
+  'inspector.particlesSpriteNone': '組み込み図形',
   'inspector.particlesBlend': '合成',
   'inspector.particlesBlend_normal': '通常',
   'inspector.particlesBlend_add': '加算',

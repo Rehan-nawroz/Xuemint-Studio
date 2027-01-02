@@ -11,7 +11,7 @@ import { ClipMasksSchema, isNeutralMasks } from './masks.js';
 import { RotoMasksSchema, isNeutralRoto } from './roto.js';
 import { ShapeLayerSchema, shapeItemProblem } from './shape.js';
 import { ModelLayerSchema, modelKeyProblem } from './model.js';
-import { ParticleLayerSchema } from './particles.js';
+import { ParticleLayerSchema, particleSpriteProblem } from './particles.js';
 import { StabilizeSchema, stabilizeProblem } from './stabilize.js';
 import { SubjectSchema, subjectProblem } from './subject.js';
 import { WarpSchema, warpProblem } from './warp.js';
@@ -1188,6 +1188,12 @@ export const ProjectSchema = z
     const clipIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
     for (const track of project.tracks) {
       for (const clip of track.clips) {
+        if (clip.particles !== null) {
+          const spriteProblem = particleSpriteProblem(clip.particles, project.assets);
+          if (spriteProblem !== null) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: spriteProblem });
+          }
+        }
         const problem = matteProblem(project.tracks, clip);
         if (problem !== null) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tracks'], message: problem });

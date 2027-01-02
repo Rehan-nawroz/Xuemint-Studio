@@ -68,6 +68,12 @@ export const ParticleLayerSchema = z
     color2: HexColourSchema.optional().describe('Second colour as #rrggbb; each particle picks a blend of the two.'),
     opacity: z.number().finite().min(0).max(1).optional().describe('Overall opacity 0..1.'),
     shape: z.enum(PARTICLE_SHAPES).optional().describe('Particle shape: circle, square, spark, snowflake, confetti or smoke.'),
+    sprite: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe('Project image asset id whose artwork each particle draws instead of the built-in shape; null uses the shape.'),
     blend: z.enum(PARTICLE_BLENDS).optional().describe('How particles mix: normal, add or screen.'),
     fade: z.enum(PARTICLE_FADES).optional().describe('Fade in, out, both or none over the particle lifetime.'),
     trail: z.number().finite().min(0).max(1).optional().describe('Trail length as a fraction of the lifetime (0 = no trail).'),
@@ -95,13 +101,14 @@ export type ResolvedParticleLayer = {
   color2: string;
   opacity: number;
   shape: ParticleShape;
+  sprite: string | null;
   blend: ParticleBlend;
   fade: ParticleFade;
   trail: number;
   loop: boolean;
 };
 
-type PresetValues = Omit<ResolvedParticleLayer, 'preset' | 'seed'>;
+type PresetValues = Omit<ResolvedParticleLayer, 'preset' | 'seed' | 'sprite'>;
 
 const PRESET_DEFAULTS: Record<ParticlePreset, PresetValues> = {
   dust: {
@@ -274,11 +281,28 @@ export function resolveParticleLayer(layer: ParticleLayer): ResolvedParticleLaye
     color2: (layer.color2 ?? base.color2).toLowerCase(),
     opacity: layer.opacity ?? base.opacity,
     shape: layer.shape ?? base.shape,
+    sprite: layer.sprite ?? null,
     blend: layer.blend ?? base.blend,
     fade: layer.fade ?? base.fade,
     trail: layer.trail ?? base.trail,
     loop: layer.loop ?? base.loop,
   };
+}
+
+/** Check a particle layer's sprite reference against the project's assets; null when valid. */
+export function particleSpriteProblem(
+  layer: { sprite?: string | null },
+  assets: ReadonlyArray<{ id: string; kind: string; width: number | null; height: number | null }>,
+): string | null {
+  const sprite = layer.sprite ?? null;
+  if (sprite === null) return null;
+  const asset = assets.find((candidate) => candidate.id === sprite);
+  if (asset === undefined) return `Particle sprite asset ${sprite} is not in this project.`;
+  if (asset.kind !== 'image') return `Particle sprite must reference an image asset; ${sprite} is ${asset.kind}.`;
+  if (asset.width === null || asset.height === null || asset.width <= 0 || asset.height <= 0) {
+    return `Particle sprite asset ${sprite} has no picture dimensions.`;
+  }
+  return null;
 }
 
 /** True when the layer draws the same pixels for the whole clip: no motion and no fade. */
@@ -380,16 +404,25 @@ export function particleFade(r: ResolvedParticleLayer, u: number): number {
 
 export type ParticleRaster = { data: Uint8ClampedArray; width: number; height: number };
 
+/** Decoded straight-alpha RGBA artwork a particle layer draws when `sprite` names an image asset. */
+export type ParticleSprite = { width: number; height: number; data: Uint8ClampedArray };
+
 const TRAIL_GHOSTS = 4;
 
 /**
  * Rasterise one frame of a particle layer to straight-alpha RGBA at `width` x `height`: every
  * particle is born at its staggered birth time, moves ballistically with gravity, wind and
  * turbulence, fades over its lifetime and is drawn as its shape (circle, square, spark,
- * snowflake, confetti or smoke) with normal, add or screen blending; `trail` adds fading ghosts
- * along the path.
+ * snowflake, confetti or smoke) or its decoded sprite artwork with normal, add or screen
+ * blending; `trail` adds fading ghosts along the path.
  */
-export function rasterizeParticleLayer(layer: ParticleLayer, at: number, width: number, height: number): ParticleRaster {
+export function rasterizeParticleLayer(
+  layer: ParticleLayer,
+  at: number,
+  width: number,
+  height: number,
+  sprite: ParticleSprite | null = null,
+): ParticleRaster {
   const out = new Uint8ClampedArray(width * height * 4);
   if (width <= 0 || height <= 0) return { data: out, width, height };
   const r = resolveParticleLayer(layer);
@@ -474,12 +507,80 @@ export function rasterizeParticleLayer(layer: ParticleLayer, at: number, width: 
     }
   };
 
+  const drawSprite = (
+    spriteData: ParticleSprite,
+    px: number,
+    py: number,
+    halfW: number,
+    halfH: number,
+    angle: number,
+    alpha: number,
+  ): void => {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const reach = Math.hypot(halfW, halfH) + 1;
+    const x0 = Math.max(0, Math.floor(px - reach));
+    const x1 = Math.min(width - 1, Math.ceil(px + reach));
+    const y0 = Math.max(0, Math.floor(py - reach));
+    const y1 = Math.min(height - 1, Math.ceil(py + reach));
+    const sw = spriteData.width;
+    const sh = spriteData.height;
+    const data = spriteData.data;
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        const dx = x + 0.5 - px;
+        const dy = y + 0.5 - py;
+        const lx = dx * cos + dy * sin;
+        const ly = -dx * sin + dy * cos;
+        if (Math.abs(lx) > halfW || Math.abs(ly) > halfH) continue;
+        const sx = (lx / halfW + 0.5) * sw - 0.5;
+        const sy = (ly / halfH + 0.5) * sh - 0.5;
+        if (sx < -0.5 || sy < -0.5 || sx > sw - 0.5 || sy > sh - 0.5) continue;
+        const ix = Math.floor(sx);
+        const iy = Math.floor(sy);
+        const fx = sx - ix;
+        const fy = sy - iy;
+        let pr = 0;
+        let pg = 0;
+        let pb = 0;
+        let pa = 0;
+        for (let oy = 0; oy < 2; oy += 1) {
+          const yy = iy + oy;
+          if (yy < 0 || yy >= sh) continue;
+          const wy = oy === 0 ? 1 - fy : fy;
+          if (wy <= 0) continue;
+          for (let ox = 0; ox < 2; ox += 1) {
+            const xx = ix + ox;
+            if (xx < 0 || xx >= sw) continue;
+            const wx = ox === 0 ? 1 - fx : fx;
+            if (wx <= 0) continue;
+            const si = (yy * sw + xx) * 4;
+            const sa = data[si + 3]! / 255;
+            if (sa <= 0) continue;
+            const weight = wx * wy * sa;
+            pr += data[si]! * weight;
+            pg += data[si + 1]! * weight;
+            pb += data[si + 2]! * weight;
+            pa += weight;
+          }
+        }
+        if (pa <= 0.001) continue;
+        blendPixel(y * width + x, pr / pa, pg / pa, pb / pa, alpha * pa);
+      }
+    }
+  };
+
   const drawParticle = (seed: ParticleSeed, age: number, alpha: number): void => {
     const pos = particlePosition(seed, r, age);
     const px = pos.x * height;
     const py = pos.y * height;
     const radius = Math.max(0.5, seed.size * height);
     const [cr, cg, cb] = seed.color;
+    if (r.sprite !== null && sprite !== null && sprite.width > 0 && sprite.height > 0) {
+      const halfW = radius * (sprite.width / sprite.height);
+      drawSprite(sprite, px, py, halfW, radius, seed.angle + seed.spin * age, alpha);
+      return;
+    }
     if (r.shape === 'circle') {
       drawDisc(px, py, radius, cr, cg, cb, alpha, false);
       return;

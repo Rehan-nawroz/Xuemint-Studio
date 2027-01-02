@@ -150,7 +150,7 @@ export const CLI_VERBS: Record<string, CliVerb> = {
   particles: {
     summary: 'Add a particle layer, edit its settings, or show them',
     usage:
-      'particles <dir> add [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--track <id>] [--at 0] [--duration 4] | particles <dir> set <clipId> [--preset ...] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop] | particles <dir> show <clipId>',
+      'particles <dir> add [--preset dust|sparks|snow|confetti|smoke|trail|crowd] [--sprite <assetId>] [--track <id>] [--at 0] [--duration 4] | particles <dir> set <clipId> [--preset ...] [--count 60] [--seed 1] [--emitter x,y,w,h] [--direction -90] [--spread 180] [--speed 0.04] [--gravity -0.01] [--wind 0] [--turbulence 0.3] [--lifetime 6] [--size 0.006] [--size-variance 0.5] [--color #fff4d6] [--color2 #ffffff] [--opacity 0.8] [--shape circle|square|spark|snowflake|confetti|smoke] [--sprite <assetId>|none] [--blend normal|add|screen] [--fade none|in|out|both] [--trail 0] [--loop|--no-loop] | particles <dir> show <clipId>',
     ops: ['clip.add', 'clip.setParticles', 'track.add'],
   },
   tracking: {

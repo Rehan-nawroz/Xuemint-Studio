@@ -754,6 +754,8 @@ export const de: Messages = {
   'inspector.particlesShape_snowflake': 'Schneeflocke',
   'inspector.particlesShape_confetti': 'Konfetti',
   'inspector.particlesShape_smoke': 'Rauch',
+  'inspector.particlesSprite': 'Sprite-Bild',
+  'inspector.particlesSpriteNone': 'Integrierte Form',
   'inspector.particlesBlend': 'Mischung',
   'inspector.particlesBlend_normal': 'Normal',
   'inspector.particlesBlend_add': 'Addieren',

@@ -98,6 +98,37 @@ const rows: Row[] = [
   { name: 'clip.setParticles refuses out-of-range speed', ops: [{ op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { speed: 9 } } }], error: 'INVALID_ARGS' },
   { name: 'clip.setParticles refuses an unknown field', ops: [{ op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { preset: 'dust', bogus: 1 } } }], error: 'INVALID_ARGS' },
   {
+    name: 'clip.setParticles accepts a sprite image asset and clip.add places a sprite particle layer',
+    project: fixture({
+      assets: [
+        { id: 'ast_1', kind: 'video', path: 'assets/ast_1.mp4', duration: 10, width: 320, height: 180 },
+        { id: 'ast_bill', kind: 'image', path: 'assets/bill.png', duration: null, width: 1200, height: 505 },
+      ],
+    }),
+    ops: [
+      { op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { preset: 'confetti', sprite: 'ast_bill' } } },
+      { op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 5, duration: 3, particles: { preset: 'confetti', sprite: 'ast_bill' } } },
+    ],
+    expect: (p) => {
+      expect(p.tracks[1]!.clips[0]!.particles).toEqual({ preset: 'confetti', seed: 1, sprite: 'ast_bill' });
+      expect(p.tracks[0]!.clips.find((candidate) => candidate.id === 'clp_b')!.particles).toEqual({
+        preset: 'confetti',
+        seed: 1,
+        sprite: 'ast_bill',
+      });
+    },
+  },
+  {
+    name: 'clip.setParticles refuses a sprite asset that is not an image',
+    ops: [{ op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { preset: 'confetti', sprite: 'ast_1' } } }],
+    error: 'INVALID_ARGS',
+  },
+  {
+    name: 'clip.add refuses a missing sprite asset',
+    ops: [{ op: 'clip.add', args: { id: 'clp_b', trackId: 'trk_v1', start: 5, duration: 3, particles: { preset: 'confetti', sprite: 'ast_missing' } } }],
+    error: 'INVALID_ARGS',
+  },
+  {
     name: 'clip.setParticles refuses a locked track',
     project: fixture({ tracks: [{ id: 'trk_v1', kind: 'video', locked: true, clips: [{ id: 'clp_p', assetId: null, start: 0, duration: 4, particles: {} }] }] }),
     ops: [{ op: 'clip.setParticles', args: { clipId: 'clp_p', particles: { preset: 'snow' } } }],

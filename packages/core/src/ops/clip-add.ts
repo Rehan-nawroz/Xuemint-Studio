@@ -19,6 +19,7 @@ import {
   MatteSchema,
   ModelLayerSchema,
   ParticleLayerSchema,
+  particleSpriteProblem,
   XuemintError,
   MotionSchema,
   MotionEdgeSchema,
@@ -107,7 +108,7 @@ export const clipAddArgs = z
       'A vector shape layer: {shapes: [{kind: "rect"|"ellipse"|"polygon"|"path", center?, size?, roundness?, points?, nodes?, closed?, fill {enabled, color, opacity, gradient?}, stroke {enabled, color, width, opacity, cap}, operators [{kind: "trim"|"repeater"|"round"|"offset"|"wiggle"|"merge", ...}], keys?}]} (1..16 shapes, bottom to top). Geometry is in canvas fractions (x across the width, y down the height); stroke width, round radius, offset distance and wiggle amplitude are fractions of the shorter canvas side. A shape clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
     ),
     particles: ParticleLayerSchema.optional().describe(
-      'A particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, blend?, fade?, trail?, loop?}. A procedural picture drawn from a seeded particle system; omitted fields fall back to the preset. A particle clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
+      'A particle layer: {preset: "dust"|"sparks"|"snow"|"confetti"|"smoke"|"trail"|"crowd", count?, seed?, emitter? {x,y,width,height}, direction? (degrees, -90 up, 90 down), spread?, speed?, gravity?, wind?, turbulence?, lifetime?, size?, sizeVariance?, color?, color2?, opacity?, shape?, sprite? (project image asset id; particles draw that artwork), blend?, fade?, trail?, loop?}. A procedural picture drawn from a seeded particle system; omitted fields fall back to the preset. A particle clip has no asset, composition or text and sits on a video track; it keeps the usual picture fields (transform, keyframes, links, motion, grade, effects, masks, roto, matte, blend, transitions, parent, group, aboveText).',
     ),
     x: z
       .number()
@@ -298,6 +299,13 @@ export const clipAdd = defineOp<ClipAddArgs>({
       throw new XuemintError('INVALID_ARGS', `Asset ${asset.id} is ${asset.kind}, not a model; model layers play .obj/.gltf/.glb model assets.`, {
         assetId: asset.id,
       });
+    }
+
+    if (args.particles !== undefined) {
+      const spriteProblem = particleSpriteProblem(args.particles, project.assets);
+      if (spriteProblem !== null) {
+        throw new XuemintError('INVALID_ARGS', spriteProblem, { clipId: id, sprite: args.particles.sprite });
+      }
     }
 
     const parsed = ClipSchema.safeParse({

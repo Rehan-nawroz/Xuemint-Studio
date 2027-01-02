@@ -9,6 +9,7 @@ import {
   type ParticleLayer,
   type Track,
 } from '@xuemint/schema';
+import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand';
 import type { EditorState } from '../store/editor.js';
 import { useT } from '../i18n/index.js';
@@ -22,10 +23,12 @@ import { Field } from './Field.js';
  */
 export function ParticleSection({ clip, track, store }: { clip: Clip; track: Track; store: StoreApi<EditorState> }) {
   const t = useT();
+  const project = useStore(store, (state) => state.project);
   const layer = clip.particles;
   if (layer === null) return null;
   const locked = track.locked;
   const resolved = resolveParticleLayer(layer);
+  const spriteAssets = (project?.assets ?? []).filter((asset) => asset.kind === 'image');
   const apply = (next: ParticleLayer): void => {
     void store.getState().apply([{ op: 'clip.setParticles', args: { clipId: clip.id, particles: next } }]);
   };
@@ -87,6 +90,25 @@ export function ParticleSection({ clip, track, store }: { clip: Clip; track: Tra
       <div className="field-row">
         <Field label={t('inspector.particlesColor')} type="color" value={resolved.color} disabled={locked} onCommit={(color) => update({ color: String(color) })} />
         <Field label={t('inspector.particlesColor2')} type="color" value={resolved.color2} disabled={locked} onCommit={(color2) => update({ color2: String(color2) })} />
+      </div>
+      <div className="field-row">
+        <label className="field">
+          <span className="field__label">{t('inspector.particlesSprite')}</span>
+          <select
+            className="field__input"
+            aria-label={t('inspector.particlesSprite')}
+            value={layer.sprite ?? ''}
+            disabled={locked}
+            onChange={(event) => update({ sprite: event.target.value === '' ? null : event.target.value })}
+          >
+            <option value="">{t('inspector.particlesSpriteNone')}</option>
+            {spriteAssets.map((asset) => (
+              <option key={asset.id} value={asset.id}>
+                {asset.path.split(/[\\/]/).pop() ?? asset.id}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="field-row">
         <label className="field">

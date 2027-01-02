@@ -752,6 +752,8 @@ export const hi: Messages = {
   'inspector.particlesShape_snowflake': 'बर्फ़ का टुकड़ा',
   'inspector.particlesShape_confetti': 'कन्फ़ेटी',
   'inspector.particlesShape_smoke': 'धुआँ',
+  'inspector.particlesSprite': 'स्प्राइट छवि',
+  'inspector.particlesSpriteNone': 'अंतर्निहित आकृति',
   'inspector.particlesBlend': 'मिश्रण',
   'inspector.particlesBlend_normal': 'सामान्य',
   'inspector.particlesBlend_add': 'जोड़ें',

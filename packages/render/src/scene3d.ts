@@ -23,10 +23,12 @@ import {
   type LayerQuad,
   type Light,
   type ModelGeometry,
+  type ParticleSprite,
   type Project,
 } from '@xuemint/schema';
 import { artFingerprint, artFrameRange, openArtCache, pruneArtCache, removeDir, writeArtCacheMeta } from './art-cache.js';
 import { readModelGeometry } from './model-art.js';
+import { loadParticleSprite } from './particle-art.js';
 import { encodePng } from './sticker-art.js';
 import { clipWindowInfo, windowProject } from './window.js';
 
@@ -306,6 +308,19 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
   const fps = opts.fps;
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const modelGeometries = new Map<string, ModelGeometry>();
+  const particleSprites = new Map<string, ParticleSprite | null>();
+  const spriteFor = async (spriteId: string | null | undefined): Promise<ParticleSprite | null> => {
+    if (spriteId === null || spriteId === undefined) return null;
+    if (particleSprites.has(spriteId)) return particleSprites.get(spriteId) ?? null;
+    const spriteAsset = assets.get(spriteId);
+    if (spriteAsset === undefined || spriteAsset.kind !== 'image') {
+      particleSprites.set(spriteId, null);
+      return null;
+    }
+    const sprite = await loadParticleSprite(opts.projectDir, spriteAsset, opts.ffmpeg);
+    particleSprites.set(spriteId, sprite);
+    return sprite;
+  };
   const plan = opts.window === undefined ? null : windowProject(project, opts.window.start, opts.window.duration, fps);
   const windows = new Map<string, { head: number; start: number; duration: number }>();
   if (plan !== null) {
@@ -359,6 +374,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
       const span = info === undefined ? clip.duration : Math.min(info.duration, Math.max(0, plan!.graphDuration - info.start));
       const totalFrames = Math.max(1, Math.ceil(clip.duration * fps - 1e-9));
       const range = artFrameRange(head, span, fps, totalFrames);
+      const spriteAsset = clip.particles?.sprite == null ? undefined : assets.get(clip.particles.sprite);
       const fingerprint = artFingerprint({
         clip: sceneClipKey(clip),
         camera: project.camera,
@@ -367,6 +383,7 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         height,
         fps,
         source: asset === undefined ? null : (asset.sha256 ?? asset.path),
+        sprite: spriteAsset === undefined ? null : `${spriteAsset.id}:${spriteAsset.sha256 ?? spriteAsset.path}:${spriteAsset.width}x${spriteAsset.height}`,
         comp: compFile === undefined ? null : compFile.file,
         scene: sceneClips.map((other) => sceneClipKey(other)),
       });
@@ -400,9 +417,10 @@ export async function prepareScene3d(project: Project, opts: PrepareSceneOptions
         raw = await runDecode(opts.ffmpeg, args);
       } else if (clip.particles !== null) {
         /* A particle layer rasterises straight to canvas-sized RGBA frames; no ffmpeg decode. */
+        const sprite = await spriteFor(clip.particles.sprite);
         raw = Buffer.alloc(count * width * height * 4);
         for (let j = 0; j < count; j += 1) {
-          const raster = rasterizeParticleLayer(clip.particles, (firstFrame + j) / fps, width, height);
+          const raster = rasterizeParticleLayer(clip.particles, (firstFrame + j) / fps, width, height, sprite);
           Buffer.from(raster.data.buffer, raster.data.byteOffset, raster.data.byteLength).copy(raw, j * width * height * 4);
         }
       } else if (clip.model !== null) {

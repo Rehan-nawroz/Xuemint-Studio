@@ -463,6 +463,7 @@ export function particlePlacementOps(
   preset: ParticlePreset = 'dust',
   duration = 4,
   trackId?: string,
+  sprite?: string | null,
 ): ParticlePlacement {
   let existing: Track | undefined;
   if (trackId === undefined) {
@@ -483,7 +484,14 @@ export function particlePlacementOps(
   const start = freeStart(project, targetId, playhead, duration);
   ops.push({
     op: 'clip.add',
-    args: { id: clipId, trackId: targetId, assetId: null, start, duration, particles: { preset } },
+    args: {
+      id: clipId,
+      trackId: targetId,
+      assetId: null,
+      start,
+      duration,
+      particles: sprite === undefined || sprite === null ? { preset } : { preset, sprite },
+    },
   });
   return { ops, trackId: targetId, clipId, start };
 }

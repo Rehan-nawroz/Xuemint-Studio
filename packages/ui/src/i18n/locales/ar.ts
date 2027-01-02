@@ -736,6 +736,8 @@ export const ar: Messages = {
   'inspector.particlesShape_snowflake': 'ندفة ثلج',
   'inspector.particlesShape_confetti': 'قصاصة',
   'inspector.particlesShape_smoke': 'دخان',
+  'inspector.particlesSprite': 'صورة الجسيم',
+  'inspector.particlesSpriteNone': 'شكل مدمج',
   'inspector.particlesBlend': 'الدمج',
   'inspector.particlesBlend_normal': 'عادي',
   'inspector.particlesBlend_add': 'إضافة',

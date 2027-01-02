@@ -3118,6 +3118,35 @@ describe('run', () => {
     expect(missing.err.join('\n')).toContain('CLIP_NOT_FOUND');
   });
 
+  it('adds a particle layer with a custom sprite image asset and clears it', async () => {
+    await newProject();
+    const png = join(root, 'bill.png');
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'ffmpeg',
+        ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=40x20:d=0.1', '-frames:v', '1', png],
+        (error) => (error ? reject(error) : resolve()),
+      );
+    });
+    expect(await run(['add', dir, '--asset', png, '--at', '0', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    type Doc = {
+      assets: Array<{ id: string; kind: string }>;
+      tracks: Array<{ clips: Array<{ id: string; particles: Record<string, unknown> | null }> }>;
+    };
+    const before = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const bill = before.assets.find((asset) => asset.kind === 'image')!;
+    expect(await run(['particles', dir, 'add', '--preset', 'confetti', '--sprite', bill.id, '--at', '0', '--duration', '2', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const added = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    const clip = added.tracks.flatMap((track) => track.clips).find((candidate) => candidate.particles !== null)!;
+    expect(clip.particles).toEqual({ preset: 'confetti', seed: 1, sprite: bill.id });
+    expect(await run(['particles', dir, 'set', clip.id, '--sprite', 'none', '--json'], makeIo({ out: [], err: [] }))).toBe(0);
+    const cleared = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) as Doc;
+    expect(cleared.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)!.particles!.sprite).toBeNull();
+    const missing: Lines = { out: [], err: [] };
+    expect(await run(['particles', dir, 'set', clip.id, '--sprite', 'ast_missing', '--json'], makeIo(missing))).toBe(1);
+    expect(JSON.parse(missing.out.at(-1)!).message).toContain('not in this project');
+  });
+
   it('tracks a clip into a motion track, lists, shows, bakes and removes it', async () => {
     await newProject();
     expect(CLI_VERBS.tracking?.ops).toEqual(['motionTrack.add', 'motionTrack.update', 'motionTrack.remove', 'motionTrack.apply']);

@@ -114,7 +114,7 @@ export async function exportStill(project: Project, opts: StillOptions): Promise
   const artWindow = { start: at, duration: 1 / fps };
   const shapes = await prepareShapes(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const models = await prepareModels(project, { projectDir: opts.projectDir, fps, window: artWindow });
-  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps, window: artWindow });
+  const particles = await prepareParticles(project, { projectDir: opts.projectDir, fps, window: artWindow, ffmpeg });
   const html = await prepareHtml(project, { projectDir: opts.projectDir, fps, window: artWindow });
   const fonts = await prepareFonts(project, { projectDir: opts.projectDir });
   const scene = await prepareScene3d(project, { projectDir: opts.projectDir, fps, ffmpeg, window: artWindow });

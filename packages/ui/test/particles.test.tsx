@@ -154,6 +154,39 @@ describe('particle inspector (A35)', () => {
     ]);
   });
 
+  it('chooses a custom sprite image asset and clears it back to the built-in shape', () => {
+    const ops: Op[] = [];
+    const base = particlesProject();
+    const withBill: Project = {
+      ...base,
+      assets: [...base.assets, { id: 'ast_bill', kind: 'image', path: 'assets/bill.png', duration: null, width: 1200, height: 505, hasAudio: false }],
+    };
+    renderInspector(withBill, ops);
+    const section = screen.getByRole('region', { name: 'Particles' });
+    const select = within(section).getByLabelText('Sprite image') as HTMLSelectElement;
+    expect(select.value).toBe('');
+    fireEvent.change(select, { target: { value: 'ast_bill' } });
+    expect(ops).toEqual([
+      { op: 'clip.setParticles', args: { clipId: 'clp_a', particles: { preset: 'snow', seed: 1, sprite: 'ast_bill' } } },
+    ]);
+    cleanup();
+
+    const withSprite = particlesProject({ sprite: 'ast_bill' });
+    const withSpriteBill: Project = {
+      ...withSprite,
+      assets: [...withSprite.assets, { id: 'ast_bill', kind: 'image', path: 'assets/bill.png', duration: null, width: 1200, height: 505, hasAudio: false }],
+    };
+    const cleared: Op[] = [];
+    renderInspector(withSpriteBill, cleared);
+    const second = screen.getByRole('region', { name: 'Particles' });
+    const selected = within(second).getByLabelText('Sprite image') as HTMLSelectElement;
+    expect(selected.value).toBe('ast_bill');
+    fireEvent.change(selected, { target: { value: '' } });
+    expect(cleared).toEqual([
+      { op: 'clip.setParticles', args: { clipId: 'clp_a', particles: { preset: 'snow', seed: 1, sprite: null } } },
+    ]);
+  });
+
   it('hides the particle section for media clips', () => {
     renderInspector(makeProject());
     expect(screen.queryByRole('region', { name: 'Particles' })).not.toBeInTheDocument();
