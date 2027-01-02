@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   EASED_ANIMATIONS,
   GLITCH_STEPS,
@@ -12,6 +14,9 @@ import {
   gradientDirection,
   hasTextAnimatorOffsets,
   hasTextPath,
+  instanceVariableFont,
+  measureFontLine,
+  readFontMetrics,
   pathLayout,
   maskRegions,
   mixHex,
@@ -27,6 +32,7 @@ import {
   type CaptionStyle,
   type Clip,
   type ClipText,
+  type FontMetrics,
   type FontVariation,
   type Project,
   type ResolvedTextStyle,
@@ -47,7 +53,47 @@ export type AssOptions = {
   silhouette?: boolean;
   /* Families of the project's variable fonts; a style naming one with axis values renders as its instance. */
   variableFamilies?: ReadonlySet<string>;
+  /* Where bundled fonts live, so gradient boxes can measure real glyph ink instead of estimating it. */
+  projectDir?: string;
 };
+
+/* captionsToAss builds one options object per document; the cue helpers receive only that object. */
+const optionProjects = new WeakMap<AssOptions, Project>();
+const fontMetricsCache = new Map<string, FontMetrics | null>();
+
+function fontMetricsFor(
+  project: Project,
+  family: string,
+  variations: readonly FontVariation[],
+  projectDir: string,
+): FontMetrics | null {
+  const font = project.fonts.find((entry) => entry.family.toLowerCase() === family.toLowerCase());
+  if (font === undefined) return null;
+  const file = join(projectDir, font.path);
+  const axisKey =
+    font.axes.length > 0 && variations.length > 0
+      ? variations
+          .map((entry) => `${entry.axis.toLowerCase()}=${entry.value}`)
+          .sort()
+          .join(',')
+      : '';
+  const key = `${file}|${axisKey}`;
+  const cached = fontMetricsCache.get(key);
+  if (cached !== undefined) return cached;
+  let metrics: FontMetrics | null = null;
+  try {
+    let bytes: Uint8Array = readFileSync(file);
+    if (axisKey !== '') {
+      const instanced = instanceVariableFont(bytes, variations, fontInstanceFamily(font.family, variations));
+      if (instanced !== null) bytes = instanced;
+    }
+    metrics = readFontMetrics(bytes);
+  } catch {
+    metrics = null;
+  }
+  fontMetricsCache.set(key, metrics);
+  return metrics;
+}
 
 /** The family libass should look for: the static instance when a variable font has axis values set. */
 function instanceFamily(
@@ -419,15 +465,58 @@ function bodyOf(cue: Cue, baseColor: string, forceFlat = false, variableFamilies
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 
-/* libass cannot measure text for us, so the gradient spans a static estimate of the line's box. */
+/* Gradient bands should span the glyphs libass actually paints, not the nominal line box. */
+function measuredTextBox(cue: Cue, opts: AssOptions, metrics: FontMetrics): Box | null {
+  const text = cue.clip.text;
+  const style = cue.resolved;
+  const point = pointOf(cue, opts);
+  const em = style.fontSize * cue.clip.scale;
+  const tracking = style.letterSpacing * cue.clip.scale;
+  const lines = text.value.split('\n');
+  const row = rowOf(text, style);
+  const blockHeight = lines.length * em;
+  const blockTop = row === 2 ? point.y : row === 1 ? point.y - blockHeight / 2 : point.y - blockHeight;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let index = 0; index < lines.length; index += 1) {
+    const measured = measureFontLine(metrics, lines[index]!, em, tracking);
+    if (measured === null) continue;
+    const lineTop = blockTop + index * em;
+    const originX =
+      text.align === 'left'
+        ? point.x
+        : text.align === 'right'
+          ? point.x - measured.advance
+          : point.x - measured.advance / 2;
+    x0 = Math.min(x0, originX + measured.left);
+    x1 = Math.max(x1, originX + measured.right);
+    y0 = Math.min(y0, lineTop + measured.top);
+    y1 = Math.max(y1, lineTop + measured.bottom);
+  }
+  if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return null;
+  return { x0, y0, x1, y1 };
+}
+
+/* libass cannot measure text for us, so the gradient spans measured glyph ink when the font is
+   bundled and falls back to a static line-box estimate for system fonts. */
 function textBox(cue: Cue, opts: AssOptions): Box {
   const text = cue.clip.text;
   const style = cue.resolved;
   const point = pointOf(cue, opts);
   const em = style.fontSize * cue.clip.scale;
+  const tracking = style.letterSpacing * cue.clip.scale;
+  const project = optionProjects.get(opts);
+  if (project !== undefined && opts.projectDir !== undefined) {
+    const metrics = fontMetricsFor(project, style.fontFamily, style.fontVariations, opts.projectDir);
+    if (metrics !== null) {
+      const box = measuredTextBox(cue, opts, metrics);
+      if (box !== null) return box;
+    }
+  }
   const lines = text.value.split('\n');
   const longest = Math.max(1, ...lines.map((line) => line.length));
-  const tracking = style.letterSpacing * cue.clip.scale;
   const width = Math.max(em, longest * em * 0.58 + (longest - 1) * tracking);
   const height = Math.max(em, lines.length * em * 1.18);
   const row = rowOf(text, style);
@@ -1686,6 +1775,7 @@ function effectDialogue(cue: Cue, style: CaptionStyle, opts: AssOptions): string
 export function captionsToAss(project: Project, opts: AssOptions): string {
   const variableFamilies = new Set(project.fonts.filter((font) => font.axes.length > 0).map((font) => font.family));
   const options: AssOptions = { ...opts, variableFamilies };
+  optionProjects.set(options, project);
   const cues = cuesOf(project).filter(
     (cue) => options.blend === undefined || cue.resolved.textBlend === options.blend,
   );

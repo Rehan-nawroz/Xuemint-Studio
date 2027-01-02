@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mixHex, parseProject, type ClipText, type Project } from '@xuemint/schema';
+import { measureFontLine, mixHex, parseProject, readFontMetrics, type ClipText, type Project } from '@xuemint/schema';
 import { assColor, captionsToAss, compile, exportStill, resolveFfmpeg, type FfmpegPaths } from '../src/index.js';
 import { caption, makeProject } from './fixtures.js';
+import { variableFont } from './variable-font.js';
 
 function withText(value: string, extra: Partial<ClipText> = {}, clip: Record<string, unknown> = {}): Project {
   const track = caption(value, 0, 1);
@@ -72,6 +73,23 @@ describe('ASS inline runs, reveal and gradient', () => {
   it('keeps the plain dialogue line byte-for-byte unchanged', () => {
     const ass = captionsToAss(withText('Plain'), { width: 320, height: 180 });
     expect(lines(ass)).toEqual(['Dialogue: 0,0:00:00.00,0:00:01.00,T0,,0,0,0,,Plain']);
+  });
+});
+
+describe('font metrics for gradient text', () => {
+  it('measures the line box from win metrics and glyph ink bounds', () => {
+    const metrics = readFontMetrics(variableFont());
+    expect(metrics).not.toBeNull();
+    expect(metrics!.unitsPerEm).toBe(1000);
+    expect(metrics!.ascent).toBe(800);
+    expect(metrics!.descent).toBe(200);
+    const line = measureFontLine(metrics!, 'AA', 100, 5);
+    expect(line).not.toBeNull();
+    expect(line!.left).toBeCloseTo(10);
+    expect(line!.right).toBeCloseTo(125);
+    expect(line!.top).toBeCloseTo(10);
+    expect(line!.bottom).toBeCloseTo(80);
+    expect(line!.advance).toBeCloseTo(125);
   });
 });
 
@@ -152,6 +170,68 @@ describe('real ffmpeg text effects', () => {
     }
     expect(topRed).toBeGreaterThan(200);
     expect(bottomGreen).toBeGreaterThan(200);
+  }, 60_000);
+
+  it('spans a gradient across measured glyph ink instead of an estimated line box', async () => {
+    const projectDir = join(dir, 'measured');
+    await mkdir(join(projectDir, 'fonts'), { recursive: true });
+    await writeFile(join(projectDir, 'fonts', 'fnt_var.ttf'), variableFont());
+    const base = withText(
+      'AA',
+      { fontFamily: 'TestVar', fontSize: 120, fill: 'gradient', color: '#FF0000', fillColor2: '#00FF00', fillAngle: 180, outlineWidth: 0 },
+      { start: 0, duration: 1 },
+    );
+    const project = parseProject({
+      ...base,
+      fonts: [
+        {
+          id: 'fnt_var',
+          family: 'TestVar',
+          path: 'fonts/fnt_var.ttf',
+          sha256: 'a'.repeat(64),
+          axes: [{ tag: 'wght', min: 100, default: 400, max: 900, name: 'Weight' }],
+        },
+      ],
+    });
+    const still = await exportStill(project, { projectDir, at: 0.5, outPath: join(projectDir, 'gradient.png') });
+    const pixels = await rgb(paths.ffmpeg, still.outPath);
+    const width = 320;
+    const height = 180;
+    let topRow = -1;
+    let bottomRow = -1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 3;
+        if (pixels[i]! > 40 || pixels[i + 1]! > 40) {
+          if (topRow < 0) topRow = y;
+          bottomRow = y;
+        }
+      }
+    }
+    expect(topRow).toBeGreaterThanOrEqual(0);
+    let topRed = 0;
+    let topGreen = 0;
+    let bottomRed = 0;
+    let bottomGreen = 0;
+    for (let x = 0; x < width; x += 1) {
+      for (const [y, top] of [[topRow, true], [bottomRow, false]] as const) {
+        const i = (y * width + x) * 3;
+        const r = pixels[i]!;
+        const g = pixels[i + 1]!;
+        if (r > 220 && g < 40) {
+          if (top) topRed += 1;
+          else bottomRed += 1;
+        }
+        if (g > 220 && r < 40) {
+          if (top) topGreen += 1;
+          else bottomGreen += 1;
+        }
+      }
+    }
+    expect(topRed).toBeGreaterThan(40);
+    expect(topGreen).toBe(0);
+    expect(bottomGreen).toBeGreaterThan(40);
+    expect(bottomRed).toBe(0);
   }, 60_000);
 
   it('shows the first word of a word reveal before the later ones', async () => {

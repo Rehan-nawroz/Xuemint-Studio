@@ -3094,8 +3094,8 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
         mode,
         colourPath,
         maskPath,
-        colourText: captionsToAss(project, { width, height, blend: mode }),
-        maskText: captionsToAss(project, { width, height, blend: mode, silhouette: true }),
+        colourText: captionsToAss(project, { width, height, blend: mode, projectDir: opts.projectDir }),
+        maskText: captionsToAss(project, { width, height, blend: mode, silhouette: true, projectDir: opts.projectDir }),
       };
     });
 
@@ -3422,7 +3422,7 @@ export function compile(project: Project, opts: CompileOptions): CompiledRender 
     maps,
     ass:
       !audioOnly && hasCaptions && (captionBlends.has('normal') || blendDocs.length === 0)
-        ? captionsToAss(project, { width, height, blend: 'normal' })
+        ? captionsToAss(project, { width, height, blend: 'normal', projectDir: opts.projectDir })
         : null,
     assExtras: audioOnly
       ? []
